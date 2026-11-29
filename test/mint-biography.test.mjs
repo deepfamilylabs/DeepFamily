@@ -96,14 +96,18 @@ describe("Atomic compressed mint biography", function () {
       await hre.ethers.getContractFactory("DeepFamilyArchive")
     ).deploy(await nft.getAddress());
     await nft.setArchive(await archive.getAddress());
-    const hash = hre.ethers.keccak256("0x");
     await expect(
-      archive.initializeStory(1n, owner.address, "0x", hash),
+      archive.initializeStory(1n, owner.address, "0x", hre.ethers.keccak256("0x")),
     ).to.be.revertedWithCustomError(archive, "UnauthorizedCaller");
-    await nft.initializeStory(1n, owner.address, "0x", hash);
-    await expect(nft.initializeStory(1n, owner.address, "0x", hash)).to.be.revertedWithCustomError(
-      archive,
-      "StoryAlreadyInitialized",
-    );
+    for (const [tokenId, payload] of [
+      [1n, "0x"],
+      [2n, "0xab"],
+    ]) {
+      const hash = hre.ethers.keccak256(payload);
+      await nft.initializeStory(tokenId, owner.address, payload, hash);
+      await expect(
+        nft.initializeStory(tokenId, owner.address, payload, hash),
+      ).to.be.revertedWithCustomError(archive, "StoryAlreadyInitialized");
+    }
   });
 });

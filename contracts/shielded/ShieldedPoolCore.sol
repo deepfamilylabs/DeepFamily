@@ -299,7 +299,11 @@ abstract contract ShieldedPoolCore is ReentrancyGuardTransient {
     }
     // Chain-only recovery opens each note from its own envelope. The circuits bind each
     // output to its envelope hash but cannot see both, so a shared envelope is refused here.
-    if (keccak256(data.outputCiphertexts[0]) == keccak256(data.outputCiphertexts[1])) {
+    bytes32[2] memory ciphertextHashes = [
+      keccak256(data.outputCiphertexts[0]),
+      keccak256(data.outputCiphertexts[1])
+    ];
+    if (ciphertextHashes[0] == ciphertextHashes[1]) {
       revert InvalidCiphertext();
     }
     if (
@@ -339,7 +343,7 @@ abstract contract ShieldedPoolCore is ReentrancyGuardTransient {
       revert InvalidActionData();
     }
 
-    uint256[] memory signals = _publicSignals(action, data, amount, recipient);
+    uint256[] memory signals = _publicSignals(action, data, amount, recipient, ciphertextHashes);
     for (uint256 i = 0; i < signals.length; ++i) {
       _requireField(signals[i]);
     }
@@ -433,7 +437,8 @@ abstract contract ShieldedPoolCore is ReentrancyGuardTransient {
     Action action,
     ActionData calldata data,
     uint256 amount,
-    address recipient
+    address recipient,
+    bytes32[2] memory ciphertextHashes
   ) private view returns (uint256[] memory signals) {
     uint256 inputs = _inputCount(action, data.inputNullifiers.length);
     signals = new uint256[](
@@ -466,8 +471,7 @@ abstract contract ShieldedPoolCore is ReentrancyGuardTransient {
       for (uint256 i; i < 3; ++i) signals[n++] = data.periodNullifiers[i];
     }
     for (uint256 i; i < 2; ++i) signals[n++] = data.outputCommitments[i];
-    for (uint256 i; i < 2; ++i)
-      signals[n++] = uint256(keccak256(data.outputCiphertexts[i])) % SNARK_SCALAR_FIELD;
+    for (uint256 i; i < 2; ++i) signals[n++] = uint256(ciphertextHashes[i]) % SNARK_SCALAR_FIELD;
     if (action == Action.Shield || action == Action.Unshield) {
       signals[n++] = amount;
     }

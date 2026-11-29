@@ -49,7 +49,7 @@ contract DeepFamilyArchive is IDeepFamilyArchive, ERC165 {
     private _metadataRefs;
   mapping(uint256 tokenId => mapping(uint64 index => StoryRecordRef record)) private _storyRecords;
   mapping(uint256 tokenId => StoryState state) private _storyStates;
-  mapping(uint256 tokenId => bool initialized) private _storyInitialized;
+  mapping(uint256 tokenId => bool initialized) private _emptyStoryInitialized;
 
   constructor(address deepFamily) {
     if (deepFamily == address(0) || deepFamily.code.length == 0) revert InvalidDeepFamilyAddress();
@@ -80,7 +80,7 @@ contract DeepFamilyArchive is IDeepFamilyArchive, ERC165 {
     _requireActive();
     if (_metadataRefs[personHash][versionIndex].pointer != address(0))
       revert MetadataAlreadyStored();
-    blob = _storeBlob(envelope);
+    blob = _storeBlob(envelope, keccak256(envelope));
     _metadataRefs[personHash][versionIndex] = blob;
     emit MetadataStored(personHash, versionIndex, blob);
   }
@@ -101,13 +101,16 @@ contract DeepFamilyArchive is IDeepFamilyArchive, ERC165 {
   ) external override {
     if (msg.sender != DEEP_FAMILY) revert UnauthorizedCaller();
     _requireActive();
-    StoryState storage state = _storyStates[tokenId];
-    if (_storyInitialized[tokenId] || state.totalRecords != 0 || state.isSealed)
+    if (_emptyStoryInitialized[tokenId] || _storyStates[tokenId].totalRecords != 0)
       revert StoryAlreadyInitialized();
     if (author == address(0)) revert InvalidStoryAuthor();
-    if (keccak256(payload) != expectedPayloadHash) revert PayloadHashMismatch();
-    _storyInitialized[tokenId] = true;
-    if (payload.length != 0) _appendRecord(tokenId, BIOGRAPHY_SCHEMA_ID, payload, author);
+    bytes32 payloadHash = keccak256(payload);
+    if (payloadHash != expectedPayloadHash) revert PayloadHashMismatch();
+    if (payload.length == 0) {
+      _emptyStoryInitialized[tokenId] = true;
+    } else {
+      _appendRecord(tokenId, BIOGRAPHY_SCHEMA_ID, payload, payloadHash, author);
+    }
   }
 
   function appendStoryRecord(
@@ -125,20 +128,22 @@ contract DeepFamilyArchive is IDeepFamilyArchive, ERC165 {
     if (expectedIndex != state.totalRecords) revert StoryIndexMismatch();
     if (expectedHead != state.recordsHead) revert StoryHeadMismatch();
     if (schemaId == bytes32(0) || schemaId == BIOGRAPHY_SCHEMA_ID) revert InvalidSchemaId();
-    if (keccak256(payload) != expectedPayloadHash) revert PayloadHashMismatch();
-    return _appendRecord(tokenId, schemaId, payload, msg.sender);
+    bytes32 payloadHash = keccak256(payload);
+    if (payloadHash != expectedPayloadHash) revert PayloadHashMismatch();
+    return _appendRecord(tokenId, schemaId, payload, payloadHash, msg.sender);
   }
 
   function _appendRecord(
     uint256 tokenId,
     bytes32 schemaId,
     bytes calldata payload,
+    bytes32 payloadHash,
     address author
   ) internal returns (StoryRecordRef memory record) {
     StoryState storage state = _storyStates[tokenId];
     uint64 index = state.totalRecords;
     record = StoryRecordRef({
-      blob: _storeBlob(payload),
+      blob: _storeBlob(payload, payloadHash),
       schemaId: schemaId,
       author: author,
       timestamp: uint64(block.timestamp)
@@ -226,12 +231,16 @@ contract DeepFamilyArchive is IDeepFamilyArchive, ERC165 {
     return keccak256(abi.encode(STORY_HEAD_DOMAIN, previousHead, recordHash));
   }
 
-  function _storeBlob(bytes calldata payload) internal returns (BlobRef memory blob) {
+  /** @dev The caller supplies the keccak256 digest computed from this payload. */
+  function _storeBlob(
+    bytes calldata payload,
+    bytes32 payloadHash
+  ) internal returns (BlobRef memory blob) {
     uint256 length = payload.length;
     if (length == 0 || length > type(uint64).max) revert InvalidPayloadLength();
     uint256 count = (length - 1) / MAX_SEGMENT_PAYLOAD_LENGTH + 1;
     if (count > type(uint32).max) revert InvalidPayloadLength();
-    blob.payloadHash = keccak256(payload);
+    blob.payloadHash = payloadHash;
     blob.payloadLength = uint64(length);
     blob.segmentCount = uint32(count);
     address[] memory segments = new address[](count);

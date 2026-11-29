@@ -49,7 +49,7 @@ const ARRAYS = Object.freeze({
   inputNullifiers: "data.inputNullifiers[i]",
   periodNullifiers: "data.periodNullifiers[i]",
   outputCommitments: "data.outputCommitments[i]",
-  ciphertextHashes: "uint256(keccak256(data.outputCiphertexts[i])) % SNARK_SCALAR_FIELD",
+  ciphertextHashes: "uint256(ciphertextHashes[i]) % SNARK_SCALAR_FIELD",
   receiveBindings: "data.receiveAuthorizations[i].recipientBinding",
   publicBudget: "budget[i]",
 });
@@ -433,7 +433,8 @@ function renderSignals(layout) {
     "    Action action,",
     "    ActionData calldata data,",
     "    uint256 amount,",
-    "    address recipient",
+    "    address recipient,",
+    "    bytes32[2] memory ciphertextHashes",
     "  ) private view returns (uint256[] memory signals) {",
     "    uint256 inputs = _inputCount(action, data.inputNullifiers.length);",
     `    signals = new uint256[](${[commonWidth, ...conditionalWidths].join(" + ")});`,

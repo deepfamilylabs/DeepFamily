@@ -228,6 +228,7 @@ describe("Authenticated private letter archive boundaries", function () {
       const data = await delivery(context, { messageId });
       const valid = await proof(context, data);
       await context.archive.registerLetter(data, ciphertext, valid);
+      expect(await context.archive.usedMessage(messageId)).to.equal(true);
       await expect(
         context.archive.registerLetter(data, ciphertext, valid),
       ).to.be.revertedWithCustomError(context.archive, "MessageAlreadyRegistered");

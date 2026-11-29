@@ -4,14 +4,14 @@
   "sourceSha256": {
     "contracts/adapters/Groth16VerifierAdapter.sol": "a2fdead4f59a6e4153d45dd3203852edf08bd1c41bdfdc077d963b85a9c50cdf",
     "contracts/family/AdultAgeGate.sol": "5bf06089e8be949f735553218a277d330076d3c4ac6aa55c65b87bea3141e6a6",
-    "contracts/family/DeepFamily.sol": "2ebe2512da8ca6102663bfdfc42ed4d084ee9e7049fc27ffc3859d30cdc6dc15",
+    "contracts/family/DeepFamily.sol": "46ddec7be4eda3089e65620f58a6fc7d7204e7094c56e986c853383d1fd3b82f",
     "contracts/family/DeepFamilyLineageIndex.sol": "62194f1820da66c514c2f77425c83cc8ab563eca2a752913e14fae74d45a6e81",
-    "contracts/family/DeepFamilyReader.sol": "16412d80ff06edae81da1895f950a5ea56de02e99fa129fddad1ca483b7e04e1",
+    "contracts/family/DeepFamilyReader.sol": "ef7586e28db347a2e9b0ccd0ff51eea8faef71b4d00d98656c4627e27f371e2e",
     "contracts/family/DeepFamilyToken.sol": "6e5ac701240222518504edebceed3b3f147c0b875bfeb09e5d0cd4a04da5f19f",
     "contracts/libraries/LeanMerklePath.sol": "c1ba4aad31d52e07a99e62a5649367d9a73cd9c1a1bf9fabe79b6cc66afd4499",
     "contracts/receive/IdentityAuthorizationState.sol": "2e3a1472e5452a62b5e976b0f333dd1f1e9c164d3ad70b744c89a221d31d1790",
     "contracts/shielded/ShieldedNativePool.sol": "97ca57ef47f986be5af91265154b22a00f2d03c2e9ddd33e1ed90c12bd15da8e",
-    "contracts/shielded/ShieldedPoolCore.sol": "fdf5405a3e9855111ed37e78b8838fe93473f450e50756587b954e56e58b8b7d",
+    "contracts/shielded/ShieldedPoolCore.sol": "60816c748cdcdde4576ee36078116a6286ea3e48a980ed7dd580b45ed83b2b2e",
     "contracts/verifiers/DisclosureBindingVerifier.sol": "5a868d2a83b391a1410f0e4177150e1a0ab175412297c6bef7da5d25d3bdd846",
     "contracts/verifiers/PersonCommitmentVerifier.sol": "f000db378f0496155271749c20e277fa26bffe5829681f45a024d1a7ee533812",
     "contracts/verifiers/ShieldedClaim32Verifier.sol": "f12ab7034e23afed5f29555847e35ea5e0a899d12478537abacfa7cdd3e3991b",
@@ -512,10 +512,10 @@
       "sources": ["contracts/adapters/Groth16VerifierAdapter.sol"]
     },
     {
-      "id": "2c1352de1916010a29bf5da3c54ec313ee25679de45e737ffd745d14c177c77f",
+      "id": "5e14ed52527f11ae915b73c6764a72b5ecff6dcdcfb3c115fae60e146cd44afc",
       "check": "uninitialized-local",
       "impact": "Medium",
-      "subject": "ShieldedPoolCore._publicSignals(ShieldedPoolCore.Action,ShieldedPoolCore.ActionData,uint256,address).n (contracts/shielded/ShieldedPoolCore.sol#450) is a local variable never initialized",
+      "subject": "ShieldedPoolCore._publicSignals(ShieldedPoolCore.Action,ShieldedPoolCore.ActionData,uint256,address,bytes32[2]).n (contracts/shielded/ShieldedPoolCore.sol#455) is a local variable never initialized",
       "reason": "The unsigned signal cursor intentionally starts at Solidity's default zero. It increments while writing the already allocated public-input array in schema order; zero is the required first index, and this local value never refers to an uninitialized storage pointer.",
       "sources": ["contracts/shielded/ShieldedPoolCore.sol"]
     },
@@ -616,26 +616,26 @@
       "sources": ["contracts/family/DeepFamilyLineageIndex.sol"]
     },
     {
-      "id": "062e114d6525bc8076df284955d41916a322da0f8824707dc05a7c6ec10c8342",
+      "id": "1f7f6c99d5dda102798058d1a623587e89e832393e9ecddb8a288df064d3275b",
       "check": "unused-return",
       "impact": "Medium",
-      "subject": "DeepFamily._addPersonInternal(bytes32,bytes32,bytes32,uint256,uint256,DeepFamily.PersonProofPublicSignals,bytes) (contracts/family/DeepFamily.sol#694-797) ignores return value by IDeepFamilyArchive(archive).storeMetadata(personHash,versionIndex,metadataEnvelope) (contracts/family/DeepFamily.sol#740)",
+      "subject": "DeepFamily._addPersonInternal(bytes32,bytes32,bytes32,uint256,uint256,DeepFamily.PersonProofPublicSignals,bytes) (contracts/family/DeepFamily.sol#686-789) ignores return value by IDeepFamilyArchive(archive).storeMetadata(personHash,versionIndex,metadataEnvelope) (contracts/family/DeepFamily.sol#732)",
       "reason": "storeMetadata performs the required atomic archive write and reverts if it fails. Its returned BlobRef is a location for readers, not a success boolean or authorization result; the caller intentionally does not duplicate it in family storage.",
       "sources": ["contracts/family/DeepFamily.sol"]
     },
     {
-      "id": "4490eb7442423a364677db5fd8fb0b8ad74af29fa2d65362bf187fef0e40a4b5",
+      "id": "d39cb039296754fc31d23ffedcfa6bfca7689046d8e7c338a25d31af881a818f",
       "check": "unused-return",
       "impact": "Medium",
-      "subject": "DeepFamilyReader._readCoreInfo(uint256) (contracts/family/DeepFamilyReader.sol#455-459) ignores return value by (coreInfo.basicInfo,coreInfo.supplementInfo) = DEEP_FAMILY.nftCoreInfo(tokenId) (contracts/family/DeepFamilyReader.sol#458)",
+      "subject": "DeepFamilyReader._readCoreInfo(uint256) (contracts/family/DeepFamilyReader.sol#421-425) ignores return value by (coreInfo.basicInfo,coreInfo.supplementInfo) = DEEP_FAMILY.nftCoreInfo(tokenId) (contracts/family/DeepFamilyReader.sol#424)",
       "reason": "Both nftCoreInfo tuple members are assigned directly into the returned memory struct's basicInfo and supplementInfo fields. The result is consumed through member assignments; no required return value is discarded.",
       "sources": ["contracts/family/DeepFamilyReader.sol"]
     },
     {
-      "id": "5d585f1cd9c38a57658bf5c9f25f4597b191f0ddfa6c7aa9c7ada113635a52d4",
+      "id": "cd3867fd483bfeaa630a7bf63a9c264f6944eca8ada45b5b2203cfbf9fcdbe98",
       "check": "unused-return",
       "impact": "Medium",
-      "subject": "DeepFamilyReader._requireOwned(uint256) (contracts/family/DeepFamilyReader.sol#437-439) ignores return value by DEEP_FAMILY.ownerOf(tokenId) (contracts/family/DeepFamilyReader.sol#438)",
+      "subject": "DeepFamilyReader._requireOwned(uint256) (contracts/family/DeepFamilyReader.sol#403-405) ignores return value by DEEP_FAMILY.ownerOf(tokenId) (contracts/family/DeepFamilyReader.sol#404)",
       "reason": "This read helper calls the fixed ERC-721 ownerOf solely to require existence of a minted token. ownerOf reverts for a nonexistent token; public reader access does not require a particular owner address, so its returned owner is intentionally unused.",
       "sources": ["contracts/family/DeepFamilyReader.sol"]
     },

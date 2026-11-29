@@ -41,7 +41,6 @@ contract PrivateLetterArchive is DeepFamilyArchive {
   IReceivePresentationVerifier public immutable LETTER_VERIFIER;
   ICanonicalLetterPoolFactory public immutable POOL_FACTORY;
   uint256 public creationBlock;
-  mapping(uint128 messageId => bool registered) public usedMessage;
   mapping(uint128 messageId => LetterRecord record) private _letters;
   uint256 public letterCount;
 
@@ -73,6 +72,10 @@ contract PrivateLetterArchive is DeepFamilyArchive {
     creationBlock = block.number;
   }
 
+  function usedMessage(uint128 messageId) public view returns (bool registered) {
+    return _letters[messageId].recipientBinding != 0;
+  }
+
   function letterRecord(uint128 messageId) external view returns (LetterRecord memory) {
     return _letters[messageId];
   }
@@ -82,20 +85,20 @@ contract PrivateLetterArchive is DeepFamilyArchive {
     bytes calldata ciphertext,
     bytes calldata proof
   ) external {
-    uint256[11] memory inputs = _deliveryInputs(delivery, ciphertext);
+    (uint256[11] memory inputs, bytes32 ciphertextHash) = _deliveryInputs(delivery, ciphertext);
     try LETTER_VERIFIER.verifyProof(proof, inputs) {} catch {
       revert InvalidLetterProof();
     }
-    _register(delivery, ciphertext);
+    _register(delivery, ciphertext, ciphertextHash);
   }
 
   function _deliveryInputs(
     Delivery calldata delivery,
     bytes calldata ciphertext
-  ) private view returns (uint256[11] memory inputs) {
+  ) private view returns (uint256[11] memory inputs, bytes32 ciphertextHash) {
     if (block.timestamp >= delivery.deadline) revert ExpiredReceiveCode();
     if (delivery.messageId == 0) revert InvalidLetterField();
-    if (usedMessage[delivery.messageId]) revert MessageAlreadyRegistered();
+    if (usedMessage(delivery.messageId)) revert MessageAlreadyRegistered();
     if (
       delivery.recipientBinding == 0 ||
       delivery.recipientBinding >= SCALAR_FIELD ||
@@ -106,14 +109,14 @@ contract PrivateLetterArchive is DeepFamilyArchive {
       delivery.checkpointId,
       delivery.asOf
     );
-    bytes32 digest = keccak256(ciphertext);
+    ciphertextHash = keccak256(ciphertext);
     inputs = [
       block.chainid,
       uint256(uint160(address(this))),
       1,
       uint256(delivery.messageId),
-      uint256(digest) & type(uint128).max,
-      uint256(digest) >> 128,
+      uint256(ciphertextHash) & type(uint128).max,
+      uint256(ciphertextHash) >> 128,
       delivery.checkpointId,
       counterRoot,
       uint256(delivery.asOf),
@@ -122,11 +125,14 @@ contract PrivateLetterArchive is DeepFamilyArchive {
     ];
   }
 
-  function _register(Delivery calldata delivery, bytes calldata ciphertext) private {
+  function _register(
+    Delivery calldata delivery,
+    bytes calldata ciphertext,
+    bytes32 ciphertextHash
+  ) private {
     // All external verification calls above use STATICCALL. No unverified archive entry exists.
-    BlobRef memory blob = _storeBlob(ciphertext);
+    BlobRef memory blob = _storeBlob(ciphertext, ciphertextHash);
     uint64 timestamp = uint64(block.timestamp);
-    usedMessage[delivery.messageId] = true;
     ++letterCount;
     _letters[delivery.messageId] = LetterRecord({
       blob: blob,

@@ -79,7 +79,7 @@ describe("Unified Archive and Reader integration", function () {
   });
 
   it("paginates records with a hard 100-ref maximum and rejects absent indices/tokens", async () => {
-    const { archive, reader, tokenId } = await deployAndMint();
+    const { archive, deepFamily, reader, tokenId } = await deployAndMint();
     for (const content of ["first", "second", "third"]) await append(archive, tokenId, content);
     const first = await reader.listStoryRecords(tokenId, 0n, 2n);
     expect(first.records.length).to.equal(2);
@@ -108,6 +108,12 @@ describe("Unified Archive and Reader integration", function () {
     );
     await expect(reader.getStoryState(999n)).to.revert(hre.ethers);
     await expect(reader.listStoryRecords(999n, 0n, 1n)).to.revert(hre.ethers);
+    await expect(reader.getNFTDetails(999n))
+      .to.be.revertedWithCustomError(deepFamily, "ERC721NonexistentToken")
+      .withArgs(999n);
+    await expect(reader.listTokenURIHistory(999n, 0n, 1n))
+      .to.be.revertedWithCustomError(deepFamily, "ERC721NonexistentToken")
+      .withArgs(999n);
   });
 
   it("changes append/seal authorization immediately on an actual NFT transfer", async () => {

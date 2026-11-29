@@ -108,7 +108,8 @@ contract DeepFamilyReader {
       string memory nftTokenURI
     )
   {
-    _requireOwned(tokenId);
+    // tokenURI checks that the NFT exists before reading its version index.
+    nftTokenURI = DEEP_FAMILY.tokenURI(tokenId);
     personHash = DEEP_FAMILY.tokenIdToPerson(tokenId);
     versionIndex = DEEP_FAMILY.tokenIdToVersionIndex(tokenId);
     uint256 arrayIndex = versionIndex - 1;
@@ -116,7 +117,6 @@ contract DeepFamilyReader {
     metadata = _readMetadataRef(personHash, versionIndex);
     coreInfo = _readCoreInfo(tokenId);
     endorsementCount = DEEP_FAMILY.versionEndorsementCount(personHash, arrayIndex);
-    nftTokenURI = DEEP_FAMILY.tokenURI(tokenId);
   }
 
   function getVersionMetadataRef(
@@ -166,9 +166,6 @@ contract DeepFamilyReader {
 
     totalCount = DEEP_FAMILY.childrenCount(parentHash, parentVersionIndex);
     PaginationResult memory page = _getPaginationParams(totalCount, offset, limit);
-    if (page.resultLength == 0) {
-      return (new bytes32[](0), new uint256[](0), totalCount, page.hasMore, page.nextOffset);
-    }
 
     childHashes = new bytes32[](page.resultLength);
     childVersionIndices = new uint256[](page.resultLength);
@@ -201,9 +198,6 @@ contract DeepFamilyReader {
     if (personHash == bytes32(0)) revert InvalidPersonHash();
     totalVersions = DEEP_FAMILY.personVersionsCount(personHash);
     PaginationResult memory page = _getPaginationParams(totalVersions, offset, limit);
-    if (page.resultLength == 0) {
-      return (new DeepFamily.PersonVersion[](0), totalVersions, page.hasMore, page.nextOffset);
-    }
 
     versions = new DeepFamily.PersonVersion[](page.resultLength);
     for (uint256 i = 0; i < page.resultLength; i++) {
@@ -231,16 +225,6 @@ contract DeepFamilyReader {
     if (personHash == bytes32(0)) revert InvalidPersonHash();
     totalVersions = DEEP_FAMILY.personVersionsCount(personHash);
     PaginationResult memory page = _getPaginationParams(totalVersions, offset, limit);
-    if (page.resultLength == 0) {
-      return (
-        new uint256[](0),
-        new uint256[](0),
-        new uint256[](0),
-        totalVersions,
-        page.hasMore,
-        page.nextOffset
-      );
-    }
 
     versionIndices = new uint256[](page.resultLength);
     endorsementCounts = new uint256[](page.resultLength);
@@ -280,17 +264,6 @@ contract DeepFamilyReader {
   {
     totalCount = DEEP_FAMILY.userEndorsedPersonsCount(user);
     PaginationResult memory page = _getPaginationParams(totalCount, offset, limit);
-    if (page.resultLength == 0) {
-      return (
-        new bytes32[](0),
-        new uint256[](0),
-        new uint256[](0),
-        new uint256[](0),
-        totalCount,
-        page.hasMore,
-        page.nextOffset
-      );
-    }
 
     personHashes = new bytes32[](page.resultLength);
     versionIndices = new uint256[](page.resultLength);
@@ -327,9 +300,6 @@ contract DeepFamilyReader {
     _validateVersion(personHash, versionIndex);
     totalCount = DEEP_FAMILY.trustedEndorsersCount(personHash, versionIndex);
     PaginationResult memory page = _getPaginationParams(totalCount, offset, limit);
-    if (page.resultLength == 0) {
-      return (new address[](0), totalCount, page.hasMore, page.nextOffset);
-    }
 
     accounts = new address[](page.resultLength);
     for (uint256 i = 0; i < page.resultLength; i++) {
@@ -361,12 +331,8 @@ contract DeepFamilyReader {
     view
     returns (string[] memory uris, uint256 totalCount, bool hasMore, uint256 nextOffset)
   {
-    _requireOwned(tokenId);
     totalCount = DEEP_FAMILY.tokenURIHistoryCount(tokenId);
     PaginationResult memory page = _getPaginationParams(totalCount, offset, limit);
-    if (page.resultLength == 0) {
-      return (new string[](0), totalCount, page.hasMore, page.nextOffset);
-    }
 
     uris = new string[](page.resultLength);
     for (uint256 i = 0; i < page.resultLength; i++) {

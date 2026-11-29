@@ -66,12 +66,13 @@ describe("Shielded public-signal layout generation", function () {
       "signals[n++] = block.chainid;",
       "signals[n++] = uint256(uint160(address(this)));",
       "signals[n++] = data.outputCommitments[i];",
-      "keccak256(data.outputCiphertexts[i])",
+      "signals[n++] = uint256(ciphertextHashes[i]) % SNARK_SCALAR_FIELD;",
     ]) {
       assert.equal(generated.split(binding).length - 1, 1, `${binding} must be shared`);
     }
     assert.equal(generated.split("signals = new uint256[](").length - 1, 1);
     assert.equal(generated.split("uint256 n;").length - 1, 1);
+    assert.doesNotMatch(generated, /keccak256\(data\.outputCiphertexts/u);
   });
 
   for (const [description, mutate, message] of [

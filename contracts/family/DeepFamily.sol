@@ -321,10 +321,6 @@ contract DeepFamily is
     return keccak256(abi.encodePacked(poseidonDigest));
   }
 
-  function _hashString(string memory value) internal pure returns (bytes32) {
-    return keccak256(abi.encodePacked(value));
-  }
-
   function _getVerifier(uint32 circuitId, ProofPurpose purpose) internal view returns (address) {
     if (circuitId == 0) revert InvalidCircuitId();
     address verifier = verifierRegistry[uint8(purpose)][circuitId];
@@ -349,14 +345,10 @@ contract DeepFamily is
       (basicInfo.isBirthBC ? 1 : 0);
   }
 
-  function _computeNamePrehash(string memory fullName) internal pure returns (bytes32) {
-    if (bytes(fullName).length == 0) revert InvalidFullName();
-    return keccak256(abi.encodePacked(DOMAIN_NAME_PREHASH, bytes(fullName)));
-  }
-
   function _computeNameField(string memory fullName) internal pure returns (uint256) {
     uint256 fieldModulus = 21888242871839275222246405745257275088548364400416034343698204186575808495617;
-    return uint256(_computeNamePrehash(fullName)) % fieldModulus;
+    bytes32 namePrehash = keccak256(abi.encodePacked(DOMAIN_NAME_PREHASH, bytes(fullName)));
+    return uint256(namePrehash) % fieldModulus;
   }
 
   function _computeDisclosureBinding(
