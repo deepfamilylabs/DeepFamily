@@ -32,7 +32,7 @@ export function circomSourceClosureSha256(root, sources) {
       .replace(/"[^"\n]*"|\/\*[\s\S]*?\*\/|\/\/[^\r\n]*/gu, (token) =>
         token.startsWith('"') ? token : " ",
       );
-    for (const [, name] of uncommented.matchAll(/\binclude\s+"([^"\n]*)"\s*;|"[^"\n]*"/gu)) {
+    for (const [, name] of uncommented.matchAll(/\binclude\s*"([^"\n]*)"\s*;|"[^"\n]*"/gu)) {
       if (name === undefined) continue;
       // Circom searches beside the including file before trying each -l root in order.
       // Let the filesystem resolve any parent segments in the include.

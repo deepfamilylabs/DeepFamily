@@ -88,6 +88,17 @@ async function fixture(purpose, keyMode, diversifier) {
 }
 
 test("credential issuers bind diversified VALUE owners and fixed budget owners in both key modes", async (t) => {
+  const source = fs.readFileSync(
+    new URL("../shielded/common/shielded_receive_credential_common.circom", import.meta.url),
+    "utf8",
+  );
+  const nonzeroLine =
+    source.split("\n").findIndex((line) => line.trim() === "identityZero.out === 0;") + 1;
+  assert.ok(nonzeroLine > 0, "Credential identity nonzero constraint is missing");
+  const nonzeroError = new RegExp(
+    String.raw`^(?:Error:\s+)?Assert Failed\.\s+Error in template ShieldedReceiveCredential_\d+ line: ${nonzeroLine}\b`,
+    "u",
+  );
   const out = fs.mkdtempSync(path.join(os.tmpdir(), "deepfamily-receive-owner-"));
   try {
     for (const purpose of ["receive", "fund"]) {
@@ -111,6 +122,14 @@ test("credential issuers bind diversified VALUE owners and fixed budget owners i
         fs.readFileSync(path.join(out, `${name}_js/${name}.wasm`)),
         { singleThread: true },
       );
+      // The calculator accumulates error traces, so check the first rejected witness.
+      await t.test(`${purpose}: rejects zero at the identity nonzero constraint`, async () => {
+        const { witness } = await fixture(purpose, 1, 3);
+        await assertConstraintViolation(
+          () => calc.calculateWitness({ ...witness, identityCommitment: "0" }, 1),
+          nonzeroError,
+        );
+      });
       await t.test(`${purpose}: exact reduced statement and owner constraints`, async () => {
         for (const keyMode of [0, 1]) {
           const first = await fixture(purpose, keyMode, 1);
@@ -158,9 +177,6 @@ test("credential issuers bind diversified VALUE owners and fixed budget owners i
         const independent = await fixture(purpose, 1, 3);
         await assertConstraintViolation(() =>
           calc.calculateWitness({ ...independent.witness, keyMode: 0 }, 1),
-        );
-        await assertConstraintViolation(() =>
-          calc.calculateWitness({ ...independent.witness, identityCommitment: "0" }, 1),
         );
       });
       await t.test(`${purpose}: nonzero uint32 suites and a separate mode-1 secret`, async () => {

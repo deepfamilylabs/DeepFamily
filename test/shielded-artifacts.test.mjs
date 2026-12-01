@@ -39,7 +39,7 @@ function writeFixture(root, { production = false } = {}) {
     const sourcePath = shieldedCircuitSource(source);
     const sourceSha256 = write(
       sourcePath,
-      action === "claim" ? 'include "common/claim.circom";\n' : `source-${action}`,
+      action === "claim" ? 'include"common/claim.circom";\n' : `source-${action}`,
     );
     const vkey = JSON.stringify({ nPublic: spec.publicSignals });
     const verifierSha256 =
@@ -95,7 +95,7 @@ describe("current public shielded artifacts", function () {
     }
   });
 
-  it("rejects a changed transitive include with the original candidate artifacts in place", function () {
+  it("rejects a changed transitive dependency when the include keyword has no trailing whitespace", function () {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "shielded-candidate-includes-"));
     try {
       const options = writeFixture(root);
