@@ -17,8 +17,8 @@ import {
   localCircomBinaryPath,
   resolveLocalCircomTarget,
   circomIncludeArguments,
-  circomIncludeDirectories,
 } from "./circomToolchain.mjs";
+import { circomSourceClosureSha256 } from "./circomSourceClosure.mjs";
 import { shieldedCircuitSource } from "./zkCircuitSelection.mjs";
 import {
   buildCircomOverrideEnvironment,
@@ -935,55 +935,15 @@ export const snapshotProductionSetupSources = ({
 }) => {
   root = path.resolve(root);
   const sourceBundleDigest = sourceBundleSha256(root, { gitExecutable, env });
-  const pending = [
-    ...Object.values(SETUP_CIRCUITS).map(({ source }) => path.join(root, source)),
+  const sources = [
+    ...Object.values(SETUP_CIRCUITS).map(({ source }) => source),
     ...(includeShielded
-      ? Object.values(SHIELDED_SETUP_CIRCUITS).map(({ source }) =>
-          path.join(root, shieldedCircuitSource(source)),
-        )
+      ? Object.values(SHIELDED_SETUP_CIRCUITS).map(({ source }) => shieldedCircuitSource(source))
       : []),
   ];
-  const circuits = new Map();
-  const libraries = circomIncludeDirectories(root);
-  // Mirror the compiler's search: beside the including file, then each -l root in order.
-  // These dependencies include installed package files that Git does not track.
-  while (pending.length > 0) {
-    const file = pending.pop();
-    if (circuits.has(file)) continue;
-    const relative = path.relative(root, file);
-    const state = fs.lstatSync(file);
-    if (
-      relative.startsWith(`..${path.sep}`) ||
-      path.isAbsolute(relative) ||
-      !state.isFile() ||
-      state.isSymbolicLink() ||
-      fs.realpathSync(file) !== file
-    ) {
-      throw new Error("Production Circom sources must be ordinary files inside the checkout");
-    }
-    const contents = fs.readFileSync(file, "utf8");
-    circuits.set(file, sha256Text(contents));
-    const uncommented = contents.replace(
-      /"(?:\\.|[^"\\])*"|\/\*[\s\S]*?\*\/|\/\/[^\r\n]*/gu,
-      (token) => (token.startsWith('"') ? token : " "),
-    );
-    for (const match of uncommented.matchAll(/\binclude\s+"([^"]+)"\s*;/gu)) {
-      const include = [path.dirname(file), ...libraries]
-        .map((directory) => path.resolve(directory, match[1]))
-        .find((candidate) => fs.existsSync(candidate) && fs.statSync(candidate).isFile());
-      if (include === undefined) {
-        throw new Error(`Production Circom include is unavailable: ${match[1]}`);
-      }
-      pending.push(include);
-    }
-  }
   return Object.freeze({
     sourceBundleDigest,
-    compilationSourceDigest: sha256Text(
-      JSON.stringify(
-        [...circuits].map(([file, digest]) => [path.relative(root, file), digest]).sort(),
-      ),
-    ),
+    compilationSourceDigest: circomSourceClosureSha256(root, sources),
   });
 };
 

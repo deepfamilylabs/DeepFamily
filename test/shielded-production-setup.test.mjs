@@ -7,6 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { CIRCOM_LINUX_X64_SHA256, CIRCOM_VERSION } from "../scripts/lib/circomToolchain.mjs";
+import { circomSourceClosureSha256 } from "../scripts/lib/circomSourceClosure.mjs";
 import {
   PRODUCTION_PTAU_RELATIVE_PATH,
   PRODUCTION_PTAU_SHA256,
@@ -45,6 +46,7 @@ const captureError = async (operation) => {
     return error;
   }
 };
+const sharedSource = "circuits/shielded/common/fund.circom";
 const criteria = {
   fundMaxGas: 3000000,
   claim3MaxGas: 3000000,
@@ -78,8 +80,14 @@ function createFixture() {
   );
   const finalized = {};
   const initialManifest = { circuits: {} };
+  write(root, sharedSource, "reviewed template\n");
   for (const [action, spec] of Object.entries(SHIELDED_SETUP_CIRCUITS)) {
-    const source = write(root, shieldedCircuitSource(spec.source), `${action} reviewed source\n`);
+    const sourcePath = shieldedCircuitSource(spec.source);
+    const source = write(
+      root,
+      sourcePath,
+      action === "fund" ? 'include "common/fund.circom";\n' : `${action} reviewed source\n`,
+    );
     const r1cs = write(stageBuild, `${spec.source}.r1cs`, `${action} reviewed constraint system\n`);
     const wasm = write(
       stageBuild,
@@ -89,6 +97,7 @@ function createFixture() {
     initialManifest.circuits[action] = {
       source: spec.source,
       sourceSha256: sha256File(source),
+      includeClosureSha256: circomSourceClosureSha256(root, [sourcePath]),
       r1csSha256: sha256File(r1cs),
       wasmSha256: sha256File(wasm),
     };
@@ -300,6 +309,7 @@ describe("shielded production setup artifacts", function () {
       const item = records.manifest.circuits[action];
       expect(item).to.include({
         source: spec.source,
+        includeClosureSha256: fixture.compiled[action].includeClosureSha256,
         r1csSha256: fixture.compiled[action].r1csSha256,
         zkeySha256: sha256File(fixture.finalized[action].finalZkey),
       });
@@ -631,6 +641,13 @@ describe("shielded production setup artifacts", function () {
     fs.appendFileSync(fixture.compiled.fund.r1cs, "changed constraints\n");
     expect(() => assertShieldedCompilationUnchanged(fixture.compiled)).to.throw(
       "fund shielded R1CS changed during production setup",
+    );
+  });
+
+  it("detects an included source changing after the compilation snapshot", function () {
+    write(fixture.root, sharedSource, "changed template\n");
+    expect(() => assertShieldedCompilationUnchanged(fixture.compiled)).to.throw(
+      "fund shielded compilation includeClosureSha256 does not match",
     );
   });
 

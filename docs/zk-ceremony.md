@@ -239,7 +239,9 @@ development artifacts: `circuits/zk-artifacts-manifest.json` with development st
 `circuits/shielded-development-manifest.json`. Development records attest no ceremony step, so they
 claim no beacon, bind no transcript and are rejected by `npm run release:preflight`; a release needs
 the formal setup. They bind the circuits, keys and toolchain but not the rest of the source tree, so
-other edits keep the keys usable. The informal setup skips the full Phase 1 `powersoftau verify`
+other edits keep the keys usable. Each shielded entry's `includeClosureSha256` pins the entry point
+and every resolved Circom include so artifact checks detect shared source edits before recompilation.
+The informal setup skips the full Phase 1 `powersoftau verify`
 (about two hours for the pinned pTau beacon), every `zkey verify` and the clean Git working tree
 requirement; the pTau SHA-256 pin, staged proof checks and post-install checks still run.
 `--informal` cannot be combined with `--rotate` or `--shielded-release-criteria`, and it refuses to

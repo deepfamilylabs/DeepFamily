@@ -23,6 +23,9 @@ template ShieldedIdentityCounterUpdate() {
 
     component suite = AtomicSuiteCommitment();
     suite.suiteId <== suiteId;
+    component suiteZero = IsZero();
+    suiteZero.in <== suiteId;
+    suiteZero.out === 0;
     component identity = IdentityCommitmentCore();
     identity.nameField <== nameField;
     identity.derivedSecretField <== derivedSecretField;

@@ -7,13 +7,15 @@ import test from "node:test";
 import { circomIncludeArguments } from "../../scripts/lib/circomToolchain.mjs";
 import { shieldedCircuitSource } from "../../scripts/lib/zkCircuitSelection.mjs";
 import { WitnessCalculatorBuilder } from "circom_runtime";
-import { poseidon2 } from "poseidon-lite";
+import { poseidon2, poseidon3 } from "poseidon-lite";
 import {
   buildShieldedIdentityAuthorizationState,
+  computeShieldedReceiveRecipientBinding,
   createShieldedReceiveDiversifier,
   deriveShieldedReceivePublicKey,
   prepareReceivePresentationWitness,
   prepareShieldedReceivePresentation,
+  SHIELDED_FUND_RECEIVE_BINDING_DOMAIN,
   SHIELDED_RECEIVE_PROOF_LIFETIME,
 } from "@deepfamily/protocol-core";
 import { assertConstraintViolation } from "./constraint_assertions.mjs";
@@ -89,7 +91,7 @@ function fixture(kind, { counter = 3n, keyMode = 0n, entries } = {}) {
     [...flattened.commonInputs, ...flattened.publicInputs].map(BigInt),
     publicSignals,
   );
-  return { witness: flattened.witness, publicSignals };
+  return { credential, witness: flattened.witness, publicSignals };
 }
 
 test("linked receive presentations preserve credential prefixes and complete operation constraints", async (t) => {
@@ -174,6 +176,25 @@ test("linked receive presentations preserve credential prefixes and complete ope
         }
       },
     );
+
+    await t.test("Fund requires a nonzero credential identity even with a matching binding", async () => {
+      const { credential, witness } = fixture("fund");
+      const recipientBinding = computeShieldedReceiveRecipientBinding({
+        ...credential,
+        salt: witness.salt,
+      });
+      const bindIdentity = (identity) =>
+        String(poseidon3([SHIELDED_FUND_RECEIVE_BINDING_DOMAIN, recipientBinding, identity]));
+      assert.equal(bindIdentity(credential.identityCommitment), witness.binding);
+      const credentialPublicSignals = [...witness.credentialPublicSignals];
+      credentialPublicSignals[3] = "0";
+      await assertConstraintViolation(() =>
+        calculators.fund.calculateWitness(
+          { ...witness, credentialPublicSignals, binding: bindIdentity(0n) },
+          1,
+        ),
+      );
+    });
 
     await t.test("a deadline may pass the code's expiry only when asOf precedes it", async () => {
       for (const [kind, calc] of Object.entries(calculators)) {

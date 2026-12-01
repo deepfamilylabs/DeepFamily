@@ -77,11 +77,7 @@ template ShieldedPrivatePolicy() {
     signal input periodDays;
     signal output commitment;
 
-    component rootNotZero = IsZero();
-    rootNotZero.in <== rootIdentityCommitment;
-    rootNotZero.out === 0;
-    component versionBits = Num2Bits(64);
-    versionBits.in <== rootVersionIndex;
+    // ShieldedDirectChildCurrent checks the selected root and its version in Fund.
     component rateBits = Num2Bits(128);
     rateBits.in <== rate;
     component rateNotZero = IsZero();

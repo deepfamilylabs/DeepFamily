@@ -12,8 +12,7 @@ import {
   getShieldedIdentityAuthorizationWitness,
   prepareShieldedIdentityCounterAuthorization,
 } from "@deepfamily/protocol-core";
-import { buildLineageFixture } from "./generate_lineage_fixture.mjs";
-import { buildShieldedClaimFixture } from "./generate_shielded_claim_input.mjs";
+import { buildLineageFixture, computeFixtureIdentityCommitment } from "./generate_lineage_fixture.mjs";
 import { assertConstraintViolation } from "./constraint_assertions.mjs";
 
 const root = path.resolve(import.meta.dirname, "../..");
@@ -42,7 +41,7 @@ test("owner counter authorization proves identity, scope and exact increments wi
     const calc = await WitnessCalculatorBuilder(fs.readFileSync(wasm), { singleThread: true });
     const lineage = buildLineageFixture().witness;
     const identity = {
-      identityCommitment: buildShieldedClaimFixture().heirIdentityCommitment,
+      identityCommitment: computeFixtureIdentityCommitment(lineage),
       derivedSecretField: lineage.derivedSecretField,
       chainId: 31337n,
       authorizationStateAddress: "0x1111111111111111111111111111111111111111",
@@ -85,6 +84,20 @@ test("owner counter authorization proves identity, scope and exact increments wi
         },
       );
     }
+    await t.test("requires a nonzero uint32 suite even with a matching alias", async () => {
+      const withSuite = (suiteId) => {
+        const witness = { ...privateIdentity, suiteId: String(suiteId) };
+        const authorization = prepareShieldedIdentityCounterAuthorization({
+          ...identity,
+          identityCommitment: computeFixtureIdentityCommitment(witness),
+          authorizationCounter: 0n,
+        });
+        return { ...witness, ...authorization.witness };
+      };
+      await calc.calculateWitness(withSuite((1n << 32n) - 1n), 1);
+      await assertConstraintViolation(() => calc.calculateWitness(withSuite(0n), 1));
+      await assertConstraintViolation(() => calc.calculateWitness(withSuite(1n << 32n), 1));
+    });
     const authorization = prepareShieldedIdentityCounterAuthorization({
       ...identity,
       authorizationCounter: 0n,

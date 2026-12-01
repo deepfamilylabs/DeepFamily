@@ -161,9 +161,6 @@ template ShieldedFund() {
     keyCommitment.inputs[1] <== allocationKey;
     initial * (keyCommitment.out - allocationKeyCommitment) === 0;
 
-    component heirNotZero = IsZero();
-    heirNotZero.in <== heirIdentityCommitment;
-    heirNotZero.out === 0;
     component ownerNotZero = IsZero();
     ownerNotZero.in <== heirOwnerCommitment;
     (1 - budgetKind) * ownerNotZero.out === 0;
@@ -262,8 +259,6 @@ template ShieldedFund() {
     // shares one period index sequence. The new periods follow the template's remaining
     // periods; an initial funding has none. Claimed periods and other refills are not
     // visible here, so a refill bound can only under-count.
-    component eligibleFromBits = Num2Bits(64);
-    eligibleFromBits.in <== eligibleFrom;
     signal fundedPeriods <== oldBudgetRemainingPeriods + budgetPeriods;
     signal lastMaturity <== eligibleFrom + fundedPeriods * (periodDays * 86400);
     component lastMaturityBits = Num2Bits(64);

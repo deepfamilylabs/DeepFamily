@@ -5,11 +5,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+import { circomSourceClosureSha256 } from "../scripts/lib/circomSourceClosure.mjs";
 import { loadCandidateArtifacts } from "../scripts/lib/shieldedArtifacts.mjs";
 import { SHIELDED_SETUP_CIRCUITS } from "../scripts/lib/shieldedProductionSetup.mjs";
 import { ensureZkArtifacts } from "../scripts/ensure-zk-artifacts.mjs";
 
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
+const claimIdentitySource = "circuits/lib/identity.circom";
 
 function writeFixture(root, { production = false } = {}) {
   const manifest = {
@@ -27,8 +29,18 @@ function writeFixture(root, { production = false } = {}) {
     fs.writeFileSync(absolute, content);
     return sha256(content);
   };
+  write(claimIdentitySource, "identity template");
+  write(
+    "circuits/shielded/common/claim.circom",
+    '// include "ignored.circom";\ninclude /* shared identity */ "../../lib/identity.circom";\n',
+  );
   for (const [action, spec] of Object.entries(SHIELDED_SETUP_CIRCUITS)) {
     const { source, verifierContractName: contractName, verifierPath } = spec;
+    const sourcePath = shieldedCircuitSource(source);
+    const sourceSha256 = write(
+      sourcePath,
+      action === "claim" ? 'include "common/claim.circom";\n' : `source-${action}`,
+    );
     const vkey = JSON.stringify({ nPublic: spec.publicSignals });
     const verifierSha256 =
       verifierPath && write(verifierPath, `contract ${contractName} { /* ${action} */ }`);
@@ -36,7 +48,8 @@ function writeFixture(root, { production = false } = {}) {
     manifest.circuits[action] = {
       source,
       publicSignals: spec.publicSignals,
-      sourceSha256: write(shieldedCircuitSource(source), `source-${action}`),
+      sourceSha256,
+      ...(!production && { includeClosureSha256: circomSourceClosureSha256(root, [sourcePath]) }),
       r1csSha256: write(`zk-artifacts/shielded/${source}.r1cs`, `r1cs-${action}`),
       wasmSha256: write(`zk-artifacts/shielded/${source}_js/${source}.wasm`, `wasm-${action}`),
       zkeySha256: write(`frontend/public/zk/shielded/${source}_final.zkey`, `zkey-${action}`),
@@ -76,6 +89,21 @@ describe("current public shielded artifacts", function () {
       assert.throws(
         () => loadCandidateArtifacts({ root, ...options }),
         /claim verifier SHA-256 mismatch/,
+      );
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("rejects a changed transitive include with the original candidate artifacts in place", function () {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "shielded-candidate-includes-"));
+    try {
+      const options = writeFixture(root);
+      loadCandidateArtifacts({ root, ...options });
+      fs.appendFileSync(path.join(root, claimIdentitySource), "\nchanged");
+      assert.throws(
+        () => loadCandidateArtifacts({ root, ...options }),
+        /claim development includeClosureSha256 does not match/,
       );
     } finally {
       fs.rmSync(root, { recursive: true, force: true });

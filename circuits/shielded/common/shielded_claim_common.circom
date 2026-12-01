@@ -123,11 +123,12 @@ template ShieldedClaim(LINEAGE_DEPTH) {
     component enrollmentCommitmentNotZero = IsZero();
     enrollmentCommitmentNotZero.in <== enrollmentCommitmentInput;
     enrollmentCommitmentNotZero.out === 0;
-    component rootVersionBits = Num2Bits(64);
-    rootVersionBits.in <== rootVersionIndex;
 
     component suite = AtomicSuiteCommitment();
     suite.suiteId <== suiteId;
+    component suiteZero = IsZero();
+    suiteZero.in <== suiteId;
+    suiteZero.out === 0;
     component heir = IdentityCommitmentCore();
     heir.nameField <== nameField;
     heir.derivedSecretField <== derivedSecretField;
@@ -221,7 +222,9 @@ template ShieldedClaim(LINEAGE_DEPTH) {
     component legacyOwnerSecret = Poseidon(2);
     legacyOwnerSecret.inputs[0] <== 1012;
     legacyOwnerSecret.inputs[1] <== derivedSecretField;
-    (1 - keyMode) * (ownerSecret - legacyOwnerSecret.out) === 0;
+    component identityKeyed = IsZero();
+    identityKeyed.in <== ownerSecret - legacyOwnerSecret.out;
+    identityKeyed.out === 1 - keyMode;
     component ownerSecretNonzero = IsZero();
     ownerSecretNonzero.in <== ownerSecret;
     ownerSecretNonzero.out === 0;

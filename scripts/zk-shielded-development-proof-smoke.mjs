@@ -13,6 +13,7 @@ import { buildShieldedFundingFixtures } from "../circuits/test/generate_shielded
 import { SHIELDED_CIRCUITS, shieldedCircuitSource } from "./lib/zkCircuitSelection.mjs";
 import { SHIELDED_DEPLOYMENT_CIRCUITS } from "./lib/zkDeploymentCatalog.mjs";
 import { SHIELDED_SETUP_CIRCUITS } from "./lib/shieldedProductionSetup.mjs";
+import { assertCircomIncludeClosure } from "./lib/circomSourceClosure.mjs";
 
 const root = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 const artifacts = path.join(root, "zk-artifacts", "shielded");
@@ -89,6 +90,12 @@ export function verifyDevelopmentArtifacts(actions = Object.keys(SHIELDED_CIRCUI
         throw new Error(`${action} development artifacts changed after setup`);
       }
     }
+    assertCircomIncludeClosure(
+      root,
+      shieldedCircuitSource(source),
+      item.includeClosureSha256,
+      `${action} development`,
+    );
   }
   return manifest;
 }

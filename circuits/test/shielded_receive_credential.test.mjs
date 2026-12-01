@@ -5,7 +5,6 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { WitnessCalculatorBuilder } from "circom_runtime";
-import { poseidon4 } from "poseidon-lite";
 import {
   SNARK_SCALAR_FIELD,
   buildShieldedReceiveCredentialPublicSignals,
@@ -23,6 +22,7 @@ import {
 import { circomIncludeArguments } from "../../scripts/lib/circomToolchain.mjs";
 import { shieldedCircuitSource } from "../../scripts/lib/zkCircuitSelection.mjs";
 import { assertConstraintViolation } from "./constraint_assertions.mjs";
+import { computeFixtureIdentityCommitment } from "./generate_lineage_fixture.mjs";
 
 const root = path.resolve(import.meta.dirname, "../..");
 const material = computeIdentityFromDerivedSecret({
@@ -38,13 +38,6 @@ const material = computeIdentityFromDerivedSecret({
   derivedSecretField: 123456789n,
 });
 const keys = deriveShieldedHeirKeyMaterial(material.derivedSecretField);
-// The circuit's identity commitment for any suite ID, including IDs the SDK does not support.
-function identityCommitmentWithSuite(suiteId) {
-  const suite = poseidon4([1000n, suiteId, 0n, 0n]);
-  const nameSecret = poseidon4([1001n, material.nameField, material.derivedSecretField, suite]);
-  return poseidon4([1002n, nameSecret, material.packedBirthGenderField, suite]);
-}
-
 async function fixture(purpose, keyMode, diversifier) {
   const spendingSecret = keyMode === 0 ? keys.ownerSecret : 37n;
   const viewingKey =
@@ -166,14 +159,17 @@ test("credential issuers bind diversified VALUE owners and fixed budget owners i
         await assertConstraintViolation(() =>
           calc.calculateWitness({ ...independent.witness, keyMode: 0 }, 1),
         );
+        await assertConstraintViolation(() =>
+          calc.calculateWitness({ ...independent.witness, identityCommitment: "0" }, 1),
+        );
       });
       await t.test(`${purpose}: nonzero uint32 suites and a separate mode-1 secret`, async () => {
-        assert.equal(identityCommitmentWithSuite(1n), material.identityCommitment);
         const independent = (await fixture(purpose, 1, 4)).witness;
+        assert.equal(computeFixtureIdentityCommitment(independent), material.identityCommitment);
         const withSuite = (suiteId) => ({
           ...independent,
           suiteId: String(suiteId),
-          identityCommitment: String(identityCommitmentWithSuite(suiteId)),
+          identityCommitment: String(computeFixtureIdentityCommitment({ ...independent, suiteId })),
         });
         // Registration requires a nonzero uint32 suite; issuance accepts the same range.
         await calc.calculateWitness(withSuite(0xffff_ffffn), 1);

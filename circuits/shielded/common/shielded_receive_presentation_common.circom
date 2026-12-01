@@ -236,6 +236,9 @@ template ShieldedReceivePresentation(KIND) {
     bindingThird.inputs[1] <== viewHi;
     bindingThird.inputs[2] <== salt;
     if (KIND == 2) {
+        component identityZero = IsZero();
+        identityZero.in <== credentialPublicSignals[3];
+        identityZero.out === 0;
         component fundBinding = Poseidon(3);
         fundBinding.inputs[0] <== 202610220102;
         fundBinding.inputs[1] <== bindingThird.out;

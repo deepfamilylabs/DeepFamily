@@ -5,6 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { SHIELDED_SETUP_CIRCUITS } from "./shieldedProductionSetup.mjs";
+import { assertCircomIncludeClosure } from "./circomSourceClosure.mjs";
 
 const DEFAULT_ROOT = path.resolve(fileURLToPath(new URL("../..", import.meta.url)));
 const SHA256 = /^[0-9a-f]{64}$/;
@@ -98,7 +99,16 @@ export function loadCandidateArtifacts({
         development ? item.solidityVerifierSha256 : item.verifierSha256,
         `${action} verifier`,
       );
-    checkedHash(root, shieldedCircuitSource(source), item.sourceSha256, `${action} source`);
+    const sourcePath = shieldedCircuitSource(source);
+    checkedHash(root, sourcePath, item.sourceSha256, `${action} source`);
+    if (development) {
+      assertCircomIncludeClosure(
+        root,
+        sourcePath,
+        item.includeClosureSha256,
+        `${action} development`,
+      );
+    }
     const r1cs = checkedHash(
       root,
       `zk-artifacts/shielded/${source}.r1cs`,

@@ -1,7 +1,7 @@
 // Isolated fixture for shielded_claim_64.circom. It deliberately does not modify
 // the reviewed production ZK artifact manifest or verifier assets.
 import { poseidon2, poseidon3, poseidon4, poseidon5, poseidon7, poseidon8 } from "poseidon-lite";
-import { buildLineageFixture } from "./generate_lineage_fixture.mjs";
+import { buildLineageFixture, computeFixtureIdentityCommitment } from "./generate_lineage_fixture.mjs";
 import {
   shieldedFixtureBudgetPurpose,
   shieldedFixtureViewingKey,
@@ -52,16 +52,7 @@ export function buildShieldedClaimFixture({
       ? lineage.motherIdentityCommitment
       : lineage.fatherIdentityCommitment,
   );
-  const heirIdentityCommitment = poseidon4([
-    1002n,
-    poseidon4([1001n, BigInt(lineage.nameField), derivedSecret, poseidon4([1000n, 1n, 0n, 0n])]),
-    BigInt(lineage.birthYear) * 33554432n +
-      BigInt(lineage.birthMonth) * 131072n +
-      BigInt(lineage.birthDay) * 512n +
-      BigInt(lineage.gender) * 2n +
-      BigInt(lineage.isBirthBC),
-    poseidon4([1000n, 1n, 0n, 0n]),
-  ]);
+  const heirIdentityCommitment = computeFixtureIdentityCommitment(lineage);
   const rate = 100n;
   const remainingPeriodCount = BigInt(remainingPeriods);
   const remaining = rate * remainingPeriodCount;

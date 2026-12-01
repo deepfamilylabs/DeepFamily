@@ -22,6 +22,7 @@ import {
   computeShieldedPolicyCommitment,
   deriveShieldedHeirKeyMaterial,
 } from "@deepfamily/protocol-core";
+import { buildLineageFixture } from "./generate_lineage_fixture.mjs";
 import { buildShieldedClaimFixture } from "./generate_shielded_claim_input.mjs";
 import { assertConstraintViolation } from "./constraint_assertions.mjs";
 import {
@@ -131,6 +132,14 @@ test("shielded claim constraints", async (t) => {
       },
     );
 
+    await t.test("claim requires a nonzero uint32 suite with matching commitments", async () => {
+      const withSuite = (suiteId) =>
+        buildShieldedClaimFixture({ lineage: buildLineageFixture({ suiteId }).witness }).witness;
+      await valid(withSuite((1n << 32n) - 1n));
+      await invalid(withSuite(0n));
+      await invalid(withSuite(1n << 32n));
+    });
+
     await t.test("claims enforce chain and pool domains", async () => {
       for (const budgetKind of [0, 1]) {
         const base = buildShieldedClaimFixture({ budgetKind });
@@ -233,6 +242,9 @@ test("shielded claim constraints", async (t) => {
           legacy.witness.periodNullifiers.slice(0, 2),
         );
         await invalid({ ...independent.witness, ownerSecret: legacy.ownerSecret.toString() });
+        await invalid(
+          buildShieldedClaimFixture({ keyMode: 1, ownerSecret: legacy.ownerSecret }).witness,
+        );
         await invalid({ ...independent.witness, keyMode: "0" });
         await invalid(buildShieldedClaimFixture({ budgetKind: 1, keyMode: 1 }).witness);
       },

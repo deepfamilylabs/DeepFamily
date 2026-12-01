@@ -1,5 +1,6 @@
 // Shared lineage fixture for shielded circuit tests, built from live lineage
 // commitments and LeanIMT paths.
+import { poseidon4 } from "poseidon-lite";
 import {
   buildLineageMerkleProof,
   computeIdentityFromDerivedSecret,
@@ -19,10 +20,30 @@ const HEIR_VERSION_INDEX = 2n;
 const ENDORSER = "0x1111111111111111111111111111111111111111";
 const WRITTEN_AT = 1760000000n;
 
+// The circuit's commitment over raw witness fields supports testing suite boundaries
+// beyond the IDs supported by the SDK.
+export function computeFixtureIdentityCommitment(witness) {
+  const suite = poseidon4([1000n, BigInt(witness.suiteId), 0n, 0n]);
+  const nameSecret = poseidon4([
+    1001n,
+    BigInt(witness.nameField),
+    BigInt(witness.derivedSecretField),
+    suite,
+  ]);
+  const birthGender =
+    BigInt(witness.birthYear) * 33554432n +
+    BigInt(witness.birthMonth) * 131072n +
+    BigInt(witness.birthDay) * 512n +
+    BigInt(witness.gender) * 2n +
+    BigInt(witness.isBirthBC);
+  return poseidon4([1002n, nameSecret, birthGender, suite]);
+}
+
 export function buildLineageFixture({
   heirNames = ["First Heir"],
   heirIndex = 0,
   rootIsMother = false,
+  suiteId = 1n,
 } = {}) {
   const identityFields = {
     gender: 2,
@@ -43,9 +64,14 @@ export function buildLineageFixture({
     fatherIdentityCommitment: ROOT_IDENTITY_COMMITMENT,
     motherIdentityCommitment: SPOUSE_IDENTITY_COMMITMENT,
   });
-  const leaves = heirs.map(({ identityCommitment }) =>
+  const leaves = heirs.map(({ nameField, derivedSecretField }) =>
     computeLineageEndorsementLeaf({
-      identityCommitment,
+      identityCommitment: computeFixtureIdentityCommitment({
+        ...identityFields,
+        nameField,
+        derivedSecretField,
+        suiteId,
+      }),
       parentsDigest,
       versionIndex: HEIR_VERSION_INDEX,
       endorser: ENDORSER,
@@ -79,7 +105,7 @@ export function buildLineageFixture({
       birthMonth: decimal(identityFields.birthMonth),
       birthDay: decimal(identityFields.birthDay),
       gender: decimal(identityFields.gender),
-      suiteId: "1",
+      suiteId: decimal(suiteId),
       versionIndex: decimal(HEIR_VERSION_INDEX),
       fatherIdentityCommitment: decimal(ROOT_IDENTITY_COMMITMENT),
       motherIdentityCommitment: decimal(SPOUSE_IDENTITY_COMMITMENT),

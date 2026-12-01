@@ -12,6 +12,7 @@ import {
   CIRCOM_VERSION,
 } from "./lib/circomToolchain.mjs";
 import { buildSnarkjsCommand, resolveSnarkjsCliPath } from "./lib/snarkjsToolchain.mjs";
+import { assertCircomIncludeClosure } from "./lib/circomSourceClosure.mjs";
 import { PRODUCTION_PTAU_SHA256, resolveProductionPtauPath } from "./lib/productionPtau.mjs";
 import {
   SHIELDED_PRODUCTION_MANIFEST_PATH,
@@ -248,6 +249,12 @@ export function checkShieldedDevelopmentArtifacts({
         requireFile(file, `${action} development ${field}`);
         assertHash(file, expectedHash, `${action} development ${field}`);
       }
+      assertCircomIncludeClosure(
+        root,
+        paths.sourceSha256,
+        item.includeClosureSha256,
+        `${action} development`,
+      );
       assertSameFile(
         path.join(root, paths.wasmSha256),
         path.join(root, `${browser}.wasm`),

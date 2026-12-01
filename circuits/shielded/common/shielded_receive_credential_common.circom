@@ -46,6 +46,9 @@ template ShieldedReceiveCredential(KIND) {
     identity.birthDay <== birthDay;
     identity.gender <== gender;
     identity.suiteCommitment <== suite.suiteCommitment;
+    component identityZero = IsZero();
+    identityZero.in <== identityCommitment;
+    identityZero.out === 0;
     identity.identityCommitment === identityCommitment;
 
     component secretNonzero = IsZero();

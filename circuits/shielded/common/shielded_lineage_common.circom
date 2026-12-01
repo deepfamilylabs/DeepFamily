@@ -39,6 +39,10 @@ template ShieldedDirectChildCurrent(DEPTH) {
     component heirNotZero = IsZero();
     heirNotZero.in <== heirIdentityCommitment;
     heirNotZero.out === 0;
+    component rootVersionBits = Num2Bits(64);
+    rootVersionBits.in <== rootVersionIndex;
+    component heirVersionBits = Num2Bits(64);
+    heirVersionBits.in <== heirVersionIndex;
     component endorserBits = Num2Bits(160);
     endorserBits.in <== endorser;
     component writtenAtBits = Num2Bits(64);

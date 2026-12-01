@@ -147,6 +147,15 @@ component main = ShieldedDirectChildCurrent(64);
         await valid(lineageWitness({ writtenAt: MAX_UINT64, endorser: MAX_UINT160 }));
       },
     );
+    await t.test("both version indices are uint64 even with matching leaves", async () => {
+      await valid(lineageWitness({ rootVersionIndex: 0n, heirVersionIndex: 0n }));
+      await valid(
+        lineageWitness({ rootVersionIndex: MAX_UINT64, heirVersionIndex: MAX_UINT64 }),
+      );
+      for (const version of ["rootVersionIndex", "heirVersionIndex"]) {
+        await invalid(lineageWitness({ [version]: MAX_UINT64 + 1n }));
+      }
+    });
     for (const [label, overrides] of [
       ["endorser above uint160", { endorser: MAX_UINT160 + 1n }],
       ["negative endorser", { endorser: -1n }],

@@ -7,33 +7,37 @@
     "receiveCredential": {
       "source": "shielded_receive_credential",
       "sourceSha256": "e2ec2ba820ba05dfcfbfbb265dd1b3073978c12f5fd52ecd715f5a7559330739",
-      "r1csSha256": "552e356b85bd9711571fff9674730473527fd129ba1df14f82d80658d3c6b3e0",
-      "wasmSha256": "6cc8fd035d6656582b1f0410fb06773c6890755ab5c8d1809d77a3bd382c438e",
-      "zkeySha256": "2234be7273c36b7de81dc44e648c4d687a1a884b1905daeb0d1b2ee3a7a645f1",
-      "verificationKeySha256": "557edc9f470d3e04d46198815d8c6c269c1167195d332c61d5c40859be4b3be5"
+      "includeClosureSha256": "fb532c3f8bf77c47ce812b705924b9c7864d9793e6b0af43a0a64408415f236d",
+      "r1csSha256": "8c63145008e9a9faae5438c9a4401a669fa333d5d77aff7e30bb57693f4520cf",
+      "wasmSha256": "862e58604ac6ac2ac70ce797ef8ecf6a8657b5cd9e00493992d23d2f96e91bf6",
+      "zkeySha256": "0d18200fe983837e1397c9d3176e0c71165361faef4def1dc0e82ea90b75dde8",
+      "verificationKeySha256": "fa0416242adec49d88c76807f69d73415d1ceb8d70c82fdadf4c4aee032b7529"
     },
     "fundReceiveCredential": {
       "source": "shielded_fund_receive_credential",
       "sourceSha256": "f296e562c65e77185373524ef62855bb1c22a58a24975b202bc9d9534f3c1f90",
-      "r1csSha256": "3c15888636b701f1584b2b341135af732f174e7186af566035a726b34864678a",
-      "wasmSha256": "b97b75266dc150dfebf48aa6fb1a2895b12ce34adc393cebe3bc3ec858705898",
-      "zkeySha256": "2386a37204f1cf9623cf8387202804c0ef3d00d88dba4850eff1477e349a59c7",
-      "verificationKeySha256": "50a9e5512e82eaa4878936951c7c8f1f955e258b5da4f04acfcfc918d803bb17"
+      "includeClosureSha256": "998c3240a27996e736845ebf251b995cdac99ca0f7a52eecf43f26bdaa061767",
+      "r1csSha256": "99fc53290846cc5ee03bcac0b1f25230039d0c9245a05767475f91388fec0921",
+      "wasmSha256": "4b90b3a1995dbc64c2b48b1beb641d9d926f4e3847450423270bd6e0c881ffbb",
+      "zkeySha256": "9561162ef5b833f22cf4c87011bceaee00f18fbd18aa560aaa0a7873103247df",
+      "verificationKeySha256": "714df8dba550417e5fa32aa8df7406bafb403b30542fb18030901d6968942c45"
     },
     "identityCounterUpdate": {
       "source": "shielded_identity_counter_update",
-      "sourceSha256": "113d28b6c86d6cd1df6b50d87a6e91471f71dd7948a9f65868206ed76941346a",
-      "r1csSha256": "a1fa11e0cb60f5611b1f6f0ab6fa1bb9438fc714ca97100e8c301ee027cada1c",
-      "wasmSha256": "30bf3da0dcb4592e071caf609d293c4474448c2792a51e50bf8ab84682e82819",
-      "zkeySha256": "2a9500e8c02b77fc3ab9c7afbfbf772d93b99cc12e02857ee538696e8098ba38",
-      "verificationKeySha256": "f75a4f3c82e4560edc61af2f1c21b8edb60f72b1a942a877ed5e3de166e4a1fa",
+      "sourceSha256": "e9caaeddbf18d73fae669a642e283efe8d330a4aff85d1270c1bc27f7cab13e8",
+      "includeClosureSha256": "4984f3a74555780343e2d1ea16a0bed629231654dcf2eed4b116dfa4b652eba9",
+      "r1csSha256": "536679b72215e877b6e1242c543d26e58757bbb8ab61c9d1ff0c9a9226f5ed66",
+      "wasmSha256": "d25a9f3352400caa15cddcbdf30d50986dd08f65dd64808711e81adea533a133",
+      "zkeySha256": "7ff3fa1d0f2bd72b07c3f8a00ab1899086e623b26c0c8b6f51216bf489f81509",
+      "verificationKeySha256": "4646d3e63aad5c33c7f16e236668ff63328c0f0022d1860a423285e9a81ba2f0",
       "verifierPath": "contracts/verifiers/ShieldedIdentityCounterUpdateVerifier.sol",
       "verifierContractName": "ShieldedIdentityCounterUpdateVerifier",
-      "solidityVerifierSha256": "cb8b78e5a849688e6ca2463e7e99191d0dd810ad8649fda6c6dd4c856c9d554d"
+      "solidityVerifierSha256": "36fb51d5e17b41ad630d1e4772afeb66a80cd086410b9f634ee755faa8f7698e"
     },
     "shield": {
       "source": "shielded_shield",
       "sourceSha256": "f7bfa47f1ced9a9b5418d05e28869849cee1319eacda2c920634326aa7e5f440",
+      "includeClosureSha256": "f0642d474d5179853cb61f98e1863234cf0e7a82ed747862184eb817c5b760b1",
       "r1csSha256": "b7e8bf6bd7e5da98641dfe699d13f7fdf1fdcb193864e89ebacbf49e5ce2aa21",
       "wasmSha256": "e3ad4677240620588651289a6da0797121fe6117f6b4ce3f5e2a8a66a8faacfa",
       "zkeySha256": "b5a94ac619fdbcf91eee3e6584d066bf4e5364ce7bf0f65f2623ffcde6838e97",
@@ -44,29 +48,32 @@
     },
     "fund": {
       "source": "shielded_fund",
-      "sourceSha256": "a6015c37a90be323c8878c8e0987af08a19634531c8e69f8375b1ab4a811b1cd",
-      "r1csSha256": "b5e21228da3dfcd4a8b443662b2409821ada56b154937e13820a4fc84bd7a046",
-      "wasmSha256": "62643e6a41808c23c1f03e538d950cb950495e6e83072bbb613d8aedb350fcfa",
-      "zkeySha256": "abf4d69c4c698bc94680ca6130b726c525fccaf9dc871d37269cd507db3ddc62",
-      "verificationKeySha256": "e26a5cbc0c8900e6dec31901b461ff28d9309f57f97895fd58ff8a872daed8cf",
+      "sourceSha256": "2e1a7c65afb6ffdb5c9d253a106b68b2d7a3829685d43eacb6421e1e02c817b1",
+      "includeClosureSha256": "a5d31e83ed8b9637028847b783c43b0df36fd420d35bbd593b04f8d2b87449ed",
+      "r1csSha256": "253ff83c77ed2c6407da46c6a49e1142744abec65c9a4f324fa850a258fe7df7",
+      "wasmSha256": "2e0145ac11cc0515b936f32c7db42de9db7130c582b7564e44047746e1d32d85",
+      "zkeySha256": "d38bb2d2c3ab54521be84dc9324c018b198a49b73f6e63f130010ef47711b921",
+      "verificationKeySha256": "fd1f2a28e61903045ce66a0b03d4d9f3e5c07aa19633a8b92802c5e2ea3ed555",
       "verifierPath": "contracts/verifiers/ShieldedFundVerifier.sol",
       "verifierContractName": "ShieldedFundVerifier",
-      "solidityVerifierSha256": "dc0560029ccc4170432b44f495f728e60933fc7383ed1d05caf318a08232ebb2"
+      "solidityVerifierSha256": "da8b236ecdab48c775d4f13d0527726f08b99e08b2da0f7a67d822fc0245e5e8"
     },
     "claim": {
       "source": "shielded_claim_64",
       "sourceSha256": "60ef9b6189aa784e374ccaf9396da1d9a606a2cdc89555304f9cbf3ab3156b45",
-      "r1csSha256": "41a02121dc16c4177a8de07111c2c2cb9c4bf88e09e04d5d9a4724212c81b945",
-      "wasmSha256": "f4dc773150fd80c9656c8f008815f41021d7cd557cef3cbd9fde67bacebe1b3d",
-      "zkeySha256": "3342b8a3df08ccbaf641ba3bfc2bd2f29b81c66590fbeff142a0c24018cd0202",
-      "verificationKeySha256": "b45d187449e215697d8a7d9a8edfe867c231d0188b8076e615495b7a6190bc04",
+      "includeClosureSha256": "d5d4f9832cc8b7daf8580491a76b5a96b40a6dc4c1525a4724961c2adabd2b63",
+      "r1csSha256": "754e949622c421da17e7132d0834fc5f01a013048bfb45dbe2e3b65d5d65234b",
+      "wasmSha256": "273e37083ba2f1f46a19d2bcc3e093228708274b7133285b2e1c1a6322c30187",
+      "zkeySha256": "db50661b98ff37bf08b65da0dd61bc83ea111d97259652fcab363852aa9ca910",
+      "verificationKeySha256": "11318bd570f9a0ca7de183bb97e5f8196e52a1e22bb4fb2ff5418a346966021f",
       "verifierPath": "contracts/verifiers/ShieldedClaim64Verifier.sol",
       "verifierContractName": "ShieldedClaim64Verifier",
-      "solidityVerifierSha256": "f93cf6125f2fec7008b84e685514327755965727d0e653ddbf0964e7f5f96867"
+      "solidityVerifierSha256": "0386d968a4d6bfdca5d1494f51e59849f65775ae118b7cf2839da75fbe6606f6"
     },
     "privateTransfer": {
       "source": "shielded_private_transfer",
       "sourceSha256": "9aa9ecbf004119d30b71efbb9d471b6f728782c1ec366cfe844be127dec36362",
+      "includeClosureSha256": "71ed9fed2c5c466e9eb78fbbf41e59c44e736e8070127b362875aaba1a1d07dd",
       "r1csSha256": "70ef1e92153ede25d3f99c751dcfa817a87706cc8c38af73099abcf62ef1f8b6",
       "wasmSha256": "716a431a34311566230a3493eac48fad407c998f68bb847feeff3213c07e73d5",
       "zkeySha256": "033c2eef58c18f3222be8ac7919da03457df87b32aceb2df116fdf6808e062c8",
@@ -78,6 +85,7 @@
     "unshield": {
       "source": "shielded_unshield",
       "sourceSha256": "5c233e1e786bd9341dcd22824d7997e2eb25c8a176d40ed7e7803489bbdbcb7b",
+      "includeClosureSha256": "6f86720e78f9cc6e78bc17823f96b95eba56b33292cbf991805b8fee36bc1cd5",
       "r1csSha256": "50a8798bbb9fba748a315c05f41aaf144eb4ab961d17b051773025f90fc7a886",
       "wasmSha256": "029422dd6f79ca4395a01620eedca3a93ceb20fe43c9d5ddf5e1cba095da0ea5",
       "zkeySha256": "ab54f9ee456834e05401ff8988ce2be54cec3bb9041b4843f00024722dd98508",
@@ -89,33 +97,37 @@
     "receivePresentation": {
       "source": "shielded_receive_presentation",
       "sourceSha256": "34a1e99448aba8aaa436a6bedc8567405def9818ea32c733b122c4e21e081ac4",
+      "includeClosureSha256": "9874117f7efc05c60fa1c2a94e1d923bb0b7664dd19f2c5361745b3feddac3a2",
       "r1csSha256": "b559865d34e880aa283d15828e64fa46b308d8cb10cb4e5f59d48560332ec3aa",
-      "wasmSha256": "33fd83c76a2164a4fafe287406c89ee2282f95bde8fdf07e08c9191bb21b456f",
+      "wasmSha256": "0edab7ca12dc1434dc06f55f7195809a7856684ea7f797eb627e28a3849f2d52",
       "zkeySha256": "a7c7cd817a05f940533d7c3958eeacd3a68f032e6716812c100e46789fb226fd",
       "verificationKeySha256": "3249a21041abd03255f0d67ed73d392454c2d5d2db41fa1f84f99910f21ecf05"
     },
     "fundReceivePresentation": {
       "source": "shielded_fund_receive_presentation",
       "sourceSha256": "b3123e108dcc6223be69806e31aacbf3e6e44ad38609f76e2a7200a0ec6cac9e",
-      "r1csSha256": "73f63e44af694dab0e4aaa129e8582bb378e132c9b0c4ebab79cee28831b9850",
-      "wasmSha256": "01c1eefcffdd2cbcae75b07c8ffae53b9e36ad54a195037557136a658ab5e978",
-      "zkeySha256": "7f88be8828d2c81551a0774f1b622caf68dc39589babc18dcc9c8d228971a30e",
-      "verificationKeySha256": "51ab3249477c6f841bed8fde8484553aa4d79b2655189442609bd1c5e96dd123"
+      "includeClosureSha256": "cce6efce2f04a2878565e044c8d493312b61cb7941699ecbbb1dbe36c51abcc1",
+      "r1csSha256": "e0dc1b3a1fe13dd0d930e788e0d07d1dbeeb9fddfae0c2f25c1088d6c8382785",
+      "wasmSha256": "ea51469721305951e14cf3a8605d113dba7c7cbcec2f5564de16499de56f7833",
+      "zkeySha256": "2dfaba12c0b64991293015a9024ac288624cd38257fa3cf0c29c50b7f25e8fa8",
+      "verificationKeySha256": "6820c397bda685be7c199992e6abf74cfbbd4afacd1503ca9fd580da679b223e"
     },
     "claim32": {
       "source": "shielded_claim_32",
       "sourceSha256": "4d6cd3bc37fd5d09c5ab8c5a68c50d16b84f1c6d805b8f2975bd8abd1176a57f",
-      "r1csSha256": "1805f326e91b2343dfb09b7f6e05e302008532f4331ded17d3702170d32e4fc8",
-      "wasmSha256": "36fcd6dcade03077b169e53c693091cdfc4b6fb1aff13a2eb3d4e72f9a996627",
-      "zkeySha256": "ca2e02ca82ad89421b57e9e1b3f29dbfcaf5a9056a406a0bff41da36f773abc4",
-      "verificationKeySha256": "71305e5a7c0a3adf83d25a35e8aead3dbef67a25eac2a2d133be51569d3c206e",
+      "includeClosureSha256": "dd023bfecd0a230e999501d9bd1eca6c2c6301eb81ab001f062cde47dc3dd4fa",
+      "r1csSha256": "29a2e6a7c9f1dd1b7836d86a38a5404665dab0a1804b6e526a9430443ea29fc0",
+      "wasmSha256": "1ed001ec83835d996aee64c12357910da0ecb8a149fe0cd82e5a95dbf8c0748c",
+      "zkeySha256": "f38b33694e9e9b73d45c7d4ae97d2071301c960820de397673812f3bd89536e8",
+      "verificationKeySha256": "df90a7fcf000af09a5847a91bc4e17bfa3f40d65da25b93f376577b9720a8882",
       "verifierPath": "contracts/verifiers/ShieldedClaim32Verifier.sol",
       "verifierContractName": "ShieldedClaim32Verifier",
-      "solidityVerifierSha256": "f12ab7034e23afed5f29555847e35ea5e0a899d12478537abacfa7cdd3e3991b"
+      "solidityVerifierSha256": "83054c5054ec8dd02c382d0b2866eb90a0170cc28da61587265de6402ff04c75"
     },
     "privateTransfer4": {
       "source": "shielded_private_transfer_4",
       "sourceSha256": "a108f419a8dd9efaa1c5722884d46e466dc71957b5019362abfb64f679d80414",
+      "includeClosureSha256": "e428e4b953e299c2ef58fd1b04b136253408f49d35745722f6d45de7bfdede71",
       "r1csSha256": "15ffa8ee3f7512dfb325d455a80418796884cc70cc40c078f040cbcb80b8c314",
       "wasmSha256": "83418b8d438624efd7833e36e06516f228ccbe512371dedc7d695be176aa187a",
       "zkeySha256": "96f4dbd186d1c65493664310fd55dff7f37d23fc6dc8e2aadef8d02e05ba97c1",
@@ -127,6 +139,7 @@
     "unshield4": {
       "source": "shielded_unshield_4",
       "sourceSha256": "3f0db5d1103f39b9fb1a1a39da1a50f1034adc7d82e367f83856ab513f86f715",
+      "includeClosureSha256": "8549c61702dffde333c7392dd6fee96bb31de7dc3d3aff9c7722b7447363bfb2",
       "r1csSha256": "ac8ebb5372079ccc0e4faccb817c8174eacc8d790d0e73608bc3173d3746db03",
       "wasmSha256": "e46015540cbeb675795e0adbbe30b6086bc0e205c3618d7688e141bfa888f74c",
       "zkeySha256": "f6d1c52a1e86c906db3d6d5e27bf302b12df17f8a766d1657ce4ea69ccfb8015",
@@ -138,16 +151,16 @@
   },
   "linkKeys": {
     "path": "frontend/public/zk/shielded/receive-link-keys.json",
-    "sha256": "09042200c5563e93360babc7d91719a0d361e7a92b4138e851f56b26c706f3df",
+    "sha256": "d674cb4d87d0af75d0fbc4274ee54f5315ebdbf5b91f651169074e0836d71f3a",
     "verifierBaseSha256": "01cc96b04fc8272f2e44ea339761c348e6c34b7203486ad02ab123bb7fd69de2",
     "verifiers": {
       "receive": {
         "path": "contracts/verifiers/ReceivePresentationVerifier.sol",
-        "sha256": "f92fb3073b3225df8c7630955974b7702e47d89351f918bd354d9581d2493f09"
+        "sha256": "091bf86d4bfebf91c35bfda2880eab87e8056749364cda8f77495a308a01c045"
       },
       "fund": {
         "path": "contracts/verifiers/FundReceivePresentationVerifier.sol",
-        "sha256": "3c82efa724463bc2fb32a254d40c0a27738bed2033ec61f06f6a990a85ce1a39"
+        "sha256": "9432369ad4078ee6ba80ddc9dad5d23224bb815d2224b24115ce7361a0e78f0e"
       }
     }
   }

@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { SHIELDED_POOL_PUBLIC_INPUTS } from "@deepfamily/protocol-core";
+import { circomSourceClosureSha256 } from "../scripts/lib/circomSourceClosure.mjs";
 import { SHIELDED_CIRCUITS, shieldedCircuitSource } from "../scripts/lib/zkCircuitSelection.mjs";
 import { SHIELDED_SETUP_CIRCUITS } from "../scripts/lib/shieldedProductionSetup.mjs";
 
@@ -61,6 +62,9 @@ async function createFixture(present = Object.keys(SHIELDED_CIRCUITS)) {
         const contents = action + " " + field + "\n";
         item[field] = sha256(contents);
         if (present.includes(action)) write(root, file, contents);
+      }
+      if (present.includes(action)) {
+        item.includeClosureSha256 = circomSourceClosureSha256(root, [files.sourceSha256]);
       }
       manifest.circuits[action] = item;
     }

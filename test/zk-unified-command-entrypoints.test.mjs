@@ -12,12 +12,14 @@ import {
   main as checkZkArtifacts,
 } from "../scripts/check-zk-artifacts.mjs";
 import { verifyAllProductionCeremonies } from "../scripts/zk-ceremony-verify.mjs";
+import { circomSourceClosureSha256 } from "../scripts/lib/circomSourceClosure.mjs";
 import { SHIELDED_CIRCUITS, shieldedCircuitSource } from "../scripts/lib/zkCircuitSelection.mjs";
 import { SHIELDED_SETUP_CIRCUITS } from "../scripts/lib/shieldedProductionSetup.mjs";
 import { PRODUCTION_PTAU_RELATIVE_PATH } from "../scripts/lib/productionPtau.mjs";
 import { hasShieldedSolidityVerifier } from "../scripts/lib/zkCircuitSelection.mjs";
 
 const sha256 = (filePath) => createHash("sha256").update(fs.readFileSync(filePath)).digest("hex");
+const sharedSource = "circuits/lib/claim.circom";
 
 function write(root, relativePath, contents) {
   const absolute = path.join(root, relativePath);
@@ -31,6 +33,7 @@ async function developmentFixture() {
     fs.mkdtempSync(path.join(os.tmpdir(), "deepfamily-unified-zk-check-")),
   );
   write(root, "node_modules/snarkjs/build/cli.cjs", "fixture snarkjs CLI\n");
+  write(root, sharedSource, "claim template\n");
   const ptau = path.join(root, PRODUCTION_PTAU_RELATIVE_PATH);
   fs.mkdirSync(path.dirname(ptau), { recursive: true });
   fs.copyFileSync(
@@ -47,8 +50,13 @@ async function developmentFixture() {
   };
   for (const [action, name] of Object.entries(SHIELDED_CIRCUITS)) {
     const prefix = `zk-artifacts/shielded/${name}`;
+    const source = shieldedCircuitSource(name);
     const files = {
-      sourceSha256: write(root, shieldedCircuitSource(name), `${name} source\n`),
+      sourceSha256: write(
+        root,
+        source,
+        action === "claim" ? 'include "lib/claim.circom";\n' : `${name} source\n`,
+      ),
       r1csSha256: write(root, `${prefix}.r1cs`, `${name} r1cs\n`),
       wasmSha256: write(root, `${prefix}_js/${name}.wasm`, `${name} wasm\n`),
       zkeySha256: write(root, `${prefix}_dev_final.zkey`, `${name} zkey\n`),
@@ -63,6 +71,7 @@ async function developmentFixture() {
     };
     manifest.circuits[action] = {
       source: name,
+      includeClosureSha256: circomSourceClosureSha256(root, [source]),
       ...Object.fromEntries(Object.entries(files).map(([field, file]) => [field, sha256(file)])),
     };
     const browser = `frontend/public/zk/shielded/${name}`;
@@ -184,6 +193,23 @@ describe("unified ZK command entrypoints", function () {
     expect(result).to.deep.equal({ status: "development", circuitCount: 13 });
     // Thirteen Circom verification keys and nine Solidity verifiers for owner updates and money actions.
     expect(fixture.calls).to.have.length(22);
+  });
+
+  it("rejects missing or stale include digests even with matching compiled artifacts", function () {
+    const options = { root: fixture.root, runner: fixture.runner };
+    const claim = fixture.manifest.circuits.claim;
+    const original = claim.includeClosureSha256;
+    delete claim.includeClosureSha256;
+    write(fixture.root, fixture.manifestPath, JSON.stringify(fixture.manifest));
+    expect(() => checkShieldedDevelopmentArtifacts(options)).to.throw(
+      "claim development includeClosureSha256 must be a SHA-256 digest",
+    );
+    claim.includeClosureSha256 = original;
+    write(fixture.root, fixture.manifestPath, JSON.stringify(fixture.manifest));
+    write(fixture.root, sharedSource, "changed claim template\n");
+    expect(() => checkShieldedDevelopmentArtifacts(options)).to.throw(
+      "claim development includeClosureSha256 does not match",
+    );
   });
 
   it("checks development artifacts using an external pinned pTau selected by ZK_PTAU_PATH", function () {

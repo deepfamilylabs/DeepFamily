@@ -9,6 +9,7 @@ import {
   SHIELDED_VALUE_PUBLIC_SIGNAL_COUNTS,
 } from "@deepfamily/protocol-core";
 import { CIRCOM_VERSION, CIRCOM_LINUX_X64_SHA256 } from "./circomToolchain.mjs";
+import { assertCircomIncludeClosure, circomSourceClosureSha256 } from "./circomSourceClosure.mjs";
 import {
   PRODUCTION_PTAU_RELATIVE_PATH,
   PRODUCTION_PTAU_SHA256,
@@ -167,6 +168,7 @@ export function snapshotShieldedCompilation({ root, stageBuild, expectedManifest
   if (typeof fresh !== "boolean" || (fresh && expectedManifest !== undefined)) {
     throw new Error("A fresh shielded compilation snapshot cannot use an existing baseline");
   }
+  root = path.resolve(root);
   if (!fresh) {
     expectedManifest ??= readJson(
       root,
@@ -177,21 +179,28 @@ export function snapshotShieldedCompilation({ root, stageBuild, expectedManifest
   if (!fresh && !sameKeys(expectedManifest.circuits, Object.keys(SHIELDED_SETUP_CIRCUITS))) {
     throw new Error("Shielded compilation baseline must cover all configured circuits");
   }
+  const reviewedFields = fresh ? [] : ["sourceSha256", "r1csSha256", "wasmSha256"];
+  if (!fresh && expectedManifest.schema !== "deepfamily/shielded-production-artifacts@1") {
+    reviewedFields.push("includeClosureSha256");
+  }
   const circuits = {};
   for (const [action, spec] of Object.entries(SHIELDED_SETUP_CIRCUITS)) {
-    const sourcePath = path.join(root, shieldedCircuitSource(spec.source));
+    const source = shieldedCircuitSource(spec.source);
+    const sourcePath = path.join(root, source);
     const r1cs = path.join(stageBuild, `${spec.source}.r1cs`);
     const wasm = path.join(stageBuild, `${spec.source}_js`, `${spec.source}.wasm`);
     circuits[action] = Object.freeze({
       ...spec,
+      sourceRoot: root,
       sourcePath,
       sourceSha256: sha256File(sourcePath),
+      includeClosureSha256: circomSourceClosureSha256(root, [source]),
       r1cs,
       r1csSha256: sha256File(r1cs),
       wasm,
       wasmSha256: sha256File(wasm),
     });
-    for (const field of fresh ? [] : ["sourceSha256", "r1csSha256", "wasmSha256"]) {
+    for (const field of reviewedFields) {
       if (circuits[action][field] !== expectedManifest.circuits[action]?.[field]) {
         throw new Error(
           `${action} shielded ${field} differs from the reviewed compilation baseline`,
@@ -213,6 +222,12 @@ export function assertShieldedCompilationUnchanged(compiled) {
         throw new Error(`${action} shielded ${label} changed during production setup`);
       }
     }
+    assertCircomIncludeClosure(
+      entry.sourceRoot,
+      shieldedCircuitSource(entry.source),
+      entry.includeClosureSha256,
+      `${action} shielded compilation`,
+    );
   }
 }
 
@@ -373,6 +388,7 @@ export async function buildShieldedDevelopmentRecords({
     circuits[action] = {
       source: spec.source,
       sourceSha256: built.sourceSha256,
+      includeClosureSha256: built.includeClosureSha256,
       r1csSha256: built.r1csSha256,
       wasmSha256: built.wasmSha256,
       zkeySha256: sha256File(key.finalZkey),
