@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { expect } from "chai";
 import hre from "hardhat";
 import { AbiCoder } from "ethers";
+import { deployMockReceiveAuthorization } from "./helpers/shieldedReceiveAuthorization.mjs";
 import {
   DFM1_MAX_CONTENT_CIPHERTEXT_BYTES,
   DFM1_MAX_ENVELOPE_BYTES,
@@ -343,6 +344,22 @@ describe("DeepFamily encrypted metadata v1", function () {
         ).to.be.revertedWithCustomError(deepFamily, "InvalidArchive");
         expect(await deepFamily.archive()).to.equal(hre.ethers.ZeroAddress);
       }
+    });
+
+    it("rejects a private letter archive bound to the same proxy", async () => {
+      const { deepFamily, proxy } = await deployCore({
+        configureArchive: false,
+        registerRoutes: false,
+      });
+      const { constructorArgs } = await deployMockReceiveAuthorization(hre);
+      const factory = await hre.ethers.deployContract("PrivateLetterPoolFactoryMock", [constructorArgs[0]]);
+      const letters = await hre.ethers.deployContract("PrivateLetterArchive", [
+        await proxy.getAddress(),
+        ...constructorArgs,
+        await factory.getAddress(),
+      ]);
+      await expect(deepFamily.setArchive(await letters.getAddress()))
+        .to.be.revertedWithCustomError(deepFamily, "InvalidArchive");
     });
 
     it("rejects AddVersion while the archive is unset", async () => {

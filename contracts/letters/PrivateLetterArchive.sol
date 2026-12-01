@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
-pragma solidity ^0.8.24;
+pragma solidity ^0.8.28;
 
-import {DeepFamilyArchive} from "../family/DeepFamilyArchive.sol";
+import {BlobArchive} from "../family/BlobArchive.sol";
+import {IDeepFamilyArchive} from "../interfaces/IDeepFamilyArchive.sol";
 import {IIdentityAuthorizationState} from "../interfaces/IIdentityAuthorizationState.sol";
 import {IReceivePresentationVerifier} from "../interfaces/IReceivePresentationVerifier.sol";
 import {ICanonicalLetterPoolFactory} from "../interfaces/ICanonicalLetterPoolFactory.sol";
@@ -9,10 +10,11 @@ import {ICanonicalLetterPoolFactory} from "../interfaces/ICanonicalLetterPoolFac
 /**
  * @notice Authenticated private letters, stored as immutable encrypted archive blobs.
  * @dev Letter registration has no personHash/NFT and needs no recipient permission list.
- *      The inherited archive's metadata/story APIs do not register or overwrite letters.
- *      Registration verifies its fixed circuit before creating a blob.
+ *      Registration verifies its fixed circuit before creating a blob and scopes message
+ *      uniqueness to the proved recipient binding.
  */
-contract PrivateLetterArchive is DeepFamilyArchive {
+contract PrivateLetterArchive is BlobArchive {
+  error InvalidDeepFamilyAddress();
   error InvalidLetterConfiguration();
   error InvalidLetterField();
   error ExpiredReceiveCode();
@@ -29,7 +31,7 @@ contract PrivateLetterArchive is DeepFamilyArchive {
   }
 
   struct LetterRecord {
-    BlobRef blob;
+    IDeepFamilyArchive.BlobRef blob;
     uint256 recipientBinding;
     uint64 registeredAt;
     uint64 deadline;
@@ -37,16 +39,18 @@ contract PrivateLetterArchive is DeepFamilyArchive {
 
   uint256 private constant SCALAR_FIELD =
     21888242871839275222246405745257275088548364400416034343698204186575808495617;
+  address public immutable DEEP_FAMILY;
   IIdentityAuthorizationState public immutable AUTHORIZATION_STATE;
   IReceivePresentationVerifier public immutable LETTER_VERIFIER;
   ICanonicalLetterPoolFactory public immutable POOL_FACTORY;
   uint256 public creationBlock;
-  mapping(uint128 messageId => LetterRecord record) private _letters;
+  mapping(uint128 messageId => mapping(uint256 recipientBinding => LetterRecord record))
+    private _letters;
   uint256 public letterCount;
 
   event LetterRegistered(
     uint128 indexed messageId,
-    BlobRef blob,
+    IDeepFamilyArchive.BlobRef blob,
     uint256 recipientBinding,
     uint64 deadline,
     uint64 registeredAt
@@ -57,12 +61,14 @@ contract PrivateLetterArchive is DeepFamilyArchive {
     address authorizationState,
     address letterVerifier,
     address poolFactory
-  ) DeepFamilyArchive(deepFamily) {
+  ) {
+    if (deepFamily.code.length == 0) revert InvalidDeepFamilyAddress();
     if (
       authorizationState.code.length == 0 ||
       letterVerifier.code.length == 0 ||
       poolFactory.code.length == 0
     ) revert InvalidLetterConfiguration();
+    DEEP_FAMILY = deepFamily;
     AUTHORIZATION_STATE = IIdentityAuthorizationState(authorizationState);
     LETTER_VERIFIER = IReceivePresentationVerifier(letterVerifier);
     POOL_FACTORY = ICanonicalLetterPoolFactory(poolFactory);
@@ -72,12 +78,18 @@ contract PrivateLetterArchive is DeepFamilyArchive {
     creationBlock = block.number;
   }
 
-  function usedMessage(uint128 messageId) public view returns (bool registered) {
-    return _letters[messageId].recipientBinding != 0;
+  function usedMessage(
+    uint128 messageId,
+    uint256 recipientBinding
+  ) public view returns (bool registered) {
+    return _letters[messageId][recipientBinding].recipientBinding != 0;
   }
 
-  function letterRecord(uint128 messageId) external view returns (LetterRecord memory) {
-    return _letters[messageId];
+  function letterRecord(
+    uint128 messageId,
+    uint256 recipientBinding
+  ) external view returns (LetterRecord memory) {
+    return _letters[messageId][recipientBinding];
   }
 
   function registerLetter(
@@ -98,7 +110,8 @@ contract PrivateLetterArchive is DeepFamilyArchive {
   ) private view returns (uint256[11] memory inputs, bytes32 ciphertextHash) {
     if (block.timestamp >= delivery.deadline) revert ExpiredReceiveCode();
     if (delivery.messageId == 0) revert InvalidLetterField();
-    if (usedMessage(delivery.messageId)) revert MessageAlreadyRegistered();
+    if (usedMessage(delivery.messageId, delivery.recipientBinding))
+      revert MessageAlreadyRegistered();
     if (
       delivery.recipientBinding == 0 ||
       delivery.recipientBinding >= SCALAR_FIELD ||
@@ -131,10 +144,10 @@ contract PrivateLetterArchive is DeepFamilyArchive {
     bytes32 ciphertextHash
   ) private {
     // All external verification calls above use STATICCALL. No unverified archive entry exists.
-    BlobRef memory blob = _storeBlob(ciphertext, ciphertextHash);
+    IDeepFamilyArchive.BlobRef memory blob = _storeBlob(ciphertext, ciphertextHash);
     uint64 timestamp = uint64(block.timestamp);
     ++letterCount;
-    _letters[delivery.messageId] = LetterRecord({
+    _letters[delivery.messageId][delivery.recipientBinding] = LetterRecord({
       blob: blob,
       recipientBinding: delivery.recipientBinding,
       registeredAt: timestamp,

@@ -216,7 +216,7 @@ describe("Shared identity authorization counter state", function () {
 describe("Authenticated private letter archive boundaries", function () {
   this.timeout(120_000);
 
-  it("counts successful registrations across the nonzero uint128 ID range", async () => {
+  it("counts registrations by recipient binding across the nonzero uint128 ID range", async () => {
     const context = await hre.networkHelpers.loadFixture(fixture);
     expect(await context.archive.letterCount()).to.equal(0n);
     const zero = await delivery(context, { messageId: 0n });
@@ -224,15 +224,21 @@ describe("Authenticated private letter archive boundaries", function () {
       context.archive.registerLetter(zero, ciphertext, "0x"),
     ).to.be.revertedWithCustomError(context.archive, "InvalidLetterField");
     let count = 0n;
-    for (const messageId of [1n, (1n << 128n) - 1n]) {
-      const data = await delivery(context, { messageId });
+    const pairs = [[1n, 456n], [1n, 457n], [(1n << 128n) - 1n, 456n]];
+    for (const [messageId, recipientBinding] of pairs) {
+      const data = await delivery(context, { messageId, recipientBinding });
       const valid = await proof(context, data);
+      expect(await context.archive.usedMessage(messageId, recipientBinding)).to.equal(false);
       await context.archive.registerLetter(data, ciphertext, valid);
-      expect(await context.archive.usedMessage(messageId)).to.equal(true);
+      expect(await context.archive.usedMessage(messageId, recipientBinding)).to.equal(true);
       await expect(
         context.archive.registerLetter(data, ciphertext, valid),
       ).to.be.revertedWithCustomError(context.archive, "MessageAlreadyRegistered");
       expect(await context.archive.letterCount()).to.equal(++count);
+    }
+    for (const [messageId, recipientBinding] of pairs) {
+      expect((await context.archive.letterRecord(messageId, recipientBinding)).recipientBinding)
+        .to.equal(recipientBinding);
     }
   });
 
@@ -264,8 +270,8 @@ describe("Authenticated private letter archive boundaries", function () {
       other,
       "InvalidLetterProof",
     );
-    expect(await context.archive.usedMessage(data.messageId)).to.equal(false);
-    expect((await context.archive.letterRecord(data.messageId)).blob.pointer).to.equal(
+    expect(await context.archive.usedMessage(data.messageId, data.recipientBinding)).to.equal(false);
+    expect((await context.archive.letterRecord(data.messageId, data.recipientBinding)).blob.pointer).to.equal(
       hre.ethers.ZeroAddress,
     );
     await context.archive.registerLetter(data, ciphertext, valid);
@@ -280,7 +286,7 @@ describe("Authenticated private letter archive boundaries", function () {
       const payload = `0x${"de".repeat(length)}`;
       const data = await delivery(context, { messageId: BigInt(length) });
       await context.archive.registerLetter(data, payload, await proof(context, data, payload));
-      const record = await context.archive.letterRecord(data.messageId);
+      const record = await context.archive.letterRecord(data.messageId, data.recipientBinding);
       expect(record.blob.payloadHash).to.equal(hre.ethers.keccak256(payload));
       expect(record.blob.segmentCount).to.equal(length === 512 ? 1n : 2n);
       const fetched = await readArchiveBlob({
@@ -290,8 +296,8 @@ describe("Authenticated private letter archive boundaries", function () {
       expect(hre.ethers.hexlify(fetched.payload)).to.equal(payload);
     }
     await hre.networkHelpers.time.increase(3601);
-    expect((await context.archive.letterRecord(512n)).blob.payloadLength).to.equal(512n);
-    expect((await context.archive.storyState(512n)).totalRecords).to.equal(0n);
+    expect((await context.archive.letterRecord(512n, 456n)).blob.payloadLength).to.equal(512n);
+    expect(context.archive.interface.hasFunction("storyState")).to.equal(false);
   });
 
   it("uses the deadline strictly without applying the counter retirement grace", async () => {
@@ -334,7 +340,7 @@ describe("Authenticated private letter archive boundaries", function () {
       context.archive,
       "InvalidPayloadLength",
     );
-    expect(await context.archive.usedMessage(data.messageId)).to.equal(false);
+    expect(await context.archive.usedMessage(data.messageId, data.recipientBinding)).to.equal(false);
     expect(context.archive.interface.hasFunction("storeLetter")).to.equal(false);
   });
 });

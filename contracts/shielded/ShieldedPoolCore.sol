@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: MIT
-pragma solidity ^0.8.24;
+pragma solidity ^0.8.28;
 
 import {ReentrancyGuardTransient} from "@openzeppelin/contracts/utils/ReentrancyGuardTransient.sol";
 import {LeanMerklePath} from "../libraries/LeanMerklePath.sol";
 import {IDeepFamilyLineageIndex} from "../interfaces/IDeepFamilyLineageIndex.sol";
-import {IProofVerifierAdapter} from "../interfaces/IProofVerifierAdapter.sol";
+import {IShieldedPoolConfiguration} from "../interfaces/IShieldedPoolConfiguration.sol";
+import {IShieldedPoolVerifierAdapter} from "../interfaces/IShieldedPoolVerifierAdapter.sol";
 import {ProofConstants} from "../libraries/ProofConstants.sol";
 import {IIdentityAuthorizationState} from "../interfaces/IIdentityAuthorizationState.sol";
 import {IReceivePresentationVerifier} from "../interfaces/IReceivePresentationVerifier.sol";
@@ -20,8 +21,9 @@ import {IReceivePresentationVerifier} from "../interfaces/IReceivePresentationVe
  *      relies on those private constraints for all internal transitions. Recipients share
  *      self-authenticating receive codes off-chain; the pool keeps no key registry.
  */
-abstract contract ShieldedPoolCore is ReentrancyGuardTransient {
+abstract contract ShieldedPoolCore is ReentrancyGuardTransient, IShieldedPoolConfiguration {
   error InvalidConstructorAddress();
+  error InvalidPoolVerifier();
   error InvalidAmount();
   error InvalidRecipient();
   error InvalidActionData();
@@ -98,13 +100,13 @@ abstract contract ShieldedPoolCore is ReentrancyGuardTransient {
   uint256 public constant SNARK_SCALAR_FIELD =
     21888242871839275222246405745257275088548364400416034343698204186575808495617;
 
-  IDeepFamilyLineageIndex public immutable LINEAGE_INDEX;
-  IProofVerifierAdapter public immutable VERIFIER;
-  IIdentityAuthorizationState public immutable AUTHORIZATION_STATE;
-  IReceivePresentationVerifier public immutable RECEIVE_VERIFIER;
+  IDeepFamilyLineageIndex public immutable override LINEAGE_INDEX;
+  IShieldedPoolVerifierAdapter public immutable override VERIFIER;
+  IIdentityAuthorizationState public immutable override AUTHORIZATION_STATE;
+  IReceivePresentationVerifier public immutable override RECEIVE_VERIFIER;
 
   // Assigned once so recovery can include deposits made before factory registration.
-  uint256 public creationBlock;
+  uint256 public override creationBlock;
   uint256 public currentShardId;
   uint256 public totalShielded;
   /// @notice Total emitted nullifiers, including placeholders and claim-period slots.
@@ -125,7 +127,7 @@ abstract contract ShieldedPoolCore is ReentrancyGuardTransient {
   /// @notice Public action boundary for direct calls and contract-batched calls alike.
   event ActionExecuted(uint8 action, uint256 inputShardId0, uint256 inputShardId1);
   /**
-   * @param verifier The shared Groth16 adapter configured with all five pool action verifiers.
+   * @param verifier The proof adapter configured with all pool routes, including circuit variants.
    */
   constructor(
     address lineageIndex,
@@ -142,15 +144,20 @@ abstract contract ShieldedPoolCore is ReentrancyGuardTransient {
       revert InvalidConstructorAddress();
     }
     LINEAGE_INDEX = IDeepFamilyLineageIndex(lineageIndex);
-    VERIFIER = IProofVerifierAdapter(verifier);
+    VERIFIER = IShieldedPoolVerifierAdapter(verifier);
+    try VERIFIER.supportsShieldedPool() returns (bool supported) {
+      if (!supported) revert InvalidPoolVerifier();
+    } catch {
+      revert InvalidPoolVerifier();
+    }
     AUTHORIZATION_STATE = IIdentityAuthorizationState(authorizationState);
     RECEIVE_VERIFIER = IReceivePresentationVerifier(receiveVerifier);
     creationBlock = block.number;
   }
 
-  function assetKind() external pure virtual returns (uint8);
+  function assetKind() external pure virtual override returns (uint8);
 
-  function protocolVersion() external pure returns (uint256) {
+  function protocolVersion() external pure override returns (uint256) {
     return 1;
   }
 
@@ -315,7 +322,11 @@ abstract contract ShieldedPoolCore is ReentrancyGuardTransient {
       uint256 periodNullifier = data.periodNullifiers[i];
       if (isClaim) {
         _requireNonzeroField(periodNullifier);
-        if (nullifierSpent[periodNullifier]) revert NullifierAlreadySpent();
+        if (nullifierSpent[periodNullifier] || periodNullifier == data.inputNullifiers[0])
+          revert NullifierAlreadySpent();
+        for (uint256 j = 0; j < i; ++j) {
+          if (periodNullifier == data.periodNullifiers[j]) revert NullifierAlreadySpent();
+        }
       } else if (periodNullifier != 0) {
         revert InvalidActionData();
       }

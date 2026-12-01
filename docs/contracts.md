@@ -1024,6 +1024,8 @@ EIP-170 deployed-code limit is 24,576 bytes, while Conflux eSpace permits 49,152
 still treats the stricter 24,576-byte ceiling as its conservative cross-network build budget;
 without `viaIR`, the `DeepFamily` implementation exceeds that portable budget. The compiler also
 emits `storageLayout` so the upgrade-safety checker can diff proxy contracts.
+Integrated deployments and the mainnet release workflow verify transient storage
+on the selected RPC with a read-only `eth_call` before broadcasting.
 
 See the official Conflux documentation for the
 [eSpace EVM compatibility differences](https://doc.confluxnetwork.org/docs/espace/build/evm-compatibility/)
@@ -1320,6 +1322,10 @@ Claim has one input slot, with no second-budget witness or placeholder input nul
 Initial funding, continuation funding and claims each require a fresh `asOf` and a `lineageCheckpointId` identifying the same endorsement and trust roots as the proof. The index timestamps each endorsement at the block that writes its leaf. The pool accepts a checkpoint only when `createdAt <= asOf`, so membership in its endorsement root implies `writtenAt <= createdAt <= asOf`. The proof binds both roots and `asOf` as public signals and the endorsement's `writtenAt` inside its leaf. Other actions use a zero checkpoint ID. The two-hour proof lifetime and initial eligibility delay remain separate from the 15-minute checkpoint retirement window. Encrypted-output correctness is not proved by binding its ciphertext hash.
 
 The pool's eight generated business verifiers and DeepFamily share the seven-purpose Groth16VerifierAdapter. Its pool-verifier constructor array is `[shield, fund, claim, privateTransfer, unshield, claim32, privateTransfer4, unshield4]`. Transfer and unshield route directly to the single-input verifier for 10 public signals and the four-input verifier for 16; there is no extra verifier attempt. The Claim32 route requires the standard Claim verifier as its fallback. Both claim keys open the same fourteen public signals and consume one budget note for at most three periods. The adapter first tries Claim32, then standard Claim, using the same proof purpose and 256-byte payload. A standard Claim proof incurs the additional lightweight verifier attempt. Receive presentations use a separate immutable action router: action 3 selects the fixed Fund issuer, action 4 selects the receive issuer. Every canonical pool and the private-letter archive shares the same IdentityAuthorizationState.
+
+Pool constructors require `supportsShieldedPool()`, which checks that all eight
+verification routes are configured. The factory creates its DEEP pool during
+construction with the same adapter as the native pool, so the check covers both.
 
 The authorization state now retains the current compressed SMT nodes and `authorizationCounter`
 per alias, with `getCounterProof(alias)` returning a member/non-member path at the selected block.

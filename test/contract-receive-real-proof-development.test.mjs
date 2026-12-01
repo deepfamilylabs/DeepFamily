@@ -48,7 +48,7 @@ import {
   receiveProofFixtureKeyMaterial,
   RECEIVE_PROOF_INDEPENDENT_RECOVERY,
 } from "../scripts/receive-proof-smoke.mjs";
-import { deployUnifiedVerifierAdapter } from "./helpers/unifiedVerifierAdapter.mjs";
+import { deployShieldedPoolVerifierAdapter } from "./helpers/unifiedVerifierAdapter.mjs";
 import {
   checkRealReceiveArtifacts,
   deployRealReceiveVerifiers,
@@ -146,7 +146,7 @@ describe("Receive presentation real-proof canonical pool and letter integration"
           identityCommitment: BigInt(credentialInput("fund").credentialPublicSignals[3]),
         };
         const generated = await deployRealReceiveVerifiers(hre);
-        const adapter = await deployUnifiedVerifierAdapter(hre, {
+        const adapter = await deployShieldedPoolVerifierAdapter(hre, {
           shield: generated.ShieldedShieldVerifier,
           fund: generated.ShieldedFundVerifier,
           privateTransfer: generated.ShieldedPrivateTransferVerifier,
@@ -601,7 +601,7 @@ describe("Receive presentation real-proof canonical pool and letter integration"
           "standaloneLetter",
           letters.registerLetter(delivery, ciphertext, proof),
         );
-        const record = await letters.letterRecord(messageId);
+        const record = await letters.letterRecord(messageId, delivery.recipientBinding);
         const fetched = await readArchiveBlob({
           ...record.blob.toObject(),
           getCode: (address) => hre.ethers.provider.getCode(address),
@@ -669,7 +669,7 @@ describe("Receive presentation real-proof canonical pool and letter integration"
           mismatchedCiphertext,
           prover.presentation(mismatchedPresentation),
         );
-        const mismatchedRecord = await letters.letterRecord(mismatchedId);
+        const mismatchedRecord = await letters.letterRecord(mismatchedId, mismatchedPresentation.recipientBinding);
         // The ciphertext opens for its actual recipient under that recipient's own binding,
         // but the archived binding names the credential holder, so the inbox rejects it.
         assert.deepEqual(
@@ -822,7 +822,7 @@ describe("Receive presentation real-proof canonical pool and letter integration"
         await expect(
           letters.registerLetter.staticCall(pendingDelivery, pendingCiphertext, pendingProof),
         ).to.be.revertedWithCustomError(letters, "ExpiredReceiveCode");
-        assert.equal(await letters.usedMessage(pendingId), false);
+        assert.equal(await letters.usedMessage(pendingId, pendingDelivery.recipientBinding), false);
         assert.throws(
           () =>
             prepareShieldedReceivePresentation({
@@ -900,7 +900,7 @@ describe("Receive presentation real-proof canonical pool and letter integration"
         );
         records.push({
           messageId: pendingId,
-          record: await letters.letterRecord(pendingId),
+          record: await letters.letterRecord(pendingId, renewedDelivery.recipientBinding),
           envelope: pendingEnvelope,
           ciphertext: hre.ethers.getBytes(renewedCiphertext),
         });
@@ -953,7 +953,7 @@ describe("Receive presentation real-proof canonical pool and letter integration"
         );
         records.push({
           messageId: lastId,
-          record: await letters.letterRecord(lastId),
+          record: await letters.letterRecord(lastId, last.recipientBinding),
           envelope: lastEnvelope,
           ciphertext: hre.ethers.getBytes(lastCiphertext),
         });
@@ -1027,8 +1027,8 @@ describe("Receive presentation real-proof canonical pool and letter integration"
               payload.fill(0);
             }
           }
-          for (const { messageId, envelope } of records) {
-            const record = await letters.letterRecord(messageId);
+          for (const { messageId, envelope, record: registered } of records) {
+            const record = await letters.letterRecord(messageId, registered.recipientBinding);
             const { payload: ciphertext } = await readArchiveBlob({
               ...record.blob.toObject(),
               getCode: (address) => hre.ethers.provider.getCode(address),

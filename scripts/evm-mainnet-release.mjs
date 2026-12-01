@@ -72,6 +72,7 @@ import {
 import { validateTestnetReleaseEvidence } from "./lib/testnetReleaseEvidence.mjs";
 import { assertReleaseCheckBoundary } from "./lib/releaseCheckBoundary.mjs";
 import { assertShieldedDeploymentBindings } from "./lib/shieldedDeploymentEvidence.mjs";
+import { assertTransientStorageSupport } from "./lib/hardhatConfig.mjs";
 
 const TX_TIMEOUT_MS = 10 * 60 * 1000;
 const ERC1967_IMPLEMENTATION_SLOT =
@@ -945,6 +946,7 @@ export const main = async (chainProfile) => {
       `${CHAIN_PROFILE.displayName} mainnet release requires Hardhat --build-profile production`,
     );
   }
+  await assertTransientStorageSupport(provider);
   if (CHAIN_PROFILE.id === "ethereum" && config.mode === "execute") {
     const explorerApiKey = String(process.env.EXPLORER_API_KEY ?? "").trim();
     if (explorerApiKey === "" || explorerApiKey === "espace") {

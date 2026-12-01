@@ -1,5 +1,21 @@
 export const SOLIDITY_EVM_VERSION = "cancun";
 
+// Creation bytecode writes 42 with TSTORE, reads it back with TLOAD and returns one word.
+const TRANSIENT_STORAGE_PROBE = "0x602a60005d60005c60005260206000f3";
+const PROBE_RESULT = `0x${"2a".padStart(64, "0")}`;
+
+/** Probe the target RPC without persisting state or using a signer. */
+export async function assertTransientStorageSupport(provider) {
+  const message = "Target network did not verify EIP-1153 transient storage support";
+  let result;
+  try {
+    result = await provider.call({ data: TRANSIENT_STORAGE_PROBE });
+  } catch (cause) {
+    throw new Error(message, { cause });
+  }
+  if (result !== PROBE_RESULT) throw new Error(message);
+}
+
 export const POSEIDON_LIBRARY_SOURCES = Object.freeze([
   "poseidon-solidity/PoseidonT3.sol",
   "poseidon-solidity/PoseidonT4.sol",

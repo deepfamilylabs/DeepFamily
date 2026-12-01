@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity ^0.8.24;
+pragma solidity ^0.8.28;
 
 /**
  * @dev Receive presentations shared by the shielded pools and the private letter archive.

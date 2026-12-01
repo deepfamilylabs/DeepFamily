@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { StrictMode, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { keccak256, type Provider, type Signer } from "ethers";
-import type { ShieldedWorkerContext } from "../../../shared/workers/shieldedAssetWorkerTypes";
+import type { ShieldedAssetWorkerCallMap, ShieldedWorkerContext } from "../../../shared/workers/shieldedAssetWorkerTypes";
 import { PrivateLetterPreparationExpiredError } from "../services/privateLetterChain";
 import { PrivateLettersPanel } from "./PrivateLettersPanel";
 
@@ -28,7 +28,8 @@ const context: ShieldedWorkerContext = {
 const letter = { delivery: { messageId: "7", checkpointId: "1", asOf: "900", deadline: "1200", recipientBinding: "9" }, ciphertext: "0x010203", proof: "0x1234" };
 const expectedRegistration = { messageId: "7", recipientBinding: "9", deadline: "1200", ciphertextHash: keccak256(letter.ciphertext) };
 const provider = {} as Provider;
-type InboxResult = { letters: { messageId: string; body: string; registeredAt: string }[]; unavailable: number };
+type InboxResult = ShieldedAssetWorkerCallMap["recoverLetters"]["result"];
+const inboxLetter = { messageId: "7", recipientBinding: "9", registeredAt: "1000", slot: "identity", transactionHash: "0xprior" } as const;
 const tr = (key: string) => `shielded.privateLetters.${key}`;
 const props = () => ({ mode: "write" as const, context, provider, signer: {} as Signer, account: "0x1111111111111111111111111111111111111111", disabled: false, recoveryReady: true });
 function fillLetter() {
@@ -52,7 +53,7 @@ describe("private letter composer", () => {
     render(<StrictMode><InboxPage /></StrictMode>);
     expect(mocks.worker).toHaveBeenCalledTimes(1);
     expect((screen.getByRole("button", { name: "Another task" }) as HTMLButtonElement).disabled).toBe(true);
-    await act(async () => finish({ letters: [{ messageId: "7", body: "StrictMode recovered letter", registeredAt: "1000" }], unavailable: 0 }));
+    await act(async () => finish({ letters: [{ ...inboxLetter, body: "StrictMode recovered letter" }], unavailable: 0 }));
     expect(screen.getByText("StrictMode recovered letter")).toBeTruthy();
     expect((screen.getByRole("button", { name: "Another task" }) as HTMLButtonElement).disabled).toBe(false);
     expect((screen.getByRole("button", { name: tr("refresh") }) as HTMLButtonElement).disabled).toBe(false);
@@ -68,10 +69,10 @@ describe("private letter composer", () => {
       instance={change === "component replacement" ? "replacement" : "original"}
     /></StrictMode>);
     expect(mocks.worker).toHaveBeenCalledTimes(2);
-    await act(async () => finish[0]({ letters: [{ messageId: "7", body: "Old inbox plaintext", registeredAt: "1000" }], unavailable: 0 }));
+    await act(async () => finish[0]({ letters: [{ ...inboxLetter, body: "Old inbox plaintext" }], unavailable: 0 }));
     expect(screen.queryByText("Old inbox plaintext")).toBeNull();
     expect((screen.getByRole("button", { name: "Another task" }) as HTMLButtonElement).disabled).toBe(true);
-    await act(async () => finish[1]({ letters: [{ messageId: "8", body: "Current inbox plaintext", registeredAt: "1001" }], unavailable: 0 }));
+    await act(async () => finish[1]({ letters: [{ ...inboxLetter, messageId: "8", body: "Current inbox plaintext", registeredAt: "1001" }], unavailable: 0 }));
     expect(screen.getByText("Current inbox plaintext")).toBeTruthy();
     expect((screen.getByRole("button", { name: "Another task" }) as HTMLButtonElement).disabled).toBe(false);
   });
@@ -83,7 +84,7 @@ describe("private letter composer", () => {
     expect((screen.getByRole("button", { name: "Another task" }) as HTMLButtonElement).disabled).toBe(true);
     act(() => mocks.lock?.());
     expect((screen.getByRole("button", { name: "Another task" }) as HTMLButtonElement).disabled).toBe(false);
-    await act(async () => finish({ letters: [{ messageId: "7", body: "Locked inbox plaintext", registeredAt: "1000" }], unavailable: 0 }));
+    await act(async () => finish({ letters: [{ ...inboxLetter, body: "Locked inbox plaintext" }], unavailable: 0 }));
     expect(screen.queryByText("Locked inbox plaintext")).toBeNull();
     expect(mocks.worker).toHaveBeenCalledTimes(1);
     expect((screen.getByRole("button", { name: "Another task" }) as HTMLButtonElement).disabled).toBe(false);
@@ -96,7 +97,7 @@ describe("private letter composer", () => {
   });
 
   it.each([false, true])("reports unavailable ciphertext without claiming an empty inbox (readable letters: %s)", async readable => {
-    mocks.worker.mockResolvedValue({ letters: readable ? [{ messageId: "7", body: "Readable letter", registeredAt: "1000" }] : [], unavailable: 2 });
+    mocks.worker.mockResolvedValue({ letters: readable ? [{ ...inboxLetter, body: "Readable letter" }] : [], unavailable: 2 });
     render(<PrivateLettersPanel {...props()} mode="inbox" />);
     expect(await screen.findByRole("alert")).toHaveProperty("textContent", tr("unavailable"));
     expect(screen.queryByText(tr("emptyInbox"))).toBeNull();
@@ -144,7 +145,7 @@ describe("private letter composer", () => {
   });
 
   it("removes recovered plaintext as soon as the secret session locks", async () => {
-    mocks.worker.mockResolvedValue({ letters: [{ messageId: "7", body: "Recovered private text", registeredAt: "1000" }], unavailable: 0 });
+    mocks.worker.mockResolvedValue({ letters: [{ ...inboxLetter, body: "Recovered private text" }], unavailable: 0 });
     render(<PrivateLettersPanel {...props()} mode="inbox" />);
     await screen.findByText("Recovered private text");
     act(() => mocks.lock?.());
@@ -152,7 +153,7 @@ describe("private letter composer", () => {
   });
 
   it("clears the old inbox when the recovered identity or key is replaced", async () => {
-    mocks.worker.mockResolvedValue({ letters: [{ messageId: "7", body: "Old key's private text", registeredAt: "1000" }], unavailable: 0 });
+    mocks.worker.mockResolvedValue({ letters: [{ ...inboxLetter, body: "Old key's private text" }], unavailable: 0 });
     const initial = props();
     const view = render(<PrivateLettersPanel {...initial} mode="inbox" sessionScope="original-key" />);
     await screen.findByText("Old key's private text");
@@ -163,21 +164,24 @@ describe("private letter composer", () => {
   });
 
   it("keeps verified letters visible until a read-mode refresh returns", async () => {
-    const oldLetter = { messageId: "7", body: "Verified private letter", registeredAt: "1000" };
-    mocks.worker.mockResolvedValue({ letters: [oldLetter], unavailable: 0 });
+    const oldLetter = { ...inboxLetter, body: "Verified private letter" };
+    const otherLetter = { ...inboxLetter, recipientBinding: "10", body: "Same number, different binding", transactionHash: "0xother" };
+    mocks.worker.mockResolvedValue({ letters: [oldLetter, otherLetter], unavailable: 0 });
     const initial = props();
     const view = render(<PrivateLettersPanel {...initial} mode="inbox" />);
     await screen.findByText(oldLetter.body);
-    let finish!: (value: { letters: typeof oldLetter[]; unavailable: number }) => void;
+    const otherArticle = screen.getByText(otherLetter.body).closest("article");
+    let finish!: (value: InboxResult) => void;
     mocks.worker.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
     view.rerender(<PrivateLettersPanel {...initial} mode="inbox" context={{ ...context, stateReadMode: "chain" }} />);
     expect(screen.getByText(oldLetter.body)).toBeTruthy();
     expect(mocks.worker).toHaveBeenLastCalledWith("recoverLetters", {
       context: expect.objectContaining({ stateReadMode: "chain" }),
     }, expect.anything());
-    await act(async () => finish({ letters: [{ ...oldLetter, body: "Newly verified private letter" }], unavailable: 0 }));
+    await act(async () => finish({ letters: [otherLetter, { ...oldLetter, body: "Newly verified private letter" }], unavailable: 0 }));
     expect(screen.queryByText(oldLetter.body)).toBeNull();
     expect(screen.getByText("Newly verified private letter")).toBeTruthy();
+    expect(screen.getByText(otherLetter.body).closest("article")).toBe(otherArticle);
     expect(mocks.worker).toHaveBeenCalledTimes(2);
   });
 

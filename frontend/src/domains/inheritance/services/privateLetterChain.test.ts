@@ -20,7 +20,10 @@ function fixture() {
   const provider = { getBlockNumber: async () => 20, getBlock: vi.fn(async () => ({ hash: "0xanchor" })), getCode: vi.fn(),
     getLogs: vi.fn(async (_filter: { topics: unknown[] }) => [{ ...event, blockNumber: 15, index: 0, transactionHash: "0xtransaction" }]) };
   const contract = { runner: { provider }, interface: iface, creationBlock: async () => 10, letterCount: vi.fn(async () => 1n),
-    getAddress: async () => "0x1111111111111111111111111111111111111111", letterRecord: vi.fn(async () => record) };
+    getAddress: async () => "0x1111111111111111111111111111111111111111",
+    "letterRecord(uint128,uint256)": vi.fn(async (_id: string, _binding: string) => record),
+    "letterRecord(uint128)": vi.fn(async () => record),
+  };
   mocks.readBlob.mockResolvedValue({ payloadHash: blob.payloadHash, payload: Uint8Array.of(1, 2, 3) });
   return { provider, contract, record };
 }
@@ -40,6 +43,27 @@ describe("authenticated private letter recovery", () => {
     expect(f.provider.getLogs.mock.calls[0][0].topics).toHaveLength(1);
     expect(mocks.readBlob).toHaveBeenCalledWith(expect.objectContaining({ blockTag: 20, payloadHash: f.record.blob.payloadHash }));
   });
+  it("recovers distinct recipient bindings that share a message ID", async () => {
+    const f = fixture();
+    const [first] = await f.provider.getLogs({ topics: [] });
+    const secondRecord = { ...f.record, recipientBinding: 10n };
+    const secondEvent = f.contract.interface.encodeEventLog(
+      f.contract.interface.getEvent("LetterRegistered")!, [7, secondRecord.blob, 10, 1200, 1000],
+    );
+    f.provider.getLogs.mockResolvedValue([
+      first, { ...first, ...secondEvent, index: 1, transactionHash: "0xsecond" },
+    ]);
+    f.contract.letterCount.mockResolvedValue(2n);
+    f.contract["letterRecord(uint128,uint256)"].mockImplementation(
+      async (_messageId, binding) => binding === "9" ? f.record : secondRecord,
+    );
+    await expect(readPrivateLetters(f.contract as unknown as Contract)).resolves.toMatchObject([
+      { messageId: "7", recipientBinding: "9" },
+      { messageId: "7", recipientBinding: "10" },
+    ]);
+    expect(f.contract["letterRecord(uint128,uint256)"]).toHaveBeenCalledWith("7", "10", { blockTag: 20 });
+    expect(f.contract["letterRecord(uint128)"]).not.toHaveBeenCalled();
+  });
   it.each([false, true])("rejects an incomplete event response, including an empty range (%s)", async (empty) => {
     const f = fixture();
     f.contract.letterCount.mockResolvedValue(2n);
@@ -56,6 +80,7 @@ describe("authenticated private letter recovery", () => {
   it("recovers from block receipts for a legacy archive without a counter", async () => {
     const f = fixture();
     f.contract.letterCount.mockRejectedValue(Object.assign(new Error("missing selector"), { code: "CALL_EXCEPTION", data: "0x" }));
+    f.contract["letterRecord(uint128,uint256)"].mockRejectedValue({ code: "CALL_EXCEPTION", data: "0x" });
     const [event] = await f.provider.getLogs({ topics: [] });
     f.provider.getLogs.mockClear();
     const address = await f.contract.getAddress();
@@ -66,6 +91,7 @@ describe("authenticated private letter recovery", () => {
     const contract = { ...f.contract, runner: { provider } } as unknown as Contract;
     await expect(readPrivateLetters(contract)).resolves.toMatchObject([{ messageId: "7" }]);
     expect(f.provider.getLogs).not.toHaveBeenCalled();
+    expect(f.contract["letterRecord(uint128)"]).toHaveBeenCalledWith("7", { blockTag: 20 });
   });
   it("rejects an event whose authenticated record or archive pointer changed", async () => {
     const f = fixture(); f.record.recipientBinding = 99n;
@@ -84,16 +110,16 @@ function submissionFixture(isCurrent = () => true) {
   const iface = new Interface(PRIVATE_LETTER_ABI);
   const letter = { delivery: { messageId: "7", checkpointId: "1", asOf: "900", deadline: "1200", recipientBinding: "9" }, ciphertext: "0x010203", proof: "0x1234" };
   const blob = { payloadHash: keccak256(letter.ciphertext), pointer: "0x2222222222222222222222222222222222222222", payloadLength: 3n, segmentCount: 1n };
+  const registration = iface.encodeEventLog(iface.getEvent("LetterRegistered")!, [7, blob, 9, 1200, 1000]);
   const contract = {
     interface: iface, AUTHORIZATION_STATE: async () => address,
-    letterRecord: vi.fn(async () => ({ registeredAt: 0n })),
+    "letterRecord(uint128,uint256)": vi.fn(async () => ({ registeredAt: 0n })),
     registerLetter: vi.fn(async () => ({ hash: "0xtx", replaceableTransaction: vi.fn(() => ({ hash: "0xtx" })) })),
-    queryFilter: vi.fn(async () => [{ transactionHash: "0xprior" }]),
+    queryFilter: vi.fn(async () => [{ ...registration, address, transactionHash: "0xprior" }]),
     creationBlock: async () => 1, filters: { LetterRegistered: vi.fn() },
   };
   const provider = { send: passiveWalletRpc(() => ({ account: address, chainId: 31337n })), getNetwork: async () => ({ chainId: 31337n }), getBlockNumber: vi.fn(async () => 20), getBlock: vi.fn(async () => ({ timestamp: 1000 })) };
   const signer = { provider, getAddress: async () => address } as unknown as Signer;
-  const registration = iface.encodeEventLog(iface.getEvent("LetterRegistered")!, [7, blob, 9, 1200, 1000]);
   mocks.contract.mockReturnValue(contract);
   mocks.wait.mockImplementation(async input => {
     await input.beforeSend();
@@ -106,9 +132,14 @@ function submissionFixture(isCurrent = () => true) {
 }
 
 describe("private letter retry and receipt confirmation", () => {
-  it("reconciles an already registered message before checking its now-expired receive code", async () => {
+  it("reconciles the matching registration before checking its now-expired receive code", async () => {
     const f = submissionFixture();
-    f.contract.letterRecord.mockResolvedValue({ registeredAt: 1000n, recipientBinding: 9n, deadline: 1200n, blob: f.blob } as never);
+    const other = f.iface.encodeEventLog(f.iface.getEvent("LetterRegistered")!, [7, f.blob, 10, 1200, 1000]);
+    f.contract.queryFilter.mockResolvedValue([
+      { ...other, address: f.input.address, transactionHash: "0xother" },
+      ...await f.contract.queryFilter(),
+    ]);
+    f.contract["letterRecord(uint128,uint256)"].mockResolvedValue({ registeredAt: 1000n, recipientBinding: 9n, deadline: 1200n, blob: f.blob } as never);
     f.provider.getBlock.mockResolvedValue({ timestamp: 1300 });
     await expect(submitPrivateLetter(f.input)).resolves.toEqual({ transactionHash: "0xprior" });
     expect(f.contract.registerLetter).not.toHaveBeenCalled();
@@ -116,9 +147,29 @@ describe("private letter retry and receipt confirmation", () => {
   });
   it("rejects a retry if the existing registration authenticates a different expiry", async () => {
     const f = submissionFixture();
-    f.contract.letterRecord.mockResolvedValue({ registeredAt: 1000n, recipientBinding: 9n, deadline: 1300n, blob: f.blob } as never);
+    f.contract["letterRecord(uint128,uint256)"].mockResolvedValue({ registeredAt: 1000n, recipientBinding: 9n, deadline: 1300n, blob: f.blob } as never);
     await expect(submitPrivateLetter(f.input)).rejects.toThrow("another registered letter");
     expect(f.contract.registerLetter).not.toHaveBeenCalled();
+  });
+  it("rejects conflicting events for the same message and binding", async () => {
+    const f = submissionFixture();
+    f.contract["letterRecord(uint128,uint256)"].mockResolvedValue({
+      registeredAt: 1000n, recipientBinding: 9n, deadline: 1200n, blob: f.blob,
+    } as never);
+    const [registered] = await f.contract.queryFilter();
+    const conflict = f.iface.encodeEventLog(f.iface.getEvent("LetterRegistered")!, [7, f.blob, 9, 1200, 999]);
+    f.contract.queryFilter.mockResolvedValue([registered, { ...registered, ...conflict }]);
+    await expect(submitPrivateLetter(f.input)).rejects.toThrow("does not match its record");
+    expect(f.contract.registerLetter).not.toHaveBeenCalled();
+  });
+  it("confirms the matching letter when concurrent submissions register it once", async () => {
+    const f = submissionFixture();
+    f.contract["letterRecord(uint128,uint256)"]
+      .mockResolvedValueOnce({ registeredAt: 0n })
+      .mockResolvedValueOnce({ registeredAt: 1000n, recipientBinding: 9n, deadline: 1200n, blob: f.blob } as never);
+    mocks.wait.mockResolvedValueOnce({ transactionHash: "0xtx", receipt: { status: 0, blockNumber: 21 } });
+    await expect(submitPrivateLetter(f.input)).resolves.toEqual({ transactionHash: "0xprior" });
+    expect(f.contract["letterRecord(uint128,uint256)"]).toHaveBeenLastCalledWith("7", "9", { blockTag: 21 });
   });
   it("allows a fresh preparation only once the original code or checkpoint can no longer execute", async () => {
     const f = submissionFixture();

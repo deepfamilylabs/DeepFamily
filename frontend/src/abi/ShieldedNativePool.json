@@ -81,6 +81,11 @@
     },
     {
       "inputs": [],
+      "name": "InvalidPoolVerifier",
+      "type": "error"
+    },
+    {
+      "inputs": [],
       "name": "InvalidReceiveAuthorization",
       "type": "error"
     },
@@ -318,7 +323,7 @@
       "name": "VERIFIER",
       "outputs": [
         {
-          "internalType": "contract IProofVerifierAdapter",
+          "internalType": "contract IShieldedPoolVerifierAdapter",
           "name": "",
           "type": "address"
         }

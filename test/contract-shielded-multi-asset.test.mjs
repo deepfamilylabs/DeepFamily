@@ -123,6 +123,39 @@ async function assertUnexecuted(pool, data, liability = 100n) {
 }
 
 describe("immutable multi-asset shielded pool boundaries", function () {
+  it("requires every standard proof route when constructing a pool", async function () {
+    const { pool, lineage, libraries, authorizationState, receiveVerifier } = await setup();
+    const Native = await hre.ethers.getContractFactory("ShieldedNativePool", { libraries });
+    const route = await hre.ethers.deployContract("ShieldedGroth16VerifierMock");
+    const complete = Array(8).fill(await route.getAddress());
+    const adapterFor = (routes) => hre.ethers.deployContract("Groth16VerifierAdapter", [
+      hre.ethers.ZeroAddress,
+      hre.ethers.ZeroAddress,
+      routes,
+    ]);
+    const argsFor = async (adapter) => [
+      await lineage.getAddress(),
+      await adapter.getAddress(),
+      await authorizationState.getAddress(),
+      await receiveVerifier.getAddress(),
+    ];
+    // Claim32 also needs Claim64 as its fallback to construct the adapter.
+    for (const missing of [[0], [1], [2, 5], [3], [4], [5], [6], [7]]) {
+      const routes = complete.slice();
+      for (const index of missing) routes[index] = hre.ethers.ZeroAddress;
+      const adapter = await adapterFor(routes);
+      expect(await adapter.supportsShieldedPool()).to.equal(false);
+      await expect(Native.deploy(...await argsFor(adapter)))
+        .to.be.revertedWithCustomError(pool, "InvalidPoolVerifier");
+    }
+    await expect(Native.deploy(...await argsFor(route)))
+      .to.be.revertedWithCustomError(pool, "InvalidPoolVerifier");
+    const adapter = await adapterFor(complete);
+    expect(await adapter.supportsShieldedPool()).to.equal(true);
+    const configuredPool = await Native.deploy(...await argsFor(adapter));
+    expect(await configuredPool.VERIFIER()).to.equal(await adapter.getAddress());
+  });
+
   for (const precision of [6, 18]) {
     it(`escrows and pays exact atomic amounts for a ${precision}-decimal ERC-20`, async function () {
       const { pool, token, recipient, shield, withdrawal } = await setup({ precision });

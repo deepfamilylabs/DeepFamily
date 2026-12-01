@@ -2,7 +2,7 @@
 pragma solidity ^0.8.24;
 
 import {ERC20} from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
-import {IProofVerifierAdapter} from "../interfaces/IProofVerifierAdapter.sol";
+import {IShieldedPoolVerifierAdapter} from "../interfaces/IShieldedPoolVerifierAdapter.sol";
 import {IDeepFamilyLineageIndex} from "../interfaces/IDeepFamilyLineageIndex.sol";
 import {ShieldedErc20Pool} from "../shielded/ShieldedErc20Pool.sol";
 
@@ -11,9 +11,13 @@ import {ShieldedErc20Pool} from "../shielded/ShieldedErc20Pool.sol";
  *      A "proof" is abi.encode(purpose, publicSignals), so it matches only the exact route and
  *      public signals that the pool builds.
  */
-contract ShieldedPoolVerifierMock is IProofVerifierAdapter {
+contract ShieldedPoolVerifierMock is IShieldedPoolVerifierAdapter {
   function supportsPurpose(uint8 purpose) external pure returns (bool) {
     return purpose >= 2 && purpose <= 6;
+  }
+
+  function supportsShieldedPool() external pure returns (bool) {
+    return true;
   }
 
   function verifyProof(

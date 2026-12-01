@@ -181,7 +181,8 @@ export function PrivateLettersPanel(props: {
     const walletGeneration = getWalletConnectionGeneration();
     const current = () => mounted.current && version === epoch.current && walletGeneration === getWalletConnectionGeneration();
     const update = (value: LetterSubmission) => {
-      if (previous) setPreviousSubmissions(items => items.map(item => item.messageId === value.messageId ? value : item));
+      if (previous) setPreviousSubmissions(items => items.map(item =>
+        item.messageId === value.messageId && item.recipientBinding === value.recipientBinding ? value : item));
       else setSubmission(value);
     };
     activeOperation.current = "check";
@@ -257,14 +258,14 @@ export function PrivateLettersPanel(props: {
         <p className="mt-2">{tr("recoveryHint")}</p>
       </details>
       {inbox.unavailable > 0 ? <p role="alert" className="text-sm text-danger">{t("shielded.privateLetters.unavailable", { count: inbox.unavailable })}</p> : null}
-      {inbox.letters.length === 0 && inbox.unavailable === 0 ? <p className="text-sm text-ink-muted">{tr("emptyInbox")}</p> : inbox.letters.map(letter => <article key={letter.messageId} className="space-y-2 rounded-xl bg-surface-alt p-4">
+      {inbox.letters.length === 0 && inbox.unavailable === 0 ? <p className="text-sm text-ink-muted">{tr("emptyInbox")}</p> : inbox.letters.map(letter => <article key={`${letter.messageId}:${letter.recipientBinding}`} className="space-y-2 rounded-xl bg-surface-alt p-4">
         <p className="text-xs text-ink-muted">{new Date(Number(letter.registeredAt) * 1000).toLocaleString()}</p>
         <p className="whitespace-pre-wrap break-words text-sm text-ink">{letter.body}</p>
       </article>)}
     </div> : null}
     {working ? <p role="status" className="text-sm text-ink-muted">{stage === "submitting" || stage === "confirming" ? t(`shielded.stages.${stage}`) : tr("working")}</p> : null}
     {error ? <p role="alert" className="text-sm text-danger">{error.message}</p> : null}
-    {[...previousSubmissions, ...(submission ? [submission] : [])].map(result => <div key={result.messageId} className="space-y-2">
+    {[...previousSubmissions, ...(submission ? [submission] : [])].map(result => <div key={`${result.messageId}:${result.recipientBinding}`} className="space-y-2">
       <p role={result.state === "failed" || result.state === "verificationFailed" ? "alert" : "status"} className="break-all text-sm text-ink-muted">
         {working && result.state === "pending" ? null : result.state === "failed" ? t("transaction.failed") : tr(result.state === "confirmed" ? "sent" : result.state === "pending" ? "pending" : result.state === "verificationFailed" ? "confirmedDetailsUnavailable" : "confirmationPending")}
         {result.transactionHash ? <>{working && result.state === "pending" ? "" : " · "}{t("shielded.walletKeys.transactionHash")}: {result.transactionHash}</> : null}

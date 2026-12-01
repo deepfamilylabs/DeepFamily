@@ -458,7 +458,9 @@ async function runSequence(fixture, seed, steps) {
   assert.equal(claim.action, 2);
   const duplicatePeriod = structuredClone(claim);
   duplicatePeriod.data.periodNullifiers[1] = duplicatePeriod.data.periodNullifiers[0];
-  await rejected(duplicatePeriod, "NullifierAlreadySpent");
+  await rejected(duplicatePeriod, "NullifierAlreadySpent", { proof: "0x" });
+  duplicatePeriod.data.periodNullifiers[1] = duplicatePeriod.data.inputNullifiers[0];
+  await rejected(duplicatePeriod, "NullifierAlreadySpent", { proof: "0x" });
   await accepted(claim);
   await accepted(await makePlan(3));
   const withdrawal = await makePlan(4);

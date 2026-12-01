@@ -8,10 +8,9 @@ import { contractArtifact, contractSource } from "../lib/contractSources.js";
 const CROSS_CHAIN_MAX_DEPLOYED_BYTES = 24_576;
 const MAX_SEGMENT_RUNTIME_BYTES = 16_385;
 const MAX_MANIFEST_RUNTIME_BYTES = 20_566;
-// `declaredIn` names the registered contract whose source file declares `contractName`.
-const artifactOf = (contractName, declaredIn = contractName) => [
+const artifactOf = (contractName) => [
   contractName,
-  contractArtifact(contractSource(declaredIn), contractName),
+  contractArtifact(contractSource(contractName), contractName),
 ];
 const ARTIFACTS = [
   ...RECEIVE_DEPLOYMENT_CONTRACTS.map(({ contractName }) => artifactOf(contractName)),
@@ -20,7 +19,7 @@ const ARTIFACTS = [
   ),
   artifactOf("DeepFamily"),
   artifactOf("DeepFamilyArchive"),
-  artifactOf("ArchiveData", "DeepFamilyArchive"),
+  artifactOf("ArchiveData"),
   artifactOf("DeepFamilyReader"),
   artifactOf("AdultAgeGate"),
   ["PoseidonT3", "artifacts/poseidon-solidity/PoseidonT3.sol/PoseidonT3.json"],

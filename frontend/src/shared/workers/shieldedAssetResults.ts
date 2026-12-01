@@ -152,6 +152,7 @@ const results = {
     letters: z.array(
       z.strictObject({
         messageId: text,
+        recipientBinding: text,
         body: text,
         registeredAt: text,
         slot,

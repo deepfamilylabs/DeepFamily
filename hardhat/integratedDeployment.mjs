@@ -17,6 +17,7 @@ import { resolveProductionPtauPath } from "../scripts/lib/productionPtau.mjs";
 import { inspectZkReleaseArtifacts } from "../scripts/lib/zkArtifactTrust.mjs";
 import { readProductionBuildInfoState } from "../scripts/lib/releaseEvidence.mjs";
 import { checkVerifierRoute } from "../scripts/lib/verifierRouteProbe.mjs";
+import { assertTransientStorageSupport } from "../scripts/lib/hardhatConfig.mjs";
 import {
   assertGovernanceMultisigWithProfile,
   isLocalDevelopmentConnection,
@@ -649,6 +650,7 @@ const deployIntegratedContracts = async (
   isLocalDev,
 ) => {
   const { ethers } = connection;
+  await assertTransientStorageSupport(ethers.provider);
   const [defaultSigner] = await ethers.getSigners();
   const deployer = signer ?? defaultSigner;
   const deployerAddress = await deployer.getAddress();

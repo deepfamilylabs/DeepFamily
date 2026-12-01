@@ -294,7 +294,7 @@ record into the inbox.
 Encryption to a public address does not authenticate the letter's author. The
 presentation proves receive authorization for the record, not the sender's
 identity. Replaying unchanged bytes under the same scope may still decrypt;
-message-ID uniqueness, note commitments and ledger spending rules provide the
+recipient-binding-scoped message IDs, note commitments and ledger spending rules provide the
 application's replay controls. Changing the authenticated archive or message ID
 without re-encrypting is rejected by the cryptographic scope checks.
 

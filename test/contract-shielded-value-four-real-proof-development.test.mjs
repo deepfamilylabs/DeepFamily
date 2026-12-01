@@ -20,7 +20,7 @@ import {
   encryptShieldedNote,
   emptyShieldedReceiveAuthorizations,
 } from "@deepfamily/protocol-core";
-import { deployUnifiedVerifierAdapter } from "./helpers/unifiedVerifierAdapter.mjs";
+import { deployShieldedPoolVerifierAdapter } from "./helpers/unifiedVerifierAdapter.mjs";
 import { deployMockReceiveAuthorization } from "./helpers/shieldedReceiveAuthorization.mjs";
 
 describe("development-key real proofs for four-input VALUE routes", function () {
@@ -44,7 +44,7 @@ describe("development-key real proofs for four-input VALUE routes", function () 
         const contract = action[0].toUpperCase() + action.slice(1);
         generated[action] = await hre.ethers.deployContract(`Shielded${contract}Verifier`);
       }
-      const adapter = await deployUnifiedVerifierAdapter(hre, generated);
+      const adapter = await deployShieldedPoolVerifierAdapter(hre, generated);
       const token = await hre.ethers.deployContract("ShieldedPoolTokenMock");
       const lineage = await hre.ethers.deployContract("ShieldedPoolLineageMock");
       const poseidon = await hre.ethers.deployContract("PoseidonT3");

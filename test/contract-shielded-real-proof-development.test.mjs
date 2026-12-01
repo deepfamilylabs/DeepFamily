@@ -8,7 +8,10 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { expect } from "chai";
 import hre from "hardhat";
-import { deployUnifiedVerifierAdapter } from "./helpers/unifiedVerifierAdapter.mjs";
+import {
+  deployShieldedPoolVerifierAdapter,
+  deployUnifiedVerifierAdapter,
+} from "./helpers/unifiedVerifierAdapter.mjs";
 import { poseidon2, poseidon8 } from "poseidon-lite";
 import {
   SECONDS_PER_DAY,
@@ -469,7 +472,7 @@ describe("Shielded pool real Groth16 current public artifact integration", funct
       if (artifacts.missing) this.skip();
       const [depositor, recipient] = await hre.ethers.getSigners();
       const generated = await deployCurrentGeneratedVerifiers(actions, depositor);
-      const adapter = await deployUnifiedVerifierAdapter(hre, generated);
+      const adapter = await deployShieldedPoolVerifierAdapter(hre, generated);
       const token = await hre.ethers.deployContract("ShieldedPoolTokenMock");
       const lineage = await hre.ethers.deployContract("ShieldedPoolLineageMock");
       const poseidon = await hre.ethers.deployContract("PoseidonT3");
@@ -1095,7 +1098,7 @@ describe("Shielded pool real Groth16 current public artifact integration", funct
       ["shield", "unshield", "privateTransfer"],
       depositor,
     );
-    const adapter = await deployUnifiedVerifierAdapter(hre, generated);
+    const adapter = await deployShieldedPoolVerifierAdapter(hre, generated);
     const token = await hre.ethers.deployContract("ShieldedPoolTokenMock");
     const lineage = await hre.ethers.deployContract("ShieldedPoolLineageMock");
     const poseidon = await hre.ethers.deployContract("PoseidonT3");
@@ -1281,7 +1284,7 @@ describe("Shielded pool real Groth16 current public artifact integration", funct
 
     const [depositor] = await hre.ethers.getSigners();
     const generated = await deployCurrentGeneratedVerifiers(actions, depositor);
-    const adapter = await deployUnifiedVerifierAdapter(hre, generated);
+    const adapter = await deployShieldedPoolVerifierAdapter(hre, generated);
     const token = await hre.ethers.deployContract("ShieldedPoolTokenMock");
     const lineage = await hre.ethers.deployContract("ShieldedPoolLineageMock");
     const poseidon = await hre.ethers.deployContract("PoseidonT3");
@@ -2263,7 +2266,7 @@ describe("Shielded pool real Groth16 current public artifact integration", funct
         ["shield", "privateTransfer"],
         depositor,
       );
-      const adapter = await deployUnifiedVerifierAdapter(hre, generated);
+      const adapter = await deployShieldedPoolVerifierAdapter(hre, generated);
       const token = await hre.ethers.deployContract("ShieldedPoolTokenMock");
       const lineage = await hre.ethers.deployContract("ShieldedPoolLineageMock");
       const poseidon = await hre.ethers.deployContract("PoseidonT3");

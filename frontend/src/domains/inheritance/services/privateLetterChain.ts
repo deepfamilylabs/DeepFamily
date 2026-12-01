@@ -24,20 +24,79 @@ export type PrivateLetterCheckResult =
   | { state: "pending" }
   | { state: "confirmed" | "failed"; transactionHash: string };
 
-function matchesLetterEvent(
+function compareLetterEvent(
   contract: Contract,
   address: string,
   log: TransactionReceipt["logs"][number],
   expected: ExpectedPrivateLetterRegistration,
-): boolean {
-  if (log.address.toLowerCase() !== address.toLowerCase()) return false;
+  registeredAt?: bigint,
+): "match" | "otherBinding" | "mismatch" {
+  if (log.address.toLowerCase() !== address.toLowerCase()) return "mismatch";
   try {
     const event = contract.interface.parseLog(log);
-    return event?.name === "LetterRegistered" && BigInt(event.args.messageId) === BigInt(expected.messageId) &&
-      BigInt(event.args.recipientBinding) === BigInt(expected.recipientBinding) &&
-      BigInt(event.args.deadline) === BigInt(expected.deadline) &&
+    if (event?.name !== "LetterRegistered" || BigInt(event.args.messageId) !== BigInt(expected.messageId))
+      return "mismatch";
+    if (BigInt(event.args.recipientBinding) !== BigInt(expected.recipientBinding)) return "otherBinding";
+    const matches = BigInt(event.args.deadline) === BigInt(expected.deadline) &&
+      (registeredAt === undefined || BigInt(event.args.registeredAt) === registeredAt) &&
       String(event.args.blob.payloadHash).toLowerCase() === expected.ciphertextHash.toLowerCase();
-  } catch { return false; }
+    return matches ? "match" : "mismatch";
+  } catch { return "mismatch"; }
+}
+
+function missingArchiveMethod(error: unknown) {
+  return (isError(error, "CALL_EXCEPTION") && (error.data === "0x" || error.data === null)) ||
+    (isError(error, "BAD_DATA") && error.value === "0x");
+}
+
+function letterRecordReader(contract: Contract, blockTag: number) {
+  let legacy = false;
+  const overrides = { blockTag };
+  return async (messageId: string, recipientBinding: string) => {
+    if (!legacy) {
+      try {
+        return await contract["letterRecord(uint128,uint256)"](messageId, recipientBinding, overrides);
+      } catch (error) {
+        if (!missingArchiveMethod(error)) throw error;
+      }
+    }
+    const record = await contract["letterRecord(uint128)"](messageId, overrides);
+    legacy = true;
+    return record;
+  };
+}
+
+async function registeredLetterTransaction(
+  contract: Contract,
+  address: string,
+  expected: ExpectedPrivateLetterRegistration,
+  blockNumber: number,
+): Promise<string | undefined> {
+  const readRecord = letterRecordReader(contract, blockNumber);
+  const record = await readRecord(expected.messageId, expected.recipientBinding);
+  const registeredAt = BigInt(record.registeredAt);
+  if (registeredAt === 0n) return undefined;
+  if (BigInt(record.recipientBinding) !== BigInt(expected.recipientBinding) ||
+    BigInt(record.deadline) !== BigInt(expected.deadline) ||
+    String(record.blob.payloadHash).toLowerCase() !== expected.ciphertextHash.toLowerCase())
+    throw normalizeChainError(new Error("Message number belongs to another registered letter"), { category: "verification", operation: "verify" });
+
+  const filter = contract.filters.LetterRegistered(expected.messageId);
+  const fromBlock = Number(await contract.creationBlock({ blockTag: blockNumber }));
+  const chunk = getEventScanConfig().blockChunk;
+  const matches: { transactionHash: string }[] = [];
+  for (let start = fromBlock; start <= blockNumber; start += chunk) {
+    const logs = await contract.queryFilter(filter, start, Math.min(blockNumber, start + chunk - 1));
+    for (const log of logs) {
+      const comparison = compareLetterEvent(contract, address, log, expected, registeredAt);
+      if (comparison === "otherBinding") continue;
+      if (comparison === "mismatch")
+        throw normalizeChainError(new Error("Private letter registration event does not match its record"), { category: "verification", operation: "verify" });
+      matches.push(log);
+    }
+  }
+  if (matches.length !== 1) throw new Error("Existing letter registration could not be confirmed");
+  return matches[0].transactionHash;
 }
 
 /** Reconcile public state only. An absent registration or expired proof never authorizes a resend. */
@@ -55,30 +114,12 @@ export function checkPrivateLetter(input: {
     if (!anchor?.hash) throw new Error("Private letter check block is unavailable");
     const anchorCurrent = async () => (await provider.getBlock(blockNumber))?.hash === anchor.hash;
     const contract = createPrivateLetterContract(input.address, provider);
-    const record = await contract.letterRecord(expected.messageId, { blockTag: blockNumber });
     // The desired registration may be under a replacement hash. Check it before
     // interpreting a failed original receipt as failure of the message itself.
-    if (BigInt(record.registeredAt) !== 0n) {
-      if (BigInt(record.recipientBinding) !== BigInt(expected.recipientBinding) ||
-        BigInt(record.deadline) !== BigInt(expected.deadline) ||
-        String(record.blob.payloadHash).toLowerCase() !== expected.ciphertextHash.toLowerCase())
-        throw normalizeChainError(new Error("Message number belongs to another registered letter"), { category: "verification", operation: "verify" });
-      const filter = contract.filters.LetterRegistered(expected.messageId);
-      const fromBlock = Number(await contract.creationBlock({ blockTag: blockNumber }));
-      const chunk = getEventScanConfig().blockChunk;
-      const matches: { transactionHash: string }[] = [];
-      for (let start = fromBlock; start <= blockNumber; start += chunk) {
-        const logs = await contract.queryFilter(filter, start, Math.min(blockNumber, start + chunk - 1));
-        for (const log of logs) {
-          if (!matchesLetterEvent(contract, input.address, log, expected) ||
-            BigInt(contract.interface.parseLog(log)!.args.registeredAt) !== BigInt(record.registeredAt))
-            throw normalizeChainError(new Error("Private letter registration event does not match its record"), { category: "verification", operation: "verify" });
-          matches.push(log);
-        }
-      }
-      if (matches.length !== 1) throw new Error("Existing letter registration could not be confirmed");
+    const transactionHash = await registeredLetterTransaction(contract, input.address, expected, blockNumber);
+    if (transactionHash) {
       if (!await anchorCurrent()) return { state: "pending" };
-      return { state: "confirmed", transactionHash: matches[0].transactionHash };
+      return { state: "confirmed", transactionHash };
     }
     if (!input.transactionHash) return { state: "pending" };
     const receipt = await provider.getTransactionReceipt(input.transactionHash);
@@ -90,7 +131,7 @@ export function checkPrivateLetter(input: {
       return { state: "pending" };
     if (receipt.status === 0) return { state: "failed", transactionHash: input.transactionHash };
     if (receipt.status === 1) throw withConfirmedTransaction(
-      new Error(receipt.logs.some(log => matchesLetterEvent(contract, input.address, log, expected))
+      new Error(receipt.logs.some(log => compareLetterEvent(contract, input.address, log, expected) === "match")
         ? "Letter receipt is confirmed but the registration record could not be verified"
         : "Letter transaction did not register the expected authenticated message"),
       input.transactionHash, "mismatch",
@@ -160,11 +201,9 @@ async function readPrivateLetterHistory(contract: Contract): Promise<PrivateLett
   try {
     expectedCount = BigInt(await contract.letterCount({ blockTag: toBlock }));
   } catch (error) {
-    const missingCounter =
-      (isError(error, "CALL_EXCEPTION") && (error.data === "0x" || error.data === null)) ||
-      (isError(error, "BAD_DATA") && error.value === "0x");
-    if (!missingCounter) throw error;
+    if (!missingArchiveMethod(error)) throw error;
   }
+  const readRecord = letterRecordReader(contract, toBlock);
   const chunk = getEventScanConfig().blockChunk;
   const letters: PrivateLetterChainRecord[] = [];
   const seen = new Set<string>();
@@ -179,15 +218,17 @@ async function readPrivateLetterHistory(contract: Contract): Promise<PrivateLett
       const parsed = contract.interface.parseLog(log)?.args;
       if (!parsed) throw new Error("Private letter event is invalid");
       const messageId = String(parsed.messageId);
-      if (seen.has(messageId)) throw new Error("Private letter history contains duplicate messages");
-      seen.add(messageId);
-      const record = await contract.letterRecord(messageId, { blockTag: toBlock });
+      const recipientBinding = String(parsed.recipientBinding);
+      const key = `${messageId}:${recipientBinding}`;
+      if (seen.has(key)) throw new Error("Private letter history contains duplicate messages");
+      seen.add(key);
+      const record = await readRecord(messageId, recipientBinding);
       for (const field of ["recipientBinding", "registeredAt", "deadline"])
         if (BigInt(record[field]) !== BigInt(parsed[field])) throw new Error("Private letter record does not match its registration");
       for (const field of ["pointer", "payloadHash", "payloadLength", "segmentCount"])
         if (String(record.blob[field]).toLowerCase() !== String(parsed.blob[field]).toLowerCase()) throw new Error("Private letter archive reference does not match its registration");
       const blob = await readArchiveBlob({ pointer: record.blob.pointer, payloadHash: record.blob.payloadHash, payloadLength: record.blob.payloadLength, segmentCount: record.blob.segmentCount, blockTag: toBlock, getCode: (pointer, blockTag) => provider.getCode(pointer, blockTag) });
-      letters.push({ messageId, recipientBinding: String(record.recipientBinding), registeredAt: String(record.registeredAt), deadline: String(record.deadline), ciphertextHash: blob.payloadHash, ciphertext: blob.payload, transactionHash: log.transactionHash });
+      letters.push({ messageId, recipientBinding, registeredAt: String(record.registeredAt), deadline: String(record.deadline), ciphertextHash: blob.payloadHash, ciphertext: blob.payload, transactionHash: log.transactionHash });
     }
   }
   if ((await provider.getBlock(toBlock))?.hash !== anchor.hash) throw new Error("Private letter archive was reorganized");
@@ -205,15 +246,12 @@ export async function submitPrivateLetter(input: { address: string; draft: Walle
     throw normalizeChainError(new Error("Transaction wallet is connected to the wrong network"), { category: "wallet", operation: "submit" });
   const contract = createPrivateLetterContract(input.address, draft.signer);
   const { delivery, ciphertext, proof } = input.letter;
-  const existing = await runChainRead({ read: () => contract.letterRecord(delivery.messageId) });
-  if (BigInt(existing.registeredAt) !== 0n) {
-    if (BigInt(existing.recipientBinding) !== BigInt(delivery.recipientBinding) ||
-      String(existing.blob.payloadHash).toLowerCase() !== keccak256(ciphertext).toLowerCase() ||
-      BigInt(existing.deadline) !== BigInt(delivery.deadline)) throw new Error("Message number belongs to another registered letter");
-    const logs = await contract.queryFilter(contract.filters.LetterRegistered(delivery.messageId), await contract.creationBlock());
-    if (logs.length !== 1) throw new Error("Existing letter registration could not be confirmed");
-    return { transactionHash: logs[0].transactionHash };
-  }
+  const expected = { ...delivery, ciphertextHash: keccak256(ciphertext) };
+  const findRegistration = (blockNumber?: number) => runChainRead({
+    read: async () => registeredLetterTransaction(contract, input.address, expected, blockNumber ?? await provider.getBlockNumber()),
+  });
+  const existing = await findRegistration();
+  if (existing) return { transactionHash: existing };
   const block = await provider.getBlock("latest");
   if (!block) throw new Error("The latest chain block is unavailable");
   if (BigInt(block.timestamp) >= BigInt(delivery.deadline)) throw new PrivateLetterPreparationExpiredError();
@@ -248,17 +286,12 @@ export async function submitPrivateLetter(input: { address: string; draft: Walle
     requireSuccess: false,
   });
   const receipt = confirmed.receipt;
-  if (receipt.status !== 1) throw new PrivateLetterTransactionFailedError(confirmed.transactionHash);
-  const registered = receipt.logs.some((log) => {
-    if (log.address.toLowerCase() !== input.address.toLowerCase()) return false;
-    try {
-      const event = contract.interface.parseLog(log);
-      return event?.name === "LetterRegistered" && BigInt(event.args.messageId) === BigInt(delivery.messageId) &&
-        BigInt(event.args.recipientBinding) === BigInt(delivery.recipientBinding) &&
-        BigInt(event.args.deadline) === BigInt(delivery.deadline) &&
-        String(event.args.blob.payloadHash).toLowerCase() === keccak256(ciphertext).toLowerCase();
-    } catch { return false; }
-  });
+  if (receipt.status !== 1) {
+    const concurrent = await findRegistration(receipt.blockNumber);
+    if (concurrent) return { transactionHash: concurrent };
+    throw new PrivateLetterTransactionFailedError(confirmed.transactionHash);
+  }
+  const registered = receipt.logs.some(log => compareLetterEvent(contract, input.address, log, expected) === "match");
   if (!registered) throw withConfirmedTransaction(
     new Error("Letter transaction did not register the expected authenticated message"),
     confirmed.transactionHash,

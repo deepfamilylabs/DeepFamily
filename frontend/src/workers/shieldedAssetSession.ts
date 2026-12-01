@@ -785,7 +785,7 @@ export class ShieldedAssetSession {
             hpkeIkm: keys.hpkeIkm, ciphertext: record.ciphertext, expectedCiphertextHash: record.ciphertextHash,
             expectedRecipient: { ownerSecret: keys.ownerSecret, keyMode: keys.keyMode,
               recipientBinding: record.recipientBinding, ...(authorizationAlias !== undefined ? { authorizationAlias } : {}) } });
-          letters.push({ messageId: record.messageId, body: envelope.body, registeredAt: record.registeredAt, transactionHash: record.transactionHash, slot });
+          letters.push({ messageId: record.messageId, recipientBinding: record.recipientBinding, body: envelope.body, registeredAt: record.registeredAt, transactionHash: record.transactionHash, slot });
           break;
         } catch (error) {
           if (error instanceof ProtocolError && error.code === "SHIELDED_RECEIVE_WASM_UNAVAILABLE") throw error;

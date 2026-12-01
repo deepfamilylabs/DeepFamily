@@ -253,7 +253,7 @@ export type ShieldedAssetWorkerCallMap = {
   };
   recoverLetters: {
     params: { context: ShieldedWorkerContext };
-    result: { letters: { messageId: string; body: string; registeredAt: string; slot: ShieldedKeySlot; transactionHash: string }[]; unavailable: number };
+    result: { letters: { messageId: string; recipientBinding: string; body: string; registeredAt: string; slot: ShieldedKeySlot; transactionHash: string }[]; unavailable: number };
   };
   receiveCode: {
     params: { slot: ShieldedKeySlot; context?: ShieldedWorkerContext; purpose?: "receive" | "fund"; expiresAt?: string };

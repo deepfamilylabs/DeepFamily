@@ -2,6 +2,7 @@ import { expect } from "chai";
 import hre from "hardhat";
 import {
   DEFAULT_CONFLUX_RPC_URLS,
+  assertTransientStorageSupport,
   resolveConfluxRpcUrls,
   resolveEthereumRpcUrls,
   SOLIDITY_EVM_VERSION,
@@ -10,6 +11,20 @@ import { nativeCurrencySymbol, runNetworkCheck } from "../tasks/networks-check.m
 import { listSupportedNetworks, runNetworksList } from "../tasks/networks-list.mjs";
 
 describe("Network tooling", function () {
+  it("verifies transient storage on Cancun and rejects an unsupported target", async function () {
+    for (const hardfork of ["cancun", "shanghai"]) {
+      const connection = await hre.network.create({ network: "default", override: { hardfork } });
+      try {
+        const result = assertTransientStorageSupport(connection.ethers.provider);
+        if (hardfork === "cancun") await result;
+        else await expect(result).to.be.rejectedWith("EIP-1153");
+        expect(await connection.ethers.provider.getBlockNumber()).to.equal(0);
+      } finally {
+        await connection.close();
+      }
+    }
+  });
+
   it("uses defaults for blank Conflux RPC overrides", function () {
     expect(resolveConfluxRpcUrls({})).to.deep.equal(DEFAULT_CONFLUX_RPC_URLS);
     expect(

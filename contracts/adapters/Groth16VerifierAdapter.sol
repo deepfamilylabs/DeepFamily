@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: MIT
-pragma solidity ^0.8.20;
+pragma solidity ^0.8.28;
 
+// Referenced by the verifyProof NatSpec.
+// solhint-disable-next-line no-unused-import
 import {IProofVerifierAdapter} from "../interfaces/IProofVerifierAdapter.sol";
+import {IShieldedPoolVerifierAdapter} from "../interfaces/IShieldedPoolVerifierAdapter.sol";
 import {ProofConstants} from "../libraries/ProofConstants.sol";
 
 /**
@@ -86,7 +89,7 @@ interface IGroth16Verifier16 {
  *         Business contracts select a purpose and construct its public signals. This adapter
  *         validates their encoding and length without interpreting their business meaning.
  */
-contract Groth16VerifierAdapter is IProofVerifierAdapter {
+contract Groth16VerifierAdapter is IShieldedPoolVerifierAdapter {
   error UnsupportedProofEncoding();
   error MalformedProofData();
   error UnsupportedPurpose();
@@ -96,6 +99,8 @@ contract Groth16VerifierAdapter is IProofVerifierAdapter {
   // 256 bytes = 32 * (2 + 4 + 2) for abi.encode(uint256[2], uint256[2][2], uint256[2]).
   uint256 internal constant GROTH16_ABC_PAYLOAD_LENGTH = 256;
 
+  // Preserve the public verifier getters used by deployment tooling.
+  // solhint-disable immutable-vars-naming
   address public immutable personVerifier;
   address public immutable disclosureBindingVerifier;
   address public immutable shieldVerifier;
@@ -106,6 +111,7 @@ contract Groth16VerifierAdapter is IProofVerifierAdapter {
   address public immutable unshieldVerifier;
   address public immutable privateTransfer4Verifier;
   address public immutable unshield4Verifier;
+  // solhint-enable immutable-vars-naming
 
   /**
    * @param shieldedVerifiers Five default pool actions in enum order, followed by Claim32,
@@ -156,6 +162,18 @@ contract Groth16VerifierAdapter is IProofVerifierAdapter {
     return
       purpose <= ProofConstants.PROOF_PURPOSE_SHIELDED_UNSHIELD &&
       verifierForPurpose(purpose) != address(0);
+  }
+
+  function supportsShieldedPool() external view override returns (bool) {
+    return
+      shieldVerifier != address(0) &&
+      fundVerifier != address(0) &&
+      claimVerifier != address(0) &&
+      privateTransferVerifier != address(0) &&
+      unshieldVerifier != address(0) &&
+      claim32Verifier != address(0) &&
+      privateTransfer4Verifier != address(0) &&
+      unshield4Verifier != address(0);
   }
 
   /**

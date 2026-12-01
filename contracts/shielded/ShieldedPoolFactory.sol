@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: MIT
-pragma solidity ^0.8.24;
+pragma solidity ^0.8.28;
 
 import {ReentrancyGuardTransient} from "@openzeppelin/contracts/utils/ReentrancyGuardTransient.sol";
 import {ShieldedErc20Pool} from "./ShieldedErc20Pool.sol";
 import {IShieldedPoolConfiguration} from "../interfaces/IShieldedPoolConfiguration.sol";
+import {ICanonicalLetterPoolFactory} from "../interfaces/ICanonicalLetterPoolFactory.sol";
 
 /** @notice Permissionless, immutable registration of one standard pool per asset on this chain. */
-contract ShieldedPoolFactory is ReentrancyGuardTransient {
+contract ShieldedPoolFactory is ReentrancyGuardTransient, ICanonicalLetterPoolFactory {
   error InvalidConstructorAddress();
   error InvalidToken();
   error InvalidNativePool();
@@ -15,7 +16,7 @@ contract ShieldedPoolFactory is ReentrancyGuardTransient {
   address public immutable LINEAGE_INDEX;
   address public immutable VERIFIER;
   address public immutable NATIVE_POOL;
-  address public immutable AUTHORIZATION_STATE;
+  address public immutable override AUTHORIZATION_STATE;
   address public immutable RECEIVE_VERIFIER;
   mapping(address asset => address pool) public poolFor;
   uint256 public poolCount;
@@ -44,10 +45,10 @@ contract ShieldedPoolFactory is ReentrancyGuardTransient {
     if (
       nativeConfiguration.assetKind() != 1 ||
       nativeConfiguration.protocolVersion() != 1 ||
-      nativeConfiguration.LINEAGE_INDEX() != lineageIndex ||
-      nativeConfiguration.VERIFIER() != verifier ||
-      nativeConfiguration.AUTHORIZATION_STATE() != authorizationState ||
-      nativeConfiguration.RECEIVE_VERIFIER() != receiveVerifier
+      address(nativeConfiguration.LINEAGE_INDEX()) != lineageIndex ||
+      address(nativeConfiguration.VERIFIER()) != verifier ||
+      address(nativeConfiguration.AUTHORIZATION_STATE()) != authorizationState ||
+      address(nativeConfiguration.RECEIVE_VERIFIER()) != receiveVerifier
     ) revert InvalidNativePool();
     DEEP_TOKEN = deepToken;
     LINEAGE_INDEX = lineageIndex;
