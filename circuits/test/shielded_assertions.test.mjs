@@ -8,6 +8,28 @@ test("negative circuit checks require a constraint assertion", async (t) => {
       throw new Error("Error: Assert Failed. Error in template Num2Bits_0 line: 38");
     });
   });
+  await t.test(
+    "enforces an optional constraint failure pattern without relaxing Assert Failed",
+    async () => {
+      await assertConstraintViolation(async () => {
+        throw new Error("Error: Assert Failed. Error in template Num2Bits_0 line: 38");
+      }, /template Num2Bits_0 line: 38/u);
+      await assert.rejects(
+        () =>
+          assertConstraintViolation(async () => {
+            throw new Error("Error: Assert Failed. Error in template Num2Bits_0 line: 39");
+          }, /template Num2Bits_0 line: 38/u),
+        { code: "ERR_ASSERTION" },
+      );
+      await assert.rejects(
+        () =>
+          assertConstraintViolation(async () => {
+            throw new Error("RuntimeError at template Num2Bits_0 line: 38");
+          }, /template Num2Bits_0 line: 38/u),
+        { code: "ERR_ASSERTION" },
+      );
+    },
+  );
   for (const message of [
     "Not enough values for input signal outputNonces",
     "Too many values for input signal unexpected",

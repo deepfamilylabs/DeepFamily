@@ -32,7 +32,7 @@ function writeFixture(root, { production = false } = {}) {
   write(claimIdentitySource, "identity template");
   write(
     "circuits/shielded/common/claim.circom",
-    '// include "ignored.circom";\ninclude /* shared identity */ "../../lib/identity.circom";\n',
+    '// include "ignored.circom";\r/*\ninclude /* shared identity */ "../../lib/identity.circom";\n// */\n',
   );
   for (const [action, spec] of Object.entries(SHIELDED_SETUP_CIRCUITS)) {
     const { source, verifierContractName: contractName, verifierPath } = spec;

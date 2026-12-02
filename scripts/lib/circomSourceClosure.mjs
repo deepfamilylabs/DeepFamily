@@ -29,7 +29,7 @@ export function circomSourceClosureSha256(root, sources) {
     files.set(relative, sha256(contents));
     const uncommented = contents
       .toString("utf8")
-      .replace(/"[^"\n]*"|\/\*[\s\S]*?\*\/|\/\/[^\r\n]*/gu, (token) =>
+      .replace(/"[^"\n]*"|\/\*[\s\S]*?\*\/|\/\/[^\n]*/gu, (token) =>
         token.startsWith('"') ? token : " ",
       );
     for (const [, name] of uncommented.matchAll(/\binclude\s*"([^"\n]*)"\s*;|"[^"\n]*"/gu)) {
