@@ -11,6 +11,7 @@ export type { EndorseFeeQuote, ExecuteEndorseFlowResult, EndorseServiceStage };
 export interface EndorseFlowArgs {
   personHash: string;
   versionIndex: number;
+  tokenId?: bigint;
   deepTokenAddress?: string;
   quotedFee?: bigint;
   onStageChange?: (stage: EndorseServiceStage) => void;

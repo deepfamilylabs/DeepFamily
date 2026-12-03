@@ -12,13 +12,16 @@ import {
 describe("mintService executeMintFlow", () => {
   const identityCommitmentHex = `0x${"01".padStart(64, "0")}`;
   const suiteCommitment = computeSuiteCommitment(1);
+  const biographyContract = "0x0000000000000000000000000000000000000abc";
+  const biographyOwner = "0x00000000000000000000000000000000000000aa";
+  const biographyPerson = `0x${"bb".repeat(32)}`;
   const initialBiographyInput = (story: string): ExecuteMintFlowParams => ({
     contract: {
       endorsedVersionIndex: vi.fn(async () => 2),
-      getAddress: vi.fn(async () => "0x0000000000000000000000000000000000000abc"),
+      getAddress: vi.fn(async () => biographyContract),
     },
-    address: "0x00000000000000000000000000000000000000aa",
-    personHash: `0x${"bb".repeat(32)}`,
+    address: biographyOwner,
+    personHash: biographyPerson,
     versionIndex: 2,
     selfSuiteId: 1,
     proofEnvelope: {},
@@ -49,7 +52,11 @@ describe("mintService executeMintFlow", () => {
       },
     },
     story,
-    mintPersonVersionNFT: vi.fn<MintPersonVersionNFTFn>().mockResolvedValue({ logs: [] }),
+    mintPersonVersionNFT: vi.fn<MintPersonVersionNFTFn>().mockResolvedValue({
+      logs: [{ address: biographyContract, ...createDeepFamilyInterface().encodeEventLog(
+        "PersonNFTMinted", [biographyPerson, 1n, biographyOwner, 2n, "", 123n],
+      ) }],
+    }),
   });
 
   it.each([undefined, "  家族纪事 😀 e\u0301  "])(
@@ -174,7 +181,7 @@ describe("mintService executeMintFlow", () => {
     expect(contract.endorsedVersionIndex).not.toHaveBeenCalled();
   });
 
-  it("submits mint, parses receipt event, and falls back to version details for tokenId", async () => {
+  it("uses the NFT from the matching receipt event even when another mint appears first", async () => {
     const eventInterface = createDeepFamilyInterface();
     const mintEvent = eventInterface.getEvent("PersonNFTMinted");
     if (!mintEvent) {
@@ -183,10 +190,18 @@ describe("mintService executeMintFlow", () => {
     const contractAddress = "0x0000000000000000000000000000000000000abc";
     const encodedLog = eventInterface.encodeEventLog(mintEvent, [
       "0x00000000000000000000000000000000000000000000000000000000000000aa",
-      17n,
+      9007199254740993n,
       "0x00000000000000000000000000000000000000bb",
       2n,
       "ipfs://token",
+      123n,
+    ]);
+    const anotherMint = eventInterface.encodeEventLog(mintEvent, [
+      "0x00000000000000000000000000000000000000000000000000000000000000aa",
+      9007199254740994n,
+      "0x00000000000000000000000000000000000000cc",
+      2n,
+      "ipfs://another",
       123n,
     ]);
 
@@ -203,6 +218,7 @@ describe("mintService executeMintFlow", () => {
       transactionHash: "0xtxhash",
       blockNumber: 77,
       logs: [
+        { address: contractAddress, ...anotherMint },
         {
           address: contractAddress,
           topics: encodedLog.topics,
@@ -210,7 +226,6 @@ describe("mintService executeMintFlow", () => {
         },
       ],
     }));
-    const getVersionDetails = vi.fn(async () => ({ tokenId: 17 }));
 
     const result = await executeMintFlow({
       contract,
@@ -246,7 +261,6 @@ describe("mintService executeMintFlow", () => {
         },
       },
       mintPersonVersionNFT,
-      getVersionDetails,
     });
 
     expect(result.requiresEndorsement).toBe(false);
@@ -270,11 +284,7 @@ describe("mintService executeMintFlow", () => {
       "0x",
       ethers.keccak256("0x"),
     );
-    expect(getVersionDetails).toHaveBeenCalledWith(
-      "0x00000000000000000000000000000000000000000000000000000000000000aa",
-      2,
-    );
-    expect(result.tokenId).toBe(17);
+    expect(result.tokenId).toBe("9007199254740993");
     expect(result.event?.tokenURI).toBe("ipfs://token");
     expect(result.event?.owner).toBe("0x00000000000000000000000000000000000000bb");
     expect(result.transactionHash).toBe("0xtxhash");

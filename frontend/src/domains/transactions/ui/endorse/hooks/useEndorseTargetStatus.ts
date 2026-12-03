@@ -1,22 +1,23 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import type { VersionTokenRow } from "../../../../../shared/clients/personReadGateway";
+import { parseVersionStruct } from "../../../../../shared/model/personDetailParsers";
 
 interface UseEndorseTargetStatusArgs {
   isOpen: boolean;
   address?: string | null;
   contract?: any;
   getVersionDetails?: (personHash: string, versionIndex: number) => Promise<any>;
-  getOwnerOf?: (tokenId: string) => Promise<string | null>;
   targetPersonHash: string;
   targetVersionIndex: number;
   hasValidTarget: boolean;
 }
 
-const defaultTargetStatus = {
+const emptyStatus = {
   currentEndorsementCount: 0,
   hasEndorsed: false,
-  feeRecipient: "",
+  endorsedTokenId: "0",
+  addedBy: "",
   isTargetValidOnChain: false,
-  isNFTMinted: false,
 };
 
 export function useEndorseTargetStatus({
@@ -24,110 +25,117 @@ export function useEndorseTargetStatus({
   address,
   contract,
   getVersionDetails,
-  getOwnerOf,
   targetPersonHash,
   targetVersionIndex,
   hasValidTarget,
 }: UseEndorseTargetStatusArgs) {
-  const [status, setStatus] = useState(defaultTargetStatus);
-
-  const reset = useCallback(() => {
-    setStatus(defaultTargetStatus);
-  }, []);
-
-  const markEndorsed = useCallback((options?: { increment?: boolean }) => {
-    setStatus((current) => ({
-      ...current,
-      hasEndorsed: true,
-      currentEndorsementCount: options?.increment
-        ? current.currentEndorsementCount + 1
-        : current.currentEndorsementCount,
-    }));
-  }, []);
+  const target = useMemo(
+    () => ({
+      isOpen,
+      hasValidTarget,
+      address,
+      contract,
+      getVersionDetails,
+      targetPersonHash,
+      targetVersionIndex,
+    }),
+    [
+      isOpen,
+      hasValidTarget,
+      address,
+      contract,
+      getVersionDetails,
+      targetPersonHash,
+      targetVersionIndex,
+    ],
+  );
+  const [loaded, setLoaded] = useState<{ target: typeof target; status: typeof emptyStatus }>();
+  const [choice, setChoice] = useState<{ target: typeof target; token: VersionTokenRow | null }>();
+  const status = loaded?.target === target ? loaded.status : emptyStatus;
+  const selectedToken = choice?.target === target ? choice.token : null;
 
   useEffect(() => {
-    if (!isOpen || !hasValidTarget) {
-      reset();
-      return;
-    }
+    const { address, contract, getVersionDetails, targetPersonHash, targetVersionIndex } = target;
+    if (!target.isOpen || !target.hasValidTarget || !getVersionDetails) return;
+    let active = true;
 
-    let cancelled = false;
-    reset();
-
-    const loadTargetStatus = async () => {
-      if (!address || !contract || !contract.runner || !getVersionDetails || !targetPersonHash) return;
-
-      try {
-        const details = await getVersionDetails(targetPersonHash, targetVersionIndex);
-        if (cancelled) return;
-
-        if (details) {
-          const tokenId = Number(details.tokenId);
-          const version = details.version ?? {};
-          let feeRecipient = version.addedBy || "";
-
-          if (tokenId > 0) {
-            try {
-              feeRecipient =
-                (await getOwnerOf?.(String(tokenId))) ||
-                (contract.ownerOf ? await contract.ownerOf(tokenId) : feeRecipient);
-            } catch {}
-          }
-
-          if (cancelled) return;
-          setStatus((current) => ({
-            ...current,
-            currentEndorsementCount: Number(details.endorsementCount),
-            feeRecipient,
+    const loadStatus = async () => {
+      const [details, endorsedIndex] = await Promise.all([
+        getVersionDetails(targetPersonHash, targetVersionIndex),
+        address && contract ? contract.endorsedVersionIndex(targetPersonHash, address) : 0n,
+      ]);
+      if (!active || !details) return;
+      const hasEndorsed = Number(endorsedIndex) === targetVersionIndex;
+      const endorsedTokenId = hasEndorsed
+        ? String((await contract.endorsedTokenId?.(targetPersonHash, address)) ?? 0)
+        : "0";
+      if (active) {
+        setLoaded({
+          target,
+          status: {
+            currentEndorsementCount: Number(details.endorsementCount ?? details[1] ?? 0),
+            hasEndorsed,
+            endorsedTokenId,
+            addedBy: parseVersionStruct(details.version ?? details[0]).addedBy ?? "",
             isTargetValidOnChain: true,
-            isNFTMinted: tokenId > 0,
-          }));
-        } else {
-          setStatus((current) => ({ ...current, isTargetValidOnChain: false }));
-        }
-      } catch {
-        if (!cancelled) {
-          setStatus((current) => ({ ...current, isTargetValidOnChain: false }));
-        }
-      }
-
-      try {
-        const endorsedIdx = await contract.endorsedVersionIndex(targetPersonHash, address);
-        if (!cancelled) {
-          setStatus((current) => ({
-            ...current,
-            hasEndorsed: Number(endorsedIdx) === Number(targetVersionIndex),
-          }));
-        }
-      } catch {
-        if (!cancelled) {
-          setStatus((current) => ({ ...current, hasEndorsed: false }));
-        }
+          },
+        });
       }
     };
-
-    loadTargetStatus();
+    void loadStatus().catch(() => {
+      if (active) setLoaded({ target, status: emptyStatus });
+    });
     return () => {
-      cancelled = true;
+      active = false;
     };
-  }, [
-    address,
-    contract,
-    getOwnerOf,
-    getVersionDetails,
-    hasValidTarget,
-    isOpen,
-    reset,
-    targetPersonHash,
-    targetVersionIndex,
-  ]);
+  }, [target]);
 
-  return useMemo(
-    () => ({
-      ...status,
-      markEndorsed,
-      reset,
-    }),
-    [markEndorsed, reset, status],
+  const reset = useCallback(() => {
+    setLoaded(undefined);
+    setChoice(undefined);
+  }, []);
+
+  const selectToken = useCallback(
+    (token: VersionTokenRow | null) => {
+      setChoice({ target, token });
+    },
+    [target],
   );
+
+  const markEndorsed = useCallback(
+    (options?: { increment?: boolean; tokenId?: string }) => {
+      setLoaded((current) => {
+        if (current?.target !== target) return current;
+        return {
+          target,
+          status: {
+            ...current.status,
+            hasEndorsed: true,
+            endorsedTokenId: options?.tokenId ?? current.status.endorsedTokenId,
+            currentEndorsementCount:
+              current.status.currentEndorsementCount + (options?.increment ? 1 : 0),
+          },
+        };
+      });
+    },
+    [target],
+  );
+
+  const markCancelled = useCallback(() => {
+    selectToken(null);
+    setLoaded((current) => {
+      if (current?.target !== target) return current;
+      return {
+        target,
+        status: {
+          ...current.status,
+          hasEndorsed: false,
+          endorsedTokenId: "0",
+          currentEndorsementCount: Math.max(0, current.status.currentEndorsementCount - 1),
+        },
+      };
+    });
+  }, [selectToken, target]);
+
+  return { ...status, selectedToken, selectToken, markEndorsed, markCancelled, reset };
 }

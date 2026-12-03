@@ -2,10 +2,7 @@ import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { useWallet } from "../../../../wallet";
 import { useConfig } from "../../../../config";
-import {
-  createDeepFamilyContract,
-  createDeepFamilyReaderContract,
-} from "../../../../../shared/clients/contractFactory";
+import { createDeepFamilyContract } from "../../../../../shared/clients/contractFactory";
 import { getFriendlyError, type FriendlyError } from "../../../../../shared/lib/errors";
 import { useTxFlow, type TxFlowRunner } from "../../../hooks/useTxFlow";
 import { mintBiographyTransaction } from "../../../services/mintBiographyTransaction";
@@ -22,7 +19,7 @@ interface UseMintNftFlowOptions {
 
 export function useMintNftFlow(options: UseMintNftFlowOptions = {}) {
   const { signer, address } = useWallet();
-  const { contractAddress, readerAddress, rpcUrl, chainId } = useConfig();
+  const { contractAddress, rpcUrl, chainId } = useConfig();
   const { t } = useTranslation();
   const { confirmTransactionPreview } = options;
 
@@ -88,13 +85,6 @@ export function useMintNftFlow(options: UseMintNftFlowOptions = {}) {
         });
       };
 
-      const getVersionDetails = readerAddress
-        ? async (personHash: string, versionIndex: number) => {
-            const readContract = createDeepFamilyReaderContract(readerAddress, readbackProvider);
-            return await readContract.getVersionDetails(personHash, versionIndex);
-          }
-        : undefined;
-
       return await executeMintFlow({
         contract,
         // See useMintNftModalController: the wallet provider can answer from a
@@ -113,7 +103,6 @@ export function useMintNftFlow(options: UseMintNftFlowOptions = {}) {
         storyTitle: args.storyTitle,
         story: args.story,
         mintPersonVersionNFT,
-        getVersionDetails,
       });
     },
     [
@@ -121,7 +110,6 @@ export function useMintNftFlow(options: UseMintNftFlowOptions = {}) {
       chainId,
       confirmTransactionPreview,
       contractAddress,
-      readerAddress,
       rpcUrl,
       signer,
       t,

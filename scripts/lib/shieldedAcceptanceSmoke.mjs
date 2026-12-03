@@ -629,6 +629,7 @@ export async function runShieldedAcceptanceSmoke({
     );
     const endorsed = endorsements.filter((event) => event.args.versionIndex === 1n).at(-1);
     assert.ok(endorsed, "Child endorsement timestamp is unavailable");
+    assert.equal(endorsed.args.tokenId, await family.endorsedTokenId(childMaterial.personHash, signerAddress));
     const writtenAt = endorsed.args.timestamp;
     const lineageBlock = await provider.getBlock("latest");
     const lineageOverrides = { blockTag: lineageBlock.number };

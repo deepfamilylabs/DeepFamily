@@ -39,6 +39,7 @@ export interface ParsedVersionDetails {
   version: VersionStructFields;
   endorsementCount: number;
   tokenId: string;
+  tokenCount?: number;
 }
 
 export interface ParsedNftDetails {
@@ -48,6 +49,7 @@ export interface ParsedNftDetails {
   core: CoreInfoFields;
   endorsementCount?: number;
   nftTokenURI?: string;
+  cumulativeEndorsementCount?: bigint;
 }
 
 export function parseVersionStruct(versionStruct: any): VersionStructFields {
@@ -69,9 +71,9 @@ export function parseVersionStruct(versionStruct: any): VersionStructFields {
       : versionStruct[5] !== undefined
         ? versionStruct[5].toString()
         : undefined;
-  const addedBy = versionStruct.addedBy || versionStruct[6];
+  const addedBy = versionStruct.addedBy || versionStruct[7];
   const timestampRaw =
-    versionStruct.timestamp !== undefined ? versionStruct.timestamp : versionStruct[7];
+    versionStruct.timestamp !== undefined ? versionStruct.timestamp : versionStruct[8];
   const timestamp =
     timestampRaw !== undefined && timestampRaw !== null ? Number(timestampRaw) : undefined;
   return {
@@ -151,6 +153,7 @@ export function parseVersionDetailsResult(ret: any): ParsedVersionDetails {
     version: parseVersionStruct(versionStruct),
     endorsementCount,
     tokenId,
+    tokenCount: Number(ret?.[3] ?? 0),
   };
 }
 
@@ -172,5 +175,6 @@ export function parseNftDetailsResult(ret: any): ParsedNftDetails {
     core: parseCoreInfo(coreInfo),
     endorsementCount,
     nftTokenURI,
+    cumulativeEndorsementCount: BigInt(ret?.[6] ?? 0),
   };
 }

@@ -134,12 +134,14 @@ export class QueryCache {
 
     const promise = fetcher(ctx ?? {}).then(
       (value) => {
-        if (!ctx?.isStale?.()) this.set(key, value);
-        this.deleteInflight(key);
+        if (this.getInflight(key) === promise) {
+          if (!ctx?.isStale?.()) this.set(key, value);
+          this.deleteInflight(key);
+        }
         return value;
       },
       (err) => {
-        this.deleteInflight(key);
+        if (this.getInflight(key) === promise) this.deleteInflight(key);
         throw err;
       },
     );

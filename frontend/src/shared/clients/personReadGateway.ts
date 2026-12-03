@@ -17,6 +17,19 @@ import {
 
 export type { ParsedVersionDetails, ParsedNftDetails, DetailQueryOptions };
 
+export interface VersionTokenRow {
+  tokenId: string;
+  owner: string;
+  cumulativeEndorsementCount: bigint;
+}
+
+export interface VersionTokenPage {
+  rows: VersionTokenRow[];
+  totalCount: number;
+  hasMore: boolean;
+  nextOffset: number;
+}
+
 export interface PersonReadGateway {
   getVersionDetails: (
     personHash: string,
@@ -24,6 +37,12 @@ export interface PersonReadGateway {
     options?: DetailQueryOptions,
   ) => Promise<ParsedVersionDetails>;
   getNFTDetails: (tokenId: string, options?: DetailQueryOptions) => Promise<ParsedNftDetails>;
+  listVersionTokens: (
+    personHash: string,
+    versionIndex: number,
+    offset: number,
+    limit: number,
+  ) => Promise<VersionTokenPage>;
   getStoryMetadata: (tokenId: string, options?: DetailQueryOptions) => Promise<StoryMetadata>;
   getStoryRecords: (tokenId: string, offset: number, limit: number) => Promise<StoryRecord[]>;
   listVersionEndorsements: (
@@ -77,6 +96,25 @@ export interface PersonReadGateway {
  * NFT details, and story reads behind a domain interface.
  */
 export function createPersonReadGateway(contract: any, queryCache: QueryCache): PersonReadGateway {
+  const listVersionTokens = async (
+    personHash: string,
+    versionIndex: number,
+    offset: number,
+    limit: number,
+  ): Promise<VersionTokenPage> => {
+    const [tokenIds, owners, cumulativeEndorsementCounts, totalCount, hasMore, nextOffset] =
+      await contract.listVersionTokens(personHash, versionIndex, offset, limit);
+    return {
+      rows: tokenIds.map((tokenId: bigint, index: number) => ({
+        tokenId: tokenId.toString(),
+        owner: String(owners[index]),
+        cumulativeEndorsementCount: BigInt(cumulativeEndorsementCounts[index]),
+      })),
+      totalCount: Number(totalCount),
+      hasMore,
+      nextOffset: Number(nextOffset),
+    };
+  };
   const getVersionDetails = async (
     personHash: string,
     versionIndex: number,
@@ -299,6 +337,7 @@ export function createPersonReadGateway(contract: any, queryCache: QueryCache): 
   return {
     getVersionDetails,
     getNFTDetails,
+    listVersionTokens,
     getStoryMetadata,
     getStoryRecords,
     listVersionEndorsements,

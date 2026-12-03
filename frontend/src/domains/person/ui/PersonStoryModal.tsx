@@ -404,6 +404,10 @@ export default function PersonStoryModal({
             receipt,
           );
         }}
+        onCancelled={(receipt) => {
+          setEndorsementCount((count) => Math.max(0, count - 1));
+          onEndorseSuccess?.(person, -1, receipt);
+        }}
       />
       <div className="flex-1 overflow-y-auto overscroll-contain overflow-x-hidden min-h-0 touch-pan-y">
         <div className="p-5 space-y-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">

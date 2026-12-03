@@ -13,7 +13,7 @@ import { MintTargetSection } from "./sections/MintTargetSection";
 export interface MintNFTModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSuccess?: (tokenId: number) => void;
+  onSuccess?: (tokenId: string) => void;
   onGoEndorse?: (personHash: string, versionIndex: number) => void;
   initialPersonHash?: string;
   initialVersionIndex?: number;

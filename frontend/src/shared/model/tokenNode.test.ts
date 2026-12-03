@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   applyOwnerToTokenNode,
-  backfillPersistedTokenNode,
   buildNodeFromNftDetails,
   getOwnerFromTokenNode,
 } from "./tokenNode";
@@ -32,21 +31,20 @@ describe("tokenNode", () => {
     });
   });
 
-  it("backfills persisted entries and updates owner by token id", () => {
-    const backfilled = backfillPersistedTokenNode({}, [
-      "0xabc-v-2",
-      {
+  it("updates the owner only for the matching token", () => {
+    const nodes = {
+      "0xabc-v-2": {
         personHash: "0xabc",
         versionIndex: 2,
         id: "0xabc-v-2",
         tokenId: "42",
       },
-    ]);
+    };
 
-    expect(backfilled["0xabc-v-2"]?.tokenId).toBe("42");
-    expect(getOwnerFromTokenNode(backfilled, "42")).toBeNull();
+    expect(getOwnerFromTokenNode(nodes, "42")).toBeNull();
+    expect(applyOwnerToTokenNode(nodes, "41", "0xother")).toBe(nodes);
 
-    const withOwner = applyOwnerToTokenNode(backfilled, "42", "0xowner");
+    const withOwner = applyOwnerToTokenNode(nodes, "42", "0xowner");
     expect(withOwner["0xabc-v-2"]?.owner).toBe("0xowner");
     expect(getOwnerFromTokenNode(withOwner, "42")).toBe("0xowner");
   });

@@ -14,6 +14,7 @@ export type EndorseReceiptEvent = {
   personHash: string;
   endorser: string;
   versionIndex: number;
+  tokenId: string;
   recipient?: string;
   recipientShare?: string;
   protocolRecipient?: string;
@@ -33,6 +34,7 @@ export type EndorseFeeQuote = {
 export type EndorseVersionFn = (
   personHash: string,
   versionIndex: number,
+  tokenId: bigint,
   expectedFee: bigint,
   overrides?: Record<string, unknown>,
 ) => Promise<ContractReceipt>;
@@ -44,6 +46,7 @@ export type ExecuteEndorseFlowParams = {
   address: string;
   personHash: string;
   versionIndex: number;
+  tokenId?: bigint;
   endorseVersion: EndorseVersionFn;
   deepTokenAddress?: string;
   fallbackGas?: bigint;
@@ -102,6 +105,7 @@ export async function executeEndorseFlow({
   address,
   personHash,
   versionIndex,
+  tokenId = 0n,
   endorseVersion,
   deepTokenAddress,
   fallbackGas = 400_000n,
@@ -193,7 +197,7 @@ export async function executeEndorseFlow({
   onStageChange?.("submitting");
   const gasLimit = await estimateGasWithFallback({
     contractMethod: contract.endorseVersionAtFee,
-    args: [personHash, versionIndex, fee] as const,
+    args: [personHash, versionIndex, tokenId, fee] as const,
     decodeContract: contract,
     fallbackGas,
     label: "endorseVersionAtFee",
@@ -203,6 +207,7 @@ export async function executeEndorseFlow({
   const receipt = await endorseVersion(
     personHash,
     versionIndex,
+    tokenId,
     fee,
     gasLimit ? { gasLimit } : undefined,
   );
@@ -214,7 +219,8 @@ export async function executeEndorseFlow({
       event.name === "PersonVersionEndorsed" &&
       event.args.personHash.toLowerCase() === personHash.toLowerCase() &&
       event.args.endorser.toLowerCase() === address.toLowerCase() &&
-      BigInt(event.args.versionIndex) === BigInt(versionIndex),
+      BigInt(event.args.versionIndex) === BigInt(versionIndex) &&
+      BigInt(event.args.tokenId) === tokenId,
   );
 
   const paidFee = endorsementEvent ? BigInt(endorsementEvent.args.endorsementFee) : fee;
@@ -237,6 +243,7 @@ export async function executeEndorseFlow({
           personHash: endorsementEvent.args.personHash,
           endorser: endorsementEvent.args.endorser,
           versionIndex: Number(endorsementEvent.args.versionIndex),
+          tokenId: String(endorsementEvent.args.tokenId),
           recipient: endorsementEvent.args.recipient,
           recipientShare: endorsementEvent.args.recipientShare?.toString(),
           protocolRecipient: endorsementEvent.args.protocolRecipient,

@@ -1,4 +1,3 @@
-import { AlertCircle } from "lucide-react";
 import { TransactionStatusView } from "../../shared/TransactionStatusView";
 import type { TransactionPhase } from "../../shared/transactionPhase";
 import type { TimelineStep } from "../../../../../shared/ui/TransactionTimeline";
@@ -49,22 +48,6 @@ export function MintNftStatusPanel({
             : t("mintNFT.mintFailed", "NFT Minting Failed"),
           error: errorResult,
         },
-        blocked: (
-          <div className="p-8 rounded-xl bg-surface border border-hairline text-center flex flex-col items-center justify-center">
-            <div className="w-16 h-16 rounded-xl bg-danger/12 flex items-center justify-center mb-4 shadow-xs">
-              <AlertCircle className="w-8 h-8 text-danger" />
-            </div>
-            <h3 className="text-xl font-bold text-ink mb-2">
-              {t("mintNFT.nftAlreadyMinted", "NFT Already Minted")}
-            </h3>
-            <p className="text-ink-muted max-w-sm">
-              {t(
-                "mintNFT.nftAlreadyMintedDesc",
-                "This version has already been minted as an NFT. Each version can only be minted once.",
-              )}
-            </p>
-          </div>
-        ),
       }}
     />
   );

@@ -813,11 +813,18 @@ function AccountEndorsementsPanel({ unified }: { unified: UnifiedSearch }) {
                 onClick={() => unified.searchFor(String(row.tokenId))}
                 icon={<ImageIcon size={12} aria-hidden="true" />}
               >
-                #{row.tokenId}
+                {t("familyTree.nodeDetail.latestSubmission", "Latest submission")} #{row.tokenId}
               </RowAction>
               <EncyclopediaLink unified={unified} tokenId={row.tokenId} />
             </>
           ) : null}
+          {row.selectedTokenId && row.selectedTokenId !== "0" ? (
+            <a className="text-sm text-primary underline" href={`/person/${row.selectedTokenId}`} target="_blank" rel="noopener noreferrer">
+              {t("endorse.currentChoice", "Current NFT choice")} #{row.selectedTokenId}
+            </a>
+          ) : (
+            <span className="text-xs text-ink-muted">{t("endorse.payContributor", "Version contributor")}</span>
+          )}
         </div>
       ))}
     </div>

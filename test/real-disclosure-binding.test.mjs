@@ -34,7 +34,7 @@ describe("Real disclosure binding proof", function () {
       );
 
     const personHash = personProof.person.personHash;
-    await deepFamily.connect(signer).endorseVersion(personHash, 1);
+    await deepFamily.connect(signer).endorseVersion(personHash, 1, 0);
 
     const disclosureProof = await generateDisclosureBindingProof(person, signerAddress);
     expect(disclosureProof.person.identityCommitment).to.equal(

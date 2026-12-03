@@ -6,6 +6,7 @@ import {
 } from "@deepfamily/protocol-core";
 import { describe, expect, it, vi } from "vitest";
 import { QueryCache } from "../cache/QueryCache";
+import { vdKey } from "../cache/queryKeys";
 import { createPersonReadGateway } from "./personReadGateway";
 
 describe("personReadGateway", () => {
@@ -24,6 +25,7 @@ describe("personReadGateway", () => {
         },
         7,
         42n,
+        2n,
       ]),
     };
     const cache = new QueryCache();
@@ -59,12 +61,43 @@ describe("personReadGateway", () => {
       },
       endorsementCount: 7,
       tokenId: "42",
+      tokenCount: 2,
     });
     expect(second).toEqual(first);
     expect(contract.getVersionDetails).toHaveBeenCalledTimes(1);
     expect(onCacheMiss).toHaveBeenCalledTimes(1);
     expect(onFetched).toHaveBeenCalledTimes(1);
     expect(onCacheHit).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the refreshed representative when a request from before mint resolves later", async () => {
+    const version = { personHash: "0xabc", versionIndex: 2n };
+    const olderResult = [version, 7n, 41n, 1n] as const;
+    const freshResult = [version, 7n, 42n, 2n] as const;
+    let resolveOlder!: (value: typeof olderResult) => void;
+    const beforeMint = new Promise<typeof olderResult>((resolve) => {
+      resolveOlder = resolve;
+    });
+    const contract = {
+      getVersionDetails: vi.fn().mockReturnValueOnce(beforeMint).mockResolvedValue(freshResult),
+    };
+    const cache = new QueryCache();
+    const gateway = createPersonReadGateway(contract, cache);
+    const options = { ttlMs: 60_000 };
+
+    const olderRequest = gateway.getVersionDetails("0xabc", 2, options);
+    cache.clear(vdKey("0xabc", 2));
+    await expect(gateway.getVersionDetails("0xabc", 2, options)).resolves.toMatchObject({
+      tokenId: "42",
+      tokenCount: 2,
+    });
+    resolveOlder(olderResult);
+    await expect(olderRequest).resolves.toMatchObject({ tokenId: "41" });
+    await expect(gateway.getVersionDetails("0xabc", 2, options)).resolves.toMatchObject({
+      tokenId: "42",
+      tokenCount: 2,
+    });
+    expect(contract.getVersionDetails).toHaveBeenCalledTimes(2);
   });
 
   it("deduplicates inflight nft detail requests", async () => {
@@ -97,6 +130,7 @@ describe("personReadGateway", () => {
       },
       9,
       "ipfs://token",
+      14n,
     ]);
 
     const [first, second] = await Promise.all([p1, p2]);
@@ -118,6 +152,7 @@ describe("personReadGateway", () => {
       },
       endorsementCount: 9,
       nftTokenURI: "ipfs://token",
+      cumulativeEndorsementCount: 14n,
     });
   });
 

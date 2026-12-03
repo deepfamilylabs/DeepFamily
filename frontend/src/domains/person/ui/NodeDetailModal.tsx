@@ -10,6 +10,7 @@ import {
   useToast,
 } from "../../../shared/ui";
 import { useEndorseModal } from "./EndorseModalProvider";
+import { NodeDetailVersionTokens } from "./NodeDetailVersionTokens";
 import { useNftStoryAccess } from "../queries/useNftStoryAccess";
 import {
   NodeDetailHeaderActions,
@@ -74,8 +75,9 @@ export default function NodeDetailModal({
   const isDesktop = useResponsiveModalMode();
   const navigate = useNavigate();
   const { openEndorse } = useEndorseModal();
-  const [owner, setOwner] = React.useState<string | undefined>(nodeData?.owner);
-  const [ownerLookupPending, setOwnerLookupPending] = React.useState(false);
+  const [ownerLookup, setOwnerLookup] = React.useState<{ tokenId: string; owner?: string }>();
+  const tokenId = nodeData?.tokenId;
+  const owner = storyAccess.owner ?? (ownerLookup?.tokenId === tokenId ? ownerLookup?.owner : undefined) ?? nodeData?.owner;
   const [endorsementCount, setEndorsementCount] = React.useState<number>(
     nodeData?.endorsementCount ?? 0,
   );
@@ -119,36 +121,20 @@ export default function NodeDetailModal({
       setEntered(false);
     }
   }, [open]);
-  // Keep local owner state in sync and fetch if missing
-  React.useEffect(() => {
-    setOwner(nodeData?.owner);
-  }, [nodeData?.owner]);
   React.useEffect(() => {
     setEndorsementCount(nodeData?.endorsementCount ?? 0);
   }, [nodeData?.endorsementCount, nodeData?.personHash, nodeData?.versionIndex]);
   React.useEffect(() => {
+    if (!open || !tokenId || tokenId === "0" || !getOwnerOf) return;
     let cancelled = false;
-    (async () => {
-      try {
-        if (!open) return;
-        if (!nodeData?.tokenId || nodeData.tokenId === "0") return;
-        if (owner) return;
-        // The lookup can legitimately come back empty (missing NFT contract, a
-        // token that no longer exists). Track that it SETTLED, so callers can
-        // stop waiting instead of showing a spinner that never resolves.
-        setOwnerLookupPending(true);
-        const addr = await getOwnerOf?.(String(nodeData.tokenId));
-        if (!cancelled) setOwner(addr || undefined);
-      } catch {
-        if (!cancelled) setOwner(undefined);
-      } finally {
-        if (!cancelled) setOwnerLookupPending(false);
-      }
-    })();
+    setOwnerLookup(undefined);
+    void getOwnerOf(tokenId).then((address) => {
+      if (!cancelled) setOwnerLookup({ tokenId, owner: address || undefined });
+    }, () => {});
     return () => {
       cancelled = true;
     };
-  }, [open, nodeData?.tokenId, owner, getOwnerOf]);
+  }, [open, tokenId, getOwnerOf]);
   if (!open) return null;
 
   const hasNFT = isMinted(nodeData);
@@ -187,7 +173,7 @@ export default function NodeDetailModal({
       ? `${t("familyTree.nodeDetail.versionLabel", "Version")} ${nodeData.versionIndex}`
       : undefined,
     hasNFT && nodeData?.tokenId
-      ? `${t("familyTree.nodeDetail.minted", "Minted")} #${nodeData.tokenId}`
+      ? `${t("familyTree.nodeDetail.latestSubmission", "Latest submission")} #${nodeData.tokenId}`
       : undefined,
   ].filter(Boolean);
   const personSummary = summaryParts.length ? summaryParts.join(" · ") : undefined;
@@ -241,12 +227,20 @@ export default function NodeDetailModal({
             />
           </div>
           <NodeDetailNftSection t={t} nodeData={nodeData} owner={owner} onCopy={onCopy} />
+          {hasNFT && nodeData?.tokenId ? (
+            <NodeDetailVersionTokens
+              key={`${nodeData.personHash}:${nodeData.versionIndex}`}
+              personHash={nodeData.personHash}
+              versionIndex={nodeData.versionIndex}
+              latestTokenId={nodeData.tokenId}
+              endorsementCount={endorsementCount}
+            />
+          ) : null}
           <NodeDetailTrustedEndorsersSection
             t={t}
             nodeData={nodeData}
             access={trustedEndorserAccess}
-            managerResolving={hasNFT ? ownerLookupPending : Boolean(loading)}
-            owner={owner}
+            managerResolving={Boolean(loading)}
             onCopy={onCopy}
           />
         </div>

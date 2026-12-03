@@ -65,7 +65,7 @@ export function applyNodeDetailNftDetails(options: {
   const { nodesData, selected, tokenId, nftDetails, storyData } = options;
   const id = makeNodeId(selected.personHash, selected.versionIndex);
   const current = nodesData[id];
-  if (!current) return nodesData;
+  if (current?.tokenId !== tokenId) return nodesData;
   const storyMetadata = storyData?.metadata ?? current?.storyMetadata ?? EMPTY_STORY_METADATA;
   const nftPatch = buildNftDetailsPatch({
     current: current ?? undefined,
@@ -80,5 +80,9 @@ export function applyNodeDetailNftDetails(options: {
         storyFetchedAt: storyData.fetchedAt,
       }
     : {};
-  return applyNodeEnrichmentPatches(nodesData, [{ id, patch: { ...nftPatch, ...storyFields } }]);
+  return applyNodeEnrichmentPatches(nodesData, [{
+    id,
+    forTokenId: tokenId,
+    patch: { endorsementCount: current.endorsementCount ?? nftDetails.endorsementCount, ...nftPatch, ...storyFields },
+  }]);
 }

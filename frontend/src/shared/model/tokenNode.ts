@@ -17,22 +17,13 @@ export function buildNodeFromNftDetails(tokenId: string, nftRet: ParsedNftDetail
     personHash: nftRet.personHash,
     versionIndex: Number(nftRet.versionIndex),
     id,
+    endorsementCount: nftRet.endorsementCount,
     ...buildNftDetailsPatch({
       tokenId: String(tokenId),
       nftRet,
       storyMetadata: EMPTY_STORY_METADATA,
     }),
   };
-}
-
-export function backfillPersistedTokenNode(
-  nodesData: Record<string, NodeData>,
-  entry: [string, NodeData] | undefined,
-): Record<string, NodeData> {
-  if (!entry) return nodesData;
-  const [id, node] = entry;
-  if (nodesData[id]) return nodesData;
-  return { ...nodesData, [id]: node };
 }
 
 export function applyOwnerToTokenNode(

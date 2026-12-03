@@ -4,7 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useWallet } from "../../../../wallet";
 import { useContractClient } from "../../../hooks/useContractClient";
-import { useTreeMutations, useTreeNodeAccess } from "../../../../tree";
+import { useTreeMutations } from "../../../../tree";
+import type { ContractReceipt } from "../../../../../shared/clients/transactionTypes";
 import { useResponsiveModalMode } from "../../../../../shared/ui";
 import { useTransactionModalFrameState } from "../../shared/useTransactionModalFrameState";
 import { resolveTransactionPhase } from "../../shared/transactionPhase";
@@ -43,9 +44,8 @@ export function useEndorseModalController({
 }: UseEndorseModalControllerArgs) {
   const { t } = useTranslation();
   const { address } = useWallet();
-  const { getVersionDetails, contract } = useContractClient();
+  const { getVersionDetails, contract, readDeepFamilyContract } = useContractClient();
   const { bumpEndorsementCount, invalidateByTx } = useTreeMutations();
-  const { getOwnerOf } = useTreeNodeAccess();
   const endorseFlow = useEndorseFlow();
   const resetEndorseFlow = endorseFlow.reset;
   const runEndorseFlowOrThrow = endorseFlow.runOrThrow;
@@ -113,9 +113,8 @@ export function useEndorseModalController({
   const targetStatus = useEndorseTargetStatus({
     isOpen,
     address,
-    contract,
+    contract: readDeepFamilyContract ?? contract,
     getVersionDetails: getVersionDetails ?? undefined,
-    getOwnerOf,
     targetPersonHash,
     targetVersionIndex,
     hasValidTarget,
@@ -195,7 +194,7 @@ export function useEndorseModalController({
     setErrorResult(null);
     feeQuote.applySuccessResult(result);
     const nextEndorsementCount = targetStatus.currentEndorsementCount + 1;
-    targetStatus.markEndorsed({ increment: true });
+    targetStatus.markEndorsed({ increment: true, tokenId: result.event?.tokenId });
 
     if (!didPatchCacheRef.current && targetPersonHash && targetVersionIndex) {
       didPatchCacheRef.current = true;
@@ -207,7 +206,6 @@ export function useEndorseModalController({
         result,
         personHash: targetPersonHash,
         versionIndex: Number(targetVersionIndex),
-        feeRecipient: targetStatus.feeRecipient,
         endorser: address ?? undefined,
       }),
     );
@@ -315,6 +313,7 @@ export function useEndorseModalController({
     runEndorseFlowOrThrow({
       personHash: targetPersonHash,
       versionIndex: Number(targetVersionIndex),
+      tokenId: BigInt(targetStatus.selectedToken?.tokenId ?? 0),
       deepTokenAddress: feeQuote.deepTokenAddress || undefined,
       // Hold the submission to the fee actually on screen. A quote that never
       // loaded is not a promise to the user, so it constrains nothing.
@@ -346,9 +345,17 @@ export function useEndorseModalController({
     t,
     targetPersonHash,
     targetVersionIndex,
+    targetStatus.selectedToken,
     captureSettlement,
     contract,
   ]);
+
+  const onCancelled = (receipt: ContractReceipt) => {
+    targetStatus.markCancelled();
+    bumpEndorsementCount(targetPersonHash, targetVersionIndex, -1);
+    invalidateByTx({ receipt, hints: { personHash: targetPersonHash, versionIndex: targetVersionIndex } });
+    didPatchCacheRef.current = false;
+  };
 
   return {
     t,
@@ -368,12 +375,23 @@ export function useEndorseModalController({
       onPersonHashChange: setPersonHash,
       onVersionIndexChange: handleVersionIndexChange,
     },
+    tokenPicker: isOpen && targetStatus.isTargetValidOnChain ? {
+      personHash: targetPersonHash,
+      versionIndex: targetVersionIndex,
+      addedBy: targetStatus.addedBy,
+      selectedToken: targetStatus.selectedToken,
+      selectToken: targetStatus.selectToken,
+      hasEndorsed: targetStatus.hasEndorsed,
+      endorsedTokenId: targetStatus.endorsedTokenId,
+      onCancelled,
+      disabled: isSubmitting,
+    } : null,
     feePanel: {
       deepTokenFee: feeQuote.deepTokenFee,
       userDeepBalance: feeQuote.userDeepBalance,
       canAffordEndorsement: feeQuote.canAffordEndorsement,
       hasEndorsed: targetStatus.hasEndorsed,
-      isNFTMinted: targetStatus.isNFTMinted,
+      paysNftHolder: Boolean(targetStatus.selectedToken),
       protocolFeeBps: feeQuote.protocolFeeBps,
     },
     statusPanel: {

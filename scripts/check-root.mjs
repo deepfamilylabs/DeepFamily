@@ -29,10 +29,11 @@ async function checkPerson(deepFamily, reader, personData, versionIndex = 1) {
 
   // Get version details
   try {
-    const [versionDetails] = await reader.getVersionDetails(personHash, versionIndex);
+    const { version: versionDetails, tokenCount } = await reader.getVersionDetails(personHash, versionIndex);
     console.log(`\nVersion ${versionIndex} details:`);
     console.log(`  Added at: ${new Date(Number(versionDetails.timestamp) * 1000).toISOString()}`);
     console.log(`  Added by: ${versionDetails.addedBy}`);
+    console.log(`  NFTs: ${tokenCount}`);
     if (versionDetails.fatherHash !== ZeroHash) {
       console.log(
         `  Father hash: ${versionDetails.fatherHash} (v${versionDetails.fatherVersionIndex})`,
@@ -72,10 +73,11 @@ async function checkPerson(deepFamily, reader, personData, versionIndex = 1) {
   try {
     const nftId = await deepFamily.versionToTokenId(personHash, versionIndex);
     if (nftId && Number(nftId) !== 0) {
-      console.log(`\nNFT minted`);
+      console.log(`\nLatest NFT submission`);
       console.log(`  TokenID: ${nftId.toString()}`);
       const owner = await deepFamily.ownerOf(nftId);
       console.log(`  Owner: ${owner}`);
+      console.log(`  Cumulative endorsements: ${await deepFamily.tokenCumulativeEndorsementCount(nftId)}`);
       try {
         const tokenURI = await deepFamily.tokenURI(nftId);
         console.log(`  TokenURI: ${tokenURI}`);
@@ -219,7 +221,7 @@ async function main() {
         try {
           const nftId = await deepFamily.versionToTokenId(item.hash, 1);
           const isMinted = nftId && Number(nftId) !== 0;
-          const mintStatus = isMinted ? `Minted (TokenID: ${nftId.toString()})` : "Not minted";
+          const mintStatus = isMinted ? `Latest NFT #${nftId}` : "Not minted";
           console.log(`[${item.lang}] ${item.name.padEnd(25)} ${mintStatus}`);
         } catch (e) {
           console.log(`[${item.lang}] ${item.name.padEnd(25)} Not minted`);

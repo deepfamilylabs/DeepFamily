@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
+import { EMPTY_STORY_METADATA } from "./nodeDetailSync";
+import type { ParsedVersionDetails } from "./personDetailParsers";
 import {
   applyNodeDataBackfills,
   applyNodeEnrichmentPatches,
@@ -78,6 +80,49 @@ describe("nodeEnrichment patch builders", () => {
 });
 
 describe("nodeEnrichment fetchNodeEnrichmentBatch", () => {
+  it("ignores a version read that started before the tree refreshed to a newer mint", async () => {
+    const id = "0xabc-v-2";
+    const latest = {
+      id,
+      personHash: "0xabc",
+      versionIndex: 2,
+      tokenId: "89",
+      fullName: "Latest submission",
+      versionDetailsFetchedAt: 200,
+    };
+    let resolveVersion!: (value: ParsedVersionDetails) => void;
+    const earlierVersion = new Promise<ParsedVersionDetails>((resolve) => {
+      resolveVersion = resolve;
+    });
+    const clock = vi.spyOn(Date, "now").mockReturnValue(100);
+    try {
+      const pending = fetchNodeEnrichmentBatch({
+        targets: [{ h: "0xabc", v: 2 }],
+        api: {
+          getVersionDetails: () => earlierVersion,
+          getNFTDetails: async () => ({
+            personHash: "0xabc",
+            versionIndex: 2,
+            version: {},
+            core: { fullName: "Older submission" },
+          }),
+        },
+        versionDetailsTtlMs: 60_000,
+        nftDetailsTtlMs: 60_000,
+        getVersionDetailsFetchedAt: () => Date.now(),
+        getCurrentNode: () => latest,
+        readStoryMetadata: async () => EMPTY_STORY_METADATA,
+      });
+      clock.mockReturnValue(300);
+      resolveVersion({ version: {}, endorsementCount: 1, tokenId: "88" });
+      const { patches } = await pending;
+
+      expect(applyNodeEnrichmentPatches({ [id]: latest }, patches)[id]).toBe(latest);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   it("fetches version details, then nft details and story metadata when needed", async () => {
     const api = {
       getVersionDetails: vi.fn(async () => ({
@@ -132,7 +177,7 @@ describe("nodeEnrichment fetchNodeEnrichmentBatch", () => {
     });
   });
 
-  it("skips nft enrichment when node already has fullName", async () => {
+  it("skips NFT enrichment for the same NFT with a loaded name", async () => {
     const api = {
       getVersionDetails: vi.fn(async () => ({
         version: {},
@@ -152,6 +197,7 @@ describe("nodeEnrichment fetchNodeEnrichmentBatch", () => {
         personHash: "0xabc",
         versionIndex: 1,
         id: "0xabc-v-1",
+        tokenId: "9",
         fullName: "Existing",
       }),
       readStoryMetadata: vi.fn(),

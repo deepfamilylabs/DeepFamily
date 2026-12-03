@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { TTL } from "../../../shared/cache/ttl";
 import { defaultErrorTranslator, getFriendlyErrorMessage } from "../../../shared/lib/errors";
 import type { ParsedVersionDetails } from "../../../shared/clients/personReadGateway";
@@ -6,6 +6,7 @@ import { usePersonGateway } from "./usePersonGateway";
 
 export interface UsePersonDetailsResult {
   data: ParsedVersionDetails | null;
+  requestedAt?: number;
   loading: boolean;
   error: string | null;
   refetch: () => void;
@@ -16,20 +17,26 @@ export function usePersonDetails(
   versionIndex: number | null | undefined,
 ): UsePersonDetailsResult {
   const gateway = usePersonGateway();
-  const [data, setData] = useState<ParsedVersionDetails | null>(null);
+  const target = useMemo(() => ({ gateway, personHash, versionIndex }), [gateway, personHash, versionIndex]);
+  const [result, setResult] = useState<{
+    target: typeof target;
+    data: ParsedVersionDetails;
+    requestedAt: number;
+  } | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [refreshRevision, setRefreshRevision] = useState(0);
 
   const refetch = useCallback(() => {
     setRefreshRevision((revision) => revision + 1);
-    setData(null);
+    setResult(null);
     setError(null);
   }, []);
 
   useEffect(() => {
     if (!gateway || !personHash || !versionIndex || versionIndex <= 0) return;
     let cancelled = false;
+    const requestedAt = Date.now();
     setLoading(true);
     setError(null);
 
@@ -37,7 +44,7 @@ export function usePersonDetails(
       .getVersionDetails(personHash, versionIndex, { ttlMs: TTL.versionDetails })
       .then((result) => {
         if (!cancelled) {
-          setData(result);
+          setResult({ target, data: result, requestedAt });
           setLoading(false);
         }
       })
@@ -58,7 +65,8 @@ export function usePersonDetails(
     return () => {
       cancelled = true;
     };
-  }, [gateway, personHash, versionIndex, refreshRevision]);
+  }, [gateway, personHash, versionIndex, target, refreshRevision]);
 
-  return { data, loading, error, refetch };
+  const current = result?.target === target ? result : null;
+  return { data: current?.data ?? null, requestedAt: current?.requestedAt, loading, error, refetch };
 }

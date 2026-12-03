@@ -64,18 +64,20 @@ export function NodeDetailProvider({
     selected?.versionIndex ?? null,
   );
 
-  const effectiveTokenId = resolveNodeDetailTokenId(
-    versionDetails.data?.tokenId,
-    selectedNodeData?.tokenId,
-  );
+  // The tree can refresh the version while the modal's earlier RPC is still in flight.
+  const treeHasNewerVersion = versionDetails.requestedAt !== undefined &&
+    (selectedNodeData?.versionDetailsFetchedAt ?? 0) > versionDetails.requestedAt &&
+    selectedNodeData?.tokenId !== versionDetails.data?.tokenId;
+  const currentVersion = treeHasNewerVersion ? null : versionDetails.data;
+  const effectiveTokenId = resolveNodeDetailTokenId(currentVersion?.tokenId, selectedNodeData?.tokenId);
 
   const nftDetails = useNFTDetails(effectiveTokenId);
   const storyData = useStoryData(effectiveTokenId);
 
   useEffect(() => {
-    if (!selected || !versionDetails.data) return;
-    mergeNodeDetail(selected, { versionDetails: versionDetails.data });
-  }, [selected, versionDetails.data, mergeNodeDetail]);
+    if (!selected || !currentVersion) return;
+    mergeNodeDetail(selected, { versionDetails: currentVersion });
+  }, [selected, currentVersion, mergeNodeDetail]);
 
   useEffect(() => {
     if (!selected || !effectiveTokenId || !nftDetails.data) return;

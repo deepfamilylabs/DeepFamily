@@ -37,7 +37,7 @@ import { useMintTargetStatus } from "./useMintTargetStatus";
 interface UseMintNftModalControllerArgs {
   isOpen: boolean;
   onClose: () => void;
-  onSuccess?: (tokenId: number) => void;
+  onSuccess?: (tokenId: string) => void;
   onGoEndorse?: (personHash: string, versionIndex: number) => void;
   initialPersonHash?: string;
   initialVersionIndex?: number;
@@ -61,7 +61,7 @@ export function useMintNftModalController({
 }: UseMintNftModalControllerArgs) {
   const { t } = useTranslation();
   const { address } = useWallet();
-  const { getVersionDetails, getVersionIdentitySuite, contract, readDeepFamilyContract } =
+  const { getVersionIdentitySuite, contract, readDeepFamilyContract } =
     useContractClient();
   // Endorsement is read from the app's RPC. Right after endorsing, the wallet
   // provider can still answer from the block before it, and this modal reads
@@ -142,7 +142,6 @@ export function useMintNftModalController({
     isOpen,
     address,
     contract: endorsementReader,
-    getVersionDetails: getVersionDetails ?? undefined,
     getVersionIdentitySuite: getVersionIdentitySuite ?? undefined,
     targetPersonHash,
     targetVersionIndex,
@@ -150,7 +149,6 @@ export function useMintNftModalController({
   });
   const {
     isEndorsed,
-    isAlreadyMinted,
     isCheckingStatus,
     selfSuiteId: targetSelfSuiteId,
     identitySuiteError,
@@ -200,7 +198,6 @@ export function useMintNftModalController({
     errorResult,
     transactionPreview,
     isBusy: isSubmitting,
-    isBlocked: isAlreadyMinted,
   });
 
   const { settle: settleTransaction, captureSettlement } = useTransactionCenterEntry({
@@ -329,7 +326,6 @@ export function useMintNftModalController({
     allConsentsChecked,
     hasValidTarget,
     isEndorsed,
-    isAlreadyMinted,
     personInfo,
     personCalcRef,
     targetPersonHash,
@@ -447,7 +443,6 @@ export function useMintNftModalController({
       isSubmitting,
       isCheckingStatus,
       isEndorsed,
-      isAlreadyMinted,
       allConsentsChecked,
       hasPersonInfo,
       hasValidTarget,

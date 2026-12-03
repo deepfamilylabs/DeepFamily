@@ -8,7 +8,7 @@ export interface EndorseFeePanelProps {
   userDeepBalance: string;
   canAffordEndorsement: boolean;
   hasEndorsed: boolean;
-  isNFTMinted: boolean;
+  paysNftHolder: boolean;
   protocolFeeBps: number;
 }
 
@@ -24,7 +24,7 @@ export function EndorseFeePanel({
   userDeepBalance,
   canAffordEndorsement,
   hasEndorsed,
-  isNFTMinted,
+  paysNftHolder,
   protocolFeeBps,
 }: EndorseFeePanelProps) {
   const recipientPercent = (10000 - protocolFeeBps) / 100;
@@ -62,7 +62,7 @@ export function EndorseFeePanel({
         </div>
         <div className="flex items-center justify-between gap-3 px-4 py-3">
           <span className="text-xs text-ink-muted">
-            {isNFTMinted
+            {paysNftHolder
               ? t("endorse.toNftHolder", "To NFT holder")
               : t("endorse.toCreator", "To creator")}
           </span>

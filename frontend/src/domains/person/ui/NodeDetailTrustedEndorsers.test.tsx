@@ -19,14 +19,13 @@ function makeAccess() {
   };
 }
 
-function renderSection(nodeData: any, owner?: string, managerResolving = true) {
+function renderSection(nodeData: any, managerResolving = true) {
   const access = makeAccess();
   render(
     <NodeDetailTrustedEndorsersSection
       t={t}
       nodeData={nodeData}
       access={access as any}
-      owner={owner}
       onCopy={() => {}}
       managerResolving={managerResolving}
     />,
@@ -47,7 +46,7 @@ describe("NodeDetailTrustedEndorsersSection edit affordance", () => {
   });
 
   it("offers the editor once the submitter arrives with the version details", async () => {
-    const access = renderSection({ ...shallow, addedBy: ME }, undefined, false);
+    const access = renderSection({ ...shallow, addedBy: ME }, false);
     await waitFor(() => expect(access.loadTrustedEndorsers).toHaveBeenCalled());
     expect(screen.getByRole("button", { name: "Add" })).toBeTruthy();
     expect(screen.queryByText("Checking edit permission…")).toBeNull();
@@ -56,29 +55,23 @@ describe("NodeDetailTrustedEndorsersSection edit affordance", () => {
   it("falls back to read-only once the lookup settles with no manager", async () => {
     // A missing NFT contract or a failed version-details read must not leave the
     // permission check spinning forever.
-    const access = renderSection({ ...shallow, tokenId: "482" }, undefined, false);
+    const access = renderSection({ ...shallow, tokenId: "482" }, false);
     await waitFor(() => expect(access.loadTrustedEndorsers).toHaveBeenCalled());
     expect(screen.queryByText("Checking edit permission…")).toBeNull();
     expect(screen.queryByRole("button", { name: "Add" })).toBeNull();
   });
 
   it("stays read-only for a version someone else manages", async () => {
-    const access = renderSection({ ...shallow, addedBy: SOMEONE_ELSE }, undefined, false);
+    const access = renderSection({ ...shallow, addedBy: SOMEONE_ELSE, tokenId: "482", owner: ME }, false);
     await waitFor(() => expect(access.loadTrustedEndorsers).toHaveBeenCalled());
     expect(screen.queryByRole("button", { name: "Add" })).toBeNull();
     expect(screen.queryByText("Checking edit permission…")).toBeNull();
   });
 
-  it("keeps checking after minting until the NFT owner resolves", async () => {
-    // tokenId flips the manager from the submitter to the NFT owner, which is
-    // fetched separately — the gap must not read as "not permitted".
-    const access = renderSection({ ...shallow, addedBy: ME, tokenId: "482" });
+  it("allows the contributor to edit sources while another account holds the latest NFT", async () => {
+    const access = renderSection({ ...shallow, addedBy: ME, tokenId: "482", owner: SOMEONE_ELSE });
     await waitFor(() => expect(access.loadTrustedEndorsers).toHaveBeenCalled());
-    expect(screen.getByText("Checking edit permission…")).toBeTruthy();
-
-    cleanup();
-    const next = renderSection({ ...shallow, addedBy: ME, tokenId: "482" }, ME, false);
-    await waitFor(() => expect(next.loadTrustedEndorsers).toHaveBeenCalled());
+    expect(screen.queryByText("Checking edit permission…")).toBeNull();
     expect(screen.getByRole("button", { name: "Add" })).toBeTruthy();
   });
 });

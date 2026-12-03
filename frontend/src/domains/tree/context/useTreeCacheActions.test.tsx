@@ -31,7 +31,7 @@ vi.mock("../../../shared/cache/persistence", async (importOriginal) => {
 
 function createTreeCacheActionsHarness(
   initialNodes: Record<string, NodeData> = {},
-  options: { useIndexedDbCache?: boolean; storageNS?: string } = {},
+  options: { useIndexedDbCache?: boolean; storageNS?: string; api?: any } = {},
 ) {
   let nodesData = initialNodes;
   let edgesUnion: EdgeStoreUnion = {};
@@ -58,7 +58,7 @@ function createTreeCacheActionsHarness(
 
   const hook = renderHook(() =>
     useTreeCacheActions({
-      api: null,
+      api: options.api ?? null,
       contract: null,
       contractAddress: null,
       eventInterfaceRef: { current: null },
@@ -108,16 +108,23 @@ describe("useTreeCacheActions", () => {
     sessionStorage.clear();
   });
 
-  it("markVersionMinted upserts a minted node when tree data has not loaded it yet", () => {
+  it("refreshes the representative after minting and clears the previous NFT's biography", async () => {
     const personHash = `0x${"ab".repeat(32)}`;
-    const harness = createTreeCacheActionsHarness();
+    const id = makeNodeId(personHash, 2);
+    const harness = createTreeCacheActionsHarness({ [id]: {
+      id, personHash, versionIndex: 2, tokenId: "76", owner: "0xold", fullName: "Existing",
+      nftPublicStory: "Old biography",
+    } }, { api: {
+      getVersionDetails: vi.fn(async () => ({ version: {}, tokenId: "78", endorsementCount: 2 })),
+      getNFTDetails: vi.fn(async () => ({ core: { fullName: "New" }, version: {}, nftTokenURI: "ipfs://latest" })),
+      getStoryMetadata: vi.fn(async () => ({ totalRecords: 0 })),
+    } });
 
-    act(() => {
+    await act(async () => {
       harness.hook.result.current.markVersionMinted({
         personHash,
         versionIndex: 2,
         tokenId: "77",
-        tokenURI: "ipfs://token",
         receipt: { hash: "0xmint" },
       });
     });
@@ -126,9 +133,12 @@ describe("useTreeCacheActions", () => {
       personHash,
       versionIndex: 2,
       id: makeNodeId(personHash, 2),
-      tokenId: "77",
-      nftTokenURI: "ipfs://token",
+      tokenId: "78",
+      fullName: "New",
+      nftTokenURI: "ipfs://latest",
     });
+    expect(harness.nodesData[id]?.owner).toBeUndefined();
+    expect(harness.nodesData[id]?.nftPublicStory).toBeUndefined();
   });
 
   it("clearAllCaches drops trusted-source list and visibility caches", () => {

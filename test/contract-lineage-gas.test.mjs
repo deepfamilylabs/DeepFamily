@@ -274,7 +274,7 @@ describe("DeepFamily lineage gas benchmark", function () {
     measurements.push(
       await measure(
         deepFamily.connect(manager).endorseVersion,
-        [childHash, 1],
+        [childHash, 1, 0],
         "endorse version",
         ENDORSEMENT_TREE,
         lineageIndex,
@@ -292,7 +292,7 @@ describe("DeepFamily lineage gas benchmark", function () {
     measurements.push(
       await measure(
         deepFamily.connect(manager).endorseVersion,
-        [childHash, 1],
+        [childHash, 1, 0],
         "re-endorse same slot",
         ENDORSEMENT_TREE,
         lineageIndex,

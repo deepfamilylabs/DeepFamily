@@ -6,7 +6,6 @@ interface BuildEndorseSuccessResultArgs {
   result: SuccessfulEndorseResult;
   personHash: string;
   versionIndex: number;
-  feeRecipient: string;
   endorser?: string;
 }
 
@@ -27,7 +26,6 @@ export function buildEndorseSuccessResultView({
   result,
   personHash,
   versionIndex,
-  feeRecipient,
   endorser,
 }: BuildEndorseSuccessResultArgs): EndorseSuccessResultView {
   const timestamp = Math.floor(Date.now() / 1000);
@@ -36,7 +34,7 @@ export function buildEndorseSuccessResultView({
     personHash,
     versionIndex,
     endorsementFee: result.feeFormatted,
-    feeRecipient: result.event?.recipient ?? feeRecipient,
+    feeRecipient: result.fee > 0n ? result.event?.recipient ?? "" : "",
     transactionHash: result.transactionHash,
     blockNumber: result.blockNumber,
     events: {
@@ -45,6 +43,7 @@ export function buildEndorseSuccessResultView({
             personHash: result.event.personHash,
             endorser: result.event.endorser,
             versionIndex: result.event.versionIndex,
+            tokenId: result.event.tokenId,
             recipient: result.event.recipient,
             recipientShare: result.event.recipientShare,
             protocolRecipient: result.event.protocolRecipient,

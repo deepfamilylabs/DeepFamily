@@ -13,6 +13,7 @@ export type AccountEndorsementRow = {
   versionIndex: number;
   endorsementCount?: number;
   tokenId?: number;
+  selectedTokenId?: string;
 };
 
 export type AccountNftRow = {
@@ -187,16 +188,18 @@ export function createAccountReadGateway(
       const versionIndices = out?.versionIndices ?? out?.[1] ?? [];
       const endorsementCounts = out?.endorsementCounts ?? out?.[2] ?? [];
       const tokenIds = out?.tokenIds ?? out?.[3] ?? [];
+      const selectedTokenIds = out?.selectedTokenIds ?? out?.[4] ?? [];
       return {
         rows: personHashes.map((personHash, index) => ({
           personHash: String(personHash),
           versionIndex: toNumber(versionIndices[index]),
           endorsementCount: toNumber(endorsementCounts[index]),
           tokenId: toNumber(tokenIds[index]),
+          selectedTokenId: String(selectedTokenIds[index] ?? 0),
         })),
-        totalCount: toNumber(out?.totalCount ?? out?.[4]),
-        hasMore: Boolean(out?.hasMore ?? out?.[5]),
-        nextOffset: toNumber(out?.nextOffset ?? out?.[6]),
+        totalCount: toNumber(out?.totalCount ?? out?.[5]),
+        hasMore: Boolean(out?.hasMore ?? out?.[6]),
+        nextOffset: toNumber(out?.nextOffset ?? out?.[7]),
         truncated: false,
       };
     }
@@ -213,10 +216,18 @@ export function createAccountReadGateway(
       indices.map(async (index) => String(await contract.userEndorsedPersonAt(account, index))),
     );
     const rows = await Promise.all(
-      personHashes.map(async (personHash) => ({
-        personHash,
-        versionIndex: toNumber(await contract.endorsedVersionIndex(personHash, account)),
-      })),
+      personHashes.map(async (personHash) => {
+        const [version, selectedToken] = await Promise.all([
+          contract.endorsedVersionIndex(personHash, account),
+          contract.endorsedTokenId(personHash, account),
+        ]);
+        return {
+          personHash,
+          versionIndex: toNumber(version),
+          tokenId: toNumber(await contract.versionToTokenId(personHash, version)),
+          selectedTokenId: String(selectedToken),
+        };
+      }),
     );
 
     return {

@@ -283,9 +283,26 @@ ViewModel  →  Layout  →  Viewport  →  Renderer
 - Tree view actions should flow through `TreeInteractionProvider`; page shells bridge those actions to person modals and transaction side effects.
 - To add a new view, implement a new Layout and/or Renderer and plug it into the pipeline. Do not duplicate ViewModel logic.
 
+### Version NFTs and endorsements
+
+A version can carry several NFT submissions. Family tree node details label the most recent mint
+as the **Latest submission**. The NFT list pages through `listVersionTokens` in mint order and can
+sort the current page by cumulative NFT endorsements. Each NFT links to its own biography. The mint result
+uses the `PersonNFTMinted` event in the confirmed receipt. Version views refresh through the Reader
+and reload NFT details by token ID when the displayed submission changes.
+
+Both endorsement dialogs allow users to pick the fee recipient before submitting. The default pays
+the version contributor, and choosing an NFT pays its owner at execution. The confirmed result shows
+the actual recipient and share. Already-endorsed versions show the active choice and a cancellation
+action. Cancelling may temporarily interrupt claims that rely on that endorsement. A separate
+endorsement can be submitted after the cancellation confirms.
+
 ### Trusted-source filtering
 
 The tree can hide person versions that aren't vouched for by a root-defined allowlist. It is gated by the `VITE_SHOW_TRUSTED_SOURCE_FILTER_TOGGLE` env var and the in-app **Trusted Sources** switch (Family Tree config panel); the choice persists per browser.
+
+The version contributor manages recommended sources. Removing a source can pause an inheritance
+claim until the selected parent version has a qualifying source again.
 
 - **Trusted sources** = the `trustedEndorsers` of the _root_ version (`DeepFamilyReader.listTrustedEndorsers`), not of each node.
 - **Visibility rule**: a node `(personHash, versionIndex)` is shown only if some trusted account has endorsed exactly that version — i.e. `endorsedVersionIndex(personHash, account) == versionIndex` for some account in the list (`isVersionEndorsedByAny`).

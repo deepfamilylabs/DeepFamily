@@ -3,6 +3,7 @@ import { hexlify, keccak256 } from "ethers";
 import { encodePublicStoryRecord } from "../../../shared/config/storyEncoding";
 import { createDeepFamilyInterface } from "../../../shared/clients/contractFactory";
 import { parseReceiptEvents } from "../api/txGateway";
+import { withTransactionHash } from "@deepfamily/chain-client";
 import {
   assertUnicodeScalarString,
   computeSuiteCommitment,
@@ -47,7 +48,7 @@ export type MintPersonVersionNFTFn = (
 
 export type MintReceiptEvent = {
   personHash: string;
-  tokenId: number;
+  tokenId: string;
   owner: string;
   versionIndex: number;
   tokenURI: string;
@@ -67,7 +68,6 @@ export type ExecuteMintFlowParams = {
   storyTitle?: string;
   story?: string;
   mintPersonVersionNFT: MintPersonVersionNFTFn;
-  getVersionDetails?: (personHash: string, versionIndex: number) => Promise<any>;
   /**
    * Reads the caller's endorsement; defaults to `contract`. Callers pass a
    * reader on the app's own RPC, since a wallet provider can answer from a
@@ -85,8 +85,8 @@ export type ExecuteMintFlowResult =
       receipt: ContractReceipt;
       transactionHash: string;
       blockNumber: number;
-      tokenId: number;
-      event: MintReceiptEvent | null;
+      tokenId: string;
+      event: MintReceiptEvent;
     };
 
 export async function executeMintFlow({
@@ -102,7 +102,6 @@ export async function executeMintFlow({
   storyTitle = "",
   story = "",
   mintPersonVersionNFT,
-  getVersionDetails,
   endorsementReader = contract,
 }: ExecuteMintFlowParams): Promise<ExecuteMintFlowResult> {
   if (!Number.isInteger(selfSuiteId) || selfSuiteId <= 0 || selfSuiteId > 0xffff_ffff) {
@@ -147,38 +146,34 @@ export async function executeMintFlow({
 
   const eventInterface = createDeepFamilyInterface();
   const mintedEvent = parseReceiptEvents(receipt, eventInterface, contractAddress).find(
-    (event) => event.name === "PersonNFTMinted",
+    (event) =>
+      event.name === "PersonNFTMinted" &&
+      String(event.args.personHash).toLowerCase() === personHash.toLowerCase() &&
+      String(event.args.owner).toLowerCase() === address.toLowerCase() &&
+      BigInt(event.args.versionIndex) === BigInt(versionIndex),
   );
-
-  let tokenId = 0;
-  if (getVersionDetails) {
-    try {
-      const details = await getVersionDetails(personHash, versionIndex);
-      tokenId = Number(details?.tokenId ?? 0);
-    } catch {
-      tokenId = 0;
-    }
+  const transactionHash = receipt.hash || receipt.transactionHash || "";
+  if (!mintedEvent) {
+    throw Object.assign(
+      withTransactionHash(new Error("Mint receipt is missing the expected NFT event"), transactionHash),
+      { transactionConfirmed: true, verificationFailure: "mismatch" },
+    );
   }
-
-  if (!tokenId && mintedEvent) {
-    tokenId = Number(mintedEvent.args?.tokenId ?? 0);
-  }
+  const tokenId = String(mintedEvent.args.tokenId);
 
   return {
     requiresEndorsement: false,
     receipt,
-    transactionHash: receipt?.hash || receipt?.transactionHash || "",
-    blockNumber: Number(receipt?.blockNumber || 0),
+    transactionHash,
+    blockNumber: Number(receipt.blockNumber || 0),
     tokenId,
-    event: mintedEvent
-      ? {
-          personHash: mintedEvent.args?.personHash || personHash,
-          tokenId: Number(mintedEvent.args?.tokenId ?? tokenId),
-          owner: mintedEvent.args?.owner || address,
-          versionIndex: Number(mintedEvent.args?.versionIndex ?? versionIndex),
-          tokenURI: mintedEvent.args?.tokenURI || tokenURI,
-          timestamp: Number(mintedEvent.args?.timestamp || 0),
-        }
-      : null,
+    event: {
+      personHash: mintedEvent.args.personHash,
+      tokenId,
+      owner: mintedEvent.args.owner,
+      versionIndex,
+      tokenURI: mintedEvent.args.tokenURI,
+      timestamp: Number(mintedEvent.args.timestamp),
+    },
   };
 }

@@ -240,9 +240,10 @@ describe("fresh-v1 contract edge regressions", function () {
         scalar("personHash", "bytes32"),
         scalar("fatherHash", "bytes32"),
         scalar("motherHash", "bytes32"),
-        scalar("versionIndex", "uint256"),
-        scalar("fatherVersionIndex", "uint256"),
-        scalar("motherVersionIndex", "uint256"),
+        scalar("versionIndex", "uint64"),
+        scalar("fatherVersionIndex", "uint64"),
+        scalar("motherVersionIndex", "uint64"),
+        scalar("endorsementCount", "uint64"),
         scalar("addedBy", "address"),
         scalar("timestamp", "uint96"),
       ];
@@ -327,14 +328,23 @@ describe("fresh-v1 contract edge regressions", function () {
           scalar("personHash", "bytes32"),
           scalar("fatherHash", "bytes32"),
           scalar("motherHash", "bytes32"),
-          scalar("versionIndex", "uint256"),
-          scalar("fatherVersionIndex", "uint256"),
-          scalar("motherVersionIndex", "uint256"),
+          scalar("versionIndex", "uint64"),
+          scalar("fatherVersionIndex", "uint64"),
+          scalar("motherVersionIndex", "uint64"),
+          scalar("endorsementCount", "uint64"),
           scalar("addedBy", "address"),
           scalar("timestamp", "uint96"),
         ]),
         scalar("endorsementCount", "uint256"),
         scalar("tokenId", "uint256"),
+        scalar("tokenCount", "uint256"),
+      ]);
+
+      const nftDetails = abiEntry(readerArtifact.abi, "function", "getNFTDetails");
+      expect(nftDetails.outputs.slice(-3).map(parameterSnapshot)).to.deep.equal([
+        scalar("endorsementCount", "uint256"),
+        scalar("nftTokenURI", "string"),
+        scalar("cumulativeEndorsementCount", "uint256"),
       ]);
     });
   });

@@ -16,6 +16,7 @@ export interface PersonVersionAddedEvent {
 export interface PersonVersionEndorsedEvent {
   personHash: string;
   versionIndex: number;
+  tokenId?: string;
 }
 
 export interface PersonNFTMintedEvent {
@@ -27,6 +28,7 @@ export interface PersonNFTMintedEvent {
 export interface ParsedTreeTxEvents {
   PersonVersionAdded: PersonVersionAddedEvent[];
   PersonVersionEndorsed: PersonVersionEndorsedEvent[];
+  EndorsementCancelled: { personHash: string; versionIndex: number }[];
   PersonNFTMinted: PersonNFTMintedEvent[];
 }
 
@@ -58,6 +60,7 @@ export function createEmptyParsedTreeTxEvents(): ParsedTreeTxEvents {
   return {
     PersonVersionAdded: [],
     PersonVersionEndorsed: [],
+    EndorsementCancelled: [],
     PersonNFTMinted: [],
   };
 }
@@ -139,6 +142,13 @@ export function parseTreeTxEvents(
           parsed.PersonVersionEndorsed.push({
             personHash: String(event.args.personHash),
             versionIndex: Number(event.args.versionIndex),
+            tokenId: String(event.args.tokenId),
+          });
+          break;
+        case "EndorsementCancelled":
+          parsed.EndorsementCancelled.push({
+            personHash: String(event.args.personHash),
+            versionIndex: Number(event.args.versionIndex),
           });
           break;
         case "PersonNFTMinted":
@@ -194,9 +204,12 @@ export function buildTreeTxInvalidation(
     for (const key of invalidation.strictPrefixes) strictPrefixes.add(key);
   }
 
-  for (const event of parsedEvents.PersonVersionEndorsed) {
+  for (const event of [...parsedEvents.PersonVersionEndorsed, ...parsedEvents.EndorsementCancelled]) {
     if (!event.personHash || !Number.isFinite(Number(event.versionIndex))) continue;
     versionDetailKeys.add(vdKey(event.personHash, event.versionIndex));
+  }
+  for (const { tokenId } of parsedEvents.PersonVersionEndorsed) {
+    if (tokenId && tokenId !== "0") nftKeys.add(nftKey(tokenId));
   }
 
   for (const event of parsedEvents.PersonNFTMinted) {

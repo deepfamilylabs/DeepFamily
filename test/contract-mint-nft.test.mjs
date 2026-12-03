@@ -22,7 +22,7 @@ describe("Mint NFT Tests", function () {
   this.timeout(60_000);
 
   async function endorseVersion(deepFamily, signer, personHash, versionIndex = 1) {
-    return deepFamily.connect(signer).endorseVersion(personHash, versionIndex);
+    return deepFamily.connect(signer).endorseVersion(personHash, versionIndex, 0);
   }
 
   async function mintPersonVersionNFT(
@@ -49,10 +49,10 @@ describe("Mint NFT Tests", function () {
   }
 
   async function baseSetup() {
-    const { deepFamily } = await hre.networkHelpers.loadFixture(deployIntegratedFixture);
+    const { deepFamily, deepFamilyReader: reader } = await hre.networkHelpers.loadFixture(deployIntegratedFixture);
     const [signer] = await hre.ethers.getSigners();
     await setupStubVerifiers(hre.ethers, deepFamily);
-    return { deepFamily, signer };
+    return { deepFamily, reader, signer };
   }
 
   async function prepareMintBase() {
@@ -155,7 +155,7 @@ describe("Mint NFT Tests", function () {
     );
     await receiver.execute(
       await deepFamily.getAddress(),
-      deepFamily.interface.encodeFunctionData("endorseVersion", [personHash, 1]),
+      deepFamily.interface.encodeFunctionData("endorseVersion", [personHash, 1, 0]),
     );
     const payload = encodeStoryRecord({
       title: "",
@@ -270,8 +270,9 @@ describe("Mint NFT Tests", function () {
     expect(await deepFamily.versionToTokenId(personHash, 1n)).to.equal(1n);
   });
 
-  it("prevents double mint of same version", async () => {
-    const { deepFamily, signer } = await baseSetup();
+  it("mints repeatedly on the same version and reads its NFTs in mint order", async () => {
+    const { deepFamily, reader, signer } = await baseSetup();
+    const [, second] = await hre.ethers.getSigners();
     const FULLNAME = "Double Mint";
     const identityCommitment = computeIdentityCommitment(
       hre.ethers,
@@ -315,9 +316,33 @@ describe("Mint NFT Tests", function () {
       },
     };
 
-    await expect(
-      mintPersonVersionNFT(deepFamily, signer, personHash, proof, publicSignals, 1, "", coreInfo),
-    ).to.be.revertedWithCustomError(deepFamily, "VersionAlreadyMinted");
+    await mintPersonVersionNFT(deepFamily, signer, personHash, proof, publicSignals, 1, "ipfs://second", coreInfo);
+    await endorseVersion(deepFamily, second, personHash, 1);
+    await mintPersonVersionNFT(
+      deepFamily, second, personHash, proof, { ...publicSignals, minter: BigInt(second.address) },
+      1, "ipfs://third", coreInfo,
+    );
+
+    const version = await reader.getVersionDetails(personHash, 1);
+    expect(version.tokenId).to.equal(3n);
+    expect(version.tokenCount).to.equal(3n);
+    expect(version.endorsementCount).to.equal(2n);
+    const first = await reader.listVersionTokens(personHash, 1, 0, 2);
+    expect(first.tokenIds).to.deep.equal([1n, 2n]);
+    expect(first.owners).to.deep.equal([signer.address, signer.address]);
+    expect(first.cumulativeEndorsementCounts).to.deep.equal([0n, 0n]);
+    expect(first.totalCount).to.equal(3n);
+    expect(first.hasMore).to.equal(true);
+    const last = await reader.listVersionTokens(personHash, 1, first.nextOffset, 2);
+    expect(last.tokenIds).to.deep.equal([3n]);
+    expect(last.owners).to.deep.equal([second.address]);
+    expect(last.hasMore).to.equal(false);
+    expect((await reader.getNFTDetails(2)).nftTokenURI).to.equal("ipfs://second");
+    const empty = await reader.listVersionTokens(personHash, 1, 3, 2);
+    expect(empty.totalCount).to.equal(3n);
+    expect(empty.tokenIds).to.deep.equal([]);
+    await expect(reader.listVersionTokens(personHash, 1, 0, 201))
+      .to.be.revertedWithCustomError(reader, "PageSizeExceedsLimit");
   });
 
   it("rejects empty fullName in supplementInfo", async () => {

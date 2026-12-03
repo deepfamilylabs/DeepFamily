@@ -376,7 +376,7 @@ export async function mintPerson(
     person,
     selfSuiteId: identitySuiteId,
   });
-  await (await deepFamily.connect(signer).endorseVersion(personHash, 1)).wait();
+  await (await deepFamily.connect(signer).endorseVersion(personHash, 1, 0)).wait();
 
   const basicInfo = {
     identityCommitment: ethers.zeroPadValue(ethers.toBeHex(resolvedIdentityCommitment), 32),

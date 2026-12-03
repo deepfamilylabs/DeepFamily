@@ -16,6 +16,8 @@ const action = async (args, hre) => {
   const deepAddr = (deepFamily.target || deepFamily.address).toLowerCase();
 
   const versionIndex = Number(args.vindex);
+  const tokenId = BigInt(args.tokenid ?? 0);
+  if (tokenId < 0n || tokenId > ethers.MaxUint256) throw new Error("tokenid must be a uint256");
   if (!Number.isInteger(versionIndex) || versionIndex <= 0) {
     throw new Error("vindex must be a positive integer starting from 1");
   }
@@ -53,28 +55,21 @@ const action = async (args, hre) => {
     }
   }
 
-  // Call endorseVersion
   const { receipt, transactionHash } = await executeChainTransaction({
     provider: ethers.provider,
-    send: () => deepFamily.endorseVersion(args.person, versionIndex),
+    send: () => deepFamily.endorseVersionAtFee(args.person, versionIndex, tokenId, fee),
     label: "endorse-version",
   });
 
-  // Decode PersonVersionEndorsed event
-  try {
-    const iface = deepFamily.interface;
-    for (const log of receipt.logs || []) {
-      if ((log.address || "").toLowerCase() !== deepAddr) continue;
-      try {
-        const parsed = iface.parseLog(log);
-        if (parsed && parsed.name === "PersonVersionEndorsed") {
-          break;
-        }
-      } catch (_) {
-        /* ignore individual log parse errors */
-      }
-    }
-  } catch (e) {}
+  for (const log of receipt.logs) {
+    if (log.address.toLowerCase() !== deepAddr) continue;
+    const parsed = deepFamily.interface.parseLog(log);
+    if (parsed?.name !== "PersonVersionEndorsed") continue;
+    const { tokenId, recipient, recipientShare, endorsementFee } = parsed.args;
+    console.log(`Endorsed version ${versionIndex}, selected NFT ${tokenId}, fee ${ethers.formatUnits(endorsementFee)} DEEP`);
+    if (recipientShare > 0n) console.log(`Paid ${ethers.formatUnits(recipientShare)} DEEP to ${recipient}`);
+    break;
+  }
   return { receipt, transactionHash };
 };
 
@@ -93,6 +88,12 @@ export default task(
     description: "Version index (starting from 1)",
     type: ArgumentType.STRING_WITHOUT_DEFAULT,
     defaultValue: undefined,
+  })
+  .addOption({
+    name: "tokenid",
+    description: "Selected NFT ID (0 pays the version contributor)",
+    type: ArgumentType.STRING,
+    defaultValue: "0",
   })
   .addOption({
     name: "autoapprove",

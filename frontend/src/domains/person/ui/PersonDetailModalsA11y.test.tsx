@@ -38,6 +38,8 @@ vi.mock("../queries/useNftStoryAccess", () => ({
   useNftStoryAccess: () => ({ canEdit: mocks.canEditStory }),
 }));
 
+vi.mock("../queries/usePersonGateway", () => ({ usePersonGateway: () => null }));
+
 vi.mock("./EndorseModalProvider", () => ({
   useEndorseModal: () => ({
     openEndorse: mocks.openEndorse,
@@ -182,10 +184,10 @@ describe("person detail modals a11y", () => {
     expect(screen.queryByRole("button", { name: "Edit Story" })).toBeNull();
   });
 
-  it("shows minted status in the description instead of the action toolbar", () => {
+  it("labels the latest submission and offers another mint", () => {
     renderNodeDetail(makePerson({ tokenId: "7" }));
-    expect(screen.getByText("Ada Lovelace · Version 1 · Minted #7")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Mint this person as an NFT" })).toBeNull();
+    expect(screen.getByText("Ada Lovelace · Version 1 · Latest submission #7")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Mint another NFT" })).toBeTruthy();
   });
 
   it("offers endorsement and minting for an unminted version", () => {
@@ -274,7 +276,7 @@ describe("person detail modals a11y", () => {
     expect(screen.queryByRole("button", { name: "Remove recommended source" })).toBeNull();
   });
 
-  it("shows trusted source management only to the NFT owner after mint", async () => {
+  it("shows trusted source management only to the contributor after mint", async () => {
     const contributor = "0x00000000000000000000000000000000000000aa";
     const owner = "0x00000000000000000000000000000000000000bb";
     const source = "0x00000000000000000000000000000000000000cc";
@@ -289,9 +291,9 @@ describe("person detail modals a11y", () => {
     );
 
     await screen.findByText(source);
-    expect(screen.getByRole("textbox", { name: "Recommended account address" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Add" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Remove recommended source" })).toBeTruthy();
+    expect(screen.queryByRole("textbox", { name: "Recommended account address" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Add" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Remove recommended source" })).toBeNull();
 
     rerender(
       <TrustedDetailHarness
@@ -304,8 +306,8 @@ describe("person detail modals a11y", () => {
     );
 
     await screen.findByText(source);
-    expect(screen.queryByRole("textbox", { name: "Recommended account address" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Add" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Remove recommended source" })).toBeNull();
+    expect(screen.getByRole("textbox", { name: "Recommended account address" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Add" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Remove recommended source" })).toBeTruthy();
   });
 });

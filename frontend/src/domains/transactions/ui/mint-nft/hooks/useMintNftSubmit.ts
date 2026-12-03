@@ -45,7 +45,6 @@ interface UseMintNftSubmitArgs {
   allConsentsChecked: boolean;
   hasValidTarget: boolean;
   isEndorsed: boolean;
-  isAlreadyMinted: boolean;
   personInfo: MintPersonInfo | null;
   personCalcRef: MutableRefObject<PersonHashCalculatorHandle | null>;
   targetPersonHash: string;
@@ -59,10 +58,9 @@ interface UseMintNftSubmitArgs {
     personHash: string;
     versionIndex: number;
     tokenId: string;
-    tokenURI?: string;
     receipt?: any;
   }) => void;
-  onSuccess?: (tokenId: number) => void;
+  onSuccess?: (tokenId: string) => void;
   setConsentError: (value: string | null) => void;
   setErrorResult: (value: MintNFTErrorResultView | null) => void;
   setSuccessResult: (value: MintNFTSuccessResultView | null) => void;
@@ -80,7 +78,6 @@ export function useMintNftSubmit({
   allConsentsChecked,
   hasValidTarget,
   isEndorsed,
-  isAlreadyMinted,
   personInfo,
   personCalcRef,
   targetPersonHash,
@@ -198,15 +195,6 @@ export function useMintNftSubmit({
         setShowEndorseConfirm(true);
         return;
       }
-      if (isAlreadyMinted) {
-        setErrorResult(
-          toMintNFTErrorResult(
-            "ALREADY_MINTED",
-            t("mintNFT.alreadyMinted", "NFT has already been minted for this version"),
-          ),
-        );
-        return;
-      }
 
       // Tree nodes are keyed by the lowercase hash that chain reads return, whatever case was typed.
       const personHash = targetPersonHash.toLowerCase();
@@ -264,14 +252,13 @@ export function useMintNftSubmit({
         settle({ phase: "done", transactionHash: successfulResult.transactionHash, error: null });
         if (!isCurrentAttempt() || !isSameScope()) return;
 
-        if (!didPatchCacheRef.current && tokenId > 0) {
+        if (!didPatchCacheRef.current) {
           didPatchCacheRef.current = true;
           try {
             markVersionMinted({
               personHash,
               versionIndex: targetVersionIndex,
-              tokenId: String(tokenId),
-              tokenURI: proof.tokenURI,
+              tokenId,
               receipt: successfulResult.receipt,
             });
           } catch {}
@@ -288,9 +275,7 @@ export function useMintNftSubmit({
           }),
         );
 
-        if (tokenId > 0) {
-          onSuccess?.(tokenId);
-        }
+        onSuccess?.(tokenId);
       } catch (error) {
         const context = getTransactionErrorContext(error);
         const knownHash = context.transactionHash ?? transactionHash;
@@ -343,7 +328,6 @@ export function useMintNftSubmit({
       didPatchCacheRef,
       generateDisclosureProof,
       hasValidTarget,
-      isAlreadyMinted,
       isEndorsed,
       markVersionMinted,
       modalOpenRef,

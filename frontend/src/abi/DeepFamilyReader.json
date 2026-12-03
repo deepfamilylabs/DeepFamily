@@ -139,19 +139,24 @@
               "type": "bytes32"
             },
             {
-              "internalType": "uint256",
+              "internalType": "uint64",
               "name": "versionIndex",
-              "type": "uint256"
+              "type": "uint64"
             },
             {
-              "internalType": "uint256",
+              "internalType": "uint64",
               "name": "fatherVersionIndex",
-              "type": "uint256"
+              "type": "uint64"
             },
             {
-              "internalType": "uint256",
+              "internalType": "uint64",
               "name": "motherVersionIndex",
-              "type": "uint256"
+              "type": "uint64"
+            },
+            {
+              "internalType": "uint64",
+              "name": "endorsementCount",
+              "type": "uint64"
             },
             {
               "internalType": "address",
@@ -263,6 +268,11 @@
           "internalType": "string",
           "name": "nftTokenURI",
           "type": "string"
+        },
+        {
+          "internalType": "uint256",
+          "name": "cumulativeEndorsementCount",
+          "type": "uint256"
         }
       ],
       "stateMutability": "view",
@@ -415,19 +425,24 @@
               "type": "bytes32"
             },
             {
-              "internalType": "uint256",
+              "internalType": "uint64",
               "name": "versionIndex",
-              "type": "uint256"
+              "type": "uint64"
             },
             {
-              "internalType": "uint256",
+              "internalType": "uint64",
               "name": "fatherVersionIndex",
-              "type": "uint256"
+              "type": "uint64"
             },
             {
-              "internalType": "uint256",
+              "internalType": "uint64",
               "name": "motherVersionIndex",
-              "type": "uint256"
+              "type": "uint64"
+            },
+            {
+              "internalType": "uint64",
+              "name": "endorsementCount",
+              "type": "uint64"
             },
             {
               "internalType": "address",
@@ -452,6 +467,11 @@
         {
           "internalType": "uint256",
           "name": "tokenId",
+          "type": "uint256"
+        },
+        {
+          "internalType": "uint256",
+          "name": "tokenCount",
           "type": "uint256"
         }
       ],
@@ -579,19 +599,24 @@
               "type": "bytes32"
             },
             {
-              "internalType": "uint256",
+              "internalType": "uint64",
               "name": "versionIndex",
-              "type": "uint256"
+              "type": "uint64"
             },
             {
-              "internalType": "uint256",
+              "internalType": "uint64",
               "name": "fatherVersionIndex",
-              "type": "uint256"
+              "type": "uint64"
             },
             {
-              "internalType": "uint256",
+              "internalType": "uint64",
               "name": "motherVersionIndex",
-              "type": "uint256"
+              "type": "uint64"
+            },
+            {
+              "internalType": "uint64",
+              "name": "endorsementCount",
+              "type": "uint64"
             },
             {
               "internalType": "address",
@@ -849,6 +874,11 @@
           "type": "uint256[]"
         },
         {
+          "internalType": "uint256[]",
+          "name": "selectedTokenIds",
+          "type": "uint256[]"
+        },
+        {
           "internalType": "uint256",
           "name": "totalCount",
           "type": "uint256"
@@ -905,6 +935,65 @@
         {
           "internalType": "uint256",
           "name": "totalVersions",
+          "type": "uint256"
+        },
+        {
+          "internalType": "bool",
+          "name": "hasMore",
+          "type": "bool"
+        },
+        {
+          "internalType": "uint256",
+          "name": "nextOffset",
+          "type": "uint256"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "bytes32",
+          "name": "personHash",
+          "type": "bytes32"
+        },
+        {
+          "internalType": "uint256",
+          "name": "versionIndex",
+          "type": "uint256"
+        },
+        {
+          "internalType": "uint256",
+          "name": "offset",
+          "type": "uint256"
+        },
+        {
+          "internalType": "uint256",
+          "name": "limit",
+          "type": "uint256"
+        }
+      ],
+      "name": "listVersionTokens",
+      "outputs": [
+        {
+          "internalType": "uint256[]",
+          "name": "tokenIds",
+          "type": "uint256[]"
+        },
+        {
+          "internalType": "address[]",
+          "name": "owners",
+          "type": "address[]"
+        },
+        {
+          "internalType": "uint256[]",
+          "name": "cumulativeEndorsementCounts",
+          "type": "uint256[]"
+        },
+        {
+          "internalType": "uint256",
+          "name": "totalCount",
           "type": "uint256"
         },
         {

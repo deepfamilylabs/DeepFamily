@@ -255,19 +255,19 @@ describe("Private state reconstruction against current on-chain nodes", function
       return snapshot;
     };
     await compare(null);
-    await deepFamily.endorseVersion(childHash, 1);
+    await deepFamily.endorseVersion(childHash, 1, 0);
     await compare(1);
     await addPerson(hre.ethers, deepFamily, manager, undefined, {
       person: child,
       fatherPerson: root,
     });
-    await deepFamily.endorseVersion(childHash, 2);
+    await deepFamily.endorseVersion(childHash, 2, 0);
     const replaced = await compare(2);
     assert.equal(replaced.versions.get(childHash.toLowerCase()).length, 2);
     assert.notEqual(replaced.versions.get(childHash.toLowerCase())[0].motherIdentityCommitment, 0n);
     await deepFamily.cancelEndorsement(childHash);
     await compare(null);
-    await deepFamily.endorseVersion(childHash, 2);
+    await deepFamily.endorseVersion(childHash, 2, 0);
     await compare(2);
     await deepFamily.removeTrustedEndorser(rootHash, 1, manager.address);
     await compare(null);
@@ -381,7 +381,7 @@ describe("Private state reconstruction against current on-chain nodes", function
       motherPerson: spouse,
     });
     await token.approve(await deepFamily.getAddress(), hre.ethers.MaxUint256);
-    await deepFamily.endorseVersion(childHash, 1);
+    await deepFamily.endorseVersion(childHash, 1, 0);
     const identity = (person) =>
       computeIdentityFromDerivedSecret({
         identity: person,
@@ -484,14 +484,14 @@ describe("Private state reconstruction against current on-chain nodes", function
       person: child,
       fatherPerson: root,
     });
-    await deepFamily.endorseVersion(childHash, 2);
+    await deepFamily.endorseVersion(childHash, 2, 0);
     const replacement = await compare(restarted, warmIndex, warmFamily, 2);
     assert.equal(replacement.versions.get(childHash.toLowerCase()).length, 2);
     assert.equal(secondCalls.get("getVersionPage"), 1);
     assert.equal(secondProvider.filters[0].fromBlock, warm.blockNumber + 1);
     await deepFamily.cancelEndorsement(childHash);
     await compare(restarted, warmIndex, warmFamily, null);
-    await deepFamily.endorseVersion(childHash, 2);
+    await deepFamily.endorseVersion(childHash, 2, 0);
     await compare(restarted, warmIndex, warmFamily, 2);
     await deepFamily.removeTrustedEndorser(rootHash, 1, manager.address);
     await compare(restarted, warmIndex, warmFamily, null);

@@ -123,8 +123,8 @@ describe("loadLineageSnapshot", () => {
     log(familyIface, FAMILY, "TrustedEndorserAdded", [ROOT, 1, A], 1),
     log(familyIface, FAMILY, "TrustedEndorserAdded", [ROOT, 1, B], 2),
     log(familyIface, FAMILY, "TrustedEndorserRemoved", [ROOT, 1, A], 6),
-    log(familyIface, FAMILY, "PersonVersionEndorsed", [HEIR, A, 1, A, 0n, A, 0n, 0n, 100n], 3),
-    log(familyIface, FAMILY, "PersonVersionEndorsed", [HEIR, A, 2, A, 0n, A, 0n, 0n, 300n], 7),
+    log(familyIface, FAMILY, "PersonVersionEndorsed", [HEIR, A, 1, 0n, A, 0n, A, 0n, 0n, 100n], 3),
+    log(familyIface, FAMILY, "PersonVersionEndorsed", [HEIR, A, 2, 0n, A, 0n, A, 0n, 0n, 300n], 7),
   ];
   const expectedRoots = (treeId: number) =>
     treeId === 0 ? createLineageTree([7n, 6n]).root : createLineageTree([9n]).root;
@@ -315,7 +315,7 @@ describe("verified lineage snapshot memory cache", () => {
     const logs = [
       log(indexIface, INDEX, "VersionIndexed", [HEIR, 1, HEIR_IC, ROOT_IC, 0n, 1], 1),
       leafWritten(0, 0, firstEndorsement, 2),
-      log(familyIface, FAMILY, "PersonVersionEndorsed", [HEIR, A, 1, A, 0n, A, 0n, 0n, 100n], 2, 1),
+      log(familyIface, FAMILY, "PersonVersionEndorsed", [HEIR, A, 1, 0n, A, 0n, A, 0n, 0n, 100n], 2, 1),
       leafWritten(1, 0, firstTrusted, 3),
       log(familyIface, FAMILY, "TrustedEndorserAdded", [ROOT, 1, A], 3, 1),
     ];
@@ -359,7 +359,7 @@ describe("verified lineage snapshot memory cache", () => {
         familyIface,
         FAMILY,
         "PersonVersionEndorsed",
-        [HEIR, A, 2, A, 0n, A, 0n, 0n, 200n],
+        [HEIR, A, 2, 0n, A, 0n, A, 0n, 0n, 200n],
         11,
         2,
       ),

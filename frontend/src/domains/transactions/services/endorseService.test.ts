@@ -86,6 +86,7 @@ describe("endorseService executeEndorseFlow", () => {
       "0x00000000000000000000000000000000000000000000000000000000000000aa",
       "0x00000000000000000000000000000000000000bb",
       2n,
+      17n,
       "0x00000000000000000000000000000000000000cc",
       4n,
       "0x00000000000000000000000000000000000000dd",
@@ -119,6 +120,7 @@ describe("endorseService executeEndorseFlow", () => {
       address: "0x00000000000000000000000000000000000000bb",
       personHash: "0x00000000000000000000000000000000000000000000000000000000000000aa",
       versionIndex: 2,
+      tokenId: 17n,
       endorseVersion,
       onApprovalConfirmed,
     });
@@ -131,6 +133,7 @@ describe("endorseService executeEndorseFlow", () => {
     expect(endorseVersion).toHaveBeenCalledWith(
       "0x00000000000000000000000000000000000000000000000000000000000000aa",
       2,
+      17n,
       10n,
       { gasLimit: 120n },
     );
@@ -139,6 +142,7 @@ describe("endorseService executeEndorseFlow", () => {
     expect(result.fee).toBe(5n);
     expect(result.feeFormatted).toBe("0.000000000000000005");
     expect(result.event?.endorsementFee).toBe("5");
+    expect(result.event?.tokenId).toBe("17");
     expect(result.event?.personHash).toBe("0x" + "00".repeat(31) + "aa");
     expect(result.event?.recipient).toBe("0x00000000000000000000000000000000000000cc");
     expect(result.transactionHash).toBe("0xtxhash");

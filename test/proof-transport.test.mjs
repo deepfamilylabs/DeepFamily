@@ -95,7 +95,7 @@ async function buildMintAttempt(deepFamily, signer, opts = {}) {
     person,
     ...(opts.meta ?? {}),
   });
-  await deepFamily.connect(signer).endorseVersion(personHash, 1);
+  await deepFamily.connect(signer).endorseVersion(personHash, 1, 0);
 
   const signerAddr = await signer.getAddress();
   const built = buildDisclosureBindingInput(person, signerAddr, opts.meta);

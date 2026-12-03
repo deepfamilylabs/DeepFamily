@@ -192,7 +192,7 @@ describe("DeepFamily lineage index", function () {
     );
 
     const endorsed = await (
-      await deepFamily.connect(second).endorseVersion(family.childHash, 1)
+      await deepFamily.connect(second).endorseVersion(family.childHash, 1, 0)
     ).wait();
     expect(
       await lineageIndex.getEndorsementMetadata(family.childHash, second.address),
@@ -233,7 +233,7 @@ describe("DeepFamily lineage index", function () {
       1n,
     ]);
     const switched = await (
-      await deepFamily.connect(second).endorseVersion(family.childHash, 2)
+      await deepFamily.connect(second).endorseVersion(family.childHash, 2, 0)
     ).wait();
     const switchedMetadata = await lineageIndex.getEndorsementMetadata(
       family.childHash,
@@ -264,8 +264,8 @@ describe("DeepFamily lineage index", function () {
       }),
     );
 
-    await (await deepFamily.connect(third).endorseVersion(family.rootHash, 1)).wait();
-    await (await deepFamily.connect(manager).endorseVersion(family.childHash, 1)).wait();
+    await (await deepFamily.connect(third).endorseVersion(family.rootHash, 1, 0)).wait();
+    await (await deepFamily.connect(manager).endorseVersion(family.childHash, 1, 0)).wait();
     await expectTreesMirrored(lineageIndex);
     const rightmostEndorsement = await lineageIndex.getMerkleProof(ENDORSEMENT_TREE, 2);
     expect(rightmostEndorsement.proofDepth).to.equal(1n);
@@ -282,7 +282,7 @@ describe("DeepFamily lineage index", function () {
     expect(endorsementWithZeroSibling.siblings[0]).to.equal(0n);
     // Endorsing again after a cancellation reuses the cleared slot.
     const renewed = await (
-      await deepFamily.connect(second).endorseVersion(family.childHash, 1)
+      await deepFamily.connect(second).endorseVersion(family.childHash, 1, 0)
     ).wait();
     const renewedMetadata = await lineageIndex.getEndorsementMetadata(
       family.childHash,
@@ -401,7 +401,7 @@ describe("DeepFamily lineage index", function () {
     const { deepFamily, lineageIndex, signers } = context;
     const family = await addFamily(context);
     const receipt = await (
-      await deepFamily.connect(signers[1]).endorseVersion(family.childHash, 1)
+      await deepFamily.connect(signers[1]).endorseVersion(family.childHash, 1, 0)
     ).wait();
     const id = await lineageIndex.currentCheckpointId();
     const checkpoint = await lineageIndex.getCheckpoint(id);

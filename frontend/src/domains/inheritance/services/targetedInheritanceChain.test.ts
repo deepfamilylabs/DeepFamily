@@ -49,6 +49,7 @@ function event(version = 1, at = 100, block = 4) {
       HEIR,
       ACCOUNT,
       version,
+      0n,
       ACCOUNT,
       0,
       ACCOUNT,

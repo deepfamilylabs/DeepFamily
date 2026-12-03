@@ -183,12 +183,7 @@ describe("useMintNftFlow", () => {
         "0x",
         ethers.keccak256("0x"),
       );
-      const versionDetails = await params.getVersionDetails(
-        flowArgs.personHash,
-        flowArgs.versionIndex,
-      );
       expect(receipt).toBe(mocks.receipt);
-      expect(versionDetails).toEqual({ tokenId: 17 });
       return flowResult;
     });
 
@@ -218,10 +213,6 @@ describe("useMintNftFlow", () => {
         confirm: expect.any(Function),
       }),
     );
-    expect(mocks.contract.getVersionDetails).toHaveBeenCalledWith(
-      flowArgs.personHash,
-      flowArgs.versionIndex,
-    );
     expect(mocks.executeMintFlow).toHaveBeenCalledWith(
       expect.objectContaining({
         contract: mocks.contract,
@@ -235,7 +226,6 @@ describe("useMintNftFlow", () => {
         coreInfo: flowArgs.coreInfo,
         storyTitle: flowArgs.storyTitle,
         mintPersonVersionNFT: expect.any(Function),
-        getVersionDetails: expect.any(Function),
       }),
     );
     expect(result.current.status).toBe("success");
@@ -412,11 +402,7 @@ describe("useMintNftFlow", () => {
     mocks.config.rpcUrl = "http://original-rpc.invalid";
     mocks.config.chainId = 31337;
     const onTransactionSubmitted = vi.fn();
-    mocks.executeMintFlow.mockImplementation(async (params) => {
-      const receipt = await invokeMint(params);
-      await params.getVersionDetails(flowArgs.personHash, flowArgs.versionIndex);
-      return receipt;
-    });
+    mocks.executeMintFlow.mockImplementation(invokeMint);
     mocks.mintBiographyTransaction.mockImplementation(async (input) => {
       expect(input.readbackProvider).toBe(mocks.readonlyProvider);
       input.onSubmitted("0xoriginal");
@@ -426,7 +412,7 @@ describe("useMintNftFlow", () => {
     const hook = renderHook(() => useMintNftFlow());
     await act(async () => { await hook.result.current.runOrThrow({ ...flowArgs, onTransactionSubmitted }); });
     expect(mocks.getReadonlyProvider).toHaveBeenCalledWith("http://original-rpc.invalid", 31337);
-    expect(mocks.createDeepFamilyReaderContract).toHaveBeenCalledWith(mocks.config.readerAddress, mocks.readonlyProvider);
+    expect(mocks.createDeepFamilyReaderContract).not.toHaveBeenCalled();
     expect(onTransactionSubmitted.mock.calls).toEqual([["0xoriginal"], ["0xreplacement"]]);
   });
 });

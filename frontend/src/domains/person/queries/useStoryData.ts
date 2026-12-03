@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { TTL } from "../../../shared/cache/ttl";
 import { defaultErrorTranslator, getFriendlyErrorMessage } from "../../../shared/lib/errors";
 import {
@@ -27,7 +27,8 @@ export interface UseStoryDataResult {
 
 export function useStoryData(tokenId: string | null | undefined): UseStoryDataResult {
   const gateway = usePersonGateway();
-  const [data, setData] = useState<StoryDataResult | null>(null);
+  const target = useMemo(() => ({ gateway, tokenId }), [gateway, tokenId]);
+  const [result, setResult] = useState<{ target: typeof target; data: StoryDataResult } | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // State, not a ref: the effect re-runs on the value changing, and a `keepData`
@@ -35,7 +36,7 @@ export function useStoryData(tokenId: string | null | undefined): UseStoryDataRe
   const [trigger, setTrigger] = useState(0);
 
   const refetch = useCallback((options?: { keepData?: boolean }) => {
-    if (!options?.keepData) setData(null);
+    if (!options?.keepData) setResult(null);
     setError(null);
     setTrigger((value) => value + 1);
   }, []);
@@ -52,7 +53,7 @@ export function useStoryData(tokenId: string | null | undefined): UseStoryDataRe
         if (cancelled) return;
 
         if (metadata.totalRecords === 0) {
-          setData(buildStoryDataResult([], metadata, Date.now()));
+          setResult({ target, data: buildStoryDataResult([], metadata, Date.now()) });
           setLoading(false);
           return;
         }
@@ -69,7 +70,7 @@ export function useStoryData(tokenId: string | null | undefined): UseStoryDataRe
         }
 
         if (!cancelled) {
-          setData(buildStoryDataResult(allRecords, metadata, Date.now()));
+          setResult({ target, data: buildStoryDataResult(allRecords, metadata, Date.now()) });
           setLoading(false);
         }
       } catch (err: any) {
@@ -90,7 +91,7 @@ export function useStoryData(tokenId: string | null | undefined): UseStoryDataRe
     return () => {
       cancelled = true;
     };
-  }, [gateway, tokenId, trigger]);
+  }, [gateway, tokenId, target, trigger]);
 
-  return { data, loading, error, refetch };
+  return { data: result?.target === target ? result.data : null, loading, error, refetch };
 }

@@ -2421,7 +2421,7 @@ export const main = async (chainProfile) => {
     const treasuryBefore = await token.balanceOf(timelockAddress);
     await recordTx(
       "endorse-person-version",
-      () => deepFamily.connect(runDeployer).endorseVersion(personHash, 1),
+      () => deepFamily.connect(runDeployer).endorseVersion(personHash, 1, 0),
     );
     const protocolShare = (reward * activeProtocolFee) / 10_000n;
     const treasuryAfter = await token.balanceOf(timelockAddress);
@@ -2470,11 +2470,33 @@ export const main = async (chainProfile) => {
       "Disclosure binding proof artifact",
     );
     await recordReceipt("zk-mint-person-nft", mintResult.receipt);
-    const tokenId = await deepFamily.versionToTokenId(personHash, 1);
+    const tokenId = mintResult.tokenId;
     assertCondition(tokenId > 0n, "NFT token ID was not assigned");
     assertCondition(
       (await deepFamily.ownerOf(tokenId)) === runDeployer.address,
       "NFT owner mismatch",
+    );
+    const secondMint = deepFamily.interface.decodeFunctionData("mintPersonVersionNFT", mintResult.tx.data).toArray(true);
+    secondMint[3] = `ipfs://deepfamily-e2e/${config.runId}/second-nft`;
+    secondMint[5] = "0x";
+    secondMint[6] = ethers.keccak256("0x");
+    const secondMintReceipt = await recordTx(
+      "zk-mint-second-version-nft",
+      () => deepFamily.connect(runDeployer).mintPersonVersionNFT(...secondMint),
+    );
+    const secondMintEvent = secondMintReceipt.logs
+      .filter((log) => log.address.toLowerCase() === addresses.deepFamily.toLowerCase())
+      .map((log) => deepFamily.interface.parseLog(log))
+      .find((event) => event?.name === "PersonNFTMinted");
+    const latestTokenId = secondMintEvent?.args.tokenId;
+    const versionTokens = await deepFamilyReader.listVersionTokens(personHash, 1, 0, 2);
+    assertCondition(
+      latestTokenId > tokenId &&
+        (await deepFamily.versionToTokenId(personHash, 1)) === latestTokenId &&
+        versionTokens.totalCount === 2n &&
+        versionTokens.tokenIds[0] === tokenId && versionTokens.tokenIds[1] === latestTokenId &&
+        (await archive.storyState(latestTokenId)).totalRecords === 0n,
+      "Repeated mint did not preserve independent version NFTs and Stories",
     );
 
     const storyTitle = "Archive acceptance record";
@@ -2610,6 +2632,8 @@ export const main = async (chainProfile) => {
       reward,
       protocolShare,
       tokenId,
+      latestTokenId,
+      versionTokenCount: versionTokens.totalCount,
       storyHash,
       storySealed: true,
       endorsementCancelled: true,
@@ -2762,7 +2786,9 @@ export const main = async (chainProfile) => {
       );
       assertCondition(
         (await deepFamilyV2.personVersionsCount(personHash)) === 1n &&
-          (await deepFamilyV2.versionToTokenId(personHash, 1)) === tokenId,
+          (await deepFamilyV2.versionToTokenId(personHash, 1)) === latestTokenId &&
+          (await deepFamilyV2.versionTokenAt(personHash, 1, 0)) === tokenId &&
+          (await deepFamilyV2.versionTokenCount(personHash, 1)) === 2n,
         "Upgrade did not preserve person/NFT state",
       );
       assertCondition(
@@ -3220,7 +3246,7 @@ export const main = async (chainProfile) => {
       );
       await recordTx(
         "migration-window-endorsement",
-        () => deepFamilyV2.connect(runDeployer).endorseVersion(personHash, 1),
+        () => deepFamilyV2.connect(runDeployer).endorseVersion(personHash, 1, 0),
       );
       const oldTreasuryBeforeOwnerMigration = await token.balanceOf(timelockAddress);
       assertCondition(

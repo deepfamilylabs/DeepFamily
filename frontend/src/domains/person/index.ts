@@ -1,6 +1,8 @@
 export * from "./config/recordTypes";
 export * from "./config/recordTypeGroups";
 export { usePersonGateway } from "./queries/usePersonGateway";
+export { useVersionTokens } from "./queries/useVersionTokens";
+export { VersionTokenPagination } from "./ui/VersionTokenPagination";
 export { useAccountGateway } from "./queries/useAccountGateway";
 export { usePersonDetails } from "./queries/usePersonDetails";
 export type { UsePersonDetailsResult } from "./queries/usePersonDetails";

@@ -28,6 +28,7 @@ const mocks = vi.hoisted(() => ({
   onSuccess: vi.fn(),
   onMintNFT: vi.fn(),
   personGateway: {
+    listVersionTokens: vi.fn(),
     listVersionEndorsements: vi.fn(async () => ({
       versionIndices: [] as number[],
       endorsementCounts: [] as number[],
@@ -50,7 +51,12 @@ vi.mock("react-router-dom", () => ({
   Link: ({ children, ...props }: any) => <a {...props}>{children}</a>,
 }));
 
-vi.mock("../../person", () => ({
+vi.mock("../../person", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../person")>()),
+  usePersonGateway: () => mocks.personGateway,
+}));
+
+vi.mock("../../person/queries/usePersonGateway", () => ({
   usePersonGateway: () => mocks.personGateway,
 }));
 
@@ -188,6 +194,9 @@ async function waitForResolvedTarget() {
 
 describe("EndorseModal", () => {
   beforeEach(() => {
+    mocks.personGateway.listVersionTokens.mockReset().mockResolvedValue({
+      rows: [], totalCount: 0, hasMore: false, nextOffset: 0,
+    });
     mocks.getVersionDetails.mockReset();
     mocks.getNFTDetails.mockReset();
     mocks.getOwnerOf.mockReset();
@@ -267,6 +276,25 @@ describe("EndorseModal", () => {
     const picker = screen.getByRole("button", { name: /Select a version/ });
     expect(picker.hasAttribute("disabled")).toBe(true);
     expect(screen.queryByText(/Version 1/)).toBeNull();
+  });
+
+  it("submits the chosen NFT and previews its holder", async () => {
+    mocks.personGateway.listVersionTokens.mockResolvedValue({
+      rows: [{ tokenId: "44", owner: deepTokenAddress, cumulativeEndorsementCount: 0n }],
+      totalCount: 1, hasMore: false, nextOffset: 1,
+    });
+    mocks.endorseRun.mockImplementation(() => {
+      mocks.flowState.result = { alreadyEndorsed: true };
+    });
+    renderEndorseModal();
+    await screen.findByRole("option", { name: "NFT #44" });
+    const picker = screen.getByRole("combobox", { name: "Endorsement fee recipient" });
+    expect((picker as HTMLSelectElement).value).toBe("0");
+    fireEvent.change(picker, { target: { value: "44" } });
+    expect(screen.getByText(deepTokenAddress)).toBeTruthy();
+    await waitForResolvedTarget();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: /^Endorse$/i })));
+    expect(mocks.endorseRun).toHaveBeenCalledWith(expect.objectContaining({ tokenId: 44n }));
   });
 
   it("preselects the most endorsed version for a hash the caller did not pin", async () => {

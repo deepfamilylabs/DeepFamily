@@ -65,6 +65,9 @@ export function EndorseModalProvider({
           if (!target) return;
           onEndorseSuccess?.(target, 1, receipt);
         }}
+        onCancelled={(receipt) => {
+          if (target) onEndorseSuccess?.(target, -1, receipt);
+        }}
       />
     </EndorseModalProviderContext.Provider>
   );

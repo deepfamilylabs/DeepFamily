@@ -492,7 +492,7 @@ async function seedSingleLanguage(dataFile, deepFamily, deepFamilyReader, archiv
 
     // Check on-chain progress for resume support
     console.log(`  >Checking on-chain existence for hash ${personHash}...`);
-    const progress = await getPersonProgress({ deepFamily, deepFamilyReader, personHash });
+    const progress = await getPersonProgress({ deepFamily, deepFamilyReader, personHash, nftOwner: signer.address });
 
     if (progress.exists) {
       console.log(
@@ -662,7 +662,7 @@ async function seedSingleLanguage(dataFile, deepFamily, deepFamilyReader, archiv
     );
 
     if (tokenId > 0) {
-      console.log(`  -NFT already minted, tokenId: ${tokenId}`);
+      console.log(`  -Resuming signer-owned NFT #${tokenId}`);
     } else {
       try {
         // Endorse (skip if already endorsed)
@@ -677,6 +677,7 @@ async function seedSingleLanguage(dataFile, deepFamily, deepFamilyReader, archiv
             signer,
             personHash: person.hash,
             versionIndex: person.version,
+            tokenId: 0n,
             autoApprove: true,
           });
           endorsementFee = fee;

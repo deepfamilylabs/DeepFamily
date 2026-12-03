@@ -51,6 +51,7 @@ export function useEndorseFlow() {
       const endorseVersion = async (
         personHash: string,
         versionIndex: number,
+        tokenId: bigint,
         expectedFee: bigint,
         overrides?: Record<string, unknown>,
       ) => {
@@ -59,8 +60,8 @@ export function useEndorseFlow() {
           assertActive,
           beforeSend: assertWalletScope,
           send: () => overrides && Object.keys(overrides).length > 0
-            ? contract.endorseVersionAtFee(personHash, versionIndex, expectedFee, overrides)
-            : contract.endorseVersionAtFee(personHash, versionIndex, expectedFee),
+            ? contract.endorseVersionAtFee(personHash, versionIndex, tokenId, expectedFee, overrides)
+            : contract.endorseVersionAtFee(personHash, versionIndex, tokenId, expectedFee),
           onSubmitted: (hash) => {
             update.submitted(hash);
             if (update.isCurrent()) update("confirming", t("transaction.submitted", "Transaction submitted..."));
@@ -73,6 +74,7 @@ export function useEndorseFlow() {
             data: contract.interface?.encodeFunctionData("endorseVersionAtFee", [
               personHash,
               versionIndex,
+              tokenId,
               expectedFee,
             ]),
             value: 0n,
@@ -88,6 +90,7 @@ export function useEndorseFlow() {
         address,
         personHash: args.personHash,
         versionIndex: args.versionIndex,
+        tokenId: args.tokenId,
         endorseVersion,
         deepTokenAddress: args.deepTokenAddress,
         quotedFee: args.quotedFee,

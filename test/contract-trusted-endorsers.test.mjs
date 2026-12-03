@@ -73,7 +73,7 @@ describe("Trusted Endorser Sources", function () {
     expect(await deepFamily.trustedEndorserOf(personHash, 1, sourceAddress)).to.equal(false);
   });
 
-  it("moves source management to the current NFT holder after mint and transfer", async () => {
+  it("keeps source management with the contributor after mint and transfers", async () => {
     const { deepFamily, signers } = await setupPerson();
     const [contributor, firstHolder, secondHolder, source] = signers;
     const contributorAddress = await contributor.getAddress();
@@ -95,11 +95,11 @@ describe("Trusted Endorser Sources", function () {
       .transferFrom(contributorAddress, firstHolderAddress, tokenId);
 
     await expect(
-      deepFamily.connect(contributor).addTrustedEndorser(minted.personHash, 1, sourceAddress),
+      deepFamily.connect(firstHolder).addTrustedEndorser(minted.personHash, 1, sourceAddress),
     ).to.be.revertedWithCustomError(deepFamily, "MustBeTrustedEndorserManager");
 
     await expect(
-      deepFamily.connect(firstHolder).addTrustedEndorser(minted.personHash, 1, sourceAddress),
+      deepFamily.connect(contributor).addTrustedEndorser(minted.personHash, 1, sourceAddress),
     )
       .to.emit(deepFamily, "TrustedEndorserAdded")
       .withArgs(minted.personHash, 1, sourceAddress);
@@ -109,11 +109,11 @@ describe("Trusted Endorser Sources", function () {
       .transferFrom(firstHolderAddress, secondHolderAddress, tokenId);
 
     await expect(
-      deepFamily.connect(firstHolder).removeTrustedEndorser(minted.personHash, 1, sourceAddress),
+      deepFamily.connect(secondHolder).removeTrustedEndorser(minted.personHash, 1, sourceAddress),
     ).to.be.revertedWithCustomError(deepFamily, "MustBeTrustedEndorserManager");
 
     await expect(
-      deepFamily.connect(secondHolder).removeTrustedEndorser(minted.personHash, 1, sourceAddress),
+      deepFamily.connect(contributor).removeTrustedEndorser(minted.personHash, 1, sourceAddress),
     )
       .to.emit(deepFamily, "TrustedEndorserRemoved")
       .withArgs(minted.personHash, 1, sourceAddress);
@@ -175,7 +175,7 @@ describe("Trusted Endorser Sources", function () {
 
     const fee = await token.recentReward();
     if (fee > 0n) await token.connect(signers[0]).approve(deepFamily.target, fee);
-    await deepFamily.connect(signers[0]).endorseVersion(personHash, 1);
+    await deepFamily.connect(signers[0]).endorseVersion(personHash, 1, 0);
 
     expect(await reader.isVersionEndorsedByAny(personHash, 1, [contributor])).to.equal(true);
     expect(await reader.isVersionEndorsedByAny(personHash, 1, [outsider])).to.equal(false);

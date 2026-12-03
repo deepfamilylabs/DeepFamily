@@ -52,7 +52,7 @@ export interface MintNftFlowArgs {
 }
 
 export interface MintNFTSuccessResultView {
-  tokenId: number;
+  tokenId: string;
   personHash: string;
   versionIndex: number;
   tokenURI: string;

@@ -85,7 +85,7 @@ const action = async (args, hre) => {
     supplementInfo,
   });
 
-  console.log(`NFT minted for person ${args.person}`);
+  console.log(`NFT #${result.tokenId} minted for person ${args.person}, version ${versionIndex}`);
   console.log(`Transaction: ${result.transactionHash}`);
   console.log(`Block: ${result.receipt?.blockNumber ?? "n/a"}`);
 };

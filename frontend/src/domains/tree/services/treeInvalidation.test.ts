@@ -129,6 +129,7 @@ describe("treeInvalidation buildTreeTxInvalidation", () => {
       "0x00000000000000000000000000000000000000000000000000000000000000aa",
       "0x00000000000000000000000000000000000000bb",
       2,
+      44n,
       "0x00000000000000000000000000000000000000cc",
       1n,
       "0x00000000000000000000000000000000000000dd",
@@ -179,7 +180,7 @@ describe("treeInvalidation buildTreeTxInvalidation", () => {
         vdKey("0x00000000000000000000000000000000000000000000000000000000000000ff", 7),
       ].sort(),
     );
-    expect(out.nftKeys.sort()).toEqual([nftKey("88"), nftKey("99")].sort());
+    expect(out.nftKeys.sort()).toEqual([nftKey("44"), nftKey("88"), nftKey("99")].sort());
     expect(out.parsedEvents.PersonVersionEndorsed).toHaveLength(1);
     expect(out.parsedEvents.PersonNFTMinted).toHaveLength(1);
   });

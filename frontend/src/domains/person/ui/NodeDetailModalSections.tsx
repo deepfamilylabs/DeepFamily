@@ -173,9 +173,9 @@ export function NodeDetailHeaderActions({
     </DetailToolbarButton>
   ) : null;
 
-  if (showEncyclopedia) {
-    return (
-      <>
+  return (
+    <>
+      {showEncyclopedia && (
         <DetailToolbarButton
           variant="primary"
           icon={BookOpen}
@@ -183,29 +183,23 @@ export function NodeDetailHeaderActions({
           accessibleLabel={t("people.viewEncyclopedia", "View Encyclopedia")}
           onClick={onOpenPerson}
         />
-        {canEditStory && (
+      )}
+      {showEncyclopedia && canEditStory && (
           <DetailToolbarButton
             variant="secondary"
             icon={Edit2}
             label={t("familyTree.nodeDetail.editStory", "Edit Story")}
             accessibleLabel={t("familyTree.nodeDetail.editStory", "Edit Story")}
-              onClick={onOpenEditor}
+            onClick={onOpenEditor}
           />
-        )}
-        {endorseButton}
-      </>
-    );
-  }
-
-  return (
-    <>
+      )}
       {endorseButton}
-      {hasVersion && !hasNFT && (
+      {hasVersion && (
         <DetailToolbarButton
           variant="secondary"
           icon={Image}
-          label={t("actions.mintNFT", "Mint NFT")}
-          accessibleLabel={t("familyTree.nodeDetail.mintNFTTooltip", "Mint this person as an NFT")}
+          label={hasNFT ? t("familyTree.nodeDetail.mintAnother", "Mint another NFT") : t("actions.mintNFT", "Mint NFT")}
+          accessibleLabel={hasNFT ? t("familyTree.nodeDetail.mintAnother", "Mint another NFT") : t("familyTree.nodeDetail.mintNFTTooltip", "Mint this person as an NFT")}
           onClick={onOpenMint}
         />
       )}
@@ -308,14 +302,12 @@ export function NodeDetailTrustedEndorsersSection({
   t,
   nodeData,
   access,
-  owner,
   onCopy,
   managerResolving,
 }: {
   t: NodeDetailT;
   nodeData?: NodeData | null;
   access?: TrustedEndorserAccess;
-  owner?: string;
   onCopy: (text: string) => void;
   /** True only while the manager lookup is still in flight. */
   managerResolving?: boolean;
@@ -329,15 +321,7 @@ export function NodeDetailTrustedEndorsersSection({
   const personHash = nodeData?.personHash;
   const versionIndex = Number(nodeData?.versionIndex || 0);
   const connected = access?.connectedAddress?.toLowerCase();
-  const addedBy = nodeData?.addedBy?.toLowerCase();
-  const ownerAddress = owner?.toLowerCase();
-  const managerAddress = isMinted(nodeData) ? ownerAddress : addedBy;
-  // Both sources arrive asynchronously — `addedBy` with the version details,
-  // `owner` from a separate lookup that only starts once tokenId is known. While
-  // one is in flight we cannot tell "not permitted" from "still checking", and
-  // rendering read-only for both made the editor look absent on a first open.
-  // Once the lookup settles without a manager we fall through to read-only
-  // rather than spinning forever.
+  const managerAddress = nodeData?.addedBy?.toLowerCase();
   const managerUnknown =
     Boolean(access && connected) && !managerAddress && Boolean(managerResolving);
   const canEdit = Boolean(access && connected && managerAddress && connected === managerAddress);
@@ -477,6 +461,11 @@ export function NodeDetailTrustedEndorsersSection({
           </div>
         ) : null}
       </div>
+      {canEdit && accounts.length > 0 ? (
+        <p className="text-xs text-ink-muted">
+          {t("familyTree.nodeDetail.removeTrustedEligibility", "Removing a recommended source can pause claims that rely on it.")}
+        </p>
+      ) : null}
       {error ? <div className="text-xs text-danger">{error}</div> : null}
     </div>
   );

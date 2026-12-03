@@ -14,7 +14,30 @@ export interface NodeEnrichmentContext {
 export interface NodeEnrichmentPatch {
   id: string;
   patch: Partial<NodeData>;
+  forTokenId?: string;
 }
+
+const clearedNftDetails: Partial<NodeData> = {
+  owner: undefined,
+  fullName: undefined,
+  gender: undefined,
+  birthYear: undefined,
+  birthMonth: undefined,
+  birthDay: undefined,
+  birthPlace: undefined,
+  isBirthBC: undefined,
+  deathYear: undefined,
+  deathMonth: undefined,
+  deathDay: undefined,
+  deathPlace: undefined,
+  isDeathBC: undefined,
+  nftPublicStory: undefined,
+  nftPublicStoryTitle: undefined,
+  nftTokenURI: undefined,
+  storyMetadata: undefined,
+  storyRecords: undefined,
+  storyFetchedAt: undefined,
+};
 
 export interface NodeEnrichmentBatchResult {
   patches: NodeEnrichmentPatch[];
@@ -46,6 +69,7 @@ export async function fetchNodeEnrichmentBatch(options: {
   getCurrentNode: (id: string) => NodeData | undefined;
   readStoryMetadata: StoryMetadataReader;
 }): Promise<NodeEnrichmentBatchResult> {
+  const requestedAt = Date.now();
   const versionResults = await Promise.all(
     options.targets.map(async (original) => {
       try {
@@ -73,12 +97,12 @@ export async function fetchNodeEnrichmentBatch(options: {
         original,
         parsed,
         current,
-        versionDetailsFetchedAt: options.getVersionDetailsFetchedAt(original),
+        versionDetailsFetchedAt: Math.min(requestedAt, options.getVersionDetailsFetchedAt(original)),
       }),
     });
 
     if (parsed.tokenId === "0") continue;
-    if (current?.fullName !== undefined) continue;
+    if (current?.tokenId === parsed.tokenId && current.fullName !== undefined) continue;
 
     try {
       const nftRet = await options.api.getNFTDetails(parsed.tokenId, {
@@ -90,6 +114,7 @@ export async function fetchNodeEnrichmentBatch(options: {
       );
       patches.push({
         id,
+        forTokenId: parsed.tokenId,
         patch: buildNftDetailsPatch({
           current: options.getCurrentNode(id) ?? current,
           tokenId: parsed.tokenId,
@@ -162,10 +187,17 @@ export function applyNodeEnrichmentPatches(
   nodesData: Record<string, NodeData>,
   patches: NodeEnrichmentPatch[],
 ): Record<string, NodeData> {
-  if (patches.length === 0) return nodesData;
-  const next = { ...nodesData };
-  for (const { id, patch } of patches) {
-    next[id] = { ...next[id], ...patch };
+  let next = nodesData;
+  for (const { id, patch, forTokenId } of patches) {
+    const current = next[id];
+    if (forTokenId !== undefined && current?.tokenId !== forTokenId) continue;
+    if (
+      patch.versionDetailsFetchedAt !== undefined &&
+      patch.versionDetailsFetchedAt < (current?.versionDetailsFetchedAt ?? 0)
+    ) continue;
+    const tokenChanged = patch.tokenId !== undefined && current?.tokenId !== patch.tokenId;
+    if (next === nodesData) next = { ...nodesData };
+    next[id] = { ...current, ...(tokenChanged ? clearedNftDetails : {}), ...patch };
   }
   return next;
 }
@@ -179,11 +211,9 @@ export function buildVersionDetailsPatch(options: {
 }): Partial<NodeData> {
   const versionFields = options.parsed.version;
   return {
-    ...(options.current || {
-      personHash: options.original.h,
-      versionIndex: options.original.v,
-      id: options.id,
-    }),
+    personHash: options.current?.personHash ?? options.original.h,
+    versionIndex: options.current?.versionIndex ?? options.original.v,
+    id: options.id,
     endorsementCount: options.parsed.endorsementCount,
     tokenId: options.parsed.tokenId,
     fatherHash: versionFields.fatherHash,
@@ -211,7 +241,6 @@ export function buildNftDetailsPatch(options: {
     motherVersionIndex: versionFields.motherVersionIndex ?? options.current?.motherVersionIndex,
     addedBy: versionFields.addedBy ?? options.current?.addedBy,
     timestamp: versionFields.timestamp ?? options.current?.timestamp,
-    endorsementCount: options.nftRet.endorsementCount ?? options.current?.endorsementCount,
     tokenId: options.tokenId,
     fullName: coreFields.fullName,
     gender: coreFields.gender,
@@ -229,7 +258,6 @@ export function buildNftDetailsPatch(options: {
     nftPublicStoryTitle: coreFields.nftPublicStoryTitle,
     nftTokenURI: options.nftRet.nftTokenURI,
     storyMetadata: options.storyMetadata,
-    versionDetailsFetchedAt: Date.now(),
   };
 }
 

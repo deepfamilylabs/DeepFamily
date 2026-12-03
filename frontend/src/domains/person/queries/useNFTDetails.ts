@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { TTL } from "../../../shared/cache/ttl";
 import { defaultErrorTranslator, getFriendlyErrorMessage } from "../../../shared/lib/errors";
 import type { ParsedNftDetails } from "../../../shared/clients/personReadGateway";
@@ -15,14 +15,15 @@ export function useNFTDetails(
   tokenId: string | null | undefined,
 ): UseNFTDetailsResult {
   const gateway = usePersonGateway();
-  const [data, setData] = useState<ParsedNftDetails | null>(null);
+  const target = useMemo(() => ({ gateway, tokenId }), [gateway, tokenId]);
+  const [result, setResult] = useState<{ target: typeof target; data: ParsedNftDetails } | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [refreshRevision, setRefreshRevision] = useState(0);
 
   const refetch = useCallback(() => {
     setRefreshRevision((revision) => revision + 1);
-    setData(null);
+    setResult(null);
     setError(null);
   }, []);
 
@@ -36,7 +37,7 @@ export function useNFTDetails(
       .getNFTDetails(tokenId, { ttlMs: TTL.nftDetails })
       .then((result) => {
         if (!cancelled) {
-          setData(result);
+          setResult({ target, data: result });
           setLoading(false);
         }
       })
@@ -57,7 +58,7 @@ export function useNFTDetails(
     return () => {
       cancelled = true;
     };
-  }, [gateway, tokenId, refreshRevision]);
+  }, [gateway, tokenId, target, refreshRevision]);
 
-  return { data, loading, error, refetch };
+  return { data: result?.target === target ? result.data : null, loading, error, refetch };
 }

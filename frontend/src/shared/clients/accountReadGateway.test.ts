@@ -14,6 +14,7 @@ describe("accountReadGateway", () => {
         versionIndices: [1n, 2n],
         endorsementCounts: [5n, 3n],
         tokenIds: [101n, 0n],
+        selectedTokenIds: [100n, 0n],
         totalCount: 7n,
         hasMore: true,
         nextOffset: 2n,
@@ -25,8 +26,8 @@ describe("accountReadGateway", () => {
 
     expect(reader.listUserEndorsements).toHaveBeenCalledWith(ACCOUNT, 0, 2);
     expect(page.rows).toEqual([
-      { personHash: personA, versionIndex: 1, endorsementCount: 5, tokenId: 101 },
-      { personHash: personB, versionIndex: 2, endorsementCount: 3, tokenId: 0 },
+      { personHash: personA, versionIndex: 1, endorsementCount: 5, tokenId: 101, selectedTokenId: "100" },
+      { personHash: personB, versionIndex: 2, endorsementCount: 3, tokenId: 0, selectedTokenId: "0" },
     ]);
     expect(page.totalCount).toBe(7);
     expect(page.hasMore).toBe(true);
@@ -42,14 +43,16 @@ describe("accountReadGateway", () => {
       endorsedVersionIndex: vi.fn(async (personHash: string) =>
         personHash === personA ? 1n : 2n,
       ),
+      endorsedTokenId: vi.fn(async (personHash: string) => personHash === personA ? 4n : 0n),
+      versionToTokenId: vi.fn(async (personHash: string) => personHash === personA ? 5n : 0n),
     };
     const gateway = createAccountReadGateway(contract, null, new QueryCache());
 
     const page = await gateway.listEndorsementsByAccount(ACCOUNT, 0, 2);
 
     expect(page.rows).toEqual([
-      { personHash: personA, versionIndex: 1 },
-      { personHash: personB, versionIndex: 2 },
+      { personHash: personA, versionIndex: 1, tokenId: 5, selectedTokenId: "4" },
+      { personHash: personB, versionIndex: 2, tokenId: 0, selectedTokenId: "0" },
     ]);
     expect(page.totalCount).toBe(3);
     expect(page.hasMore).toBe(true);

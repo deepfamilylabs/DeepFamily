@@ -5,7 +5,6 @@ interface UseMintTargetStatusArgs {
   isOpen: boolean;
   address?: string | null;
   contract?: any;
-  getVersionDetails?: (personHash: string, versionIndex: number) => Promise<any>;
   getVersionIdentitySuite?: (personHash: string, versionIndex: number) => Promise<number>;
   targetPersonHash: string;
   targetVersionIndex: number;
@@ -15,7 +14,6 @@ interface UseMintTargetStatusArgs {
 const defaultTargetStatus = {
   targetKey: "",
   isEndorsed: false,
-  isAlreadyMinted: false,
   isCheckingStatus: false,
   selfSuiteId: null as number | null,
   identitySuiteError: null as "unverified" | "unsupportedSuite" | null,
@@ -25,7 +23,6 @@ export function useMintTargetStatus({
   isOpen,
   address,
   contract,
-  getVersionDetails,
   getVersionIdentitySuite,
   targetPersonHash,
   targetVersionIndex,
@@ -36,10 +33,6 @@ export function useMintTargetStatus({
 
   const reset = useCallback(() => {
     setStatus(defaultTargetStatus);
-  }, []);
-
-  const markMinted = useCallback(() => {
-    setStatus((current) => ({ ...current, isAlreadyMinted: true }));
   }, []);
 
   useEffect(() => {
@@ -54,7 +47,6 @@ export function useMintTargetStatus({
     const loadStatus = async () => {
       if (
         !address ||
-        !getVersionDetails ||
         !getVersionIdentitySuite ||
         !targetPersonHash ||
         !targetVersionIndex ||
@@ -71,9 +63,8 @@ export function useMintTargetStatus({
       }
 
       try {
-        const [selfSuiteId, details, endorsedIdx] = await Promise.all([
+        const [selfSuiteId, endorsedIdx] = await Promise.all([
           getVersionIdentitySuite(targetPersonHash, targetVersionIndex),
-          getVersionDetails(targetPersonHash, targetVersionIndex),
           contract.endorsedVersionIndex(targetPersonHash, address),
         ]);
         if (cancelled) return;
@@ -81,7 +72,6 @@ export function useMintTargetStatus({
         setStatus({
           targetKey,
           isEndorsed: Number(endorsedIdx) === Number(targetVersionIndex),
-          isAlreadyMinted: Number(details?.tokenId ?? 0) > 0,
           isCheckingStatus: false,
           selfSuiteId,
           identitySuiteError: null,
@@ -92,7 +82,6 @@ export function useMintTargetStatus({
           setStatus({
             targetKey,
             isEndorsed: false,
-            isAlreadyMinted: false,
             isCheckingStatus: false,
             selfSuiteId: null,
             identitySuiteError: error instanceof UnsupportedProtocolError && error.code === "UNSUPPORTED_IDENTITY_SUITE"
@@ -110,7 +99,6 @@ export function useMintTargetStatus({
   }, [
     address,
     contract,
-    getVersionDetails,
     getVersionIdentitySuite,
     hasValidTarget,
     isOpen,
@@ -124,8 +112,7 @@ export function useMintTargetStatus({
     const currentStatus = status.targetKey === targetKey ? status : defaultTargetStatus;
     return {
       ...currentStatus,
-      markMinted,
       reset,
     };
-  }, [markMinted, reset, status, targetKey]);
+  }, [reset, status, targetKey]);
 }

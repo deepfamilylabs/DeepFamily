@@ -573,7 +573,7 @@ describe("MintNFTModal", () => {
     expect(mocks.getVersionDetails).not.toHaveBeenCalled();
     await act(async () => { endorsement.resolve(2); });
     await waitForMintableTarget();
-    expect(mocks.getVersionDetails).toHaveBeenCalledWith(personHash, 2);
+    expect(mocks.getVersionIdentitySuite).toHaveBeenCalledWith(personHash, 2);
   });
 
   it.each([
@@ -593,12 +593,12 @@ describe("MintNFTModal", () => {
 
   it("mints without a biography title and patches tree state on success", async () => {
     mocks.mintRunOrThrow.mockResolvedValue({
-      tokenId: 77,
+      tokenId: "77",
       transactionHash: "0xmint",
       blockNumber: 123,
       event: {
         personHash,
-        tokenId: 77,
+        tokenId: "77",
         owner: ownerAddress,
         versionIndex: 2,
         tokenURI: "ipfs://token",
@@ -655,10 +655,9 @@ describe("MintNFTModal", () => {
       personHash,
       versionIndex: 2,
       tokenId: "77",
-      tokenURI: "ipfs://token",
       receipt: { hash: "0xmint" },
     });
-    expect(mocks.onSuccess).toHaveBeenCalledWith(77);
+    expect(mocks.onSuccess).toHaveBeenCalledWith("77");
     // The passphrase must be gone before the wallet wait, not merely by the end.
     expect(mocks.clearSecretInputs).toHaveBeenCalledTimes(1);
     expect(mocks.clearSecretInputs.mock.invocationCallOrder[0]).toBeLessThan(

@@ -1,8 +1,8 @@
 import { isIndexedDBSupported } from "../../../shared/cache/persistence";
 import {
   applyOwnerToTokenNode,
+  applyNodeDetailNftDetails,
   applyStoryDataToNode,
-  backfillPersistedTokenNode,
   buildNodeFromNftDetails,
   buildStoryDataResult,
   buildStorySnapshot,
@@ -15,7 +15,6 @@ import {
   type NodeData,
   type ParsedNftDetails,
   type StoryDataResult,
-  upsertNode,
 } from "../../../shared/model";
 import { readTreeNodesSnapshot } from "./treeNodesPersistence";
 
@@ -69,15 +68,12 @@ async function readPersistedNodesData(storageNS: string): Promise<Record<string,
 export function createTreeNodeDataAccess(options: TreeNodeDataAccessOptions): TreeNodeDataAccess {
   const getNodeByTokenId = async (tokenId: string): Promise<NodeData | null> => {
     const cachedNode = findNodeByTokenId(options.nodesDataRef.current, tokenId);
-    if (cachedNode) return cachedNode;
+    if (cachedNode?.fullName !== undefined) return cachedNode;
 
     const persistedNodes = await readPersistedNodesData(options.storageNS);
     if (persistedNodes) {
       const persistedEntry = findNodeEntryByTokenId(persistedNodes, tokenId);
-      if (persistedEntry) {
-        options.setNodesData((prev) => backfillPersistedTokenNode(prev, persistedEntry));
-        return persistedEntry[1];
-      }
+      if (persistedEntry?.[1].fullName !== undefined) return persistedEntry[1];
     }
 
     if (!options.api) return null;
@@ -86,7 +82,10 @@ export function createTreeNodeDataAccess(options: TreeNodeDataAccessOptions): Tr
         ttlMs: options.nftDetailsTtlMs,
       });
       const node = buildNodeFromNftDetails(tokenId, nftDetails);
-      options.setNodesData((prev) => upsertNode(prev, node));
+      // A token page can open an older submission. The graph is keyed by version.
+      options.setNodesData((prev) => applyNodeDetailNftDetails({
+        nodesData: prev, selected: node, tokenId, nftDetails,
+      }));
       return node;
     } catch {
       return null;
@@ -118,7 +117,7 @@ export function createTreeNodeDataAccess(options: TreeNodeDataAccessOptions): Tr
       const existingNode = nodeIdToUpdate
         ? options.nodesDataRef.current[nodeIdToUpdate]
         : undefined;
-      const existingRecords = Array.isArray(existingNode?.storyRecords)
+      const existingRecords = existingNode?.tokenId === effectiveTokenId && Array.isArray(existingNode.storyRecords)
         ? existingNode.storyRecords
         : [];
       let mergedRecords = [...existingRecords];
@@ -151,13 +150,18 @@ export function createTreeNodeDataAccess(options: TreeNodeDataAccessOptions): Tr
 
       const storyData = buildStoryDataResult(mergedRecords, storyMetadata, Date.now());
       if (nodeIdToUpdate) {
-        options.setNodesData((prev) => applyStoryDataToNode(prev, nodeIdToUpdate, storyData));
+        options.setNodesData((prev) => prev[nodeIdToUpdate]?.tokenId === effectiveTokenId
+          ? applyStoryDataToNode(prev, nodeIdToUpdate, storyData)
+          : prev);
       }
       return storyData;
     };
 
     const findNodeIdByToken = () => findNodeIdByTokenId(options.nodesDataRef.current, tokenId);
-    let nodeId = opts?.nodeIdHint || findNodeIdByToken();
+    const hint = opts?.nodeIdHint;
+    let nodeId = hint && options.nodesDataRef.current[hint]?.tokenId === tokenId
+      ? hint
+      : findNodeIdByToken();
     let nodeFromLookup: NodeData | undefined;
     if (!nodeId) {
       const node = await getNodeByTokenId(tokenId);
@@ -169,7 +173,7 @@ export function createTreeNodeDataAccess(options: TreeNodeDataAccessOptions): Tr
 
     if (nodeId) {
       const node = nodeFromLookup || options.nodesDataRef.current[nodeId];
-      if (node?.storyMetadata && Array.isArray(node.storyRecords)) {
+      if (node?.tokenId === tokenId && node.storyMetadata && Array.isArray(node.storyRecords)) {
         const stale = isStale(node.storyFetchedAt, options.storyTtlMs);
         const storySnapshot = buildStorySnapshot(node.storyRecords, node.storyMetadata);
         if (stale) {
@@ -210,7 +214,6 @@ export function createTreeNodeDataAccess(options: TreeNodeDataAccessOptions): Tr
     if (persistedNodes) {
       const persistedEntry = findNodeEntryByTokenId(persistedNodes, tokenId);
       if (persistedEntry?.[1].owner) {
-        options.setNodesData((prev) => backfillPersistedTokenNode(prev, persistedEntry));
         return persistedEntry[1].owner ?? null;
       }
     }

@@ -8,6 +8,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import { chromium } from "playwright-core";
+import { executeChainTransaction } from "@deepfamily/chain-client";
 import { DOMAIN_SUITE, decodeShieldedReceiveCredential, wrapIdentityCommitmentAsPersonHash } from "@deepfamily/protocol-core";
 import { poseidon4 } from "poseidon-lite";
 import { deployIntegratedSystem } from "../../hardhat/integratedDeployment.mjs";
@@ -635,8 +636,9 @@ async function checkMintSuiteUpgrade({
     assert.equal(call.args.versionIndex, BigInt(versionIndex));
     assert.equal(call.args.publicSignals.suiteCommitment, poseidon4([DOMAIN_SUITE, BigInt(suite), 0n, 0n]));
     assert.equal(wrapIdentityCommitmentAsPersonHash(call.args.publicSignals.identityCommitment), personHash);
-    const tokenId = await family.versionToTokenId(personHash, versionIndex);
+    const tokenId = familyEvent(family, receipt, "PersonNFTMinted").tokenId;
     assert(tokenId > 0n);
+    assert.equal(await family.versionToTokenId(personHash, versionIndex), tokenId);
     assert.equal(await family.tokenIdToPerson(tokenId), personHash);
     assert.equal(await family.tokenIdToVersionIndex(tokenId), BigInt(versionIndex));
     assert.equal(await family.ownerOf(tokenId), address);
@@ -645,6 +647,9 @@ async function checkMintSuiteUpgrade({
   assert.notEqual(tokenIds[0], tokenIds[1]);
   assert.equal(await family.versionToTokenId(originalHash, 1), 0n);
   assert.equal(await family.versionToTokenId(originalHash, 3), 0n);
+
+  await checkConcurrentVersionMints({ baseUrl, rpcUrl, reader, rootHash, child, deployed, signer,
+    personHash: originalHash, versionIndex: 2 });
 
   const before = report.transactions.length;
   const { page } = await openPage("suite-1-mint-client", baseline.baseUrl + mintPath + "&open=1", address, baseline.rpcUrl, reader, rootHash);
@@ -656,6 +661,112 @@ async function checkMintSuiteUpgrade({
   assert(await dialog.getByRole("button", { name: "Mint NFT", exact: true }).isDisabled());
   assert.equal(report.transactions.length, before);
   report.checks.push({ label: "suite-1-mint-client-recognizes-unsupported-suite-2-target", status: "passed" });
+}
+
+function familyEvent(family, receipt, name) {
+  const event = receipt.logs
+    .filter((log) => log.address.toLowerCase() === family.target.toLowerCase())
+    .map((log) => family.interface.parseLog(log))
+    .find((log) => log?.name === name);
+  assert.ok(event, `Receipt is missing ${name}`);
+  return event.args;
+}
+
+async function checkConcurrentVersionMints({ baseUrl, rpcUrl, reader, rootHash, child, deployed, signer, personHash, versionIndex }) {
+  const family = deployed.deepFamily;
+  const [, other, recipient] = await connection.ethers.getSigners();
+  const fundOtherEndorser = async () => {
+    const fee = await deployed.token.recentReward();
+    const balance = await deployed.token.balanceOf(other.address);
+    if (balance < fee) {
+      await executeChainTransaction({
+        provider: signer.provider,
+        send: () => deployed.token.connect(signer).transfer(other.address, fee - balance),
+        label: "fund-other-endorser",
+      });
+    }
+  };
+  await fundOtherEndorser();
+  await seedHelpers.endorseVersion({ deepFamily: family, token: deployed.token, signer: other, personHash, versionIndex });
+  const mintUrl = `${baseUrl}/create?tab=mint-nft&hash=${personHash}&vi=${versionIndex}`;
+  const wallets = await Promise.all([signer, other].map(async (minter, index) => {
+    const label = `same-block-mint-${index + 1}`;
+    const address = await minter.getAddress();
+    const { page } = await openPage(label, mintUrl, address, rpcUrl, reader, rootHash);
+    const dialog = page.getByRole("dialog", { name: "Mint NFT" });
+    await fillIdentity(dialog, child);
+    await dialog.getByText("This record uses identity protocol 1.", { exact: false }).waitFor();
+    for (const checkbox of await dialog.getByRole("checkbox").all()) await checkbox.check();
+    await click(dialog.getByRole("button", { name: "Mint NFT", exact: true }));
+    const submit = dialog.getByRole("button", { name: "Continue to Wallet", exact: true });
+    await submit.waitFor();
+    return { label, address, page, dialog, submit };
+  }));
+
+  await connection.provider.request({ method: "evm_setAutomine", params: [false] });
+  try {
+    await Promise.all(wallets.map(({ submit }) => click(submit)));
+    await until(
+      () => wallets.every(({ label }) => report.transactions.some((tx) => tx.label === label)),
+      Boolean,
+      "both mints awaiting inclusion",
+    );
+    await connection.provider.request({ method: "evm_mine" });
+  } finally {
+    await connection.provider.request({ method: "evm_setAutomine", params: [true] });
+  }
+
+  const minted = await Promise.all(wallets.map(async ({ label, address, dialog }) => {
+    const sent = report.transactions.find((tx) => tx.label === label);
+    const receipt = await connection.ethers.provider.getTransactionReceipt(sent.hash);
+    assert.equal(receipt.status, 1);
+    const event = familyEvent(family, receipt, "PersonNFTMinted");
+    assert.equal(event.owner, address);
+    assert.equal(event.personHash, personHash);
+    assert.equal(event.versionIndex, BigInt(versionIndex));
+    await dialog.locator(`a[href="/person/${event.tokenId}"]`).waitFor();
+    return { tokenId: event.tokenId, blockNumber: receipt.blockNumber };
+  }));
+  assert.equal(minted[0].blockNumber, minted[1].blockNumber);
+  assert.notEqual(minted[0].tokenId, minted[1].tokenId);
+  const [older, latest] = minted.map(({ tokenId }) => tokenId).sort((a, b) => a < b ? -1 : 1);
+  const details = await deployed.deepFamilyReader.getVersionDetails(personHash, versionIndex);
+  assert.equal(details.tokenId, latest);
+  assert.equal(details.tokenCount, 3n);
+  report.checks.push({ label: "same-block-mints-link-to-their-own-receipts", status: "passed" });
+
+  const label = "choose-older-nft-after-cancelling-endorsement";
+  await fundOtherEndorser();
+  const { page } = await openPage(label, `${baseUrl}/create?tab=endorse&hash=${personHash}&vi=${versionIndex}`, other.address, rpcUrl, reader, rootHash);
+  const dialog = page.getByRole("dialog", { name: "Endorse" });
+  const familyAddress = await family.getAddress();
+  let before = report.transactions.length;
+  await click(dialog.getByRole("button", { name: "Cancel endorsement", exact: true }));
+  await confirmed(page, "cancel-endorsement-before-changing-nft", before, familyAddress);
+  const picker = dialog.getByRole("combobox", { name: "Endorsement fee recipient" });
+  await picker.getByRole("option", { name: `NFT #${older}`, exact: true }).waitFor({ state: "attached" });
+  assert.equal(await picker.inputValue(), "0");
+  await picker.selectOption(String(older));
+  const previewedOwner = await family.ownerOf(older);
+  await dialog.getByText(previewedOwner, { exact: true }).waitFor();
+  const holder = previewedOwner === signer.address ? signer : other;
+  await executeChainTransaction({
+    provider: holder.provider,
+    send: () => family.connect(holder).transferFrom(previewedOwner, recipient.address, older),
+    label: "transfer-nft-after-fee-preview",
+  });
+  const recipientBefore = await deployed.token.balanceOf(recipient.address);
+  before = report.transactions.length;
+  await click(dialog.getByRole("button", { name: "Endorse", exact: true }));
+  const receipt = await confirmed(page, label, before, familyAddress);
+  const settled = familyEvent(family, receipt, "PersonVersionEndorsed");
+  assert.equal(settled.tokenId, older);
+  assert.equal(settled.recipient, recipient.address);
+  assert.equal(await deployed.token.balanceOf(recipient.address), recipientBefore + settled.recipientShare);
+  await dialog.getByText(recipient.address, { exact: true }).waitFor();
+  assert.equal(await family.endorsedTokenId(personHash, other.address), older);
+  assert.equal(await family.tokenCumulativeEndorsementCount(older), 1n);
+  assert.equal(await family.tokenCumulativeEndorsementCount(latest), 0n);
 }
 
 async function addVersion(page, label, family) {

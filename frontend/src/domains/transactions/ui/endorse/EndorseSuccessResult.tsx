@@ -1,13 +1,10 @@
 import { TransactionSuccessSummary, type SuccessRow } from "../../../../shared/ui/TransactionSuccessSummary";
+import { formatUnits } from "ethers";
+import type { EndorseSuccessResultView } from "./model/endorseTypes";
 
 type EndorseSuccessResultProps = {
   t: (key: string, fallback: string) => string;
-  successResult: {
-    personHash: string;
-    versionIndex: number;
-    endorsementFee: string;
-    transactionHash: string;
-  };
+  successResult: EndorseSuccessResultView;
   deepTokenDecimals: number;
   deepTokenSymbol: string;
 };
@@ -15,6 +12,7 @@ type EndorseSuccessResultProps = {
 export function EndorseSuccessResult({
   t,
   successResult,
+  deepTokenDecimals,
   deepTokenSymbol,
 }: EndorseSuccessResultProps) {
   const rows: SuccessRow[] = [
@@ -30,6 +28,17 @@ export function EndorseSuccessResult({
       mono: true,
     },
   ];
+  const event = successResult.events.PersonVersionEndorsed;
+  if (event?.tokenId && event.tokenId !== "0") {
+    rows.push({ label: t("transaction.rowTokenId", "Token ID"), value: `#${event.tokenId}` });
+  }
+  if (successResult.feeRecipient && event?.recipientShare !== undefined) {
+    rows.push({ label: t("endorse.actualRecipient", "Paid to"), value: successResult.feeRecipient, mono: true });
+    rows.push({
+      label: t("endorse.recipientAmount", "Recipient share"),
+      value: `${formatUnits(event.recipientShare, deepTokenDecimals)} ${deepTokenSymbol}`,
+    });
+  }
 
   return (
     <TransactionSuccessSummary

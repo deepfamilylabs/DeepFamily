@@ -75,12 +75,6 @@ export function MintNftFooter({
             </TransactionButton>
           </>
         ),
-        // Nothing left to mint on this target; only the picker above is useful.
-        blocked: (
-          <TransactionButton onClick={onClose} className="flex-1">
-            {t("common.cancel", "Cancel")}
-          </TransactionButton>
-        ),
         active: (
           <>
             <TransactionButton onClick={onClose} className="flex-1">

@@ -9,6 +9,7 @@ import "poseidon-solidity/PoseidonT5.sol";
 import {IDeepFamilyArchive} from "../interfaces/IDeepFamilyArchive.sol";
 import {IDeepFamilyLineageIndex} from "../interfaces/IDeepFamilyLineageIndex.sol";
 import {ERC165Checker} from "@openzeppelin/contracts/utils/introspection/ERC165Checker.sol";
+import {SafeCast} from "@openzeppelin/contracts/utils/math/SafeCast.sol";
 import {IProofVerifierAdapter} from "../interfaces/IProofVerifierAdapter.sol";
 import {AdultAgeGate} from "./AdultAgeGate.sol";
 import {ProofConstants} from "../libraries/ProofConstants.sol";
@@ -39,6 +40,8 @@ contract DeepFamily is
   ReentrancyGuardTransient,
   UUPSUpgradeable
 {
+  using SafeCast for uint256;
+
   // ========== Custom Errors (Unified Error Handling) ==========
 
   // Input validation errors
@@ -66,7 +69,6 @@ contract DeepFamily is
   // Business logic errors
   error DuplicateVersion();
   error MustEndorseVersionFirst();
-  error VersionAlreadyMinted();
   error BasicInfoMismatch();
   error CallerMismatch();
   error InvalidParentHash();
@@ -86,6 +88,7 @@ contract DeepFamily is
   error ProtocolFeeTooHigh();
   error AlreadyEndorsed();
   error NotEndorsed();
+  error InvalidEndorsementToken();
   error InvalidTrustedEndorser();
   error TrustedEndorserAlreadyAdded();
   error TrustedEndorserNotFound();
@@ -114,11 +117,24 @@ contract DeepFamily is
     bytes32 personHash;
     bytes32 fatherHash;
     bytes32 motherHash;
-    uint256 versionIndex;
-    uint256 fatherVersionIndex;
-    uint256 motherVersionIndex;
+    uint64 versionIndex;
+    uint64 fatherVersionIndex;
+    uint64 motherVersionIndex;
+    uint64 endorsementCount;
     address addedBy;
     uint96 timestamp;
+  }
+
+  struct TokenRecord {
+    bytes32 personHash;
+    uint64 versionIndex;
+    uint192 cumulativeEndorsementCount;
+  }
+
+  struct Endorsement {
+    uint64 versionIndex;
+    uint64 tokenId;
+    uint64 listPosition; // One-based position in userEndorsedPersons.
   }
 
   struct PersonSupplementInfo {
@@ -171,25 +187,22 @@ contract DeepFamily is
   mapping(bytes32 => PersonVersion[]) public personVersions;
   uint256 public totalPersonsCount;
   mapping(bytes32 => mapping(bytes32 => bool)) public versionExists;
-  mapping(bytes32 => mapping(address => uint256)) public endorsedVersionIndex;
+  mapping(bytes32 personHash => mapping(address endorser => Endorsement)) private _endorsements;
 
   // ========== NFT Related ==========
 
   uint256 public tokenCounter;
-  mapping(uint256 => bytes32) public tokenIdToPerson;
-  mapping(uint256 => uint256) public tokenIdToVersionIndex;
+  mapping(uint256 tokenId => TokenRecord) private _tokens;
   mapping(uint256 => PersonCoreInfo) public nftCoreInfo;
   mapping(uint256 => string) private _tokenURIs;
   mapping(uint256 => string[]) public tokenURIHistory;
-  mapping(bytes32 => mapping(uint256 => uint256)) public versionToTokenId;
+  mapping(bytes32 personHash => mapping(uint256 versionIndex => uint256[])) private _versionTokens;
 
   // ========== Statistics Mappings ==========
 
-  mapping(bytes32 => mapping(uint256 => uint256)) public versionEndorsementCount;
   uint256 public protocolEndorsementFeeBps;
   mapping(bytes32 => mapping(uint256 => ChildRef[])) public childrenOf;
   mapping(address => bytes32[]) private userEndorsedPersons;
-  mapping(address => mapping(bytes32 => uint256)) private userEndorsementIndex;
 
   // ========== System Constants ==========
 
@@ -232,6 +245,7 @@ contract DeepFamily is
     bytes32 indexed personHash,
     address indexed endorser,
     uint256 versionIndex,
+    uint256 indexed tokenId,
     address recipient,
     uint256 recipientShare,
     address protocolRecipient,
@@ -366,8 +380,7 @@ contract DeepFamily is
     string calldata _tokenURI,
     PersonCoreInfo calldata coreInfo
   ) internal view {
-    if (versionToTokenId[personHash][versionIndex] != 0) revert VersionAlreadyMinted();
-    if (endorsedVersionIndex[personHash][msg.sender] != versionIndex) {
+    if (_endorsements[personHash][msg.sender].versionIndex != versionIndex) {
       revert MustEndorseVersionFirst();
     }
 
@@ -443,11 +456,12 @@ contract DeepFamily is
     bytes calldata storyPayload,
     bytes32 expectedStoryPayloadHash
   ) internal returns (uint256 newTokenId) {
-    newTokenId = ++tokenCounter;
+    // Every minted token must fit in an endorsement record.
+    newTokenId = (tokenCounter + 1).toUint64();
+    tokenCounter = newTokenId;
 
-    tokenIdToPerson[newTokenId] = personHash;
-    tokenIdToVersionIndex[newTokenId] = versionIndex;
-    versionToTokenId[personHash][versionIndex] = newTokenId;
+    _tokens[newTokenId] = TokenRecord(personHash, versionIndex.toUint64(), 0);
+    _versionTokens[personHash][versionIndex].push(newTokenId);
     nftCoreInfo[newTokenId] = coreInfo;
     _setTokenURI(newTokenId, _tokenURI);
 
@@ -577,15 +591,7 @@ contract DeepFamily is
   }
 
   function _requireTrustedEndorserManager(bytes32 personHash, uint256 versionIndex) internal view {
-    uint256 tokenId = versionToTokenId[personHash][versionIndex];
-    if (tokenId == 0) {
-      if (personVersions[personHash][versionIndex - 1].addedBy != msg.sender) {
-        revert MustBeTrustedEndorserManager();
-      }
-      return;
-    }
-
-    if (_ownerOf(tokenId) != msg.sender) {
+    if (personVersions[personHash][versionIndex - 1].addedBy != msg.sender) {
       revert MustBeTrustedEndorserManager();
     }
   }
@@ -665,17 +671,18 @@ contract DeepFamily is
     if (versionExists[personHash][versionHash]) revert DuplicateVersion();
     versionExists[personHash][versionHash] = true;
 
-    uint256 versionIndex = personVersions[personHash].length + 1;
+    uint64 versionIndex = (personVersions[personHash].length + 1).toUint64();
     personVersions[personHash].push(
       PersonVersion({
         personHash: personHash,
         fatherHash: fatherHash,
         motherHash: motherHash,
         versionIndex: versionIndex,
-        fatherVersionIndex: fatherVersionIndex,
-        motherVersionIndex: motherVersionIndex,
+        fatherVersionIndex: fatherVersionIndex.toUint64(),
+        motherVersionIndex: motherVersionIndex.toUint64(),
+        endorsementCount: 0,
         addedBy: msg.sender,
-        timestamp: uint96(block.timestamp)
+        timestamp: block.timestamp.toUint96()
       })
     );
 
@@ -789,64 +796,68 @@ contract DeepFamily is
     );
   }
 
-  function endorseVersion(bytes32 personHash, uint256 versionIndex) external nonReentrant {
-    _endorseVersion(personHash, versionIndex, false, 0);
+  function endorseVersion(
+    bytes32 personHash,
+    uint256 versionIndex,
+    uint256 tokenId
+  ) external nonReentrant {
+    _endorseVersion(personHash, versionIndex, tokenId, false, 0);
   }
 
   /** @notice Endorse only at the fee accepted by the signer, including a quote of zero. */
   function endorseVersionAtFee(
     bytes32 personHash,
     uint256 versionIndex,
+    uint256 tokenId,
     uint256 expectedFee
   ) external nonReentrant {
-    _endorseVersion(personHash, versionIndex, true, expectedFee);
+    _endorseVersion(personHash, versionIndex, tokenId, true, expectedFee);
   }
 
   function _endorseVersion(
     bytes32 personHash,
     uint256 versionIndex,
+    uint256 tokenId,
     bool checkFee,
     uint256 expectedFee
   ) private validPersonAndVersion(personHash, versionIndex) {
-    uint256 prev = endorsedVersionIndex[personHash][msg.sender];
-    if (prev == versionIndex) revert AlreadyEndorsed();
+    Endorsement memory previous = _endorsements[personHash][msg.sender];
+    if (previous.versionIndex == versionIndex) revert AlreadyEndorsed();
+    TokenRecord storage selected = _tokens[tokenId];
+    if (
+      tokenId != 0 && (selected.personHash != personHash || selected.versionIndex != versionIndex)
+    ) {
+      revert InvalidEndorsementToken();
+    }
 
-    uint256 arrayIndex = versionIndex - 1;
-    uint256 fee = IDeepFamilyToken(DEEP_FAMILY_TOKEN_CONTRACT).recentReward();
+    IDeepFamilyToken tokenContract = IDeepFamilyToken(DEEP_FAMILY_TOKEN_CONTRACT);
+    uint256 fee = tokenContract.recentReward();
     if (checkFee && fee != expectedFee) revert EndorsementFeeChanged(expectedFee, fee);
+
+    PersonVersion[] storage versions = personVersions[personHash];
+    PersonVersion storage version = versions[versionIndex - 1];
+    uint64 listPosition = previous.listPosition;
+    if (previous.versionIndex != 0) {
+      versions[previous.versionIndex - 1].endorsementCount--;
+    } else {
+      bytes32[] storage endorsedPersons = userEndorsedPersons[msg.sender];
+      listPosition = (endorsedPersons.length + 1).toUint64();
+      endorsedPersons.push(personHash);
+    }
+    version.endorsementCount++;
+    if (tokenId != 0) selected.cumulativeEndorsementCount++;
+    _endorsements[personHash][msg.sender] = Endorsement(
+      version.versionIndex,
+      tokenId.toUint64(),
+      listPosition
+    );
+    _lineage().onEndorsementSet(personHash, msg.sender, versionIndex);
+
     address recipientAddress = address(0);
     address protocolRecipientAddress = address(0);
     uint256 recipientShareAmount = 0;
-
-    if (prev > 0) {
-      uint256 prevIdx = prev - 1;
-      uint256 count = versionEndorsementCount[personHash][prevIdx];
-      if (count > 0) {
-        versionEndorsementCount[personHash][prevIdx] = count - 1;
-      }
-    } else {
-      userEndorsementIndex[msg.sender][personHash] = userEndorsedPersons[msg.sender].length + 1;
-      userEndorsedPersons[msg.sender].push(personHash);
-    }
-
-    versionEndorsementCount[personHash][arrayIndex] += 1;
-    endorsedVersionIndex[personHash][msg.sender] = versionIndex;
-    _lineage().onEndorsementSet(personHash, msg.sender, versionIndex);
-
     if (fee > 0) {
-      IDeepFamilyToken tokenContract = IDeepFamilyToken(DEEP_FAMILY_TOKEN_CONTRACT);
-      PersonVersion storage v = personVersions[personHash][arrayIndex];
-      uint256 tokenId = versionToTokenId[personHash][versionIndex];
-      if (tokenId != 0) {
-        address holder = _ownerOf(tokenId);
-        if (holder != address(0)) {
-          recipientAddress = holder;
-        } else {
-          recipientAddress = v.addedBy;
-        }
-      } else {
-        recipientAddress = v.addedBy;
-      }
+      recipientAddress = tokenId == 0 ? version.addedBy : ownerOf(tokenId);
       uint256 protocolShare = (fee * protocolEndorsementFeeBps) / FEE_BPS_DENOMINATOR;
       recipientShareAmount = fee - protocolShare;
       if (recipientShareAmount > 0) {
@@ -876,6 +887,7 @@ contract DeepFamily is
       personHash,
       msg.sender,
       versionIndex,
+      tokenId,
       recipientAddress,
       recipientShareAmount,
       protocolRecipientAddress,
@@ -888,31 +900,21 @@ contract DeepFamily is
   function cancelEndorsement(bytes32 personHash) external nonReentrant {
     if (personHash == bytes32(0)) revert InvalidPersonHash();
 
-    uint256 versionIndex = endorsedVersionIndex[personHash][msg.sender];
+    Endorsement memory endorsement = _endorsements[personHash][msg.sender];
+    uint256 versionIndex = endorsement.versionIndex;
     if (versionIndex == 0) revert NotEndorsed();
 
-    uint256 arrayIndex = versionIndex - 1;
-    uint256 count = versionEndorsementCount[personHash][arrayIndex];
-    if (count > 0) {
-      versionEndorsementCount[personHash][arrayIndex] = count - 1;
+    personVersions[personHash][versionIndex - 1].endorsementCount--;
+    bytes32[] storage endorsedPersons = userEndorsedPersons[msg.sender];
+    uint256 arrayIndex = endorsement.listPosition - 1;
+    uint256 lastIndex = endorsedPersons.length - 1;
+    if (arrayIndex != lastIndex) {
+      bytes32 lastPersonHash = endorsedPersons[lastIndex];
+      endorsedPersons[arrayIndex] = lastPersonHash;
+      _endorsements[lastPersonHash][msg.sender].listPosition = endorsement.listPosition;
     }
-
-    uint256 index = userEndorsementIndex[msg.sender][personHash];
-    if (index > 0) {
-      uint256 arrayIdx = index - 1;
-      uint256 lastIdx = userEndorsedPersons[msg.sender].length - 1;
-
-      if (arrayIdx != lastIdx) {
-        bytes32 lastPersonHash = userEndorsedPersons[msg.sender][lastIdx];
-        userEndorsedPersons[msg.sender][arrayIdx] = lastPersonHash;
-        userEndorsementIndex[msg.sender][lastPersonHash] = index;
-      }
-
-      userEndorsedPersons[msg.sender].pop();
-      delete userEndorsementIndex[msg.sender][personHash];
-    }
-
-    delete endorsedVersionIndex[personHash][msg.sender];
+    endorsedPersons.pop();
+    delete _endorsements[personHash][msg.sender];
     _lineage().onEndorsementCleared(personHash, msg.sender);
 
     emit EndorsementCancelled(personHash, msg.sender, versionIndex, block.timestamp);
@@ -1012,6 +1014,62 @@ contract DeepFamily is
   }
 
   // ========== Reader Primitive Getters ==========
+
+  function endorsedVersionIndex(
+    bytes32 personHash,
+    address endorser
+  ) external view returns (uint256) {
+    return _endorsements[personHash][endorser].versionIndex;
+  }
+
+  function endorsedTokenId(bytes32 personHash, address endorser) external view returns (uint256) {
+    return _endorsements[personHash][endorser].tokenId;
+  }
+
+  function versionEndorsementCount(
+    bytes32 personHash,
+    uint256 arrayIndex
+  ) external view returns (uint256) {
+    PersonVersion[] storage versions = personVersions[personHash];
+    return arrayIndex < versions.length ? versions[arrayIndex].endorsementCount : 0;
+  }
+
+  function tokenIdToPerson(uint256 tokenId) external view returns (bytes32) {
+    return _tokens[tokenId].personHash;
+  }
+
+  function tokenIdToVersionIndex(uint256 tokenId) external view returns (uint256) {
+    return _tokens[tokenId].versionIndex;
+  }
+
+  /** @notice Counts successful endorsements that selected this NFT, including reselections. */
+  function tokenCumulativeEndorsementCount(uint256 tokenId) external view returns (uint256) {
+    return _tokens[tokenId].cumulativeEndorsementCount;
+  }
+
+  /** @notice Most recently minted NFT for this version, or zero for an empty version. */
+  function versionToTokenId(
+    bytes32 personHash,
+    uint256 versionIndex
+  ) external view returns (uint256) {
+    uint256[] storage tokenIds = _versionTokens[personHash][versionIndex];
+    return tokenIds.length == 0 ? 0 : tokenIds[tokenIds.length - 1];
+  }
+
+  function versionTokenCount(
+    bytes32 personHash,
+    uint256 versionIndex
+  ) external view returns (uint256) {
+    return _versionTokens[personHash][versionIndex].length;
+  }
+
+  function versionTokenAt(
+    bytes32 personHash,
+    uint256 versionIndex,
+    uint256 index
+  ) external view returns (uint256) {
+    return _versionTokens[personHash][versionIndex][index];
+  }
 
   function personVersionsCount(bytes32 personHash) external view returns (uint256) {
     return personVersions[personHash].length;

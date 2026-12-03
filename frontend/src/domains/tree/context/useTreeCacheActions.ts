@@ -6,6 +6,7 @@ import {
   csKey,
   cuKey,
   nftKey,
+  normalizeHashKey,
   parseVdKey,
   storyKey,
   trustedEndorsementVisibilityPrefix,
@@ -15,15 +16,15 @@ import {
 import {
   applyNodeDetailNftDetails,
   applyNodeDetailVersionDetails,
+  applyNodeEnrichmentPatches,
   bumpNodeEndorsementCount,
-  makeNodeId,
+  fetchNodeEnrichmentBatch,
   type NodeData,
   type NodeId,
   type NodeKeyMinimal,
   type ParsedNftDetails,
   type ParsedVersionDetails,
   type StoryDataResult,
-  upsertNode,
 } from "../../../shared/model";
 import type { EdgeStoreStrict, EdgeStoreUnion } from "../model/treeStore";
 import {
@@ -228,11 +229,28 @@ export function useTreeCacheActions(options: UseTreeCacheActionsOptions) {
         eventInterface: options.contract?.interface || options.eventInterfaceRef.current,
         contractAddress: options.contractAddress,
       });
+      const versionDetailKeys = new Set(invalidation.versionDetailKeys);
+      const endorsedPeople = new Set(
+        invalidation.parsedEvents.PersonVersionEndorsed.map(({ personHash }) => normalizeHashKey(personHash)),
+      );
+
+      // The receipt identifies the destination version. A switch also changes the previous one.
+      for (const personHash of endorsedPeople) {
+        options.queryCacheRef.current.clear(`vd:${personHash}:`);
+        options.queryCacheRef.current.clear(`tev:${personHash}:`);
+      }
+      if (endorsedPeople.size) {
+        for (const { personHash, versionIndex } of Object.values(options.nodesDataRef.current)) {
+          if (endorsedPeople.has(normalizeHashKey(personHash))) {
+            versionDetailKeys.add(vdKey(personHash, versionIndex));
+          }
+        }
+      }
 
       for (const key of invalidation.totalVersionsKeys) {
         options.queryCacheRef.current.clear(key);
       }
-      for (const key of invalidation.versionDetailKeys) {
+      for (const key of versionDetailKeys) {
         options.queryCacheRef.current.clear(key);
         // An endorsement/withdrawal flips this version's trusted visibility, so drop the
         // cached `tev:` results for every trusted-source set keyed on this person+version.
@@ -247,9 +265,9 @@ export function useTreeCacheActions(options: UseTreeCacheActionsOptions) {
         options.queryCacheRef.current.clear(key);
       }
 
-      if (invalidation.versionDetailKeys.length > 0) {
+      if (versionDetailKeys.size > 0) {
         setNodesData((prev) =>
-          zeroVersionDetailFetchTimes(prev, invalidation.versionDetailKeys),
+          zeroVersionDetailFetchTimes(prev, Array.from(versionDetailKeys)),
         );
       }
 
@@ -284,6 +302,7 @@ export function useTreeCacheActions(options: UseTreeCacheActionsOptions) {
       options.contract,
       options.contractAddress,
       options.eventInterfaceRef,
+      options.nodesDataRef,
       options.queryCacheRef,
       refresh,
       setEdgesStrict,
@@ -308,30 +327,35 @@ export function useTreeCacheActions(options: UseTreeCacheActionsOptions) {
       personHash: string;
       versionIndex: number;
       tokenId: string;
-      tokenURI?: string;
       receipt?: unknown;
     }) => {
-      const { personHash, versionIndex, tokenId, tokenURI, receipt } = params;
+      const { personHash, versionIndex, tokenId, receipt } = params;
       if (!personHash || !Number.isFinite(Number(versionIndex)) || !tokenId) return;
-      const id = makeNodeId(personHash, Number(versionIndex));
-      setNodesData((prev) => {
-        const current = prev[id] ?? {
-          personHash,
-          versionIndex: Number(versionIndex),
-          id,
-        };
-        return upsertNode(prev, {
-          ...current,
-          tokenId: String(tokenId),
-          ...(tokenURI ? { nftTokenURI: tokenURI } : {}),
-        });
-      });
       invalidateByTx({
         receipt,
-        hints: { personHash, versionIndex: Number(versionIndex), tokenId: String(tokenId) },
+        hints: { personHash, versionIndex, tokenId },
       } as TreeTxInvalidationInput);
+      if (!options.api) return;
+      const cache = options.queryCacheRef.current;
+      void fetchNodeEnrichmentBatch({
+        targets: [{ h: personHash, v: versionIndex }],
+        api: options.api,
+        versionDetailsTtlMs: 0,
+        nftDetailsTtlMs: 0,
+        getVersionDetailsFetchedAt: () => Date.now(),
+        getCurrentNode: (id) => options.nodesDataRef.current[id],
+        readStoryMetadata: (id) => options.api.getStoryMetadata(id),
+      }).then(({ patches }) => {
+        if (cache !== options.queryCacheRef.current) return;
+        const representative = patches.find((patch) => patch.forTokenId === undefined)?.patch.tokenId;
+        if (BigInt(representative ?? 0) < BigInt(tokenId)) {
+          refresh();
+          return;
+        }
+        setNodesData((prev) => applyNodeEnrichmentPatches(prev, patches));
+      });
     },
-    [setNodesData, invalidateByTx],
+    [setNodesData, invalidateByTx, options.api, options.nodesDataRef, options.queryCacheRef, refresh],
   );
 
   const mergeNodeDetail = useCallback(

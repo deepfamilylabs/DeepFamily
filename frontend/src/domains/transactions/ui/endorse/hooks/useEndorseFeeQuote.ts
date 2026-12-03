@@ -114,7 +114,13 @@ export function useEndorseFeeQuote({ isOpen, address, contract }: UseEndorseFeeQ
     (result: Extract<ExecuteEndorseFlowResult, { alreadyEndorsed: false }>) => {
       if (!isCurrentScope()) return;
       setQuote((current) => {
-        const nextBalance = result.balanceBefore - result.fee;
+        const recipientShare = address && result.event?.recipient?.toLowerCase() === address.toLowerCase()
+          ? BigInt(result.event.recipientShare ?? 0)
+          : 0n;
+        const protocolShare = address && result.event?.protocolRecipient?.toLowerCase() === address.toLowerCase()
+          ? BigInt(result.event.protocolShare ?? 0)
+          : 0n;
+        const nextBalance = result.balanceBefore - result.fee + recipientShare + protocolShare;
         return {
           ...current,
           deepTokenFee: result.feeFormatted,
@@ -129,7 +135,7 @@ export function useEndorseFeeQuote({ isOpen, address, contract }: UseEndorseFeeQ
         };
       });
     },
-    [isCurrentScope],
+    [address, isCurrentScope],
   );
 
   return useMemo(

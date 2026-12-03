@@ -71,7 +71,7 @@ describe("Shielded lineage checkpoint integration", function () {
     const unrelatedHash = await addPerson(hre.ethers, deepFamily, otherManager, null, {
       person: makeTestPerson("Checkpoint unrelated family", { derivedSecretField: 103n }),
     });
-    await deepFamily.connect(claimant).endorseVersion(childHash, 1);
+    await deepFamily.connect(claimant).endorseVersion(childHash, 1, 0);
     const verifier = await hre.ethers.deployContract("ShieldedPoolVerifierMock");
     await verifier.waitForDeployment();
     const Pool = await hre.ethers.getContractFactory("ShieldedNativePool", {
@@ -149,6 +149,34 @@ describe("Shielded lineage checkpoint integration", function () {
       pool.connect(claimant).claim.staticCall(prepared.claim, prepared.claimProof),
     ).to.be.revertedWithCustomError(pool, "UnknownLineageRoot");
   }
+
+  it("retires the last qualifying source and restores eligibility for the same parent version", async () => {
+    const context = await setup();
+    const { deepFamily, lineageIndex, claimant, parentHash, childHash, pool } = context;
+    const prepared = await prepare(context);
+    const [exists, index] = await lineageIndex.trustedLeafIndex(parentHash, 1, claimant.address);
+    expect(exists).to.equal(true);
+    const source = await lineageIndex.getMerkleProof(1, index);
+    expect(source.leaf).to.be.greaterThan(0n);
+    await expectPreparedAccepted(context, prepared);
+
+    await deepFamily.connect(claimant).removeTrustedEndorser(parentHash, 1, claimant.address);
+    expect((await lineageIndex.getMerkleProof(1, index)).leaf).to.equal(0n);
+    expect(await deepFamily.endorsedVersionIndex(childHash, claimant.address)).to.equal(1n);
+    await expectPreparedAccepted(context, prepared);
+    const retired = await lineageIndex.getCheckpoint(prepared.data.lineageCheckpointId);
+    await hre.networkHelpers.time.increaseTo(Number(retired.retiredAt + 900n));
+    await expectPreparedExpired(context, prepared);
+
+    await deepFamily.connect(claimant).addTrustedEndorser(parentHash, 1, claimant.address);
+    const restored = await prepare(context);
+    expect(restored.data.lineageCheckpointId).to.be.greaterThan(prepared.data.lineageCheckpointId);
+    expect(restored.data.relation0).to.equal(prepared.data.relation0);
+    expect(restored.data.relation1).to.equal(prepared.data.relation1);
+    await expectPreparedAccepted(context, restored);
+    await expect(pool.claim.staticCall(prepared.claim, prepared.claimProof))
+      .to.be.revertedWithCustomError(pool, "UnknownLineageRoot");
+  });
 
   it("keeps the same prepared Fund and Claim usable across repeated unrelated updates", async () => {
     const context = await setup();
@@ -268,7 +296,7 @@ describe("Shielded lineage checkpoint integration", function () {
     const old = await prepare(context);
     await context.updateUnrelated(true);
     await deepFamily.connect(claimant).cancelEndorsement(childHash);
-    await deepFamily.connect(claimant).endorseVersion(childHash, 1);
+    await deepFamily.connect(claimant).endorseVersion(childHash, 1, 0);
     const current = await prepare(context);
     expect(current.data.relation0).to.not.equal(old.data.relation0);
     expect(current.data.relation1).to.not.equal(old.data.relation1);

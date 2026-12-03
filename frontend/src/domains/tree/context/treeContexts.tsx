@@ -57,7 +57,6 @@ export interface TreeMutationsValue {
     personHash: string;
     versionIndex: number;
     tokenId: string;
-    tokenURI?: string;
     receipt?: unknown;
   }) => void;
   mergeNodeDetail: (

@@ -267,6 +267,11 @@
     },
     {
       "inputs": [],
+      "name": "InvalidEndorsementToken",
+      "type": "error"
+    },
+    {
+      "inputs": [],
       "name": "InvalidFatherVersionIndex",
       "type": "error"
     },
@@ -413,6 +418,22 @@
       "type": "error"
     },
     {
+      "inputs": [
+        {
+          "internalType": "uint8",
+          "name": "bits",
+          "type": "uint8"
+        },
+        {
+          "internalType": "uint256",
+          "name": "value",
+          "type": "uint256"
+        }
+      ],
+      "name": "SafeCastOverflowedUintDowncast",
+      "type": "error"
+    },
+    {
       "inputs": [],
       "name": "TokenContractNotSet",
       "type": "error"
@@ -456,11 +477,6 @@
     {
       "inputs": [],
       "name": "VerifierRouteNotSet",
-      "type": "error"
-    },
-    {
-      "inputs": [],
-      "name": "VersionAlreadyMinted",
       "type": "error"
     },
     {
@@ -782,6 +798,12 @@
           "indexed": false,
           "internalType": "uint256",
           "name": "versionIndex",
+          "type": "uint256"
+        },
+        {
+          "indexed": true,
+          "internalType": "uint256",
+          "name": "tokenId",
           "type": "uint256"
         },
         {
@@ -1278,6 +1300,11 @@
           "internalType": "uint256",
           "name": "versionIndex",
           "type": "uint256"
+        },
+        {
+          "internalType": "uint256",
+          "name": "tokenId",
+          "type": "uint256"
         }
       ],
       "name": "endorseVersion",
@@ -1299,6 +1326,11 @@
         },
         {
           "internalType": "uint256",
+          "name": "tokenId",
+          "type": "uint256"
+        },
+        {
+          "internalType": "uint256",
           "name": "expectedFee",
           "type": "uint256"
         }
@@ -1312,12 +1344,36 @@
       "inputs": [
         {
           "internalType": "bytes32",
-          "name": "",
+          "name": "personHash",
           "type": "bytes32"
         },
         {
           "internalType": "address",
+          "name": "endorser",
+          "type": "address"
+        }
+      ],
+      "name": "endorsedTokenId",
+      "outputs": [
+        {
+          "internalType": "uint256",
           "name": "",
+          "type": "uint256"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "bytes32",
+          "name": "personHash",
+          "type": "bytes32"
+        },
+        {
+          "internalType": "address",
+          "name": "endorser",
           "type": "address"
         }
       ],
@@ -1740,19 +1796,24 @@
               "type": "bytes32"
             },
             {
-              "internalType": "uint256",
+              "internalType": "uint64",
               "name": "versionIndex",
-              "type": "uint256"
+              "type": "uint64"
             },
             {
-              "internalType": "uint256",
+              "internalType": "uint64",
               "name": "fatherVersionIndex",
-              "type": "uint256"
+              "type": "uint64"
             },
             {
-              "internalType": "uint256",
+              "internalType": "uint64",
               "name": "motherVersionIndex",
-              "type": "uint256"
+              "type": "uint64"
+            },
+            {
+              "internalType": "uint64",
+              "name": "endorsementCount",
+              "type": "uint64"
             },
             {
               "internalType": "address",
@@ -1804,19 +1865,24 @@
           "type": "bytes32"
         },
         {
-          "internalType": "uint256",
+          "internalType": "uint64",
           "name": "versionIndex",
-          "type": "uint256"
+          "type": "uint64"
         },
         {
-          "internalType": "uint256",
+          "internalType": "uint64",
           "name": "fatherVersionIndex",
-          "type": "uint256"
+          "type": "uint64"
         },
         {
-          "internalType": "uint256",
+          "internalType": "uint64",
           "name": "motherVersionIndex",
-          "type": "uint256"
+          "type": "uint64"
+        },
+        {
+          "internalType": "uint64",
+          "name": "endorsementCount",
+          "type": "uint64"
         },
         {
           "internalType": "address",
@@ -2112,7 +2178,26 @@
       "inputs": [
         {
           "internalType": "uint256",
+          "name": "tokenId",
+          "type": "uint256"
+        }
+      ],
+      "name": "tokenCumulativeEndorsementCount",
+      "outputs": [
+        {
+          "internalType": "uint256",
           "name": "",
+          "type": "uint256"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "uint256",
+          "name": "tokenId",
           "type": "uint256"
         }
       ],
@@ -2131,7 +2216,7 @@
       "inputs": [
         {
           "internalType": "uint256",
-          "name": "",
+          "name": "tokenId",
           "type": "uint256"
         }
       ],
@@ -2496,12 +2581,12 @@
       "inputs": [
         {
           "internalType": "bytes32",
-          "name": "",
+          "name": "personHash",
           "type": "bytes32"
         },
         {
           "internalType": "uint256",
-          "name": "",
+          "name": "arrayIndex",
           "type": "uint256"
         }
       ],
@@ -2544,16 +2629,69 @@
       "inputs": [
         {
           "internalType": "bytes32",
-          "name": "",
+          "name": "personHash",
           "type": "bytes32"
         },
+        {
+          "internalType": "uint256",
+          "name": "versionIndex",
+          "type": "uint256"
+        }
+      ],
+      "name": "versionToTokenId",
+      "outputs": [
         {
           "internalType": "uint256",
           "name": "",
           "type": "uint256"
         }
       ],
-      "name": "versionToTokenId",
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "bytes32",
+          "name": "personHash",
+          "type": "bytes32"
+        },
+        {
+          "internalType": "uint256",
+          "name": "versionIndex",
+          "type": "uint256"
+        },
+        {
+          "internalType": "uint256",
+          "name": "index",
+          "type": "uint256"
+        }
+      ],
+      "name": "versionTokenAt",
+      "outputs": [
+        {
+          "internalType": "uint256",
+          "name": "",
+          "type": "uint256"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "bytes32",
+          "name": "personHash",
+          "type": "bytes32"
+        },
+        {
+          "internalType": "uint256",
+          "name": "versionIndex",
+          "type": "uint256"
+        }
+      ],
+      "name": "versionTokenCount",
       "outputs": [
         {
           "internalType": "uint256",

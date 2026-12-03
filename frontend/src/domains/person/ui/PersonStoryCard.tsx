@@ -193,6 +193,10 @@ function PersonStoryCard({
               receipt,
             );
           }}
+          onCancelled={(receipt) => {
+            setEndorsementCount((count) => Math.max(0, count - 1));
+            onEndorseSuccess?.(person, -1, receipt);
+          }}
         />
       ) : null}
     </div>

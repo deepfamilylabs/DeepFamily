@@ -6,6 +6,7 @@ import { EndorseFeePanel } from "./sections/EndorseFeePanel";
 import { EndorseFooter } from "./sections/EndorseFooter";
 import { EndorseStatusPanel } from "./sections/EndorseStatusPanel";
 import { EndorseTargetForm } from "./sections/EndorseTargetForm";
+import { EndorseTokenPicker } from "./sections/EndorseTokenPicker";
 
 export interface EndorseModalProps {
   isOpen: boolean;
@@ -38,6 +39,7 @@ export default function EndorseModal(props: EndorseModalProps) {
 
           <div className="space-y-4" hidden={formHidden} data-testid="transaction-form-sections">
             <EndorseTargetForm t={t} {...endorse.targetForm} />
+            {endorse.tokenPicker && !formHidden ? <EndorseTokenPicker {...endorse.tokenPicker} /> : null}
 
             <div className="space-y-2.5">
               <ModalSectionHeading>{t("endorse.cost", "Cost")}</ModalSectionHeading>
