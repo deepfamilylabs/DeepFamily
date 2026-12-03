@@ -19,15 +19,8 @@ describe("personReadGateway", () => {
           versionIndex: 2,
           fatherVersionIndex: 1,
           motherVersionIndex: 2,
-          versionCommitment: "0xcommitment",
           addedBy: "0xadder",
           timestamp: 123,
-        },
-        {
-          pointer: "0x00000000000000000000000000000000000000cc",
-          payloadHash: "0xpayload",
-          segmentCount: 1,
-          payloadLength: 512,
         },
         7,
         42n,
@@ -61,15 +54,8 @@ describe("personReadGateway", () => {
         versionIndex: "2",
         fatherVersionIndex: "1",
         motherVersionIndex: "2",
-        versionCommitment: "0xcommitment",
         addedBy: "0xadder",
         timestamp: 123,
-      },
-      metadata: {
-        pointer: "0x00000000000000000000000000000000000000cc",
-        payloadHash: "0xpayload",
-        segmentCount: 1,
-        payloadLength: 512,
       },
       endorsementCount: 7,
       tokenId: "42",
@@ -104,13 +90,6 @@ describe("personReadGateway", () => {
       2,
       {
         fatherHash: "0xfather",
-        versionCommitment: "0xcommitment",
-      },
-      {
-        pointer: "0x00000000000000000000000000000000000000cc",
-        payloadHash: "0xpayload",
-        segmentCount: 1,
-        payloadLength: 512,
       },
       {
         basicInfo: { gender: 2, birthYear: 1990, birthMonth: 5, birthDay: 10, isBirthBC: false },
@@ -127,13 +106,6 @@ describe("personReadGateway", () => {
       versionIndex: 2,
       version: {
         fatherHash: "0xfather",
-        versionCommitment: "0xcommitment",
-      },
-      metadata: {
-        pointer: "0x00000000000000000000000000000000000000cc",
-        payloadHash: "0xpayload",
-        segmentCount: 1,
-        payloadLength: 512,
       },
       core: {
         fullName: "Alice",

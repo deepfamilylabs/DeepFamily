@@ -10,7 +10,6 @@ export interface NodeCardProps {
   hover: boolean;
   versionText: string;
   titleText?: string;
-  tagText?: string;
   gender?: number;
   birthPlace?: string;
   birthDateText?: string;
@@ -24,14 +23,10 @@ export interface NodeCardProps {
 const PADDING_X = 12;
 const TITLE_START_Y = 26;
 const TITLE_LINE_H = 18;
-const TITLE_TO_TAG_GAP = 6;
 const BODY_LINE_H = 16;
 const BODY_LINE_GAP = 4;
 const FOOTER_BADGE_H = 16;
 const FOOTER_PADDING = 12;
-const SMALL_CHAR_W = 7;
-const TAG_BADGE_H = 16;
-const TAG_GAP = 4;
 const GENDER_DOT_R = 4;
 
 function buildStarPath(cx: number, cy: number, spikes = 5, outerR = 6.5, innerR = 3.5): string {
@@ -58,7 +53,6 @@ export default function NodeCard(props: NodeCardProps) {
     hover,
     versionText,
     titleText,
-    tagText,
     gender,
     birthPlace,
     birthDateText,
@@ -79,31 +73,14 @@ export default function NodeCard(props: NodeCardProps) {
 
   const innerWidth = w - PADDING_X * 2;
   const hasTitle = Boolean(titleText);
-  const tag = (tagText || "").trim();
 
   const genderClass = getGenderColor(gender, "SVG_FILL");
-
-  const showTag = Boolean(tag);
-
-  const yTag = TITLE_START_Y + (hasTitle ? TITLE_TO_TAG_GAP : 0);
-  const textW = (tag || "").length * SMALL_CHAR_W;
-  const padLeft = 6;
-  const padRight = 6;
-  const badgeW = Math.min(w - PADDING_X * 2, Math.max(30, textW + padLeft + padRight));
 
   // Bottom-up layout to avoid collision when card height is reduced.
   // Hash stays at bottom-left; birth date sits above hash; birth place sits above date.
   const footerHashY = h - FOOTER_PADDING - 2;
   const bodyY2 = footerHashY - (BODY_LINE_H + BODY_LINE_GAP); // birth date
   const bodyY1 = bodyY2 - (BODY_LINE_H + BODY_LINE_GAP); // birth place
-
-  // Determine if there is space to render tag and divider without colliding with body
-  const tagFits = showTag ? yTag + TAG_BADGE_H + 4 < bodyY1 : false;
-  const renderTag = showTag && tagFits;
-  const dividerY = renderTag
-    ? yTag + TAG_BADGE_H + TAG_GAP
-    : TITLE_START_Y + (hasTitle ? 1 : 0) * TITLE_LINE_H;
-  const dividerSafeY = Math.min(dividerY, bodyY1 - (BODY_LINE_GAP + 6));
 
   return (
     <>
@@ -167,36 +144,6 @@ export default function NodeCard(props: NodeCardProps) {
           </div>
         </foreignObject>
       )}
-
-      {/* TAG badge (hidden if insufficient height) */}
-      {renderTag && (
-        <>
-          <rect
-            x={PADDING_X}
-            y={yTag}
-            width={badgeW}
-            height={TAG_BADGE_H}
-            rx={8}
-            ry={8}
-            className={theme.tagBadgeBgClass}
-          />
-          <foreignObject
-            x={PADDING_X}
-            y={yTag}
-            width={badgeW}
-            height={TAG_BADGE_H}
-            pointerEvents="none"
-          >
-            <div
-              className={`font-mono text-[11px] leading-[16px] ${theme.tagBadgeText.html} overflow-hidden text-ellipsis whitespace-nowrap px-[6px]`}
-            >
-              {tag}
-            </div>
-          </foreignObject>
-        </>
-      )}
-
-      {/* Divider line removed for a cleaner look */}
 
       {/* Additional NFT information */}
       {minted && (birthPlace || birthDateText) && (

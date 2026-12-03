@@ -130,7 +130,6 @@ export function DagNodes(props: {
               hover={Boolean(hover && hover.id === n.id)}
               versionText={ui.versionText}
               titleText={ui.titleText}
-              tagText={ui.tagText}
               gender={ui.gender}
               birthPlace={ui.birthPlace}
               birthDateText={ui.birthDateText}

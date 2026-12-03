@@ -4,7 +4,6 @@ import {
   BookOpen,
   Edit2,
   Image,
-  KeyRound,
   Plus,
   Star,
   Trash2,
@@ -22,7 +21,6 @@ import {
   birthDateString,
   deathDateString,
   genderText as genderTextFn,
-  isMetadataUnlockUsable,
   isMinted,
   formatUnixSeconds,
 } from "../../../shared/model";
@@ -52,15 +50,12 @@ function NodeDetailRow({
   copy,
   copyLabel,
   onCopy,
-  action,
 }: {
   label: React.ReactNode;
   value: React.ReactNode;
   copy?: string;
   copyLabel: string;
   onCopy: (text: string) => void;
-  /** Trailing control for rows that offer one (e.g. Unlock). */
-  action?: React.ReactNode;
 }) {
   return (
     <div className="group flex flex-col gap-1 px-4 py-2.5 sm:flex-row sm:items-baseline sm:gap-4">
@@ -77,7 +72,6 @@ function NodeDetailRow({
             size="sm"
           />
         ) : null}
-        {action}
       </div>
     </div>
   );
@@ -224,18 +218,13 @@ export function NodeDetailHashRows({
   nodeData,
   fallback,
   onCopy,
-  onRequestMetadataUnlock,
 }: {
   t: NodeDetailT;
   nodeData?: NodeData | null;
   fallback: { hash: string; versionIndex?: number };
   onCopy: (text: string) => void;
-  /** Omitted where batch unlocking is unavailable; the row then offers no action. */
-  onRequestMetadataUnlock?: () => void;
 }) {
   const copyLabel = t("search.copy", "Copy");
-  const unlockedMetadata = nodeData && isMetadataUnlockUsable(nodeData) ? nodeData : undefined;
-  const metadataUnlocked = Boolean(unlockedMetadata);
 
   return (
     <div className={`${MODAL_CARD} divide-y divide-hairline overflow-hidden`}>
@@ -311,74 +300,6 @@ export function NodeDetailHashRows({
         copyLabel={copyLabel}
         onCopy={onCopy}
       />
-      <NodeDetailRow
-        label={t("familyTree.nodeDetail.versionCommitment", "Version Commitment")}
-        value={<SmartHash text={nodeData?.versionCommitment} />}
-        copy={nodeData?.versionCommitment}
-        copyLabel={copyLabel}
-        onCopy={onCopy}
-      />
-      <NodeDetailRow
-        label={t("familyTree.nodeDetail.metadataPointer", "Metadata Pointer")}
-        value={<SmartAddress text={nodeData?.metadataPointer} />}
-        copy={nodeData?.metadataPointer}
-        copyLabel={copyLabel}
-        onCopy={onCopy}
-      />
-      <NodeDetailRow
-        label={t("familyTree.nodeDetail.metadataPayloadHash", "Metadata Payload Hash")}
-        value={<SmartHash text={nodeData?.metadataPayloadHash} />}
-        copy={nodeData?.metadataPayloadHash}
-        copyLabel={copyLabel}
-        onCopy={onCopy}
-      />
-      <NodeDetailRow
-        label={t("familyTree.nodeDetail.metadataPayloadLength", "Metadata Size")}
-        value={
-          Number.isInteger(nodeData?.metadataPayloadLength)
-            ? `${nodeData!.metadataPayloadLength} bytes`
-            : "-"
-        }
-        copyLabel={copyLabel}
-        onCopy={onCopy}
-      />
-      <NodeDetailRow
-        label={t("familyTree.nodeDetail.privateMetadata", "Private Version Metadata")}
-        value={
-          metadataUnlocked
-            ? t("familyTree.nodeDetail.unlockedOnDevice", "Unlocked on this device")
-            : t("familyTree.nodeDetail.locked", "Locked")
-        }
-        copyLabel={copyLabel}
-        onCopy={onCopy}
-        action={
-          !metadataUnlocked && onRequestMetadataUnlock ? (
-            <button
-              type="button"
-              onClick={onRequestMetadataUnlock}
-              className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-lg border border-hairline-strong bg-surface px-2.5 text-xs font-semibold text-ink transition-colors hover:border-primary hover:bg-surface-alt focus:outline-hidden focus-visible:ring-3 focus-visible:ring-primary/15"
-            >
-              <KeyRound className="h-3.5 w-3.5 text-ink-muted" aria-hidden />
-              {t("metadataUnlock.openButton", "Unlock versions")}
-            </button>
-          ) : null
-        }
-      />
-      {metadataUnlocked ? (
-        <>
-          <NodeDetailRow
-            label={t("familyTree.nodeDetail.tag")}
-            value={unlockedMetadata!.tag ?? ""}
-            copy={unlockedMetadata!.tag || undefined}
-            copyLabel={copyLabel}
-            onCopy={onCopy}
-          />
-          <NodeDetailStorySection
-            label={t("familyTree.nodeDetail.versionBiography", "Encrypted Version Biography")}
-            story={unlockedMetadata!.biography}
-          />
-        </>
-      ) : null}
     </div>
   );
 }

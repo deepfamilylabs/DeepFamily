@@ -39,7 +39,7 @@ export function AddVersionStatusPanel({
           preview: transactionPreview,
           description: t(
             "addVersion.transactionPreviewDescription",
-            "The proof and encrypted envelope are frozen. Confirm these exact transaction details before continuing.",
+            "Review the relationship registration and network fee before continuing.",
           ),
         },
         timeline,

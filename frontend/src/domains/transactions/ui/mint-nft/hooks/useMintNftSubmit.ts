@@ -186,8 +186,8 @@ export function useMintNftSubmit({
           toMintNFTErrorResult(
             "TARGET_ENVELOPE_HEADER_UNAVAILABLE",
             t(
-              "mintNFT.targetEnvelopeHeaderRequired",
-              "The target metadata envelope header must be verified before minting",
+              "mintNFT.targetIdentitySuiteRequired",
+              "The identity suite of the target version is required for minting",
             ),
           ),
         );

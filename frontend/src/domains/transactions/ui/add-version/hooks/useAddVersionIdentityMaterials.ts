@@ -1,10 +1,8 @@
 import { useCallback } from "react";
 import {
   DEFAULT_IDENTITY_SUITE_ID,
-  PERSON_VERSION_SCHEMA,
   ProtocolError,
   canonicalizeFullName,
-  type PersonVersionMetadataInput,
 } from "@deepfamily/protocol-core";
 import { classifyProtocolPassphraseRisk } from "../../../../../shared/crypto/passphraseStrength";
 import { cryptoWorkerCall } from "../../../../../shared/workers/cryptoWorkerClient";
@@ -93,43 +91,5 @@ export function useAddVersionIdentityMaterials() {
     [],
   );
 
-  const buildMetadataPayload = useCallback(
-    (input: {
-      processedData: AddVersionFormData;
-      personIdentity: IdentityMaterial;
-      fatherIdentity: IdentityMaterial | null;
-      motherIdentity: IdentityMaterial | null;
-    }): PersonVersionMetadataInput => {
-      const { processedData } = input;
-      const person = identityFields(input.personIdentity.personData);
-      const father = input.fatherIdentity ? identityFields(input.fatherIdentity.personData) : null;
-      const mother = input.motherIdentity ? identityFields(input.motherIdentity.personData) : null;
-
-      return {
-        schema: PERSON_VERSION_SCHEMA,
-        person: { ...person, personHash: input.personIdentity.personHash },
-        parents: {
-          father: father
-            ? {
-                ...father,
-                personHash: input.fatherIdentity!.personHash,
-                versionIndex: BigInt(processedData.fatherVersionIndex),
-              }
-            : null,
-          mother: mother
-            ? {
-                ...mother,
-                personHash: input.motherIdentity!.personHash,
-                versionIndex: BigInt(processedData.motherVersionIndex),
-              }
-            : null,
-        },
-        tag: processedData.tag,
-        biography: processedData.biography,
-      };
-    },
-    [],
-  );
-
-  return { buildMetadataPayload, resolveIdentityMaterial };
+  return { resolveIdentityMaterial };
 }

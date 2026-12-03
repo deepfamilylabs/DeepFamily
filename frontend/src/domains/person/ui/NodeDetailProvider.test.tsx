@@ -28,9 +28,6 @@ vi.mock("./NodeDetailModal", () => ({
       <div data-testid="node-token">{props.nodeData?.tokenId ?? ""}</div>
       <div data-testid="loading">{props.loading ? "true" : "false"}</div>
       <div data-testid="error">{props.error ?? ""}</div>
-      <button type="button" onClick={props.onRequestMetadataUnlock}>
-        unlock metadata
-      </button>
       <button type="button" onClick={props.onClose}>
         close
       </button>
@@ -116,26 +113,6 @@ describe("NodeDetailProvider", () => {
     expect(screen.getByTestId("context-open").textContent).toBe("false");
   });
 
-  it("passes the selected person and version to the metadata unlock entry", async () => {
-    const requestUnlock = vi.fn();
-    render(
-      <NodeDetailProvider
-        nodesData={mocks.nodesData}
-        mergeNodeDetail={mocks.mergeNodeDetail}
-        onRequestMetadataUnlock={requestUnlock}
-      >
-        <Harness />
-      </NodeDetailProvider>,
-    );
-    await act(async () => {
-      screen.getByText("open").click();
-    });
-    await act(async () => {
-      screen.getByText("unlock metadata").click();
-    });
-    expect(requestUnlock).toHaveBeenCalledWith({ personHash: "0xperson", versionIndex: 2 });
-  });
-
   it("passes selected keys to queries, aggregates state, and writes fetched details back to tree data", async () => {
     mocks.usePersonDetails.mockImplementation((personHash, versionIndex) => {
       if (!personHash || !versionIndex) return emptyQuery;
@@ -148,15 +125,8 @@ describe("NodeDetailProvider", () => {
             motherHash: "0xmother",
             fatherVersionIndex: 1,
             motherVersionIndex: 1,
-            versionCommitment: "0xcommitment",
             addedBy: "0xadder",
             timestamp: 123,
-          },
-          metadata: {
-            pointer: "0x00000000000000000000000000000000000000cc",
-            payloadHash: "0xpayload",
-            segmentCount: 1,
-            payloadLength: 512,
           },
           endorsementCount: 8,
           tokenId: "42",
@@ -172,15 +142,7 @@ describe("NodeDetailProvider", () => {
         data: {
           personHash: "0xperson",
           versionIndex: 2,
-          version: {
-            versionCommitment: "0xcommitment",
-          },
-          metadata: {
-            pointer: "0x00000000000000000000000000000000000000cc",
-            payloadHash: "0xpayload",
-            segmentCount: 1,
-            payloadLength: 512,
-          },
+          version: { timestamp: 123 },
           core: {
             fullName: "Fetched Ada",
             gender: 2,

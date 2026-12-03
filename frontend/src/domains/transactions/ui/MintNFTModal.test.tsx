@@ -9,7 +9,6 @@ import { TransactionCenterProvider, useTransactionCenter } from "../context/Tran
 
 const personHash = `0x${"12".repeat(32)}`;
 const ownerAddress = "0x00000000000000000000000000000000000000aa";
-const metadataEnvelope = `0x44464d3101${"00".repeat(11)}00000001`;
 
 function derivedIdentity(hash = personHash) {
   return {
@@ -34,7 +33,7 @@ function derivedIdentity(hash = personHash) {
 const mocks = vi.hoisted(() => ({
   address: "0x00000000000000000000000000000000000000aa",
   getVersionDetails: vi.fn(),
-  getMetadataCode: vi.fn(),
+  getVersionIdentitySuite: vi.fn(),
   endorsedVersionIndex: vi.fn(),
   contract: {} as any,
   readDeepFamilyContract: null as any,
@@ -91,7 +90,7 @@ vi.mock("../../wallet", () => ({
 vi.mock("../hooks/useContractClient", () => ({
   useContractClient: () => ({
     getVersionDetails: mocks.getVersionDetails,
-    getMetadataCode: mocks.getMetadataCode,
+    getVersionIdentitySuite: mocks.getVersionIdentitySuite,
     contract: mocks.contract,
     readDeepFamilyContract: mocks.readDeepFamilyContract,
   }),
@@ -269,7 +268,7 @@ describe("MintNFTModal", () => {
   beforeEach(() => {
     mocks.address = ownerAddress;
     mocks.getVersionDetails.mockReset();
-    mocks.getMetadataCode.mockReset();
+    mocks.getVersionIdentitySuite.mockReset();
     mocks.endorsedVersionIndex.mockReset();
     mocks.personGateway.listVersionEndorsements.mockReset().mockResolvedValue({
       versionIndices: [], endorsementCounts: [], tokenIds: [], totalVersions: 0, hasMore: false, nextOffset: 0,
@@ -319,14 +318,8 @@ describe("MintNFTModal", () => {
         fatherHash: `0x${"34".repeat(32)}`,
         motherHash: `0x${"56".repeat(32)}`,
       },
-      metadata: {
-        pointer: "0x0000000000000000000000000000000000000fed",
-        payloadHash: ethers.keccak256(metadataEnvelope),
-        segmentCount: 1,
-        payloadLength: ethers.getBytes(metadataEnvelope).length,
-      },
     });
-    mocks.getMetadataCode.mockResolvedValue(`0x00${metadataEnvelope.slice(2)}`);
+    mocks.getVersionIdentitySuite.mockResolvedValue(1);
     mocks.endorsedVersionIndex.mockResolvedValue(2);
     mocks.zkWorkerCall.mockImplementation((method: string) => {
       if (method === "generateDisclosureBindingProof") {
@@ -348,22 +341,22 @@ describe("MintNFTModal", () => {
     vi.restoreAllMocks();
   });
 
-  it("waits for the selected archive before computing a hash preview", async () => {
-    const code = deferred<string>();
-    mocks.getMetadataCode.mockReturnValue(code.promise);
+  it("waits for the selected relation record before computing a hash preview", async () => {
+    const code = deferred<number>();
+    mocks.getVersionIdentitySuite.mockReturnValue(code.promise);
     renderMintModal();
-    await waitFor(() => expect(mocks.getMetadataCode).toHaveBeenCalled());
+    await waitFor(() => expect(mocks.getVersionIdentitySuite).toHaveBeenCalled());
 
     const calculator = screen.getByTestId("person-hash-calculator");
     expect(calculator.dataset.computeHash).toBe("false");
     expect(calculator.dataset.identitySuite).toBeUndefined();
 
-    await act(async () => code.resolve(`0x00${metadataEnvelope.slice(2)}`));
+    await act(async () => code.resolve(1));
     await waitFor(() => expect(calculator.dataset.identitySuite).toBe("1"));
     expect(calculator.dataset.computeHash).toBe("true");
   });
 
-  it("keeps the user's protocol choice until a complete hash selects an archive", async () => {
+  it("keeps the user's protocol choice until a complete hash selects a relationship record", async () => {
     renderMintModal({ initialPersonHash: undefined, initialVersionIndex: undefined });
     const calculator = () => screen.getByTestId("person-hash-calculator");
     const enterHash = (value: string) =>
@@ -692,88 +685,6 @@ describe("MintNFTModal", () => {
     await checkAllConsents();
     expect(mintButton().disabled).toBe(false);
     expect(mocks.mintRunOrThrow).not.toHaveBeenCalled();
-  });
-
-  it("copies only a validated unlocked biography after an explicit public disclosure confirmation", async () => {
-    mocks.nodesData = {
-      [`${personHash}-v-2`]: {
-        id: `${personHash}-v-2`,
-        personHash,
-        versionIndex: 2,
-        versionCommitment: "99",
-        metadataPointer: `0x${"34".repeat(20)}`,
-        metadataPayloadHash: `0x${"56".repeat(32)}`,
-        metadataSegmentCount: 1,
-        metadataPayloadLength: 256,
-        metadataUnlockValidated: true,
-        metadataProtocolGeneration: "df-onchain-biography-v1",
-        metadataFormatVersion: 1,
-        identitySuiteId: 1,
-        metadataPerson: {
-          fullName: "Ada Lovelace",
-          gender: 2,
-          birthYear: 1815,
-          birthMonth: 12,
-          birthDay: 10,
-          isBirthBC: false,
-          personHash,
-        },
-        metadataParents: { father: null, mother: null },
-        tag: "",
-        biography: "Validated private biography",
-      },
-    };
-
-    renderMintModal();
-
-    const copyButton = await screen.findByRole("button", {
-      name: "Copy into public biography",
-    });
-    expect((copyButton as HTMLButtonElement).disabled).toBe(true);
-
-    fireEvent.click(
-      screen.getByLabelText(
-        "I understand this copies decrypted private biography text into a public, immutable NFT field.",
-      ),
-    );
-    expect((copyButton as HTMLButtonElement).disabled).toBe(false);
-    fireEvent.click(copyButton);
-
-    const story = screen.getByPlaceholderText("Enter a brief life story summary...");
-    expect((story as HTMLTextAreaElement).value).toBe("Validated private biography");
-  });
-
-  it("never offers cached biography text without the validated unlock marker", async () => {
-    mocks.nodesData = {
-      [`${personHash}-v-2`]: {
-        id: `${personHash}-v-2`,
-        personHash,
-        versionIndex: 2,
-        biography: "Untrusted cached text",
-      },
-    };
-
-    renderMintModal();
-    await waitForMintableTarget();
-
-    expect(screen.queryByRole("button", { name: "Copy into public biography" })).toBeNull();
-  });
-
-  it("never offers marker-only cached biography missing format and suite evidence", async () => {
-    mocks.nodesData = {
-      [`${personHash}-v-2`]: {
-        id: `${personHash}-v-2`,
-        personHash,
-        versionIndex: 2,
-        metadataUnlockValidated: true,
-        biography: "Marker-only cached text",
-      },
-    };
-
-    renderMintModal();
-    await waitForMintableTarget();
-
-    expect(screen.queryByRole("button", { name: "Copy into public biography" })).toBeNull();
   });
 
   it("reads the endorsement from the app's RPC rather than the wallet's cached state", async () => {

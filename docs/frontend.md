@@ -41,7 +41,6 @@ frontend/src/
 │   ├── config/        # Env-driven runtime config
 │   ├── crypto/        # Worker-safe fresh-v1 identity/hash and key-derivation adapters
 │   ├── identity/      # UI-safe adapters around protocol-core identity canonicalization
-│   ├── metadata/      # Archive preflight, DFM1 unlock, validation, and batch coordination
 │   ├── zk/            # Worker-safe ZK helpers (proof I/O, hashing)
 │   ├── ipfs/          # IPFS gateways + CID helpers
 │   ├── model/         # Shared domain types
@@ -67,11 +66,9 @@ Use the directory tree for ownership boundaries, and these files as first-read e
 - Shared browser/Node contract mechanics: `packages/chain-client/` (contract boundaries, reads, transaction execution, exact receipts, canonical errors and Archive gas limits). Business event and content verification stay in domain services.
 - Recommended-source management: `frontend/src/domains/person/services/trustedEndorserService.ts` and `frontend/src/domains/person/queries/useTrustedEndorserAccess.ts`.
 - Tree runtime: `frontend/src/domains/tree/context/TreeViewContext.tsx`, `frontend/src/domains/tree/context/useTreeGraphState.ts`, `frontend/src/domains/tree/services/treeTraversalOrchestrator.ts`
-- Worker/ZK/metadata boundaries: `frontend/src/workers/crypto.worker.ts`,
+- Worker and proof boundaries in `frontend/src/workers/crypto.worker.ts`,
   `frontend/src/workers/zk.worker.ts`, `frontend/src/workers/shieldedAsset.worker.ts`,
   `frontend/src/workers/shieldedAssetSession.ts`, `frontend/src/shared/workers/`,
-  `frontend/src/shared/metadata/metadataArchiveService.ts`,
-  `frontend/src/shared/metadata/metadataUnlockCoordinator.ts`,
   `packages/protocol-core/identity.js`, `frontend/src/shared/crypto/identityHash.ts`, and
   `frontend/src/shared/zk/proofDescriptors.ts`
 - Family inheritance: `frontend/src/pages/InheritancePage.tsx`,
@@ -421,20 +418,13 @@ Budget funding has three entries:
 
 The two `keyMode = 0` entries derive the budget owner from the child's identity secret. Anyone who
 knows the child's identity details and passphrase can claim them, including whoever registered the
-child or the child's children, because registration needs the same material. Before the
-funding-destination check and any preparatory consolidation, the asset Worker therefore refuses
-these entries for a public-tree child. In the default `rebuild` mode it synchronizes Archive
-envelopes by global lineage version pages at the verified block and resumes from cached pages.
-The version pages and Archive downloads cover the same records regardless of the selected child.
-It selects the child's versions locally and tries each envelope with the empty passphrase. The
-explicit `chain` mode reads the child's versions and Archive envelopes directly at the same block.
-An opened envelope counts only
-when its identity fields and the empty passphrase reproduce the child's person hash. Registration
-encrypts the envelope with the identity passphrase and round-trips it before submission, so this
-covers every conforming record. Unreadable versions fail closed. The funder supplies no recipient
-details. A weak nonempty passphrase is not detected, nor is a non-conforming record whose envelope
-passphrase differs from its identity passphrase. Independent-key funding is unaffected and still
-relies on the authenticated credential channel.
+child or the child's children, because registration needs the same material. The wallet does not
+check the child's passphrase before funding. Budget receive credentials, including codes generated
+from the child's credentials, require a nonempty passphrase, so identity-credential funding is
+unavailable for a child registered with an empty passphrase. A public budget needs no credential:
+for such a child anyone who knows the identity details can claim it, while the child cannot unlock
+the identity wallet in this app. Independent-key funding relies on the authenticated credential
+channel.
 
 Both private entries use the same note encryption. They automatically check the
 selected child and code type; users do not save or compare fingerprints. The
@@ -750,7 +740,7 @@ Heavy and sensitive computation runs off the main thread:
   `packages/protocol-core/`
 
 The general crypto and ZK Workers remain stateless between requests. Identity/file Argon2id,
-DFM1 encryption/decryption and general proof generation execute through these boundaries.
+Identity derivation and proof generation execute through these boundaries.
 The crypto client serializes all jobs, including calls from transaction flows. Foreground
 jobs take priority over, and may preempt, an automatic empty-passphrase job. A request's cancellation
 only stops that request; unrelated queued calls remain available. Do not add a password-fingerprint cache or retain passphrases, salts, derived
@@ -898,13 +888,13 @@ Translations live under `frontend/src/locales/`.
 Proof workflows load public artifacts at runtime:
 
 - Inputs: `.wasm`, `.zkey`, `.vkey.json`, and the shared `shielded/receive-link-keys.json` for receive presentations
-- Local location: `frontend/public/zk/` (served as `/zk/…` by the dev server); verification keys, the small receive-link key file and the Brotli copies of the proving files are committed, and `npm run zk:assets:fetch` installs the raw proving files from those copies
-- Builds: each committed `.br` copy that decodes to its pinned digest is served from the site's own `/zk` with `Content-Encoding: br` declared in `_headers`; the rest, and copies that arrive still encoded or stale, come from `<VITE_ZK_ASSET_BASE_URL>/<sha256>/<file name>.br`. Native fetch decompresses either before the loader checks the original manifest digests embedded at build time (`shared/zk/zkAssets.ts`); `.vkey.json` stays same-origin
-- Compression: `npm run zk:assets:compress` writes the adjacent `.br` copies at Brotli quality 5 for committing; `npm run zk:assets:publish` does the same and reports sizes before uploading
+- Local location: `frontend/public/zk/` (served as `/zk/…` by the dev server); verification keys and the small receive-link key file are committed; the proving files and their Brotli copies are not, and `npm run zk:assets:fetch` installs the raw proving files, decoding valid local copies first and downloading the rest from R2
+- Builds: proving files come from `<VITE_ZK_ASSET_BASE_URL>/<sha256>/<file name>.br`, which is every file for a build from a fresh checkout such as Cloudflare Pages; a local `.br` copy that decodes to its pinned digest is instead served from the site's own `/zk` with `Content-Encoding: br` declared in `_headers`, falling back to R2 if it arrives still encoded or stale. Native fetch decompresses either before the loader checks the original manifest digests embedded at build time (`shared/zk/zkAssets.ts`); `.vkey.json` stays same-origin
+- Compression: `npm run zk:assets:compress` writes the adjacent `.br` copies at Brotli quality 5 (they stay out of Git); `npm run zk:assets:publish` does the same and reports sizes before uploading
 - Circuit catalog: 2 identity/disclosure circuits plus 13 shielded circuits, 15 in total
 - Generation and verification details: see [zk-proofs.md](zk-proofs.md)
 
-If proof generation or verification fails in dev, first confirm the expected files exist in `public/zk/` (run `npm run zk:assets:fetch`). For a remote build, commit the refreshed `.br` copies and publish them before deployment. If the site's `/zk/*.br` responses lack `Content-Encoding: br`, every proving file is downloaded twice: once from the site and again from R2. On HTTP 404, run `npm run zk:assets:publish` for the current manifests. On a digest mismatch, check the served bytes and ensure the object has `Content-Encoding: br` and the original WASM or binary content type.
+If proof generation or verification fails in dev, first confirm the expected files exist in `public/zk/` (run `npm run zk:assets:fetch`). For a remote build, publish the refreshed files with `npm run zk:assets:publish` before deployment. If the site's `/zk/*.br` responses lack `Content-Encoding: br`, every proving file is downloaded twice: once from the site and again from R2. On HTTP 404, run `npm run zk:assets:publish` for the current manifests. On a digest mismatch, check the served bytes and ensure the object has `Content-Encoding: br` and the original WASM or binary content type.
 
 The payer loads one presentation's WASM and zkey, with uncompressed sizes of 13.56 MiB for receive operations
 or 13.69 MiB for Fund. The roughly 17 KiB linking key file is shared; its digest and
@@ -914,112 +904,22 @@ and 1,216 bytes for Fund, with eleven public signals and ciphertext counted sepa
 
 Brotli reduces network transfer; the prover receives the same decoded bytes and uses the same
 memory and constraints. The circuit manifests, contract verifiers and submitted proofs are unchanged.
-Business metadata continues to use its existing gzip format.
+The Story Archive uses gzip for public story records.
 
-## Encrypted Version Metadata
+## Relationship versions
 
-Person-version metadata uses an on-chain Archive ref. Add Version canonicalizes one JSON snapshot
-containing the current person, parent snapshots, `tag`, and private `biography`; computes
-the deterministic keyed `versionCommitment`; gzip-compresses and AES-GCM-encrypts the content into
-a randomized DFM1 envelope; then submits that envelope in the same transaction as the relation
-proof. `tag` and `biography` never appear as plaintext contract fields.
+Add Version derives identity material in the browser, checks the relationship hash for duplicates,
+generates the four-signal proof and reviews gas and fees. The transaction submits the proof,
+public signals and two parent version indices. A zero index leaves the parent version unspecified.
 
-The canonical plaintext has top-level keys in this fixed order:
-
-```json
-{
-  "schema": "deepfamily/person-version@1.0",
-  "person": { "fullName": "…", "personHash": "0x…" },
-  "parents": { "father": null, "mother": null },
-  "tag": "v1",
-  "biography": "private biography"
-}
-```
-
-The abbreviated identity objects above also contain the frozen gender/birth fields; non-null
-parents additionally contain their referenced `versionIndex`. The envelope's
-`contentCiphertext` is not readable JSON bytes: it is the AES-GCM ciphertext of
-`gzip(canonicalJsonBytes)`. Fresh file salt, DEK, and IV values normally make two envelopes for the
-same plaintext different. `versionCommitment`, by contrast, is derived from the pre-gzip canonical
-JSON digest and remains deterministic for the same identity secret and plaintext.
-
-Shared protocol primitives live in the browser/Node-neutral `@deepfamily/protocol-core` workspace.
-The frontend service boundary is `frontend/src/shared/metadata/`.
-
-The read path is deliberately staged:
-
-1. `DeepFamilyReader` supplies the version and `MetadataRef(pointer,payloadHash,payloadLength)`.
-2. Before asking for a passphrase or invoking a KDF, the client reads `eth_getCode(pointer)`, checks
-   exact `STOP || envelope` length/encoding, hashes the envelope, validates the DFM1 common prefix,
-   and rejects unsupported formats.
-3. Format 1 then receives strict selector/header validation, Argon2id/AES-GCM processing, strict
-   gzip and canonical JSON decoding, person/parent context checks, person-hash derivation, and
-   `versionCommitment` recomputation.
-4. Only the complete validated DTO may merge into `NodeData`.
-
-Format-1 AES-GCM AAD includes the chain ID, DeepFamily proxy, person hash, both parent hash/version
-references, `versionCommitment`, self identity suite, and the format selectors. Moving a valid
-envelope to a different context therefore fails authentication for a holder of the correct key;
-this does not create a contract-level global replay check.
-
-The unlock dialog opened from a person detail selects that version and lists that person first;
-selecting the whole person adds their other versions in the current family view. Page-level entry
-points allow explicit selection by person or version within the same view. The passphrase field
-stays in the dialog footer and unlocks only once the selection has passed preflight.
-Selection starts public Archive/header preflight automatically; one supplied passphrase is then tried
-sequentially against that selection. Per-version results remain visible while the user selects the
-next person. Each successful item is cached immediately; a failed item is not written.
-Unlocking existing metadata requires no passphrase-risk confirmation. Empty and whitespace-only
-inputs may be submitted directly. The raw value reaches protocol decoding, where the common
-identity/file rule removes only leading and trailing Unicode 17 White_Space; internal characters
-are preserved exactly, and whitespace-only inputs become the empty passphrase. Names use the same
-trim-only rule. Neither input undergoes NFC/NFKC, case/width mapping, or internal whitespace
-collapse. Independent asset-key credentials use the same text preparation, with a nonempty
-passphrase requirement for asset access.
-
-Both manual candidates and background attempts use the current root hash/version's projected family
-graph, honoring strict/union child rules, version deduplication, and trusted-source filters. The book
-also includes its displayed spouse versions. Other cached families and filtered-out versions are
-excluded; scrolling or collapsing a branch does not change this scope. Counts use the same scope.
-Switching roots cancels the old work, and removing a version from the view cancels its pending work
-and discards late results. Newly loaded descendants join the queue without restarting eligible work.
-
-After local cache hydration, locked versions in this view are also tried once with an empty passphrase
-in the background, with the inspected version and root first. The attempt key includes the scope and
-public envelope/context anchors. Authentication failure quietly leaves a version locked; read and
-validation errors remain distinguishable. Opening the unlock dialog without a selection keeps
-background attempts running. Selecting versions in the open dialog pauses background work for
-manual unlock; hidden tabs also pause it, and foreground crypto calls take priority. Clearing either
-metadata or all tree caches cancels and pauses automatic attempts for that scope for the remainder of this page session, including
-navigation/remounts. Cancellation/preemption may retry an incomplete attempt.
-
-"Remember unlocked data on this device" is selected by default. With this scope-specific preference
-enabled, subsequent unlocks persist as plaintext in IndexedDB (`metadataUnlockPersistence: "device"`),
-including decrypted display fields, `tag`, and `biography`. An explicit opt-out is remembered and
-keeps subsequent results in memory for the session (`"session"`). All snapshot write paths strip
-session-only private fields, including when another
-node is saved. Newly created confirmed versions use the same preference when no explicit mode is
-provided. After the submission is verified against Reader/Archive, the confirmed-version cache
-can complete missing public anchors on a tree placeholder. Defined anchors must still match; ref,
-React state and durable writes use the same reconciliation rule. Deferred state updates safely
-reject concurrent anchor changes instead of throwing during rendering. Clear revisions and storage
-scope changes invalidate queued plaintext writes. Older device caches remain readable. Cache scope includes chain ID, DeepFamily proxy,
-and protocol/cache generation. Refreshing the same scope can display remembered plaintext without
-another KDF. Users can clear local unlocked metadata, but this is best-effort and
-does not protect browser-profile backups or defend against same-origin XSS. Passphrases, identity
-salts, derived secrets, KEK/DEK, witnesses, and `contentDigest` are never part of `NodeData` or the
-cache.
-
-Private `biography` is distinct from the NFT supplement `story` and public on-chain DFS1 Story
-data. Any UI action that copies private text into an NFT story must require explicit confirmation
-that the destination is public. Attachment URIs and NFT token URIs are supported.
+Confirmation reads the relationship at the receipt block. The family tree reloads from
+relationship references. Public names and biographies come from NFTs. Minting and inheritance
+read the identity suite from the lineage index.
 
 ## Security
 
 - Passphrases and cryptographic working material must not be placed in React state/props or
   persistent storage. Pass them directly to a Worker/service and clear them as soon as possible.
-- Validated unlocked `NodeData` is plaintext in memory. Persist new unlocks only while remembering
-  them on this device is enabled (the default); filter session-only nodes at every durable write.
 - CSP is strict in preview/production: `frontend/src/shared/config/contentSecurityPolicy.ts` builds
   it and always enforces it, and CI fails on any violation `csp:scan` sees. The dev server only
   reports violations.
@@ -1032,7 +932,7 @@ that the destination is public. Attachment URIs and NFT token URIs are supported
 
 - From `frontend/`: `npm run csp:scan` builds into `.csp-scan/dist` with proving files on the
   preview origin, serves that build under the production headers, visits every route, and runs the crypto and ZK workers on the
-  golden vector (identity derivation, envelope unlock, a receive-code proof). CI fails on any
+  golden vector (identity derivation and a receive-code proof). CI fails on any
   violation or broken worker flow. It runs the Google Chrome installed on the machine and reads
   its options from the command line only, never from `.env` files, for example
   `CSP_SCAN_SKIP_BUILD=1 npm run csp:scan`:
@@ -1084,7 +984,7 @@ See [frontend-security.md](frontend-security.md) for the threat model, CSP guida
 
 ## Archive V1 reads and writes
 
-The frontend reads named BlobRef and StoryRecordRef fields and verifies complete segmented bytecode via `protocol-core` before decoding. Story content uses exact canonical DFS1 bytes; unknown schemas remain verified raw records. Metadata and Story submissions require successful full-call gas estimation and a 20% integer-ceiling buffer within network limits. The confirmation preview exposes bytes, segment count, gas and fees. See the [protocol release manifest](../protocol-release-manifest.json) for the frozen protocol rules.
+The frontend reads named BlobRef and StoryRecordRef fields and verifies complete segmented bytecode via `protocol-core` before decoding. Story content uses exact canonical DFS1 bytes; unknown schemas remain verified raw records. Story submissions require successful full-call gas estimation and a 20% integer-ceiling buffer within network limits. The confirmation preview exposes bytes, segment count, gas and fees. See the [protocol release manifest](../protocol-release-manifest.json) for the frozen protocol rules.
 
 Story records carry an optional user-entered title, encoded as a string in every DFS1 payload.
 The composer presents title, classification, content and attachment in that order. Titles are

@@ -10,8 +10,6 @@ import {
   loadPaperSpineTitleOverride,
   PAPER_GENEALOGY_STYLE,
   PaperGenealogyView,
-  MetadataUnlockControl,
-  useMetadataUnlockScope,
   savePaperAppearance,
   savePaperSpineTitleOverride,
   usePaperReadingView,
@@ -130,7 +128,6 @@ export default function GenealogyBookPage() {
   const { t } = useTranslation();
   const [familySettingsOpen, setFamilySettingsOpen] = useState(false);
   const [paperSettingsOpen, setPaperSettingsOpen] = useState(false);
-  const [metadataUnlockOpen, setMetadataUnlockOpen] = useState(false);
   const { style, setStyle } = usePersistedPaperStyle();
   const projection = useFamilyTreeProjection();
   const { getStoryData } = useTreeNodeAccess();
@@ -219,7 +216,6 @@ export default function GenealogyBookPage() {
     const hash = (rootHash || "").trim();
     return hash.length > 12 ? `${hash.slice(0, 6)}…${hash.slice(-4)}` : hash;
   }, [nodesData, rootHash, rootId]);
-  const { unlockedCount } = useMetadataUnlockScope({ includeSpouses: true });
   const defaultHallName = t("genealogyBook.ouHallName", "DeepFamily");
   const hallNameInputValue = appearance.hallName ?? defaultHallName;
 
@@ -331,8 +327,6 @@ export default function GenealogyBookPage() {
           peopleCount={progress?.created || 0}
           generationCount={progress?.depth || 0}
           loading={loading}
-          unlockedCount={unlockedCount}
-          onOpenUnlock={() => setMetadataUnlockOpen(true)}
           onRefresh={refresh}
           onClearCaches={clearAllCaches}
           configOpen={familySettingsOpen}
@@ -417,13 +411,6 @@ export default function GenealogyBookPage() {
           </div>
         </div>
       </div>
-      <MetadataUnlockControl
-        includeSpouses
-        open={metadataUnlockOpen}
-        target={null}
-        onOpenChange={setMetadataUnlockOpen}
-        showTrigger={false}
-      />
     </div>
   );
 }

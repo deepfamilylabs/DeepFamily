@@ -90,13 +90,7 @@ describe("person query hooks", () => {
 
     await act(async () => {
       deferred.resolve({
-        version: { versionCommitment: "0xcommitment" },
-        metadata: {
-          pointer: "0x00000000000000000000000000000000000000cc",
-          payloadHash: "0xpayload",
-          segmentCount: 1,
-          payloadLength: 512,
-        },
+        version: { fatherHash: "0xfather" },
         endorsementCount: 7,
         tokenId: "42",
       });
@@ -106,13 +100,7 @@ describe("person query hooks", () => {
     expect(result.current.data).toMatchObject({
       endorsementCount: 7,
       tokenId: "42",
-      version: { versionCommitment: "0xcommitment" },
-      metadata: {
-        pointer: "0x00000000000000000000000000000000000000cc",
-        payloadHash: "0xpayload",
-        segmentCount: 1,
-        payloadLength: 512,
-      },
+      version: { fatherHash: "0xfather" },
     });
     expect(result.current.error).toBeNull();
   });

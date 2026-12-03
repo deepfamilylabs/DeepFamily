@@ -2,7 +2,7 @@ import { useId } from "react";
 import type React from "react";
 import { ArchiveTransactionDetails } from "../ArchiveTransactionDetails";
 import { useFocusOnMount } from "../../../../shared/ui/useFocusOnMount";
-import type { ArchiveTransactionPreview } from "../../services/archiveTransaction";
+import type { ArchiveTransactionPreview, TransactionGasPreview } from "../../services/archiveTransaction";
 
 /**
  * The frozen wallet-bound package, reviewed in place inside the flow's own
@@ -21,7 +21,7 @@ export function TransactionPreviewPanel({
 }: {
   title: React.ReactNode;
   description: React.ReactNode;
-  preview: ArchiveTransactionPreview;
+  preview: ArchiveTransactionPreview | TransactionGasPreview;
 }) {
   const panelRef = useFocusOnMount<HTMLDivElement>();
   const titleId = useId();

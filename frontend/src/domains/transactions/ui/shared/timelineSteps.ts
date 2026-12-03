@@ -1,9 +1,7 @@
 /**
  * Which declared step each flow is on.
  *
- * Kept together and free of React so the two can be read — and tested — side by
- * side: minting and adding a version share a spine and differ by exactly one
- * step, and that claim is easy to break by accident.
+ * Kept together and free of React so the two can be read and tested independently.
  *
  * One rule matters more than the rest. Only a flow's own `confirming` status
  * may reach the final step, because that is set when the transaction is
@@ -35,7 +33,6 @@ export function mintTimelineStep(input: TimelineSignals): string | null {
 export const ADD_VERSION_TIMELINE_STEPS = [
   "identity",
   "proof",
-  "encrypt",
   "review",
   "confirm",
 ] as const;
@@ -43,7 +40,6 @@ export const ADD_VERSION_TIMELINE_STEPS = [
 export function addVersionTimelineStep(input: TimelineSignals): string | null {
   if (input.hasPreview) return "review";
   if (input.status === "confirming") return "confirm";
-  if (input.proofStep === "encrypting") return "encrypt";
   if (input.proofStep === "generating" || input.proofStep === "verifying") return "proof";
   if (input.proofStep === "authorizing" || input.proofStep === "preparing") return "identity";
   // Includes the "handoff" step, which names the moment the submit hook passes

@@ -467,6 +467,11 @@ async function checkIdentitySuiteUpgrade({ env, baseline, address, reader, rootH
   await existingPerson.getByTitle(otherHash, { exact: true }).waitFor();
   await selectProtocol(existingPerson, 1, "Add to the existing person record");
   await existingPerson.getByTitle(registration.personHash, { exact: true }).waitFor();
+  const existingFatherButton = existing.getByRole("button", { name: /Father Information/ });
+  await click(existingFatherButton);
+  await fillIdentity(existingFatherButton.locator(".."), {
+    ...child, gender: 1, fullName: "Browser Acceptance Alternate Father",
+  });
   await addVersion(existing, "returning-person-selects-original-suite-1-record", family);
   assert.equal(await deployed.deepFamily.personVersionsCount(registration.personHash), 3n);
   assert.equal((await deployed.lineageIndex.versionParents(registration.personHash, 3)).identitySuiteId, 1n);
@@ -655,7 +660,6 @@ async function checkMintSuiteUpgrade({
 
 async function addVersion(page, label, family) {
   const dialog = page.getByRole("dialog");
-  await dialog.locator('textarea[name="biography"]').fill(label);
   for (const checkbox of await dialog.getByRole("checkbox").all()) await checkbox.check();
   const before = report.transactions.length;
   await click(dialog.getByRole("button", { name: "Add Version", exact: true }));
@@ -803,14 +807,17 @@ try {
   const dialog = createPage.getByRole("dialog");
   assert.equal(await dialog.getByText(/^Identity protocol \d/).count(), 0, "The suite-1 form has no protocol selectors");
   await fillIdentity(dialog.getByRole("region", { name: "Person Information" }), created);
-  await dialog
-    .locator('textarea[name="biography"]')
-    .fill("Synthetic browser acceptance biography.");
+  assert.equal(await dialog.locator('textarea[name="biography"], input[name="tag"]').count(), 0);
   for (const checkbox of await dialog.getByRole("checkbox").all()) await checkbox.check();
   let before = report.transactions.length;
   await click(dialog.getByRole("button", { name: "Add Version", exact: true }));
   await click(dialog.getByRole("button", { name: "Continue to Wallet", exact: true }));
-  await confirmed(createPage, "add-version", before, await deployed.deepFamily.getAddress());
+  const added = await confirmed(createPage, "add-version", before, await deployed.deepFamily.getAddress());
+  const addedTx = await connection.ethers.provider.getTransaction(added.hash);
+  const addedCall = deployed.deepFamily.interface.parseTransaction({ data: addedTx.data });
+  assert.equal(addedCall.name, "addPersonVersion");
+  assert.equal(addedCall.args.length, 4);
+  assert.equal(addedCall.args.publicSignals.length, 4);
   await createPage
     .getByRole("heading", { name: "Version Added Successfully", exact: true })
     .waitFor();
@@ -823,9 +830,9 @@ try {
       JSON.stringify({ ...config, rootHash: hash, rootVersionIndex: 1 }),
     );
   }, addedHash);
-  await createPage.goto(`${baseUrl}/people?person=${addedHash}`, { waitUntil: "domcontentloaded" });
+  await createPage.goto(`${baseUrl}/family`, { waitUntil: "domcontentloaded" });
   await createPage.reload({ waitUntil: "domcontentloaded" });
-  await createPage.getByText(created.fullName, { exact: true }).first().waitFor();
+  await createPage.getByText(addedHash.slice(0, 6) + "…", { exact: true }).first().waitFor();
   await capture(createPage, "version-after-reload");
   report.checks.push({
     label: "version-visible-after-reload",

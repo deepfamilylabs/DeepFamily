@@ -98,13 +98,6 @@ import {
 } from "../domains/inheritance/services/shieldedFundingPreparation";
 import { prepareShieldedClaim } from "../domains/inheritance/services/shieldedClaimPreparation";
 import {
-  PUBLIC_TREE_RECIPIENT_MESSAGE,
-  findPublicTreeIdentityEvidence,
-  findRebuiltPublicTreeIdentityEvidence,
-  PUBLIC_TREE_METADATA_UNAVAILABLE_CODE,
-  PUBLIC_TREE_METADATA_UNAVAILABLE_MESSAGE,
-} from "../domains/inheritance/services/shieldedPublicTreeIdentity";
-import {
   prepareShieldedPrivateTransfer,
   prepareShieldedUnshield,
 } from "../domains/inheritance/services/shieldedTransferExitPreparation";
@@ -1342,28 +1335,12 @@ export class ShieldedAssetSession {
         ),
         SHIELDED_PERIODS_BEYOND_TIME_LIMIT_MESSAGE,
       );
-      if (mode === 0) {
-        // Public and identity-credential budgets derive their owner from the identity secret,
-        // which anyone can rebuild for a public-tree record. Refuse before any consolidation.
-        const metadataQuery = {
-          family: env.family,
-          chainId: scope.chainId,
-          personHash,
-        };
-        const publicTree = chain
-          ? await findPublicTreeIdentityEvidence({ ...metadataQuery, blockTag: lineage.blockNumber })
-          : await findRebuiltPublicTreeIdentityEvidence({ ...metadataQuery, lineageIndex: env.lineageIndex, lineage });
-        current();
-        requireValue(!publicTree, PUBLIC_TREE_RECIPIENT_MESSAGE);
-      }
       const common = {
         pool: env.pool,
         wallet,
         keyMaterial: keys,
         donorCommitment: 0n,
         recipient: verified,
-        budgetKind: kind,
-        publicRecipientPersonHash: personHash,
         lineageIndex: env.lineageIndex,
         lineage,
         budgetPeriods: periods,
@@ -1828,8 +1805,6 @@ export function shieldedAssetErrorMessage(
 ): string {
   if (error instanceof AssetSessionError) return error.message;
   if (error instanceof ShieldedProofConfigurationError) return SHIELDED_PROOF_CONFIGURATION_ERROR_MESSAGE;
-  if (error instanceof ProtocolError && error.code === PUBLIC_TREE_METADATA_UNAVAILABLE_CODE)
-    return PUBLIC_TREE_METADATA_UNAVAILABLE_MESSAGE;
   return method === "receiveCode"
     ? "Receive code generation failed. Check the network and proving files, then try again."
     : "Asset operation could not be completed. Please try again.";

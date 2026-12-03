@@ -7,7 +7,6 @@ import PeoplePage from "./PeoplePage";
 import { makeNodeId, type NodeData } from "../shared/model";
 
 const mocks = vi.hoisted(() => ({
-  unlockedCount: 0,
   nodesData: {} as Record<string, NodeData>,
   graphNodeIds: [] as string[],
   graphNodeDepths: {} as Record<string, number>,
@@ -43,8 +42,15 @@ vi.mock("../app/context", () => ({
   }),
 }));
 
+vi.mock("../domains/config", () => ({
+  useConfig: () => ({ rootHash: "", rootVersionIndex: 1 }),
+}));
+
+vi.mock("./family/FamilySettingsDrawer", () => ({
+  FamilySettingsDrawer: () => null,
+}));
+
 vi.mock("../domains/tree", () => ({
-  useMetadataUnlockScope: () => ({ unlockedCount: mocks.unlockedCount }),
   useTreeGraphData: () => ({
     rootId: mocks.graphNodeIds[0] ?? null,
     rootExists: mocks.graphNodeIds.length > 0,
@@ -75,17 +81,11 @@ vi.mock("../domains/tree", () => ({
     bumpEndorsementCount: vi.fn(),
     invalidateByTx: vi.fn(),
   }),
-  MetadataUnlockControl: () => <div data-testid="metadata-unlock-control" />,
 }));
 
-vi.mock("../domains/config", () => ({
-  useConfig: () => ({ rootHash: "", rootVersionIndex: 1 }),
-  FamilyTreeConfigForm: () => <div data-testid="family-tree-config-form" />,
-}));
-
-vi.mock("../domains/person", () => ({
-  EndorseCompactModal: () => null,
-  PersonStoryCard: ({ person, onOpen }: any) => (
+vi.mock("../domains/person", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../domains/person")>()),
+  PersonStoryCard: ({ person, onOpen }: { person: NodeData; onOpen: (person: NodeData) => void }) => (
     <button data-testid={`person-card-${person.tokenId}`} onClick={() => onOpen(person)}>
       {person.fullName}
     </button>
@@ -99,7 +99,8 @@ vi.mock("../domains/person", () => ({
     ) : null,
 }));
 
-vi.mock("../shared/ui", () => ({
+vi.mock("../shared/ui", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../shared/ui")>()),
   PageContainer: ({ children }: any) => <div>{children}</div>,
   EmptyState: ({ title, description, action }: any) => (
     <div>
@@ -156,7 +157,6 @@ function renderPeoplePage(initialEntry = "/people") {
 
 describe("PeoplePage", () => {
   beforeEach(() => {
-    mocks.unlockedCount = 0;
     const ada = makePerson({
       personHash: "0xada",
       tokenId: "7",
@@ -202,12 +202,6 @@ describe("PeoplePage", () => {
         unobserve: vi.fn(),
       })),
     });
-  });
-
-  it("uses the current projection's unlocked count in the family bar", () => {
-    mocks.unlockedCount = 2;
-    renderPeoplePage();
-    expect(screen.getByTitle("Unlock versions").textContent).toBe("2");
   });
 
   afterEach(() => {

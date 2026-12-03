@@ -154,11 +154,6 @@
               "type": "uint256"
             },
             {
-              "internalType": "uint256",
-              "name": "versionCommitment",
-              "type": "uint256"
-            },
-            {
               "internalType": "address",
               "name": "addedBy",
               "type": "address"
@@ -171,33 +166,6 @@
           ],
           "internalType": "struct DeepFamily.PersonVersion",
           "name": "version",
-          "type": "tuple"
-        },
-        {
-          "components": [
-            {
-              "internalType": "bytes32",
-              "name": "payloadHash",
-              "type": "bytes32"
-            },
-            {
-              "internalType": "address",
-              "name": "pointer",
-              "type": "address"
-            },
-            {
-              "internalType": "uint64",
-              "name": "payloadLength",
-              "type": "uint64"
-            },
-            {
-              "internalType": "uint32",
-              "name": "segmentCount",
-              "type": "uint32"
-            }
-          ],
-          "internalType": "struct IDeepFamilyArchive.BlobRef",
-          "name": "metadata",
           "type": "tuple"
         },
         {
@@ -462,11 +430,6 @@
               "type": "uint256"
             },
             {
-              "internalType": "uint256",
-              "name": "versionCommitment",
-              "type": "uint256"
-            },
-            {
               "internalType": "address",
               "name": "addedBy",
               "type": "address"
@@ -482,33 +445,6 @@
           "type": "tuple"
         },
         {
-          "components": [
-            {
-              "internalType": "bytes32",
-              "name": "payloadHash",
-              "type": "bytes32"
-            },
-            {
-              "internalType": "address",
-              "name": "pointer",
-              "type": "address"
-            },
-            {
-              "internalType": "uint64",
-              "name": "payloadLength",
-              "type": "uint64"
-            },
-            {
-              "internalType": "uint32",
-              "name": "segmentCount",
-              "type": "uint32"
-            }
-          ],
-          "internalType": "struct IDeepFamilyArchive.BlobRef",
-          "name": "metadata",
-          "type": "tuple"
-        },
-        {
           "internalType": "uint256",
           "name": "endorsementCount",
           "type": "uint256"
@@ -517,52 +453,6 @@
           "internalType": "uint256",
           "name": "tokenId",
           "type": "uint256"
-        }
-      ],
-      "stateMutability": "view",
-      "type": "function"
-    },
-    {
-      "inputs": [
-        {
-          "internalType": "bytes32",
-          "name": "personHash",
-          "type": "bytes32"
-        },
-        {
-          "internalType": "uint256",
-          "name": "versionIndex",
-          "type": "uint256"
-        }
-      ],
-      "name": "getVersionMetadataRef",
-      "outputs": [
-        {
-          "components": [
-            {
-              "internalType": "bytes32",
-              "name": "payloadHash",
-              "type": "bytes32"
-            },
-            {
-              "internalType": "address",
-              "name": "pointer",
-              "type": "address"
-            },
-            {
-              "internalType": "uint64",
-              "name": "payloadLength",
-              "type": "uint64"
-            },
-            {
-              "internalType": "uint32",
-              "name": "segmentCount",
-              "type": "uint32"
-            }
-          ],
-          "internalType": "struct IDeepFamilyArchive.BlobRef",
-          "name": "metadata",
-          "type": "tuple"
         }
       ],
       "stateMutability": "view",
@@ -701,11 +591,6 @@
             {
               "internalType": "uint256",
               "name": "motherVersionIndex",
-              "type": "uint256"
-            },
-            {
-              "internalType": "uint256",
-              "name": "versionCommitment",
               "type": "uint256"
             },
             {

@@ -4,12 +4,14 @@
  * Write operations should go through feature-local transaction hooks and
  * transaction services.
  */
+import { assertIdentitySuiteSupported } from "@deepfamily/protocol-core";
 import { useMemo } from "react";
 import { useConfig } from "../../config";
 import { useWallet } from "../../wallet";
 import {
   createDeepFamilyContract,
   createDeepFamilyReaderContract,
+  createLineageIndexContract,
 } from "../../../shared/clients/contractFactory";
 import { getReadonlyProvider } from "../../../shared/clients/providerRegistry";
 
@@ -62,12 +64,15 @@ export function useContractClient() {
     };
   }, [readContract]);
 
-  const getMetadataCode = useMemo(() => {
-    if (!readonlyProvider) return null;
-    return async (pointer: string, blockTag: string | number) => {
-      return await readonlyProvider.getCode(pointer, blockTag);
+  const getVersionIdentitySuite = useMemo(() => {
+    if (!readDeepFamilyContract || !readonlyProvider) return null;
+    return async (personHash: string, versionIndex: number) => {
+      const indexAddress = await readDeepFamilyContract.lineageIndex();
+      const index = createLineageIndexContract(indexAddress, readonlyProvider);
+      const parents = await index.versionParents(personHash, versionIndex);
+      return assertIdentitySuiteSupported(Number(parents.identitySuiteId));
     };
-  }, [readonlyProvider]);
+  }, [readDeepFamilyContract, readonlyProvider]);
 
   return {
     contract,
@@ -76,6 +81,6 @@ export function useContractClient() {
     isContractReady,
     getVersionDetails,
     getNFTDetails,
-    getMetadataCode,
+    getVersionIdentitySuite,
   };
 }

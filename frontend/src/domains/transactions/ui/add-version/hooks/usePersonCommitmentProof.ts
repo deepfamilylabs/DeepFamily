@@ -10,8 +10,6 @@ interface GeneratePersonCommitmentProofArgs {
   fatherData: PersonData | null;
   motherData: PersonData | null;
   submitterAddress: string;
-  contentDigestLo: string | bigint;
-  contentDigestHi: string | bigint;
 }
 
 /** Where the add-version work is, as a step the timeline can place. */
@@ -21,7 +19,6 @@ export type AddVersionProofStep =
   | "preparing"
   | "generating"
   | "verifying"
-  | "encrypting"
   /** The frozen package has been handed to the flow; not yet on chain. */
   | "handoff";
 
@@ -49,8 +46,6 @@ export function usePersonCommitmentProof(t: AddVersionT) {
       fatherData,
       motherData,
       submitterAddress,
-      contentDigestLo,
-      contentDigestHi,
     }: GeneratePersonCommitmentProofArgs) => {
       const generation = ++generationRef.current;
       const assertCurrent = () => {
@@ -73,8 +68,6 @@ export function usePersonCommitmentProof(t: AddVersionT) {
           selfSuiteId: personData.identitySuiteId ?? DEFAULT_IDENTITY_SUITE_ID,
           fatherSuiteId: fatherData ? fatherData.identitySuiteId ?? DEFAULT_IDENTITY_SUITE_ID : 0,
           motherSuiteId: motherData ? motherData.identitySuiteId ?? DEFAULT_IDENTITY_SUITE_ID : 0,
-          contentDigestLo,
-          contentDigestHi,
         },
         { timeoutMs: 240_000 },
       );

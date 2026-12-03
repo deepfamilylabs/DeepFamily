@@ -1,4 +1,3 @@
-import { archivedIdentitySuite, lineageReaderAt } from "./lineageIdentitySuite";
 import {
   SNARK_SCALAR_FIELD,
   buildLineageMerkleProofFromPath,
@@ -138,7 +137,6 @@ export async function loadTargetedLineageSnapshot(
   if (blockNumber > head) fail("Lineage snapshot is ahead of the chain");
   const anchor = await provider.getBlock(blockNumber);
   if (!anchor?.hash) fail("Lineage snapshot block is unavailable");
-  lineageIndex = await lineageReaderAt(lineageIndex, blockNumber);
   const overrides = { blockTag: blockNumber };
   const recordLimit = boundedInteger(request.limits?.records ?? 2000, 100_000, "record limit", 1);
   if (
@@ -272,6 +270,7 @@ export async function loadTargetedLineageSnapshot(
       parentHash(mother) !== lower(record.motherHash)
     )
       fail("Indexed parent openings do not match the family version");
+    const identitySuiteId = boundedInteger(parentOpening.identitySuiteId, 0xffffffff, "identity suite", 1);
     const digest = computeLineageParentsDigest({
       fatherIdentityCommitment: father,
       motherIdentityCommitment: mother,
@@ -282,10 +281,7 @@ export async function loadTargetedLineageSnapshot(
       personHash: key,
       versionIndex,
       identityCommitment: identity,
-      identitySuiteId:
-        parentOpening.identitySuiteId === undefined
-          ? await archivedIdentitySuite(deepFamily, key, versionIndex, blockNumber)
-          : boundedInteger(parentOpening.identitySuiteId, 0xffffffff, "identity suite", 1),
+      identitySuiteId,
       fatherIdentityCommitment: father,
       motherIdentityCommitment: mother,
     };

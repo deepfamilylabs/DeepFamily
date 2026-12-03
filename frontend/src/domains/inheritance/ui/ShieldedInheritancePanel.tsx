@@ -3142,7 +3142,7 @@ export function ShieldedInheritancePanel({
     </section>
   );
 
-  const publicSyncItems = (["authorization", "lineage", "metadata"] as const)
+  const publicSyncItems = (["authorization", "lineage"] as const)
     .map((domain) => publicSyncProgress[domain])
     .filter((item): item is PublicStateSyncProgress => !!item);
   const publicSyncPauseDisabled = submissionPending || !!executingReview || session.isWalletRequestPending() ||

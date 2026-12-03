@@ -1,18 +1,19 @@
 import { ethers } from "ethers";
 import { useTranslation } from "react-i18next";
-import type { ArchiveTransactionPreview } from "../services/archiveTransaction";
+import type { ArchiveTransactionPreview, TransactionGasPreview } from "../services/archiveTransaction";
 
-export function ArchiveTransactionDetails({ preview }: { preview: ArchiveTransactionPreview }) {
+export function ArchiveTransactionDetails({ preview }: { preview: ArchiveTransactionPreview | TransactionGasPreview }) {
   const { t } = useTranslation();
+  const archive = "payloadBytes" in preview ? preview : null;
   return (
     <div className="space-y-3 text-sm">
       <dl className="grid grid-cols-2 gap-2">
-        {preview.payloadBytes > 0 && (
+        {archive && archive.payloadBytes > 0 && (
           <>
             <dt>{t("archive.payloadBytes", "Canonical payload bytes")}</dt>
-            <dd>{preview.payloadBytes.toLocaleString()}</dd>
+            <dd>{archive.payloadBytes.toLocaleString()}</dd>
             <dt>{t("archive.segments", "Storage segments")}</dt>
-            <dd>{preview.segmentCount}</dd>
+            <dd>{archive.segmentCount}</dd>
           </>
         )}
         <dt>{t("archive.estimatedGas", "RPC estimated gas")}</dt>
@@ -28,7 +29,7 @@ export function ArchiveTransactionDetails({ preview }: { preview: ArchiveTransac
           {ethers.formatEther(preview.maximumFee)} {preview.nativeSymbol}
         </dd>
       </dl>
-      {preview.segmentCount > 1 && (
+      {archive && archive.segmentCount > 1 && (
         <p className="text-amber-700">
           {t(
             "archive.segmentCost",
@@ -42,12 +43,12 @@ export function ArchiveTransactionDetails({ preview }: { preview: ArchiveTransac
           "Network fees can change before your wallet submits the transaction.",
         )}
       </p>
-      {preview.payloadBytes > 0 && (
+      {archive && archive.payloadBytes > 0 && (
         <details>
           <summary>{t("archive.exactBytes", "View exact payload bytes and hash")}</summary>
-          <p className="break-all font-mono text-xs">{preview.payloadHash}</p>
+          <p className="break-all font-mono text-xs">{archive.payloadHash}</p>
           <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-all text-xs">
-            {preview.canonicalPayload}
+            {archive.canonicalPayload}
           </pre>
         </details>
       )}

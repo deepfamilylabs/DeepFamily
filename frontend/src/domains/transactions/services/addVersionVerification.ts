@@ -19,9 +19,9 @@ export async function assertNewPersonVersion(input: {
 }
 
 function duplicateVersionError(): Error {
-  return Object.assign(new Error("DuplicateVersionCommitment"), {
-    reason: "DuplicateVersionCommitment",
-    __dfDecodedReason: "DuplicateVersionCommitment",
+  return Object.assign(new Error("DuplicateVersion"), {
+    reason: "DuplicateVersion",
+    __dfDecodedReason: "DuplicateVersion",
   });
 }
 
@@ -36,31 +36,21 @@ export async function verifyConfirmedVersion(input: {
   expectedFatherVersionIndex: number;
   expectedMotherVersionIndex: number;
   expectedSubmitter: string;
-  expectedVersionCommitment: bigint;
-  expectedMetadataPointer: string;
-  expectedPayloadHash: string;
-  expectedPayloadLength: number;
 }) {
-  const deepFamily = createDeepFamilyContract(input.contractAddress, input.runner);
   const reader = createDeepFamilyReaderContract(input.readerAddress, input.runner);
-  const [configuredArchive, readerDeepFamily, readerArchive, rawDetails] = await readConfirmedDetails(
+  const at = { blockTag: input.result.blockNumber };
+  const [readerDeepFamily, rawDetails] = await readConfirmedDetails(
     input.result.transactionHash,
     () => Promise.all([
-      deepFamily.archive(),
-      reader.DEEP_FAMILY(),
-      reader.ARCHIVE(),
-      reader.getVersionDetails(input.result.hash, input.result.index),
+      reader.DEEP_FAMILY(at),
+      reader.getVersionDetails(input.result.hash, input.result.index, at),
     ]),
   );
-  if (
-    !sameHex(configuredArchive, readerArchive) ||
-    !sameHex(readerDeepFamily, input.contractAddress)
-  ) {
-    throw new Error("Reader and DeepFamily metadata archive binding mismatch after confirmation");
+  if (!sameHex(readerDeepFamily, input.contractAddress)) {
+    throw new Error("Reader and DeepFamily binding mismatch after confirmation");
   }
   const details = parseVersionDetailsResult(rawDetails);
   const version = details.version;
-  const metadata = details.metadata;
   const sameUnsignedInteger = (
     actual: string | number | undefined,
     expected: string | number | bigint,
@@ -71,10 +61,6 @@ export async function verifyConfirmedVersion(input: {
       return false;
     }
   };
-  const pointerIsValid =
-    typeof metadata.pointer === "string" &&
-    ethers.isAddress(metadata.pointer) &&
-    !sameHex(metadata.pointer, ethers.ZeroAddress);
   const versionMatches =
     sameHex(version.personHash, input.expectedPersonHash) &&
     sameUnsignedInteger(version.versionIndex, input.result.index) &&
@@ -82,19 +68,8 @@ export async function verifyConfirmedVersion(input: {
     sameHex(version.motherHash, input.expectedMotherHash) &&
     sameUnsignedInteger(version.fatherVersionIndex, input.expectedFatherVersionIndex) &&
     sameUnsignedInteger(version.motherVersionIndex, input.expectedMotherVersionIndex) &&
-    sameHex(version.addedBy, input.expectedSubmitter) &&
-    sameUnsignedInteger(version.versionCommitment, input.expectedVersionCommitment);
-  const metadataMatches =
-    pointerIsValid &&
-    sameHex(metadata.pointer, input.expectedMetadataPointer) &&
-    sameHex(metadata.payloadHash, input.expectedPayloadHash) &&
-    metadata.payloadLength === input.expectedPayloadLength &&
-    metadata.segmentCount === Math.ceil(input.expectedPayloadLength / 16_384);
-  if (!versionMatches || !metadataMatches) {
-    throw new Error(
-      "Confirmed Reader version or Archive reference does not match the prepared submission",
-    );
-  }
+    sameHex(version.addedBy, input.expectedSubmitter);
+  if (!versionMatches) throw new Error("Confirmed Reader version does not match the prepared submission");
   return details;
 }
 

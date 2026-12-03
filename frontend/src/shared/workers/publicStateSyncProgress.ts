@@ -1,5 +1,5 @@
 export type PublicStateSyncProgress = {
-  domain: "authorization" | "lineage" | "metadata";
+  domain: "authorization" | "lineage";
   phase: "download" | "verify" | "catchup" | "complete";
   completed: number;
   total: number;
@@ -30,7 +30,7 @@ export function isPublicStateSyncProgress(value: unknown): value is PublicStateS
   if (!value || typeof value !== "object") return false;
   const item = value as PublicStateSyncProgress;
   return (
-    (item.domain === "authorization" || item.domain === "lineage" || item.domain === "metadata") &&
+    (item.domain === "authorization" || item.domain === "lineage") &&
     ["download", "verify", "catchup", "complete"].includes(item.phase) &&
     Number.isSafeInteger(item.completed) &&
     Number.isSafeInteger(item.total) &&

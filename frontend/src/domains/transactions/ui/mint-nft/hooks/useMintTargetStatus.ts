@@ -1,17 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { UnsupportedProtocolError } from "@deepfamily/protocol-core";
 import { sanitizeErrorForLogging } from "../../../../../shared/lib/errors";
-import {
-  readMintTargetEnvelopeHeader,
-  type MintMetadataCodeReader,
-} from "../../../services/mintNftService";
-
 interface UseMintTargetStatusArgs {
   isOpen: boolean;
   address?: string | null;
   contract?: any;
   getVersionDetails?: (personHash: string, versionIndex: number) => Promise<any>;
-  getMetadataCode?: MintMetadataCodeReader;
+  getVersionIdentitySuite?: (personHash: string, versionIndex: number) => Promise<number>;
   targetPersonHash: string;
   targetVersionIndex: number;
   hasValidTarget: boolean;
@@ -23,7 +18,7 @@ const defaultTargetStatus = {
   isAlreadyMinted: false,
   isCheckingStatus: false,
   selfSuiteId: null as number | null,
-  envelopeHeaderError: null as "unverified" | "unsupportedSuite" | null,
+  identitySuiteError: null as "unverified" | "unsupportedSuite" | null,
 };
 
 export function useMintTargetStatus({
@@ -31,7 +26,7 @@ export function useMintTargetStatus({
   address,
   contract,
   getVersionDetails,
-  getMetadataCode,
+  getVersionIdentitySuite,
   targetPersonHash,
   targetVersionIndex,
   hasValidTarget,
@@ -60,7 +55,7 @@ export function useMintTargetStatus({
       if (
         !address ||
         !getVersionDetails ||
-        !getMetadataCode ||
+        !getVersionIdentitySuite ||
         !targetPersonHash ||
         !targetVersionIndex ||
         !contract
@@ -69,20 +64,18 @@ export function useMintTargetStatus({
           setStatus({
             ...defaultTargetStatus,
             targetKey,
-            envelopeHeaderError: "unverified",
+            identitySuiteError: "unverified",
           });
         }
         return;
       }
 
       try {
-        const { selfSuiteId, versionDetails: details } = await readMintTargetEnvelopeHeader({
-          personHash: targetPersonHash,
-          versionIndex: targetVersionIndex,
-          getVersionDetails,
-          getCode: getMetadataCode,
-        });
-        const endorsedIdx = await contract.endorsedVersionIndex(targetPersonHash, address);
+        const [selfSuiteId, details, endorsedIdx] = await Promise.all([
+          getVersionIdentitySuite(targetPersonHash, targetVersionIndex),
+          getVersionDetails(targetPersonHash, targetVersionIndex),
+          contract.endorsedVersionIndex(targetPersonHash, address),
+        ]);
         if (cancelled) return;
 
         setStatus({
@@ -91,7 +84,7 @@ export function useMintTargetStatus({
           isAlreadyMinted: Number(details?.tokenId ?? 0) > 0,
           isCheckingStatus: false,
           selfSuiteId,
-          envelopeHeaderError: null,
+          identitySuiteError: null,
         });
       } catch (error) {
         console.error("Failed to check status:", sanitizeErrorForLogging(error));
@@ -102,7 +95,7 @@ export function useMintTargetStatus({
             isAlreadyMinted: false,
             isCheckingStatus: false,
             selfSuiteId: null,
-            envelopeHeaderError: error instanceof UnsupportedProtocolError && error.code === "UNSUPPORTED_IDENTITY_SUITE"
+            identitySuiteError: error instanceof UnsupportedProtocolError && error.code === "UNSUPPORTED_IDENTITY_SUITE"
               ? "unsupportedSuite"
               : "unverified",
           });
@@ -118,7 +111,7 @@ export function useMintTargetStatus({
     address,
     contract,
     getVersionDetails,
-    getMetadataCode,
+    getVersionIdentitySuite,
     hasValidTarget,
     isOpen,
     reset,

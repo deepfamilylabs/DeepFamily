@@ -241,8 +241,6 @@ describe("ZK worker lifecycle", () => {
 
   it("only performs an idle cleanup when no proof call is pending and recreates after termination", async () => {
     const witnessSentinel = 918273645546372819n;
-    const digestLoSentinel = "717273747576777879";
-    const digestHiSentinel = "818283848586878889";
     const firstCall = zkWorkerCall(
       "generatePersonRelationProof",
       {
@@ -262,8 +260,6 @@ describe("ZK worker lifecycle", () => {
         selfSuiteId: 1,
         fatherSuiteId: 0,
         motherSuiteId: 0,
-        contentDigestLo: digestLoSentinel,
-        contentDigestHi: digestHiSentinel,
       },
       { timeoutMs: 0 },
     );
@@ -276,14 +272,10 @@ describe("ZK worker lifecycle", () => {
     });
     const bufferedMessages = JSON.stringify(firstWorker.messages);
     expect(bufferedMessages).not.toContain(witnessSentinel.toString());
-    expect(bufferedMessages).not.toContain(digestLoSentinel);
-    expect(bufferedMessages).not.toContain(digestHiSentinel);
     expect(firstWorker.deliveredMessages[0]).toMatchObject({
       method: "generatePersonRelationProof",
       params: {
         person: { derivedSecretField: witnessSentinel },
-        contentDigestLo: digestLoSentinel,
-        contentDigestHi: digestHiSentinel,
       },
     });
     expect(firstWorker.deliveredMessages[0].params).not.toHaveProperty("rawPassphrase");

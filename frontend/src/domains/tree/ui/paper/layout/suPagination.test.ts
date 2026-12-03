@@ -5,7 +5,6 @@ import {
   type PaperPerson,
   type TranslateFn,
 } from "../paperData";
-import { withValidatedPaperMetadata } from "../paperTestMetadata";
 import {
   buildSuPaperBook,
   getSuFullRecordText,
@@ -183,7 +182,7 @@ function makeGenerations(
 ) {
   return buildPaperGenerationsBase({
     graph,
-    nodesData: withValidatedPaperMetadata(nodesData),
+    nodesData: nodesData,
     t: translate,
   });
 }
@@ -217,6 +216,7 @@ describe("buildSuPaperBook", () => {
         id: branch.first.id,
         personHash: branch.first.personHash,
         versionIndex: 1,
+        tokenId: "1",
         fullName: "曹昂",
       },
     });
@@ -344,8 +344,7 @@ describe("buildSuPaperBook", () => {
         versionIndex: 1,
         fullName: "曹长文",
         gender: 1,
-        metadataUnlockValidated: true,
-        biography: story,
+        nftPublicStory: story,
       },
     };
     const generations = makeGenerations(wide.graph, nodesData);

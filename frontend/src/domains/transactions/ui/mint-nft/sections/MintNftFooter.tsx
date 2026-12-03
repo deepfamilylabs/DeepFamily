@@ -15,7 +15,7 @@ export interface MintNftFooterProps {
   allConsentsChecked: boolean;
   hasPersonInfo: boolean;
   hasValidTarget: boolean;
-  hasVerifiedTargetEnvelope: boolean;
+  hasVerifiedTargetSuite: boolean;
   transactionPreview: ArchiveTransactionPreview | null;
   onTransactionPreviewDecision: (approved: boolean) => void;
   onClose: () => void;
@@ -34,7 +34,7 @@ export function MintNftFooter({
   allConsentsChecked,
   hasPersonInfo,
   hasValidTarget,
-  hasVerifiedTargetEnvelope,
+  hasVerifiedTargetSuite,
   transactionPreview,
   onTransactionPreviewDecision,
   onClose,
@@ -87,7 +87,7 @@ export function MintNftFooter({
               {t("common.cancel", "Cancel")}
             </TransactionButton>
             <>
-              {hasValidTarget && !isEndorsed && (isCheckingStatus || hasVerifiedTargetEnvelope) ? (
+              {hasValidTarget && !isEndorsed && (isCheckingStatus || hasVerifiedTargetSuite) ? (
                 <TransactionButton
                   variant="info"
                   onClick={onShowEndorseConfirm}
@@ -106,7 +106,7 @@ export function MintNftFooter({
                     !allConsentsChecked ||
                     !hasPersonInfo ||
                     !hasValidTarget ||
-                    !hasVerifiedTargetEnvelope
+                    !hasVerifiedTargetSuite
                   }
                   className="flex-[1.5]"
                 >

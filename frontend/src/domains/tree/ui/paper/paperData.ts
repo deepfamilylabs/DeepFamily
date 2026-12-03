@@ -2,7 +2,6 @@ import type { NodeData, NodeId } from "../../../../shared/model";
 import {
   birthDateString,
   deathDateString,
-  isMetadataUnlockUsable,
   sortNodeIdsByBirthOrder,
 } from "../../../../shared/model";
 import type { TreeGraphData } from "../../selectors";
@@ -166,13 +165,11 @@ function buildDetailLines(params: {
   const birth = ui.birthDateText || birthDateString(nodeData);
   const death = deathDateString(nodeData);
   const birthPlace = ui.birthPlace || nodeData?.birthPlace;
-  const tag = isMetadataUnlockUsable(nodeData) ? ui.tagText || nodeData?.tag : undefined;
   const childrenLabel = tFallback(t, "genealogyBook.fields.children", "Children");
   const childSeparator = /[\u3400-\u9fff]/u.test(childrenLabel) ? "、" : ", ";
 
   return compactUnique([
     ui.versionTextWithTotal,
-    tag ? `${tFallback(t, "genealogyBook.fields.tag", "Tag")}: ${tag}` : undefined,
     birth ? `${tFallback(t, "genealogyBook.fields.birth", "Birth")}: ${birth}` : undefined,
     death ? `${tFallback(t, "genealogyBook.fields.death", "Death")}: ${death}` : undefined,
     birthPlace
@@ -197,14 +194,8 @@ function buildClassicalLines(params: {
   const death = deathDateString(nodeData);
   const origin = ui.birthPlace || nodeData?.birthPlace;
   const deathPlace = nodeData?.deathPlace;
-  // The encrypted version biography and the NFT's public story are distinct.
-  // Private text requires a fully validated local unlock; the independently
-  // public NFT story is labelled separately and never substitutes for it.
-  const metadataUnlocked = isMetadataUnlockUsable(nodeData);
-  const versionBiography = metadataUnlocked ? nodeData?.biography : undefined;
   const nftPublicStory = nodeData?.nftPublicStory;
   const nftPublicStoryTitle = nodeData?.nftPublicStoryTitle;
-  const tag = metadataUnlocked ? ui.tagText || nodeData?.tag : undefined;
 
   return compactUnique([
     birth ? `${tFallback(t, "genealogyBook.fields.birth", "Birth")}: ${birth}` : undefined,
@@ -212,10 +203,6 @@ function buildClassicalLines(params: {
     origin ? `${tFallback(t, "genealogyBook.fields.origin", "Origin")}: ${origin}` : undefined,
     deathPlace
       ? `${tFallback(t, "genealogyBook.fields.deathPlace", "Death place")}: ${deathPlace}`
-      : undefined,
-    tag ? `${tFallback(t, "genealogyBook.fields.tag", "Tag")}: ${tag}` : undefined,
-    versionBiography
-      ? `${tFallback(t, "genealogyBook.fields.notes", "Notes")}: ${versionBiography}`
       : undefined,
     nftPublicStory
       ? `${tFallback(t, "genealogyBook.fields.nftPublicStory", "Public NFT Biography")}: ${

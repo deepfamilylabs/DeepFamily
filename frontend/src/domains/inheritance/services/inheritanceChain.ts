@@ -1,4 +1,3 @@
-import { archivedIdentitySuite, lineageReaderAt } from "./lineageIdentitySuite";
 import {
   computeLineageEndorsementLeaf,
   computeLineageParentsDigest,
@@ -151,10 +150,8 @@ const lower = (value: unknown) => String(value).toLowerCase();
 const trustedKey = (personHash: string, versionIndex: number) =>
   `${lower(personHash)}:${versionIndex}`;
 
-async function collectVersions(
+function collectVersions(
   events: ScannedEvent[],
-  family: ethers.Contract,
-  block: number,
   versions = new Map<string, IndexedVersion[]>(),
 ) {
   for (const event of events) {
@@ -166,10 +163,7 @@ async function collectVersions(
       personHash,
       versionIndex,
       identityCommitment: BigInt(event.args.identityCommitment),
-      identitySuiteId:
-        event.args.identitySuiteId === undefined
-          ? await archivedIdentitySuite(family, personHash, versionIndex, block)
-          : Number(event.args.identitySuiteId),
+      identitySuiteId: Number(event.args.identitySuiteId),
       fatherIdentityCommitment: BigInt(event.args.fatherIdentityCommitment),
       motherIdentityCommitment: BigInt(event.args.motherIdentityCommitment),
     });
@@ -243,7 +237,6 @@ export async function loadLineageSnapshot(
   if (familyNetwork && familyNetwork.chainId !== network.chainId) {
     throw new InheritanceError("snapshotMismatch", "Family history provider uses another chain");
   }
-  lineageIndex = await lineageReaderAt(lineageIndex, blockNumber);
   const key = `${network.chainId}:${lower(indexAddress)}:${lower(familyAddress)}:${fromBlock}`;
   let families = snapshotCache.get(provider);
   if (!families) {
@@ -326,7 +319,7 @@ export async function loadLineageSnapshot(
       "Family eligibility snapshot does not match the replayed history",
     );
   }
-  const versions = await collectVersions(indexEvents, deepFamily, blockNumber, working?.versions);
+  const versions = collectVersions(indexEvents, working?.versions);
   if (options.selection?.versionPersonHashes) {
     let total = 0n;
     for (const entries of versions.values()) total += BigInt(entries.length);

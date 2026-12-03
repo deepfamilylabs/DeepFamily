@@ -1,5 +1,4 @@
 import {
-  KeyRound,
   Layers,
   Pencil,
   RefreshCw,
@@ -18,9 +17,6 @@ export interface TreePageBarProps {
   peopleCount: number;
   generationCount: number;
   loading: boolean;
-  /** Versions whose metadata is already unlocked in this browser. */
-  unlockedCount: number;
-  onOpenUnlock: () => void;
   onRefresh: () => void;
   onClearCaches: () => void;
   /** Whether the genealogy settings drawer is showing; the toggle wears it as a held-down state. */
@@ -44,8 +40,6 @@ export function TreePageBar({
   peopleCount,
   generationCount,
   loading,
-  unlockedCount,
-  onOpenUnlock,
   onRefresh,
   onClearCaches,
   configOpen,
@@ -99,14 +93,6 @@ export function TreePageBar({
         />
 
         <span className="hidden h-5 w-px bg-hairline md:block" aria-hidden />
-
-        <ToolbarButton
-          label={t("metadataUnlock.openButton", "Unlock versions")}
-          onClick={onOpenUnlock}
-          badge={unlockedCount}
-        >
-          <KeyRound className="h-[15px] w-[15px]" />
-        </ToolbarButton>
 
         <ToolbarButton
           label={t("familyTree.actions.refresh", "Refresh")}

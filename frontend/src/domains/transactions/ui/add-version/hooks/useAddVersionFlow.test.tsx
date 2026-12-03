@@ -64,11 +64,9 @@ const flowArgs = {
     fatherIdentityCommitment: 0n,
     motherIdentityCommitment: 0n,
     submitterAndSelfSuiteId: 2n,
-    versionCommitment: 3n,
   },
   fatherVersionIndex: 0,
   motherVersionIndex: 0,
-  metadataEnvelope: new Uint8Array([0x44, 0x46, 0x4d, 0x31]),
 };
 
 describe("useAddVersionFlow", () => {
@@ -107,7 +105,6 @@ describe("useAddVersionFlow", () => {
       events: {
         PersonHashZKVerified: null,
         PersonVersionAdded: null,
-        MetadataStored: null,
         TokenRewardDistributed: null,
       },
     };
@@ -141,7 +138,6 @@ describe("useAddVersionFlow", () => {
         publicSignals: flowArgs.publicSignals,
         fatherVersionIndex: 0,
         motherVersionIndex: 0,
-        metadataEnvelope: flowArgs.metadataEnvelope,
         isDev: expect.any(Boolean),
         onTransactionSubmitted: expect.any(Function),
       }),
@@ -161,7 +157,6 @@ describe("useAddVersionFlow", () => {
       events: {
         PersonHashZKVerified: null,
         PersonVersionAdded: null,
-        MetadataStored: null,
         TokenRewardDistributed: null,
       },
     });
@@ -323,7 +318,6 @@ describe("useAddVersionFlow", () => {
       events: {
         PersonHashZKVerified: null,
         PersonVersionAdded: null,
-        MetadataStored: null,
         TokenRewardDistributed: null,
       },
     };
@@ -355,7 +349,6 @@ describe("useAddVersionFlow", () => {
     expect(second.reconcileTransactionHash).toBe(transactionHash);
     expect(second.proof).toBe(first.proof);
     expect(second.publicSignals).toBe(first.publicSignals);
-    expect(second.metadataEnvelope).toBe(first.metadataEnvelope);
     await expect(second.getTransactionReceipt(transactionHash)).resolves.toBe(receipt);
     expect(mocks.readonlyProvider.getTransactionReceipt).toHaveBeenCalledWith(transactionHash);
     expect(result.current.status).toBe("success");
@@ -374,7 +367,6 @@ describe("useAddVersionFlow", () => {
       events: {
         PersonHashZKVerified: null,
         PersonVersionAdded: null,
-        MetadataStored: null,
         TokenRewardDistributed: null,
       },
     };
@@ -398,9 +390,6 @@ describe("useAddVersionFlow", () => {
       replacementHash,
     );
     expect(mocks.executeAddVersionFlow.mock.calls[1][0].proof).toBe(flowArgs.proof);
-    expect(mocks.executeAddVersionFlow.mock.calls[1][0].metadataEnvelope).toBe(
-      flowArgs.metadataEnvelope,
-    );
   });
 
   it("drops a submitted hash and fails closed when its chain scope changes", async () => {
@@ -445,7 +434,6 @@ describe("useAddVersionFlow", () => {
       events: {
         PersonHashZKVerified: null,
         PersonVersionAdded: null,
-        MetadataStored: null,
         TokenRewardDistributed: null,
       },
     };
@@ -609,7 +597,6 @@ describe("useAddVersionFlow", () => {
         events: {
           PersonHashZKVerified: null,
           PersonVersionAdded: null,
-          MetadataStored: null,
           TokenRewardDistributed: null,
         },
       };
@@ -645,6 +632,7 @@ describe("useAddVersionFlow", () => {
   );
 
   it("keeps a newer package's reconciliation hash when an older background transaction completes", async () => {
+    const newerArgs = { ...flowArgs, fatherVersionIndex: 3 };
     let resolveOldReceipt!: (value: any) => void;
     const pendingOldReceipt = new Promise((resolve) => {
       resolveOldReceipt = resolve;
@@ -652,7 +640,6 @@ describe("useAddVersionFlow", () => {
     const oldHash = `0x${"88".repeat(32)}`;
     const replacementHash = `0x${"99".repeat(32)}`;
     const newHash = `0x${"aa".repeat(32)}`;
-    const newerArgs = { ...flowArgs, metadataEnvelope: new Uint8Array([1, 2, 3]) };
     const oldResult = { transactionHash: replacementHash };
     const newResult = { transactionHash: newHash };
     let reportOldHash!: (hash: string) => void;

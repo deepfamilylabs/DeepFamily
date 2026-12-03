@@ -3,13 +3,13 @@ import { TransactionErrorResult } from "./TransactionErrorResult";
 import { TransactionPreviewPanel } from "./TransactionPreviewPanel";
 import { TransactionTimeline, type TimelineStep } from "../../../../shared/ui/TransactionTimeline";
 import { assertPhaseHandled, type TransactionPhase } from "./transactionPhase";
-import type { ArchiveTransactionPreview } from "../../services/archiveTransaction";
+import type { ArchiveTransactionPreview, TransactionGasPreview } from "../../services/archiveTransaction";
 
 type StatusT = (key: string, fallback: string, options?: Record<string, unknown>) => string;
 
 export type TransactionStatusSlots = {
   /** The frozen package; only its description differs between flows. */
-  review?: { preview: ArchiveTransactionPreview | null; description: React.ReactNode };
+  review?: { preview: ArchiveTransactionPreview | TransactionGasPreview | null; description: React.ReactNode };
   /** The flow's declared steps, marked against the one it is on. */
   timeline?: TimelineStep[];
   done?: React.ReactNode;

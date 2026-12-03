@@ -43,50 +43,16 @@ export interface StoryRecordCreateData {
   attachmentURI?: string;
 }
 
-export interface MetadataPersonDisplay {
-  fullName: string;
-  gender: number;
-  birthYear: number;
-  birthMonth: number;
-  birthDay: number;
-  isBirthBC: boolean;
-  personHash: string;
-}
-
-export interface MetadataParentDisplay extends MetadataPersonDisplay {
-  versionIndex: string;
-}
-
-export interface MetadataParentsDisplay {
-  father: MetadataParentDisplay | null;
-  mother: MetadataParentDisplay | null;
-}
-
 export interface NodeData {
   personHash: string;
   versionIndex: number;
   id: string; // = makeNodeId
-  tag?: string;
-  biography?: string;
   fatherHash?: string;
   motherHash?: string;
   fatherVersionIndex?: number | string;
   motherVersionIndex?: number | string;
   addedBy?: string;
   timestamp?: number;
-  versionCommitment?: string;
-  metadataPointer?: string;
-  metadataPayloadHash?: string;
-  metadataPayloadLength?: number;
-  metadataSegmentCount?: number;
-  metadataUnlockValidated?: boolean;
-  /** Only `device` unlocks reach storage; unset or `session` plaintext must never be persisted. */
-  metadataUnlockPersistence?: "session" | "device";
-  metadataProtocolGeneration?: string;
-  metadataFormatVersion?: number;
-  identitySuiteId?: number;
-  metadataPerson?: MetadataPersonDisplay;
-  metadataParents?: MetadataParentsDisplay;
   endorsementCount?: number;
   tokenId?: string;
   versionDetailsFetchedAt?: number;

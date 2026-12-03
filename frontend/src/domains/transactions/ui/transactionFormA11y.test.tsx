@@ -2,7 +2,6 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AddVersionConsentSection } from "./add-version/sections/AddVersionConsentSection";
-import { MetadataEncryptionSection } from "./add-version/sections/MetadataEncryptionSection";
 import { EndorseTargetForm } from "./endorse/sections/EndorseTargetForm";
 import { MintConsentSection } from "./mint-nft/sections/MintConsentSection";
 import { MintSupplementForm } from "./mint-nft/sections/MintSupplementForm";
@@ -55,7 +54,7 @@ describe("transaction form accessibility", () => {
         hashInputInvalid
         hasValidTarget={false}
         isCheckingStatus={false}
-        envelopeHeaderError={null}
+        identitySuiteError={null}
         versionLookup={{ personHash: null, status: "idle", versions: [], totalVersions: 0 }}
         onPersonHashChange={vi.fn()}
         onVersionIndexChange={vi.fn()}
@@ -126,27 +125,4 @@ describe("transaction form accessibility", () => {
     expect(alerts.every((alert) => alert.getAttribute("aria-live") === "assertive")).toBe(true);
   });
 
-  it("names the private tag and biography fields", () => {
-    render(<MetadataEncryptionSection t={t as any} register={register} isSubmitting={false} />);
-
-    expect(screen.getByRole("textbox", { name: "Tag" })).toBeTruthy();
-    expect(screen.getByRole("textbox", { name: "Biography" })).toBeTruthy();
-  });
-
-  it("counts tag bytes as typed and flags a tag over the limit", () => {
-    // 86 CJK characters are 258 UTF-8 bytes, two past the cap.
-    render(
-      <MetadataEncryptionSection
-        t={t as any}
-        register={register}
-        isSubmitting={false}
-        tagValue={"族".repeat(86)}
-      />,
-    );
-
-    const tag = screen.getByRole("textbox", { name: "Tag" });
-    expect(screen.getByText("258/256")).toBeTruthy();
-    expect(tag.getAttribute("aria-invalid")).toBe("true");
-    expect(tag.getAttribute("aria-describedby")).toBe(screen.getByText("258/256").id);
-  });
 });

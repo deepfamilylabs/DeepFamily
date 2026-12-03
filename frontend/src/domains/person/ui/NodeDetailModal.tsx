@@ -29,7 +29,6 @@ interface NodeDetailModalProps {
   error?: string | null;
   getOwnerOf?: (tokenId: string) => Promise<string | null | undefined>;
   trustedEndorserAccess?: TrustedEndorserAccess;
-  onRequestMetadataUnlock?: () => void;
 }
 
 export default function NodeDetailModal({
@@ -41,7 +40,6 @@ export default function NodeDetailModal({
   error,
   getOwnerOf,
   trustedEndorserAccess,
-  onRequestMetadataUnlock,
 }: NodeDetailModalProps) {
   const { t } = useTranslation();
   const toast = useToast();
@@ -240,7 +238,6 @@ export default function NodeDetailModal({
               nodeData={nodeData}
               fallback={fallback}
               onCopy={onCopy}
-              onRequestMetadataUnlock={onRequestMetadataUnlock}
             />
           </div>
           <NodeDetailNftSection t={t} nodeData={nodeData} owner={owner} onCopy={onCopy} />

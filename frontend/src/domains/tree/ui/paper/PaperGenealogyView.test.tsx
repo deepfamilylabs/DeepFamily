@@ -8,7 +8,6 @@ import {
   splitPaperRecordLines,
 } from "./paperData";
 import { PaperGenealogyView as PaperGenealogyViewBase } from "./PaperGenealogyView";
-import { withValidatedPaperMetadata } from "./paperTestMetadata";
 import { buildLineagePaperBook } from "./layout/lineagePagination";
 import {
   buildOuPaperBook,
@@ -108,13 +107,13 @@ const graph = {
 function buildPaperGenerations(input: Parameters<typeof buildPaperGenerationsBase>[0]) {
   return buildPaperGenerationsBase({
     ...input,
-    nodesData: withValidatedPaperMetadata(input.nodesData),
+    nodesData: input.nodesData,
   });
 }
 
 function PaperGenealogyView(props: ComponentProps<typeof PaperGenealogyViewBase>) {
   return (
-    <PaperGenealogyViewBase {...props} nodesData={withValidatedPaperMetadata(props.nodesData)} />
+    <PaperGenealogyViewBase {...props} nodesData={props.nodesData} />
   );
 }
 
@@ -133,7 +132,6 @@ const nodesData: Record<string, NodeData> = {
     id: childId,
     personHash: childHash,
     versionIndex: 2,
-    tag: "branch",
   },
 };
 
@@ -278,7 +276,7 @@ describe("PaperGenealogyView", () => {
   });
 
   it.each(["  迁居洛阳 😀  ", "", " \t "])(
-    "keeps private/public paper biography labels and includes a nonblank public title (%j)",
+    "keeps public paper biography labels and includes a nonblank public title (%j)",
     (storyTitle) => {
       const generations = buildPaperGenerations({
         graph: {
@@ -293,8 +291,6 @@ describe("PaperGenealogyView", () => {
             versionIndex: 1,
             tokenId: "1",
             fullName: "曹操",
-            metadataUnlockValidated: true,
-            biography: "这是解锁并验证后的版本传记，纸本只读这个字段。",
             nftPublicStory: "这是独立公开的 NFT 传记。",
             nftPublicStoryTitle: storyTitle,
             storyMetadata: {
@@ -342,7 +338,6 @@ describe("PaperGenealogyView", () => {
       });
 
       const record = getOuFullRecordText(generations[0].people[0]);
-      expect(record).toContain("附记这是解锁并验证后的版本传记，纸本只读这个字段。");
       expect(record).toContain(
         `NFT 公开传记: ${storyTitle.trim() ? `${storyTitle} — ` : ""}这是独立公开的 NFT 传记。`,
       );
@@ -350,7 +345,7 @@ describe("PaperGenealogyView", () => {
     },
   );
 
-  it("does not expose a locked biography or use it as an empty NFT-story fallback", () => {
+  it("omits an empty public NFT biography", () => {
     const generations = buildPaperGenerationsBase({
       graph: {
         nodes: [{ id: rootId, depth: 0, personHash: rootHash, versionIndex: 1 }],
@@ -364,8 +359,6 @@ describe("PaperGenealogyView", () => {
           versionIndex: 1,
           tokenId: "1",
           fullName: "曹操",
-          metadataUnlockValidated: false,
-          biography: "不得显示的未验证私密传记",
           nftPublicStory: "",
         },
       },
@@ -373,7 +366,6 @@ describe("PaperGenealogyView", () => {
     });
 
     const record = getOuFullRecordText(generations[0].people[0]);
-    expect(record).not.toContain("不得显示的未验证私密传记");
     expect(record).not.toContain("附记");
     expect(record).not.toContain("NFT 公开传记");
   });
@@ -527,6 +519,7 @@ describe("PaperGenealogyView", () => {
           id: node.id,
           personHash: node.personHash,
           versionIndex: 1,
+          tokenId: "101",
           fullName: kids[index].fullName,
           birthYear: kids[index].birthYear,
         },
@@ -769,12 +762,14 @@ describe("PaperGenealogyView", () => {
           id: parent.id,
           personHash: parent.personHash,
           versionIndex: 1,
+          tokenId: "102",
           fullName: "贾代善",
         },
         [son.id]: {
           id: son.id,
           personHash: son.personHash,
           versionIndex: 1,
+          tokenId: "103",
           fullName: "贾敷",
           gender: 1,
         },
@@ -782,6 +777,7 @@ describe("PaperGenealogyView", () => {
           id: daughter.id,
           personHash: daughter.personHash,
           versionIndex: 1,
+          tokenId: "104",
           fullName: "贾敏",
           gender: 2,
         },
@@ -820,9 +816,9 @@ describe("PaperGenealogyView", () => {
             id: child.id,
             personHash: child.personHash,
             versionIndex: 1,
+            tokenId: "105",
             fullName: "曹启",
-            metadataUnlockValidated: true,
-            biography: longStory,
+            nftPublicStory: longStory,
           },
         }}
         hasRoot
@@ -881,6 +877,7 @@ describe("PaperGenealogyView", () => {
                   id: linear.rootId,
                   personHash: linear.graph.nodes[0].personHash,
                   versionIndex: 1,
+                  tokenId: "106",
                   fullName: "贾源",
                 },
               }
@@ -983,8 +980,7 @@ describe("PaperGenealogyView", () => {
           id: child.id,
           personHash: child.personHash,
           versionIndex: 1,
-          metadataUnlockValidated: true,
-          biography: longStory,
+          nftPublicStory: longStory,
         },
       },
       t: zhTranslate,
@@ -1026,8 +1022,7 @@ describe("PaperGenealogyView", () => {
           deathDay: 1,
           birthPlace: "沛国谯县（今安徽亳州）",
           deathPlace: "楚国",
-          metadataUnlockValidated: true,
-          biography: story,
+          nftPublicStory: story,
         },
       },
       t: zhTranslate,
@@ -1059,8 +1054,7 @@ describe("PaperGenealogyView", () => {
             deathDay: 1,
             birthPlace: "沛国谯县（今安徽亳州）",
             deathPlace: "楚国",
-            metadataUnlockValidated: true,
-            biography: story,
+            nftPublicStory: story,
           },
         }}
         hasRoot
@@ -1090,8 +1084,7 @@ describe("PaperGenealogyView", () => {
           versionIndex: 1,
           tokenId: "2",
           fullName: "曹启",
-          metadataUnlockValidated: true,
-          biography: longStory,
+          nftPublicStory: longStory,
         },
       },
       t: zhTranslate,
@@ -1123,8 +1116,7 @@ describe("PaperGenealogyView", () => {
             versionIndex: 1,
             tokenId: "2",
             fullName: "曹启",
-            metadataUnlockValidated: true,
-            biography: longStory,
+            nftPublicStory: longStory,
           },
         }}
         hasRoot
@@ -1179,8 +1171,7 @@ describe("PaperGenealogyView", () => {
           versionIndex: 1,
           tokenId: "2",
           fullName: "曹数",
-          metadataUnlockValidated: true,
-          biography: digitHeavyStory,
+          nftPublicStory: digitHeavyStory,
         },
       },
       t: zhTranslate,
@@ -1228,7 +1219,7 @@ describe("PaperGenealogyView", () => {
     const wide = makeWideGenerationGraph(1);
     const child = wide.graph.nodes[1];
     const rightColumnCount = 2;
-    const tailChars = 5;
+    const tailChars = 3;
     const story = "才".repeat((OU_RECORD_UNITS_PER_COLUMN / 2) * rightColumnCount + tailChars);
     const generations = buildPaperGenerations({
       graph: wide.graph,
@@ -1239,8 +1230,7 @@ describe("PaperGenealogyView", () => {
           versionIndex: 1,
           tokenId: "2",
           fullName: "曹续",
-          metadataUnlockValidated: true,
-          biography: story,
+          nftPublicStory: story,
         },
       },
       t: zhTranslate,
@@ -1282,14 +1272,12 @@ describe("PaperGenealogyView", () => {
           versionIndex: 1,
           tokenId: "2",
           fullName: "曹植",
-          metadataUnlockValidated: true,
-          biography: "才高辞丽文采风流宗族修谱传承有序".repeat(10),
+          nftPublicStory: "才高辞丽文采风流宗族修谱传承有序".repeat(10),
         },
       },
       t: zhTranslate,
     });
     const rightColumnCount = 3;
-    const renderedCjkCharsPerColumn = 11;
     const rightWidth = OU_PERSON_BASE_WIDTH + OU_RECORD_COLUMN_WIDTH * rightColumnCount;
     const person = generations[1].people[0];
     const book = buildOuPaperBook({
@@ -1312,9 +1300,8 @@ describe("PaperGenealogyView", () => {
     expect(renderedEntries.map((entry) => entry.text).join("")).toBe(getOuFullRecordText(person));
     expect(firstEntry.side).toBe("right");
     expect(firstEntry.widthPx).toBe(rightWidth);
-    expect(Array.from(firstEntry.text)).toHaveLength(rightColumnCount * renderedCjkCharsPerColumn);
     expect(measureRecordUnits(firstEntry.text)).toBe(
-      rightColumnCount * renderedCjkCharsPerColumn * 2,
+      rightColumnCount * OU_RECORD_UNITS_PER_COLUMN,
     );
   });
 
@@ -1332,8 +1319,7 @@ describe("PaperGenealogyView", () => {
           fullName: "曹植",
           birthYear: 192,
           deathYear: 232,
-          metadataUnlockValidated: true,
-          biography:
+          nftPublicStory:
             "曹植（192—232），字子建，曹操与卞氏之子、曹丕同母弟，建安文学代表作者。" +
             "早年以才学受曹操重视，储位之争后渐失信任，曹丕、曹叡两朝屡遭贬爵迁封。",
         },
@@ -1388,8 +1374,7 @@ describe("PaperGenealogyView", () => {
           deathDay: 1,
           birthPlace: "沛国谯县（今安徽亳州）",
           deathPlace: "洛阳",
-          metadataUnlockValidated: true,
-          biography: "续排测试，确认左页会继续承接。",
+          nftPublicStory: "续排测试，确认左页会继续承接。",
         },
       ]),
     );
@@ -1454,12 +1439,14 @@ describe("PaperGenealogyView", () => {
             id: daughter.id,
             personHash: daughter.personHash,
             versionIndex: 1,
+            tokenId: "2",
             gender: 2,
           },
           [son.id]: {
             id: son.id,
             personHash: son.personHash,
             versionIndex: 1,
+            tokenId: "3",
             gender: 1,
           },
         }}
@@ -1486,6 +1473,7 @@ describe("PaperGenealogyView", () => {
             id: root.id,
             personHash: root.personHash,
             versionIndex: 1,
+            tokenId: "107",
             fullName: "曹操",
           },
           [firstSon.id]: {
@@ -1545,6 +1533,7 @@ describe("PaperGenealogyView", () => {
             id: root.id,
             personHash: root.personHash,
             versionIndex: 1,
+            tokenId: "108",
             fullName: "曹操",
           },
           ...Object.fromEntries(
@@ -1591,6 +1580,7 @@ describe("PaperGenealogyView", () => {
             id: root.id,
             personHash: root.personHash,
             versionIndex: 1,
+            tokenId: "109",
             fullName: "西乡哀侯曹",
           },
           ...Object.fromEntries(
@@ -1630,6 +1620,7 @@ describe("PaperGenealogyView", () => {
             id: root.id,
             personHash: root.personHash,
             versionIndex: 1,
+            tokenId: "110",
             fullName: "西乡哀侯曹赞",
           },
           [child.id]: {
@@ -1660,6 +1651,7 @@ describe("PaperGenealogyView", () => {
             id: linear.rootId,
             personHash: linear.graph.nodes[0].personHash,
             versionIndex: 1,
+            tokenId: "111",
             fullName: "贾源",
           },
         }
@@ -1767,6 +1759,7 @@ describe("PaperGenealogyView", () => {
             id: root.id,
             personHash: root.personHash,
             versionIndex: 1,
+            tokenId: "112",
             fullName: "曹操",
           },
           ...Object.fromEntries(
@@ -1815,6 +1808,7 @@ describe("PaperGenealogyView", () => {
             id: root.id,
             personHash: root.personHash,
             versionIndex: 1,
+            tokenId: "113",
             fullName: "西乡哀侯曹",
           },
           ...Object.fromEntries(
@@ -1855,6 +1849,7 @@ describe("PaperGenealogyView", () => {
             id: root.id,
             personHash: root.personHash,
             versionIndex: 1,
+            tokenId: "114",
             fullName: "西乡哀侯曹赞",
           },
           [child.id]: {
@@ -1894,6 +1889,7 @@ describe("PaperGenealogyView", () => {
             id: child.id,
             personHash: child.personHash,
             versionIndex: 1,
+            tokenId: "2",
             fullName,
           },
         }}
@@ -2000,9 +1996,9 @@ describe("PaperGenealogyView", () => {
           id: child.id,
           personHash: child.personHash,
           versionIndex: 1,
+          tokenId: "115",
           fullName: "曹启",
-          metadataUnlockValidated: true,
-          biography: longStory,
+          nftPublicStory: longStory,
         },
       },
       t: zhTranslate,
@@ -2039,9 +2035,9 @@ describe("PaperGenealogyView", () => {
             id: child.id,
             personHash: child.personHash,
             versionIndex: 1,
+            tokenId: "116",
             fullName: "曹启",
-            metadataUnlockValidated: true,
-            biography: longStory,
+            nftPublicStory: longStory,
           },
         }}
         hasRoot
@@ -2070,6 +2066,7 @@ describe("PaperGenealogyView", () => {
             id: linear.rootId,
             personHash: linear.graph.nodes[0].personHash,
             versionIndex: 1,
+            tokenId: "117",
             fullName: "贾源",
             birthYear: 1815,
           },
@@ -2077,6 +2074,7 @@ describe("PaperGenealogyView", () => {
             id: linear.graph.nodes[1].id,
             personHash: linear.graph.nodes[1].personHash,
             versionIndex: 1,
+            tokenId: "118",
             fullName: "贾演",
             gender: 1,
           },
@@ -2209,10 +2207,11 @@ describe("paper spouse rendering", () => {
       id: husbandId,
       personHash: husbandHash,
       versionIndex: 1,
+      tokenId: "119",
       gender: 1,
       fullName: "李三",
     },
-    [wifeId]: { id: wifeId, personHash: wifeHash, versionIndex: 1, gender: 2, fullName: "王氏" },
+    [wifeId]: { id: wifeId, personHash: wifeHash, versionIndex: 1, tokenId: "120", gender: 2, fullName: "王氏" },
     [child401Id]: { id: child401Id, personHash: childHash401, versionIndex: 1 },
   };
 
@@ -2289,6 +2288,7 @@ describe("paper spine title override", () => {
             id: linear.rootId,
             personHash: linear.graph.nodes[0].personHash,
             versionIndex: 1,
+            tokenId: "119",
             fullName: "贾源",
           },
         }

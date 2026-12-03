@@ -127,7 +127,6 @@ const versionsPage1 = {
       versionIndex: 2,
       addedBy: "0x00000000000000000000000000000000000000aa",
       timestamp: 1710000000,
-      versionCommitment: "0xcommitment-2",
       fatherHash: personHashB,
       fatherVersionIndex: 1,
       motherHash: personHashA,
@@ -205,7 +204,6 @@ describe("SearchPage", () => {
             versionIndex: 3,
             addedBy: "0x00000000000000000000000000000000000000bb",
             timestamp: 1710000100,
-            versionCommitment: "0xcommitment-3",
             fatherHash: personHashB,
             fatherVersionIndex: 1,
             motherHash: personHashA,
@@ -224,7 +222,7 @@ describe("SearchPage", () => {
       expect(mocks.treeGateway.listPersonVersionsPage).toHaveBeenCalledWith(personHashA, 0, 100),
     );
     expect(await screen.findByText("v2")).toBeTruthy();
-    expect(screen.getByTitle("0xcommitment-2")).toBeTruthy();
+    expect(screen.getAllByTitle(personHashB).length).toBeGreaterThan(0);
     expect(screen.getByText("search.totalResults: 3")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "search.next" }));
@@ -279,7 +277,6 @@ describe("SearchPage", () => {
         personHash: personHashA,
         versionIndex: 2,
         version: {},
-        metadata: {},
         core: {
           fullName: "Ada Lovelace",
           gender: 2,
@@ -509,7 +506,6 @@ describe("SearchPage", () => {
       personHash: personHashA,
       versionIndex: 2,
       version: {},
-      metadata: {},
       core: {
         fullName: "Ada Lovelace",
         gender: 2,

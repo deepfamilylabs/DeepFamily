@@ -4,7 +4,6 @@ import { DEFAULT_IDENTITY_SUITE_ID } from "@deepfamily/protocol-core";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslation } from "react-i18next";
-import { isDevMode } from "../../../../../shared/config/env";
 import { safeCanonicalizeFullName } from "../../../../../shared/identity/fullName";
 import { useResponsiveModalMode, useToast } from "../../../../../shared/ui";
 import { useWallet } from "../../../../wallet";
@@ -115,8 +114,7 @@ export function useAddVersionModalController({
     ? { rpcUrl, chainId, familyAddress: contractAddress } : undefined, [rpcUrl, chainId, contractAddress]);
   const { isContractReady } = useContractClient();
   const toast = useToast();
-  const { invalidateByTx, cacheConfirmedPersonVersion, captureMetadataCacheRevision } =
-    useTreeMutations();
+  const { invalidateByTx } = useTreeMutations();
   const [transactionPreview, setTransactionPreview] = useState<AddVersionTransactionPreview | null>(
     null,
   );
@@ -188,7 +186,6 @@ export function useAddVersionModalController({
     mother: null,
   });
 
-  const confirmedCacheRevisionRef = useRef<number | null>(null);
 
   const [fatherExpanded, setFatherExpanded] = useState(false);
   const [motherExpanded, setMotherExpanded] = useState(false);
@@ -203,9 +200,7 @@ export function useAddVersionModalController({
   });
 
   const {
-    register,
     handleSubmit,
-    formState: { errors },
     setValue,
     watch,
     reset,
@@ -214,8 +209,6 @@ export function useAddVersionModalController({
     defaultValues: {
       fatherVersionIndex: "",
       motherVersionIndex: "",
-      tag: "",
-      biography: "",
     },
   });
 
@@ -300,7 +293,6 @@ export function useAddVersionModalController({
       decideTransactionPreview(false);
       submissionPackageRef.current = null;
       identityFieldsKeysRef.current = { person: null, father: null, mother: null };
-      confirmedCacheRevisionRef.current = null;
       setIsSubmitting(false);
       resetCommitmentProof();
       resetAddVersionFlow();
@@ -351,7 +343,7 @@ export function useAddVersionModalController({
       // A wallet/RPC retry may reuse only the exact passphrase-derived package
       // the user already reviewed. Any later secret edit starts a new attempt;
       // otherwise draftKey (deliberately free of secrets) would silently reuse
-      // an envelope encrypted under the previous passphrase.
+      // a proof prepared for the previous identity.
       const hadPreparedSubmission = submissionPackageRef.current !== null;
       submissionPackageRef.current = null;
       // An optional parent's empty name does not make a real secret edit safe
@@ -477,27 +469,6 @@ export function useAddVersionModalController({
     [consentError],
   );
 
-  const captureValidatedPersonVersionCache = useCallback(() => {
-    const revision = confirmedCacheRevisionRef.current ?? -1;
-    return (node: Parameters<typeof cacheConfirmedPersonVersion>[0]) => {
-      // Public anchors were verified immediately before this callback. The
-      // cache reports projection, reconciliation and durability failures as a
-      // rejected promise, preserving the confirmed chain transaction's result.
-      const persistence = cacheConfirmedPersonVersion(node, revision);
-      void persistence.catch((error: unknown) => {
-        if (isDevMode()) {
-          console.warn("Confirmed person-version cache update failed", {
-            errorType: error instanceof Error ? error.name : typeof error,
-          });
-        }
-      });
-    };
-  }, [cacheConfirmedPersonVersion]);
-  const cacheConfirmedAfterTransaction = useCallback(
-    (node: Parameters<typeof cacheConfirmedPersonVersion>[0]) =>
-      captureValidatedPersonVersionCache()(node),
-    [captureValidatedPersonVersionCache],
-  );
   const onSubmissionDiscarded = useCallback(() => {
     setConsents(invalidateAddVersionPassphraseConsents);
   }, []);
@@ -524,11 +495,9 @@ export function useAddVersionModalController({
     resolveIdentityMaterial: identityMaterials.resolveIdentityMaterial,
     fatherCalcRef,
     motherCalcRef,
-    buildMetadataPayload: identityMaterials.buildMetadataPayload,
     generatePersonCommitmentProof: commitmentProof.generatePersonCommitmentProof,
     setProofStep: commitmentProof.setProofStep,
     runAddVersionOrThrow,
-    cacheValidatedPersonVersion: cacheConfirmedAfterTransaction,
     toastSuccess: toast.success,
     toastError: toast.error,
     invalidateByTx,
@@ -542,7 +511,6 @@ export function useAddVersionModalController({
     onSubmissionDiscarded,
     settleTransaction,
     captureSettlement,
-    captureValidatedPersonVersionCache,
   });
 
   const onSubmit = useCallback(
@@ -555,9 +523,6 @@ export function useAddVersionModalController({
         return;
       }
       if (isLookupPending) return;
-      // The submission may spend minutes in KDF/proving/wallet/RPC work. A
-      // later local-cache clear must fence its eventual plaintext completion.
-      confirmedCacheRevisionRef.current = captureMetadataCacheRevision();
       if (!areAddVersionConsentsSatisfied(consents)) {
         setConsentError(
           t(
@@ -569,7 +534,7 @@ export function useAddVersionModalController({
       }
       await submitAddVersion(data);
     },
-    [captureMetadataCacheRevision, consents, isLookupPending, submitAddVersion, t],
+    [consents, isLookupPending, submitAddVersion, t],
   );
 
   return {
@@ -629,12 +594,6 @@ export function useAddVersionModalController({
       onPassphraseChange: handleMotherPassphraseChange,
       onPassphraseConfirmationChange: handleMotherPassphraseConfirmationChange,
     },
-    metadataSection: {
-      register,
-      isSubmitting,
-      tagValue: watchedValues.tag,
-      tagInvalid: Boolean(errors.tag),
-    },
     consentSection: {
       consents,
       consentError,
@@ -661,7 +620,6 @@ export function useAddVersionModalController({
                     "Keep this page open while the proof is generated.",
                   ),
           },
-          { id: "encrypt", label: t("addVersion.stepEncrypt", "Encrypt the metadata envelope") },
           {
             id: "review",
             label: t("transaction.stepReview", "Confirm the transaction"),

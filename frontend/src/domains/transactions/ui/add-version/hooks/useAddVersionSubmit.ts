@@ -1,32 +1,18 @@
 import { ethers } from "ethers";
 import { useCallback, useEffect, useRef, type MutableRefObject } from "react";
 import {
-  DFM1_MAX_ENVELOPE_BYTES,
   ZERO_BYTES32,
   computeVersionHash,
-  type MetadataContextInput,
-  type PersonVersionMetadataInput,
 } from "@deepfamily/protocol-core";
 import type { PersonHashCalculatorHandle } from "../../../../person";
 import type { AddVersionProofStep } from "./usePersonCommitmentProof";
 import { getReadonlyProvider } from "../../../../../shared/clients/providerRegistry";
-import {
-  cryptoWorkerCall,
-  terminateCryptoWorkerIfIdle,
-  type EncryptedPersonVersionEnvelopeV1Result,
-  type PreparedPersonVersionContentV1Result,
-  type ValidatedPersonVersionV1Result,
-} from "../../../../../shared/workers/cryptoWorkerClient";
+import { terminateCryptoWorkerIfIdle } from "../../../../../shared/workers/cryptoWorkerClient";
 import { terminateZkWorkerIfIdle } from "../../../../../shared/workers/zkWorkerClient";
 import { readConfirmedDetails, getTransactionErrorContext } from "@deepfamily/chain-client";
 import { assertNewPersonVersion, verifyConfirmedVersion } from "../../../services/addVersionVerification";
 import { getFriendlyError, sanitizeErrorForLogging } from "../../../../../shared/lib/errors";
 import type { ProofEnvelope } from "../../../../../shared/zk/zk";
-import {
-  makeNodeId,
-  mergeValidatedMetadataUnlock,
-  type NodeData,
-} from "../../../../../shared/model";
 import { addVersionSchema } from "../model/addVersionSchema";
 import {
   buildAddVersionSuccessResultView,
@@ -66,19 +52,12 @@ interface UseAddVersionSubmitArgs {
   resolveIdentityMaterial: (
     calc: PersonHashCalculatorHandle | null,
   ) => Promise<IdentityMaterial | null>;
-  buildMetadataPayload: (input: {
-    processedData: AddVersionFormData;
-    personIdentity: IdentityMaterial;
-    fatherIdentity: IdentityMaterial | null;
-    motherIdentity: IdentityMaterial | null;
-  }) => PersonVersionMetadataInput;
   generatePersonCommitmentProof: (args: {
     personData: IdentityMaterial["personData"];
     fatherData: IdentityMaterial["personData"] | null;
     motherData: IdentityMaterial["personData"] | null;
     submitterAddress: string;
-    contentDigestLo: string | bigint;
-    contentDigestHi: string | bigint;
+
   }) => Promise<{ proof: ProofEnvelope; publicSignals: AddVersionPublicSignals }>;
   setProofStep: (value: AddVersionProofStep) => void;
   runAddVersionOrThrow: (args: {
@@ -86,9 +65,9 @@ interface UseAddVersionSubmitArgs {
     publicSignals: AddVersionPublicSignals;
     fatherVersionIndex: number;
     motherVersionIndex: number;
-    metadataEnvelope: Uint8Array;
+
   }) => Promise<AddVersionResult>;
-  cacheValidatedPersonVersion: (node: NodeData) => void;
+
   toastSuccess: (message: string) => void;
   toastError: (message: string) => void;
   invalidateByTx: (args: any) => void;
@@ -101,7 +80,7 @@ interface UseAddVersionSubmitArgs {
   submissionAttemptRef?: MutableRefObject<number>;
   /** Cleared secret inputs must be reviewed again before rebuilding a discarded package. */
   onSubmissionDiscarded?: () => void;
-  captureValidatedPersonVersionCache?: () => UseAddVersionSubmitArgs["cacheValidatedPersonVersion"];
+
   /** Records the outcome even if this modal is gone by the time it lands. */
   settleTransaction: (outcome: {
     phase: "done" | "failed";
@@ -120,11 +99,10 @@ export interface RetryableAddVersionSubmission {
     publicSignals: AddVersionPublicSignals;
     fatherVersionIndex: number;
     motherVersionIndex: number;
-    metadataEnvelope: Uint8Array;
+
   };
-  versionCommitment: bigint;
-  payloadHash: string;
-  validated: ValidatedPersonVersionV1Result;
+
+
   personHash: string;
   fatherHash: string;
   motherHash: string;
@@ -145,50 +123,7 @@ function copyAddVersionPublicSignals(value: AddVersionPublicSignals): AddVersion
     fatherIdentityCommitment: value.fatherIdentityCommitment,
     motherIdentityCommitment: value.motherIdentityCommitment,
     submitterAndSelfSuiteId: value.submitterAndSelfSuiteId,
-    versionCommitment: value.versionCommitment,
-  };
-}
 
-function copyValidatedPersonVersion(
-  value: ValidatedPersonVersionV1Result,
-): ValidatedPersonVersionV1Result {
-  const copyPerson = (person: ValidatedPersonVersionV1Result["metadata"]["person"]) => ({
-    fullName: person.fullName,
-    gender: person.gender,
-    birthYear: person.birthYear,
-    birthMonth: person.birthMonth,
-    birthDay: person.birthDay,
-    isBirthBC: person.isBirthBC,
-    personHash: person.personHash,
-  });
-  const copyParent = (parent: ValidatedPersonVersionV1Result["metadata"]["parents"]["father"]) =>
-    parent === null
-      ? null
-      : {
-          ...copyPerson(parent),
-          versionIndex: parent.versionIndex,
-        };
-
-  // Treat Worker responses as an untrusted runtime boundary even though their
-  // TypeScript shape is narrow. Retain an explicit DTO so future diagnostic or
-  // crypto fields cannot silently join a retryable transaction package.
-  return {
-    metadata: {
-      schema: value.metadata.schema,
-      person: copyPerson(value.metadata.person),
-      parents: {
-        father: copyParent(value.metadata.parents.father),
-        mother: copyParent(value.metadata.parents.mother),
-      },
-      tag: value.metadata.tag,
-      biography: value.metadata.biography,
-    },
-    formatVersion: value.formatVersion,
-    identitySuiteId: value.identitySuiteId,
-    payloadHash: value.payloadHash,
-    versionCommitment: value.versionCommitment,
-    metadataUnlockValidated: true,
-    protocolGeneration: value.protocolGeneration,
   };
 }
 
@@ -207,12 +142,12 @@ function buildDraftKey(input: {
   father: PersonHashCalculatorHandle | null;
   mother: PersonHashCalculatorHandle | null;
 }): string {
-  return JSON.stringify({
+  return ethers.id(JSON.stringify({
     data: input.data,
     person: publicIdentitySnapshot(input.person),
     father: publicIdentitySnapshot(input.father),
     mother: publicIdentitySnapshot(input.mother),
-  });
+  }));
 }
 
 function isDefinitelyNotRetryable(error: unknown): boolean {
@@ -226,14 +161,9 @@ function isDefinitelyNotRetryable(error: unknown): boolean {
     code === "CALL_EXCEPTION" ||
     code === ADD_VERSION_SCOPE_CHANGED ||
     code === "TRANSACTION_RECONCILIATION_MISMATCH" ||
-    reason.includes("DuplicateVersionCommitment")
+    reason.includes("DuplicateVersion")
   );
 }
-
-function sameHex(left: string | undefined, right: string | undefined): boolean {
-  return Boolean(left && right && left.toLowerCase() === right.toLowerCase());
-}
-
 
 export function useAddVersionSubmit({
   t,
@@ -249,11 +179,11 @@ export function useAddVersionSubmit({
   fatherCalcRef,
   motherCalcRef,
   resolveIdentityMaterial,
-  buildMetadataPayload,
+
   generatePersonCommitmentProof,
   setProofStep,
   runAddVersionOrThrow,
-  cacheValidatedPersonVersion,
+
   toastSuccess,
   toastError,
   invalidateByTx,
@@ -265,7 +195,7 @@ export function useAddVersionSubmit({
   submissionPackageRef,
   submissionAttemptRef,
   onSubmissionDiscarded,
-  captureValidatedPersonVersionCache,
+
   settleTransaction,
   captureSettlement,
 }: UseAddVersionSubmitArgs) {
@@ -342,20 +272,17 @@ export function useAddVersionSubmit({
         mother: motherCalcRef.current,
       });
       const settle = captureSettlement?.() ?? settleTransaction;
-      const cacheValidated = captureValidatedPersonVersionCache?.() ?? cacheValidatedPersonVersion;
 
       setSuccessResult(null);
       setErrorResult(null);
       setIsSubmitting(true);
       setProofStep(submissionPackageRef.current ? "handoff" : "authorizing");
 
-      let rawPassphrase = "";
       let personIdentity: IdentityMaterial | null = null;
       let fatherIdentity: IdentityMaterial | null = null;
       let motherIdentity: IdentityMaterial | null = null;
-      let prepared: PreparedPersonVersionContentV1Result | null = null;
-      let encrypted: EncryptedPersonVersionEnvelopeV1Result | null = null;
-      let validatedWorkerResult: ValidatedPersonVersionV1Result | null = null;
+
+
       let cryptoWorkStarted = false;
       let zkWorkStarted = false;
       let cryptoWorkerReleased = false;
@@ -384,7 +311,7 @@ export function useAddVersionSubmit({
         handedOff = true;
         const result = await runAddVersionOrThrow(submission.args);
         // A receipt now proves this exact package is on-chain. Never retry it,
-        // even if a subsequent Reader/cache check fails.
+        // even if a subsequent Reader check fails.
         submission.broadcastConfirmed = true;
         confirmedTransactionHash = result.transactionHash;
         const finishCancelledConfirmation = () => {
@@ -402,11 +329,7 @@ export function useAddVersionSubmit({
           submission.confirmationRpcUrl,
           submission.scope.chainId,
         );
-        const metadataStored = result.events.MetadataStored;
-        if (!metadataStored) {
-          throw new Error("Confirmed transaction is missing the MetadataStored event");
-        }
-        const confirmed = await verifyConfirmedVersion({
+        await verifyConfirmedVersion({
           runner: confirmationProvider,
           contractAddress: submission.scope.contractAddress,
           readerAddress: submission.scope.readerAddress,
@@ -417,46 +340,10 @@ export function useAddVersionSubmit({
           expectedFatherVersionIndex: submission.args.fatherVersionIndex,
           expectedMotherVersionIndex: submission.args.motherVersionIndex,
           expectedSubmitter: submission.scope.submitterAddress,
-          expectedVersionCommitment: submission.versionCommitment,
-          expectedMetadataPointer: metadataStored.pointer,
-          expectedPayloadHash: submission.payloadHash,
-          expectedPayloadLength: submission.args.metadataEnvelope.length,
         });
         if (finishCancelledConfirmation()) return;
         await readConfirmedDetails(result.transactionHash, assertCurrentScope);
         if (finishCancelledConfirmation()) return;
-        const anchors = {
-          personHash: result.hash,
-          versionIndex: result.index,
-          versionCommitment: submission.versionCommitment.toString(),
-          metadataPointer: confirmed.metadata.pointer!,
-          metadataPayloadHash: confirmed.metadata.payloadHash!,
-          metadataPayloadLength: confirmed.metadata.payloadLength!,
-          metadataSegmentCount: confirmed.metadata.segmentCount!,
-        };
-        const baseNode: NodeData = {
-          id: makeNodeId(result.hash, result.index),
-          ...anchors,
-          fatherHash: confirmed.version.fatherHash!,
-          motherHash: confirmed.version.motherHash!,
-          fatherVersionIndex: confirmed.version.fatherVersionIndex!,
-          motherVersionIndex: confirmed.version.motherVersionIndex!,
-          addedBy: confirmed.version.addedBy!,
-          timestamp: confirmed.version.timestamp,
-          endorsementCount: confirmed.endorsementCount,
-          tokenId: confirmed.tokenId,
-        };
-        const node = mergeValidatedMetadataUnlock(baseNode, anchors, {
-          person: submission.validated.metadata.person,
-          parents: submission.validated.metadata.parents,
-          tag: submission.validated.metadata.tag,
-          biography: submission.validated.metadata.biography,
-          formatVersion: submission.validated.formatVersion,
-          identitySuiteId: submission.validated.identitySuiteId,
-        });
-        await readConfirmedDetails(result.transactionHash, assertCurrentScope);
-        if (finishCancelledConfirmation()) return;
-        cacheValidated(node);
         if (isCurrentAttempt() && submissionPackageRef.current === submission) {
           submissionPackageRef.current = null;
         }
@@ -484,7 +371,7 @@ export function useAddVersionSubmit({
             throw new Error(
               t(
                 "addVersion.changedAfterPreparation",
-                "The version content changed after preparation. Re-enter the identity passphrases and submit again to build a new proof and envelope.",
+                "The identity or parent reference changed after preparation. Re-enter the identity passphrases and submit again to build a new proof.",
               ),
             );
           }
@@ -530,23 +417,6 @@ export function useAddVersionSubmit({
           throw new Error("A mother version index requires complete mother identity fields");
         }
 
-        rawPassphrase = personCalcRef.current?.getSecretInputs().passphrase ?? "";
-        const metadata = buildMetadataPayload({
-          processedData,
-          personIdentity,
-          fatherIdentity,
-          motherIdentity,
-        });
-        prepared = await cryptoWorkerCall(
-          "preparePersonVersionContentV1",
-          {
-            metadata,
-            derivedSecretField: personIdentity.derivedSecretField.toString(),
-          },
-          { timeoutMs: 120_000 },
-        );
-        assertCurrentAttempt();
-        const versionCommitment = BigInt(prepared.versionCommitment);
         const fatherHash = fatherIdentity?.personHash ?? ZERO_BYTES32;
         const motherHash = motherIdentity?.personHash ?? ZERO_BYTES32;
         const versionHash = computeVersionHash({
@@ -555,33 +425,16 @@ export function useAddVersionSubmit({
           fatherVersionIndex: processedData.fatherVersionIndex,
           motherHash,
           motherVersionIndex: processedData.motherVersionIndex,
-          versionCommitment,
         });
 
-        // This public commitment preflight happens before compression, Groth16,
-        // or file encryption so random re-encryption cannot waste proof work.
-        await assertNewPersonVersion({ contractAddress: scope.contractAddress, runner: getReadonlyProvider(rpcUrl, chainId),
-          personHash: personIdentity.personHash, versionHash });
-        assertCurrentAttempt();
-
-        const context: MetadataContextInput = {
-          chainId: scope.chainId,
-          deepFamilyProxy: scope.contractAddress,
+        // Reject an existing relationship before starting the prover.
+        await assertNewPersonVersion({
+          contractAddress: scope.contractAddress,
+          runner: getReadonlyProvider(rpcUrl, chainId),
           personHash: personIdentity.personHash,
-          fatherHash,
-          fatherVersionIndex: processedData.fatherVersionIndex,
-          motherHash,
-          motherVersionIndex: processedData.motherVersionIndex,
-          versionCommitment,
-        };
-
-        const sizePreflight = await cryptoWorkerCall(
-          "preflightPersonVersionEnvelopeSizeV1",
-          { metadata },
-          { timeoutMs: 120_000 },
-        );
+          versionHash,
+        });
         assertCurrentAttempt();
-        setProofStep("preparing");
 
         zkWorkStarted = true;
         const { proof, publicSignals } = await generatePersonCommitmentProof({
@@ -589,70 +442,15 @@ export function useAddVersionSubmit({
           fatherData: fatherIdentity?.personData ?? null,
           motherData: motherIdentity?.personData ?? null,
           submitterAddress: scope.submitterAddress,
-          contentDigestLo: prepared.contentDigestLo,
-          contentDigestHi: prepared.contentDigestHi,
+
         }).then((generated) => ({
           proof: copyProofEnvelope(generated.proof),
           publicSignals: copyAddVersionPublicSignals(generated.publicSignals),
         }));
         assertCurrentAttempt();
-        if (BigInt(publicSignals.versionCommitment) !== versionCommitment) {
-          throw new Error("Relation proof versionCommitment does not match canonical metadata");
-        }
-
-        setProofStep("encrypting");
-        encrypted = await cryptoWorkerCall(
-          "encryptPersonVersionEnvelopeV1",
-          {
-            metadata,
-            rawPassphrase,
-            identitySuiteId: personIdentity.identitySuiteId,
-            context,
-          },
-          { timeoutMs: 240_000 },
-        );
-        assertCurrentAttempt();
-        const metadataEnvelope = ethers.getBytes(encrypted.envelopeHex);
-        if (
-          metadataEnvelope.length > DFM1_MAX_ENVELOPE_BYTES ||
-          metadataEnvelope.length !== encrypted.envelopeLength ||
-          encrypted.canonicalJsonLength !== sizePreflight.canonicalJsonLength ||
-          encrypted.envelopeLength !== sizePreflight.envelopeLength ||
-          encrypted.compressedPlaintextLength !== sizePreflight.compressedPlaintextLength
-        ) {
-          throw new Error("Encrypted envelope length differs from deterministic size preflight");
-        }
-        validatedWorkerResult = await cryptoWorkerCall(
-          "roundTripPersonVersionEnvelopeV1",
-          {
-            envelopeHex: encrypted.envelopeHex,
-            rawPassphrase,
-            context,
-            expectedMetadata: metadata,
-            submitterAndSelfSuiteId: publicSignals.submitterAndSelfSuiteId.toString(),
-            expectedSubmitter: scope.submitterAddress,
-          },
-          { timeoutMs: 300_000 },
-        );
-        assertCurrentAttempt();
-        if (
-          validatedWorkerResult.versionCommitment !== versionCommitment.toString() ||
-          !sameHex(validatedWorkerResult.payloadHash, encrypted.payloadHash)
-        ) {
-          throw new Error("Local production decoder round-trip did not reproduce the submission");
-        }
-        const validated = copyValidatedPersonVersion(validatedWorkerResult);
-        const payloadHash = encrypted.payloadHash;
-
-        // Neither result shape is allowed to flow into retry state wholesale.
-        // The retained package below uses only explicit ciphertext/public
-        // fields and the projected validated display DTO.
-        encrypted = null;
-        validatedWorkerResult = null;
-
         // Freeze the exact public transaction material before clearing secrets.
         // RPC timeout/re-sign/replacement retries reuse this same package and
-        // therefore never rerun KDF, proving, compression, or encryption.
+        // therefore reuse the same identity proof.
         const submission: RetryableAddVersionSubmission = {
           draftKey,
           scope,
@@ -662,11 +460,9 @@ export function useAddVersionSubmit({
             publicSignals,
             fatherVersionIndex: processedData.fatherVersionIndex,
             motherVersionIndex: processedData.motherVersionIndex,
-            metadataEnvelope,
           },
-          versionCommitment,
-          payloadHash,
-          validated,
+
+
           personHash: personIdentity.personHash,
           fatherHash,
           motherHash,
@@ -676,19 +472,16 @@ export function useAddVersionSubmit({
         activeSubmission = submission;
         submissionPackageRef.current = submission;
 
-        // From this point only the immutable public package and a separately
-        // validated display DTO remain reachable. Clear every secret input
-        // element before any wallet or RPC wait.
-        rawPassphrase = "";
+        // Clear private inputs before the wallet request. Retries use the public package.
+
         personCalcRef.current?.clearSecretInputs();
         fatherCalcRef.current?.clearSecretInputs();
         motherCalcRef.current?.clearSecretInputs();
         personIdentity = null;
         fatherIdentity = null;
         motherIdentity = null;
-        prepared = null;
-        encrypted = null;
-        validatedWorkerResult = null;
+
+
         cryptoWorkerReleased = terminateCryptoWorkerIfIdle();
         zkWorkerReleased = terminateZkWorkerIfIdle();
         await submitPrepared(submission);
@@ -763,13 +556,12 @@ export function useAddVersionSubmit({
           setProofStep("");
         }
       } finally {
-        rawPassphrase = "";
+
         personIdentity = null;
         fatherIdentity = null;
         motherIdentity = null;
-        prepared = null;
-        encrypted = null;
-        validatedWorkerResult = null;
+
+
         if (cryptoWorkStarted && !cryptoWorkerReleased) terminateCryptoWorkerIfIdle();
         if (zkWorkStarted && !zkWorkerReleased) terminateZkWorkerIfIdle();
         if (isCurrentAttempt()) setIsSubmitting(false);
@@ -777,10 +569,9 @@ export function useAddVersionSubmit({
     },
     [
       allConsentsChecked,
-      buildMetadataPayload,
-      cacheValidatedPersonVersion,
+
       captureSettlement,
-      captureValidatedPersonVersionCache,
+
       chainId,
       contractAddress,
       fatherCalcRef,

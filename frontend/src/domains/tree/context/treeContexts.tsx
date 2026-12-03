@@ -12,8 +12,6 @@ import type { TreeTxInvalidationInput } from "../services/treeInvalidation";
 import type { TreeDebugStats, TreeProgress } from "./types";
 
 export interface TreeGraphDataValue {
-  /** Background metadata reads wait until persisted nodes have been hydrated. */
-  idbHydrated?: boolean;
   rootId: NodeId | null;
   rootExists: boolean;
   reachableNodeIds: NodeId[];
@@ -42,7 +40,6 @@ export interface TreeStatusValue {
   invalidateTreeRootCache: () => void;
   errors: Array<unknown>;
   clearAllCaches: () => void;
-  clearMetadataUnlockCache: () => Promise<void>;
 }
 
 export interface TreeNodeAccessValue {
@@ -54,11 +51,6 @@ export interface TreeNodeAccessValue {
 
 export interface TreeMutationsValue {
   clearAllCaches: () => void;
-  clearMetadataUnlockCache: () => Promise<void>;
-  captureMetadataCacheRevision: () => number;
-  cacheValidatedPersonVersion: (input: NodeData, expectedRevision: number) => void;
-  cacheConfirmedPersonVersion: (input: NodeData, expectedRevision: number) => Promise<void>;
-  persistValidatedPersonVersion: (input: NodeData, expectedRevision: number) => Promise<void>;
   bumpEndorsementCount: (personHash: string, versionIndex: number, delta?: number) => void;
   invalidateByTx: (input?: TreeTxInvalidationInput | null) => void;
   markVersionMinted: (params: {

@@ -1,5 +1,4 @@
 import { makeNodeId, type NodeData, type StoryMetadata } from "./graph";
-import { clearMetadataUnlock, hasMetadataUnlockFootprint } from "./metadataUnlock";
 import type { ParsedNftDetails, ParsedVersionDetails } from "./personDetailParsers";
 
 export interface NodePair {
@@ -164,47 +163,11 @@ export function applyNodeEnrichmentPatches(
   patches: NodeEnrichmentPatch[],
 ): Record<string, NodeData> {
   if (patches.length === 0) return nodesData;
-  let changed = false;
   const next = { ...nodesData };
   for (const { id, patch } of patches) {
-    const current = next[id];
-    const shouldClear = Boolean(
-      current &&
-      (patch.metadataUnlockValidated === false ||
-        (metadataAnchorPatchChanges(current, patch) && hasMetadataUnlockFootprint(current))),
-    );
-    // When this same authoritative patch reveals an NFT token, preserve its
-    // independently public core fields while removing every unlock-only field.
-    const clearBase =
-      current && patch.tokenId !== undefined ? { ...current, tokenId: patch.tokenId } : current;
-    const base = shouldClear && clearBase ? clearMetadataUnlock(clearBase) : current;
-    const merged = base ? { ...base, ...patch } : ({ ...patch } as NodeData);
-    if (next[id] !== merged) {
-      next[id] = merged;
-      changed = true;
-    }
+    next[id] = { ...next[id], ...patch };
   }
-  return changed ? next : nodesData;
-}
-
-function optionalHexEquals(left: string | undefined, right: string | undefined): boolean {
-  if (left === undefined || right === undefined) return left === right;
-  return left.toLowerCase() === right.toLowerCase();
-}
-
-function metadataAnchorPatchChanges(current: NodeData, patch: Partial<NodeData>): boolean {
-  return (
-    (patch.versionCommitment !== undefined &&
-      patch.versionCommitment !== current.versionCommitment) ||
-    (patch.metadataPointer !== undefined &&
-      !optionalHexEquals(patch.metadataPointer, current.metadataPointer)) ||
-    (patch.metadataPayloadHash !== undefined &&
-      !optionalHexEquals(patch.metadataPayloadHash, current.metadataPayloadHash)) ||
-    (patch.metadataPayloadLength !== undefined &&
-      patch.metadataPayloadLength !== current.metadataPayloadLength) ||
-    (patch.metadataSegmentCount !== undefined &&
-      patch.metadataSegmentCount !== current.metadataSegmentCount)
-  );
+  return next;
 }
 
 export function buildVersionDetailsPatch(options: {
@@ -215,32 +178,8 @@ export function buildVersionDetailsPatch(options: {
   versionDetailsFetchedAt: number;
 }): Partial<NodeData> {
   const versionFields = options.parsed.version;
-  const metadataFields = options.parsed.metadata ?? {};
-  const nextVersionCommitment =
-    versionFields.versionCommitment ?? options.current?.versionCommitment;
-  const nextMetadataPayloadHash =
-    metadataFields.payloadHash ?? options.current?.metadataPayloadHash;
-  const nextMetadataPointer = metadataFields.pointer ?? options.current?.metadataPointer;
-  const nextMetadataSegmentCount =
-    metadataFields.segmentCount ?? options.current?.metadataSegmentCount;
-  const nextMetadataPayloadLength =
-    metadataFields.payloadLength ?? options.current?.metadataPayloadLength;
-  const anchorsMatch =
-    options.current?.versionCommitment === nextVersionCommitment &&
-    optionalHexEquals(options.current?.metadataPayloadHash, nextMetadataPayloadHash) &&
-    optionalHexEquals(options.current?.metadataPointer, nextMetadataPointer) &&
-    options.current?.metadataPayloadLength === nextMetadataPayloadLength &&
-    options.current?.metadataSegmentCount === nextMetadataSegmentCount;
-  const currentWithToken =
-    options.current && options.parsed.tokenId !== undefined
-      ? { ...options.current, tokenId: options.parsed.tokenId }
-      : options.current;
-  const current =
-    !anchorsMatch && hasMetadataUnlockFootprint(currentWithToken)
-      ? clearMetadataUnlock(currentWithToken!)
-      : currentWithToken;
   return {
-    ...(current || {
+    ...(options.current || {
       personHash: options.original.h,
       versionIndex: options.original.v,
       id: options.id,
@@ -251,11 +190,6 @@ export function buildVersionDetailsPatch(options: {
     motherHash: versionFields.motherHash,
     fatherVersionIndex: versionFields.fatherVersionIndex,
     motherVersionIndex: versionFields.motherVersionIndex,
-    versionCommitment: nextVersionCommitment,
-    metadataPointer: nextMetadataPointer,
-    metadataPayloadHash: nextMetadataPayloadHash,
-    metadataPayloadLength: nextMetadataPayloadLength,
-    metadataSegmentCount: nextMetadataSegmentCount,
     addedBy: versionFields.addedBy,
     timestamp: versionFields.timestamp,
     versionDetailsFetchedAt: options.versionDetailsFetchedAt,
@@ -269,18 +203,12 @@ export function buildNftDetailsPatch(options: {
   storyMetadata: StoryMetadata;
 }): Partial<NodeData> {
   const versionFields = options.nftRet.version;
-  const metadataFields = options.nftRet.metadata ?? {};
   const coreFields = options.nftRet.core;
   return {
     fatherHash: versionFields.fatherHash ?? options.current?.fatherHash,
     motherHash: versionFields.motherHash ?? options.current?.motherHash,
     fatherVersionIndex: versionFields.fatherVersionIndex ?? options.current?.fatherVersionIndex,
     motherVersionIndex: versionFields.motherVersionIndex ?? options.current?.motherVersionIndex,
-    versionCommitment: versionFields.versionCommitment ?? options.current?.versionCommitment,
-    metadataPointer: metadataFields.pointer ?? options.current?.metadataPointer,
-    metadataPayloadHash: metadataFields.payloadHash ?? options.current?.metadataPayloadHash,
-    metadataPayloadLength: metadataFields.payloadLength ?? options.current?.metadataPayloadLength,
-    metadataSegmentCount: metadataFields.segmentCount ?? options.current?.metadataSegmentCount,
     addedBy: versionFields.addedBy ?? options.current?.addedBy,
     timestamp: versionFields.timestamp ?? options.current?.timestamp,
     endorsementCount: options.nftRet.endorsementCount ?? options.current?.endorsementCount,

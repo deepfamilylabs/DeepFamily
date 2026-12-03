@@ -65,11 +65,4 @@ describe("TreeListRowRenderer", () => {
     expect(badge.className).not.toContain("emerald");
   });
 
-  it("draws the tag badge with background classes too", () => {
-    renderRow({ tagText: "Scholar" });
-
-    const tag = screen.getByTitle("Scholar");
-    expect(tag.className).toContain("dark:bg-emerald-800/60");
-    expect(tag.className).not.toContain("fill-");
-  });
 });

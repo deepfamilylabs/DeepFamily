@@ -1,19 +1,8 @@
-import {
-  bytesToHex,
-  computePersonVersionContentCommitment,
-  decryptPersonVersionEnvelope,
-  deriveIdentityMaterial,
-  encryptPersonVersionEnvelope,
-  roundTripPersonVersionEnvelope,
-  wipeBytes,
-  wipePreparedPersonVersionContent,
-} from "@deepfamily/protocol-core";
+import { deriveIdentityMaterial, wipeBytes } from "@deepfamily/protocol-core";
 import { computeIdentityHash } from "../shared/crypto/identityHash";
-import { preflightPersonVersionEnvelopeSizeV1 } from "../shared/metadata/personVersionEnvelopePreflight";
 import { serializeWorkerError } from "../shared/workers/workerErrors";
 import type {
   CryptoWorkerCallMap,
-  ValidatedPersonVersionV1Result,
 } from "../shared/workers/cryptoWorkerClient";
 
 export type CryptoWorkerHandlerMap = {
@@ -33,35 +22,6 @@ export type CryptoWorkerResponse =
   | { id: number; ok: false; error: { message: string; name?: string; code?: string } };
 
 export { serializeWorkerError as serializeCryptoWorkerError };
-
-const serializeValidatedPersonVersion = (result: {
-  metadata: any;
-  formatVersion: 1;
-  identitySuiteId: number;
-  payloadHash: string;
-  versionCommitment: bigint;
-  metadataUnlockValidated: true;
-  protocolGeneration: string;
-}): ValidatedPersonVersionV1Result => {
-  const serializeParent = (parent: any) =>
-    parent === null ? null : { ...parent, versionIndex: parent.versionIndex.toString() };
-  return {
-    metadata: {
-      ...result.metadata,
-      person: { ...result.metadata.person },
-      parents: {
-        father: serializeParent(result.metadata.parents.father),
-        mother: serializeParent(result.metadata.parents.mother),
-      },
-    },
-    formatVersion: result.formatVersion,
-    identitySuiteId: result.identitySuiteId,
-    payloadHash: result.payloadHash,
-    versionCommitment: result.versionCommitment.toString(),
-    metadataUnlockValidated: true,
-    protocolGeneration: result.protocolGeneration,
-  };
-};
 
 /**
  * Production worker methods kept in a side-effect-free module so the exact
@@ -93,66 +53,7 @@ export const cryptoWorkerHandlers: CryptoWorkerHandlerMap = {
       wipeBytes(material?.derivedSecretBytes);
     }
   },
-  preparePersonVersionContentV1: ({ metadata, derivedSecretField }) => {
-    const prepared = computePersonVersionContentCommitment({ metadata, derivedSecretField });
-    try {
-      return {
-        canonicalJsonLength: prepared.canonicalJsonBytes.length,
-        contentDigestLo: prepared.contentDigestLo.toString(),
-        contentDigestHi: prepared.contentDigestHi.toString(),
-        versionCommitment: prepared.versionCommitment.toString(),
-      };
-    } finally {
-      wipePreparedPersonVersionContent(prepared);
-    }
-  },
-  preflightPersonVersionEnvelopeSizeV1: ({ metadata }) =>
-    preflightPersonVersionEnvelopeSizeV1(metadata),
-  encryptPersonVersionEnvelopeV1: async ({ metadata, rawPassphrase, identitySuiteId, context }) => {
-    const encrypted = await encryptPersonVersionEnvelope({
-      metadata,
-      rawPassphrase,
-      identitySuiteId,
-      context,
-    });
-    try {
-      return {
-        envelopeHex: bytesToHex(encrypted.envelope),
-        payloadHash: encrypted.payloadHash,
-        formatVersion: encrypted.formatVersion,
-        identitySuiteId: encrypted.identitySuiteId,
-        envelopeLength: encrypted.envelopeLength,
-        canonicalJsonLength: encrypted.canonicalJsonLength,
-        compressedPlaintextLength: encrypted.compressedPlaintextLength,
-      };
-    } finally {
-      // The envelope is public, but the worker has no reason to retain its
-      // binary working copy after returning the serialized result.
-      wipeBytes(encrypted.envelope);
-    }
-  },
-  roundTripPersonVersionEnvelopeV1: async ({
-    envelopeHex,
-    rawPassphrase,
-    context,
-    expectedMetadata,
-    submitterAndSelfSuiteId,
-    expectedSubmitter,
-  }) =>
-    serializeValidatedPersonVersion(
-      await roundTripPersonVersionEnvelope({
-        envelope: envelopeHex,
-        rawPassphrase,
-        context,
-        expectedMetadata,
-        submitterAndSelfSuiteId,
-        expectedSubmitter,
-      }),
-    ),
-  decryptPersonVersionEnvelopeV1: async ({ envelopeHex, rawPassphrase, context }) =>
-    serializeValidatedPersonVersion(
-      await decryptPersonVersionEnvelope({ envelope: envelopeHex, rawPassphrase, context }),
-    ),
+
 };
 
 /** Handles one production Worker message and drops its secret-bearing params. */

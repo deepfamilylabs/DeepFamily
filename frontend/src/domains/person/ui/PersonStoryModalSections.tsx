@@ -2,7 +2,7 @@ import { UnsupportedStoryRecord } from "../../../shared/ui/UnsupportedStoryRecor
 import type React from "react";
 import type { TFunction } from "i18next";
 import { Book, FileText, Layers, AlertCircle, Edit2, Check } from "lucide-react";
-import { NodeData, StoryRecord, isMinted, isMetadataUnlockUsable } from "../../../shared/model";
+import { NodeData, StoryRecord, isMinted } from "../../../shared/model";
 import { CopyIconButton, MODAL_CARD, ModalSectionHeading } from "../../../shared/ui";
 import type { StoryRecordOrder } from "../config/recordTypeGroups";
 import { StoryRecordOrderToggle, StoryRecordTimeline } from "./StoryRecordTimeline";
@@ -151,9 +151,7 @@ export function StoryIdentitySection({
   owner?: string;
   copyText: (text: string) => void;
 }) {
-  const privateMetadataUnlocked = isMetadataUnlockUsable(person);
-  const visibleTag = privateMetadataUnlocked ? person.tag : undefined;
-  if (!person.personHash && !isMinted(person) && !visibleTag && !person.nftTokenURI) return null;
+  if (!person.personHash && !isMinted(person) && !person.nftTokenURI) return null;
   const copyLabel = t("common.copy", "Copy");
 
   return (
@@ -182,16 +180,6 @@ export function StoryIdentitySection({
             label={t("person.owner", "Owner Address")}
             value={owner || "-"}
             copy={owner || undefined}
-            copyLabel={copyLabel}
-            onCopy={copyText}
-          />
-        )}
-
-        {visibleTag && (
-          <RecordRow
-            label={t("storyRecordsModal.tag", "Tag")}
-            value={<span className="font-sans">{visibleTag}</span>}
-            copy={visibleTag}
             copyLabel={copyLabel}
             onCopy={copyText}
           />

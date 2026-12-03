@@ -1,9 +1,6 @@
 import type { NodeData, NodeId } from "../../../shared/model";
 import {
   birthDateString,
-  clearMetadataUnlock,
-  hasMetadataUnlockFootprint,
-  isMetadataUnlockUsable,
   isMinted,
   parseNodeId,
   shortHash,
@@ -20,7 +17,6 @@ export type NodeUi = {
   versionText: string;
   versionTextWithTotal: string;
 
-  tagText?: string;
   endorsementCount?: number;
   totalVersions?: number;
   fullName?: string;
@@ -31,14 +27,10 @@ export type NodeUi = {
 
 export function getNodeUi(id: NodeId, nodesData: Record<string, NodeData>): NodeUi {
   const parsed = parseNodeId(id);
-  const cached = nodesData?.[id];
-  const nd =
-    cached && hasMetadataUnlockFootprint(cached) && !isMetadataUnlockUsable(cached)
-      ? clearMetadataUnlock(cached)
-      : cached;
+  const nd = nodesData[id];
   const minted = isMinted(nd);
   const shortHashText = shortHash(parsed.personHash);
-  const fullName = nd?.fullName;
+  const fullName = minted ? nd?.fullName : undefined;
   const titleText = minted && fullName ? fullName : shortHashText;
   const versionText = `v${parsed.versionIndex}`;
   const totalVersions = nd?.totalVersions;
@@ -56,12 +48,11 @@ export function getNodeUi(id: NodeId, nodesData: Record<string, NodeData>): Node
     titleText,
     versionText,
     versionTextWithTotal,
-    tagText: nd?.tag,
     endorsementCount: nd?.endorsementCount,
     totalVersions,
     fullName,
-    gender: nd?.gender,
-    birthPlace: nd?.birthPlace,
+    gender: minted ? nd?.gender : undefined,
+    birthPlace: minted ? nd?.birthPlace : undefined,
     birthDateText: minted ? birthDateString(nd) : undefined,
   };
 }

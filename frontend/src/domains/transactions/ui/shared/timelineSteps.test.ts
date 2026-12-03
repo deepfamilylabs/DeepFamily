@@ -10,13 +10,11 @@ import {
 const idle = { proofStep: "", status: "idle", isBusy: false, hasPreview: false };
 
 describe("timeline step derivation", () => {
-  it("gives minting and adding a version the same spine, differing by the envelope", () => {
+  it("gives minting and adding a version the same stages", () => {
     const mint: readonly string[] = MINT_TIMELINE_STEPS;
     const addVersion: readonly string[] = ADD_VERSION_TIMELINE_STEPS;
 
-    expect(addVersion.filter((step) => step !== "encrypt")).toEqual(mint);
-    expect(addVersion).toContain("encrypt");
-    expect(mint).not.toContain("encrypt");
+    expect(addVersion).toEqual(mint);
   });
 
   it.each([
@@ -24,7 +22,7 @@ describe("timeline step derivation", () => {
     ["addVersion", addVersionTimelineStep],
   ])("only lets %s reach the final step once the flow says the transaction is away", (_name, derive) => {
     // Every signal short of the flow's own `confirming` must stop short of it.
-    for (const proofStep of ["", "preparing", "generating", "verifying", "encrypting", "handoff"]) {
+    for (const proofStep of ["", "preparing", "generating", "verifying", "handoff"]) {
       expect(derive({ ...idle, proofStep, isBusy: true })).not.toBe("confirm");
     }
     expect(derive({ ...idle, isBusy: true, status: "confirming" })).toBe("confirm");
@@ -46,9 +44,7 @@ describe("timeline step derivation", () => {
     expect(mintTimelineStep({ ...idle, proofStep: "generating", isBusy: true })).toBe("proof");
     expect(mintTimelineStep({ ...idle, isBusy: true })).toBe("review");
 
-    expect(addVersionTimelineStep({ ...idle, proofStep: "encrypting", isBusy: true })).toBe(
-      "encrypt",
-    );
+    expect(addVersionTimelineStep({ ...idle, proofStep: "generating", isBusy: true })).toBe("proof");
   });
 
   it("maps endorsing straight from its own status", () => {

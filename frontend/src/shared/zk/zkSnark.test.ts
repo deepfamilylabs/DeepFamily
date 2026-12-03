@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   computeDisclosureBinding,
   computePersonHashFromData,
-  computeVersionCommitment,
   type PersonData,
 } from "./zk";
 import {
@@ -59,8 +58,6 @@ const relationParameters: PersonRelationProofParameters = {
   selfSuiteId: 2,
   fatherSuiteId: 1,
   motherSuiteId: 1,
-  contentDigestLo: 7n,
-  contentDigestHi: 8n,
 };
 
 describe("fresh-v1 ZK public-signal assertions", () => {
@@ -79,14 +76,12 @@ describe("fresh-v1 ZK public-signal assertions", () => {
       fatherIdentity.identityCommitment,
       motherIdentity.identityCommitment,
       BigInt(submitterAddress) + (2n << 160n),
-      computeVersionCommitment(person.derivedSecretField, 7n, 8n),
     ];
     const fieldNames = [
       "identityCommitment",
       "fatherIdentityCommitment",
       "motherIdentityCommitment",
       "submitterAndSelfSuiteId",
-      "versionCommitment",
     ];
 
     expect(() =>
@@ -110,7 +105,6 @@ describe("fresh-v1 ZK public-signal assertions", () => {
       fatherIdentity.identityCommitment,
       motherIdentity.identityCommitment,
       BigInt(submitterAddress) + (2n << 160n),
-      computeVersionCommitment(person.derivedSecretField, 7n, 8n),
     ].map(String);
     vi.stubGlobal(
       "fetch",
@@ -153,8 +147,6 @@ describe("fresh-v1 ZK public-signal assertions", () => {
       hasFather: 1,
       hasMother: 1,
       submitter: BigInt(submitterAddress).toString(),
-      contentDigestLo: "7",
-      contentDigestHi: "8",
     });
   });
 
@@ -172,7 +164,6 @@ describe("fresh-v1 ZK public-signal assertions", () => {
       0n,
       0n,
       BigInt(submitterAddress) + (2n << 160n),
-      computeVersionCommitment(person.derivedSecretField, 7n, 8n),
     ];
     expect(() =>
       assertPersonRelationPublicSignalsMatch(signals, nullParentParameters),

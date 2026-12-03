@@ -46,17 +46,12 @@
     },
     {
       "inputs": [],
-      "name": "CallerOrIdentitySuiteMismatch",
-      "type": "error"
-    },
-    {
-      "inputs": [],
       "name": "DirectNativeCurrencyNotAccepted",
       "type": "error"
     },
     {
       "inputs": [],
-      "name": "DuplicateVersionCommitment",
+      "name": "DuplicateVersion",
       "type": "error"
     },
     {
@@ -272,11 +267,6 @@
     },
     {
       "inputs": [],
-      "name": "InvalidEnvelopePrefix",
-      "type": "error"
-    },
-    {
-      "inputs": [],
       "name": "InvalidFatherVersionIndex",
       "type": "error"
     },
@@ -298,11 +288,6 @@
     {
       "inputs": [],
       "name": "InvalidLineageIndex",
-      "type": "error"
-    },
-    {
-      "inputs": [],
-      "name": "InvalidMetadataEnvelope",
       "type": "error"
     },
     {
@@ -773,12 +758,6 @@
           "internalType": "uint256",
           "name": "motherVersionIndex",
           "type": "uint256"
-        },
-        {
-          "indexed": false,
-          "internalType": "uint256",
-          "name": "versionCommitment",
-          "type": "uint256"
         }
       ],
       "name": "PersonVersionAdded",
@@ -1122,11 +1101,6 @@
               "internalType": "uint256",
               "name": "submitterAndSelfSuiteId",
               "type": "uint256"
-            },
-            {
-              "internalType": "uint256",
-              "name": "versionCommitment",
-              "type": "uint256"
             }
           ],
           "internalType": "struct DeepFamily.PersonProofPublicSignals",
@@ -1142,11 +1116,6 @@
           "internalType": "uint256",
           "name": "motherVersionIndex",
           "type": "uint256"
-        },
-        {
-          "internalType": "bytes",
-          "name": "metadataEnvelope",
-          "type": "bytes"
         }
       ],
       "name": "addPersonVersion",
@@ -1786,11 +1755,6 @@
               "type": "uint256"
             },
             {
-              "internalType": "uint256",
-              "name": "versionCommitment",
-              "type": "uint256"
-            },
-            {
               "internalType": "address",
               "name": "addedBy",
               "type": "address"
@@ -1852,11 +1816,6 @@
         {
           "internalType": "uint256",
           "name": "motherVersionIndex",
-          "type": "uint256"
-        },
-        {
-          "internalType": "uint256",
-          "name": "versionCommitment",
           "type": "uint256"
         },
         {

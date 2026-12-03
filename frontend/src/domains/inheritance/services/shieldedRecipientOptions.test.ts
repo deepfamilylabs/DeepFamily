@@ -28,7 +28,6 @@ describe("shielded recipient selection", () => {
         personHash: other,
         versionIndex: 1,
         fullName: "Hidden",
-        metadataUnlockValidated: false,
       },
     } as Record<string, NodeData>;
     const labels = getShieldedLocalRecipientLabels(nodes);

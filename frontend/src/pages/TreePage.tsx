@@ -3,16 +3,13 @@ import {
   useEffect,
   useMemo,
   useState,
-  type ComponentProps,
   type ReactNode,
 } from "react";
 import { useTranslation } from "react-i18next";
 import {
   ColorThemeProvider,
-  MetadataUnlockControl,
   TreeDebugPanel,
   TreeInteractionProvider,
-  useMetadataUnlockScope,
   useTreeGraphData,
   useTreeMutations,
   useTreeNodeAccess,
@@ -31,7 +28,6 @@ import { FamilySettingsDrawer } from "./family/FamilySettingsDrawer";
 import { TreePageBar } from "./tree/sections/TreePageBar";
 import { TreeStatsPill } from "./tree/ui/TreeStatsPill";
 import { isTreeDebugEnabled, shouldPreferFlatTree } from "../shared/config/env";
-import { makeNodeId, type NodeKeyMinimal } from "../shared/model";
 
 /**
  * TreePage is intentionally a thin UI shell. The actual "data -> UI" pipeline is:
@@ -89,16 +85,6 @@ function TreeInteractionBridge({ children }: { children: ReactNode }) {
   return <TreeInteractionProvider value={interaction}>{children}</TreeInteractionProvider>;
 }
 
-function TreeMetadataUnlockControl(props: ComponentProps<typeof MetadataUnlockControl>) {
-  const { selected } = useNodeDetail();
-  return (
-    <MetadataUnlockControl
-      {...props}
-      priorityNodeId={selected ? makeNodeId(selected.personHash, selected.versionIndex) : undefined}
-    />
-  );
-}
-
 export default function TreePage() {
   const { viewMode, setViewMode } = usePersistedViewMode();
 
@@ -119,14 +105,11 @@ export default function TreePage() {
     defaults,
     update,
   } = useConfig();
-  const [metadataUnlockOpen, setMetadataUnlockOpen] = useState(false);
-  const [metadataUnlockTarget, setMetadataUnlockTarget] = useState<NodeKeyMinimal | null>(null);
   const [configOpen, setConfigOpen] = useState(false);
   const showDebugPanel = useMemo(() => isTreeDebugEnabled(), []);
   const hasRoot = Boolean(rootId && rootExists);
   // Mirrors the dialog's own tally so the bar button can carry it as a badge.
-  const { unlockedCount } = useMetadataUnlockScope();
-  // The bar names the genealogy you are looking at. Until the root's metadata is readable that name
+  // The bar names the genealogy you are looking at. Until the root's public NFT details are available that name
   // is still a hash — the same thing the node cards fall back to.
   const rootLabel = useMemo(() => {
     const fullName = (rootId ? nodesData[rootId]?.fullName : "")?.trim();
@@ -155,10 +138,6 @@ export default function TreePage() {
           nodesData={nodesData}
           getOwnerOf={getOwnerOf}
           trustedEndorserAccess={trustedEndorserAccess}
-          onRequestMetadataUnlock={(selected) => {
-            setMetadataUnlockTarget(selected);
-            setMetadataUnlockOpen(true);
-          }}
           mergeNodeDetail={mergeNodeDetail}
         >
           <TreeInteractionBridge>
@@ -171,11 +150,6 @@ export default function TreePage() {
                 peopleCount={progress?.created || 0}
                 generationCount={progress?.depth || 0}
                 loading={loadingContract}
-                unlockedCount={unlockedCount}
-                onOpenUnlock={() => {
-                  setMetadataUnlockTarget(null);
-                  setMetadataUnlockOpen(true);
-                }}
                 onRefresh={refresh}
                 onClearCaches={clearAllCaches}
                 configOpen={configOpen}
@@ -210,12 +184,6 @@ export default function TreePage() {
                         className="md:hidden"
                       />
                     }
-                  />
-                  <TreeMetadataUnlockControl
-                    open={metadataUnlockOpen}
-                    target={metadataUnlockTarget}
-                    onOpenChange={setMetadataUnlockOpen}
-                    showTrigger={false}
                   />
                 </div>
               </div>

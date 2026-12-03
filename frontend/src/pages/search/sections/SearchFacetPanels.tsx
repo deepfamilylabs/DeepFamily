@@ -186,24 +186,6 @@ function VersionsPanel({ unified }: { unified: UnifiedSearch }) {
             </div>
 
             <div className="flex flex-col gap-1 text-sm">
-              {version.versionCommitment !== undefined && (
-                <div className="grid min-h-[28px] grid-cols-[80px_1fr] items-center gap-2">
-                  <span className={LABEL}>
-                    {t("search.versionsQuery.versionCommitment", "Commitment")}
-                  </span>
-                  <div className={CHIP}>
-                    <HashInline
-                      value={String(version.versionCommitment)}
-                      className="min-w-0 font-mono text-xs text-ink"
-                    />
-                    <CopyIconButton
-                      onClick={() => unified.onCopy(String(version.versionCommitment))}
-                      label={t("search.copy", "Copy") as string}
-                      size="xs"
-                    />
-                  </div>
-                </div>
-              )}
               <ParentRow
                 unified={unified}
                 label={t("search.versionsQuery.fatherHash")}

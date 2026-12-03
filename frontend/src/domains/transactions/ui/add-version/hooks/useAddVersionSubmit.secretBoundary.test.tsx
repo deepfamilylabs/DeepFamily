@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { id } from "ethers";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAddVersionSubmit, type RetryableAddVersionSubmission } from "./useAddVersionSubmit";
@@ -11,28 +12,17 @@ const ZERO_HASH = `0x${"00".repeat(32)}`;
 const SUBMITTER = "0x00000000000000000000000000000000000000aa";
 const CONTRACT = "0x0000000000000000000000000000000000000abc";
 const READER = "0x0000000000000000000000000000000000000def";
-const ARCHIVE = "0x0000000000000000000000000000000000000acd";
-const POINTER = "0x0000000000000000000000000000000000000b10";
-const PAYLOAD_HASH = `0x${"44".repeat(32)}`;
-const ENVELOPE_HEX = `0x${"44".repeat(20)}`;
-const VERSION_COMMITMENT = 998877665544332211n;
 
 const secrets = {
   rawPassphrase: "raw-passphrase-\u00e9-sentinel-7f43",
   nfkdPassphrase: "raw-passphrase-e\u0301-sentinel-7f43",
   identityPasswordInputHex: "identity-password-input-2718281828",
-  filePasswordInputHex: "file-password-input-3141592653",
   identitySaltHex: "identity-salt-1618033988",
-  fileSaltHex: "file-salt-1414213562",
   derivedSecretHex: "derived-secret-bytes-2236067977",
   derivedSecretField: "918273645546372819",
   roleWitness: "role-witness-1732050807",
   proverWitness: "prover-witness-2449489742",
-  kekHex: "kek-2645751311",
-  dekHex: "dek-3162277660",
   contentDigest: "content-digest-3316624790",
-  contentDigestLo: "717273747576777879",
-  contentDigestHi: "818283848586878889",
 } as const;
 
 const forbiddenKeys = [
@@ -41,7 +31,6 @@ const forbiddenKeys = [
   "identityPasswordInput",
   "identityPasswordInputHex",
   "filePasswordInput",
-  "filePasswordInputHex",
   "identitySalt",
   "identitySaltHex",
   "derivedSecretBytes",
@@ -51,13 +40,9 @@ const forbiddenKeys = [
   "proverWitness",
   "witness",
   "kek",
-  "kekHex",
   "dek",
-  "dekHex",
   "contentDigest",
   "contentDigestBytes",
-  "contentDigestLo",
-  "contentDigestHi",
 ] as const;
 
 function serializeForSecretAudit(value: unknown): string {
@@ -83,11 +68,9 @@ const mocks = vi.hoisted(() => ({
   terminateZkWorkerIfIdle: vi.fn(() => true),
   deepFamily: {
     versionExists: vi.fn(),
-    archive: vi.fn(),
   },
   reader: {
     DEEP_FAMILY: vi.fn(),
-    ARCHIVE: vi.fn(),
     getVersionDetails: vi.fn(),
   },
 }));
@@ -114,9 +97,7 @@ describe("AddVersion secret-state boundary", () => {
     mocks.terminateCryptoWorkerIfIdle.mockReturnValue(true);
     mocks.terminateZkWorkerIfIdle.mockReturnValue(true);
     mocks.deepFamily.versionExists.mockResolvedValue(false);
-    mocks.deepFamily.archive.mockResolvedValue(ARCHIVE);
     mocks.reader.DEEP_FAMILY.mockResolvedValue(CONTRACT);
-    mocks.reader.ARCHIVE.mockResolvedValue(ARCHIVE);
     mocks.reader.getVersionDetails.mockResolvedValue([
       {
         personHash: PERSON_HASH,
@@ -125,85 +106,14 @@ describe("AddVersion secret-state boundary", () => {
         versionIndex: 1n,
         fatherVersionIndex: 0n,
         motherVersionIndex: 0n,
-        versionCommitment: VERSION_COMMITMENT,
         addedBy: SUBMITTER,
         timestamp: 123n,
       },
-      { pointer: POINTER, payloadHash: PAYLOAD_HASH, segmentCount: 1n, payloadLength: 20n },
       0n,
       0n,
     ]);
 
     mocks.cryptoWorkerCall.mockImplementation((method: string) => {
-      if (method === "preparePersonVersionContentV1") {
-        return Promise.resolve({
-          canonicalJsonLength: 200,
-          contentDigestLo: secrets.contentDigestLo,
-          contentDigestHi: secrets.contentDigestHi,
-          versionCommitment: VERSION_COMMITMENT.toString(),
-          contentDigest: secrets.contentDigest,
-          contentDigestBytes: secrets.contentDigest,
-          proverWitness: secrets.proverWitness,
-        });
-      }
-      if (method === "preflightPersonVersionEnvelopeSizeV1") {
-        return Promise.resolve({
-          canonicalJsonLength: 200,
-          compressedPlaintextLength: 100,
-          envelopeLength: 20,
-        });
-      }
-      if (method === "encryptPersonVersionEnvelopeV1") {
-        return Promise.resolve({
-          envelopeHex: ENVELOPE_HEX,
-          payloadHash: PAYLOAD_HASH,
-          formatVersion: 1,
-          identitySuiteId: 1,
-          envelopeLength: 20,
-          canonicalJsonLength: 200,
-          compressedPlaintextLength: 100,
-          identityPasswordInputHex: secrets.identityPasswordInputHex,
-          filePasswordInputHex: secrets.filePasswordInputHex,
-          identitySaltHex: secrets.identitySaltHex,
-          fileSaltHex: secrets.fileSaltHex,
-          derivedSecretHex: secrets.derivedSecretHex,
-          kekHex: secrets.kekHex,
-          dekHex: secrets.dekHex,
-        });
-      }
-      if (method === "roundTripPersonVersionEnvelopeV1") {
-        return Promise.resolve({
-          metadata: {
-            schema: "deepfamily/person-version@1.0",
-            person: {
-              fullName: "Ada Lovelace",
-              gender: 2,
-              birthYear: 1815,
-              birthMonth: 12,
-              birthDay: 10,
-              isBirthBC: false,
-              personHash: PERSON_HASH,
-            },
-            parents: { father: null, mother: null },
-            tag: "private revision",
-            biography: "encrypted biography",
-          },
-          formatVersion: 1,
-          identitySuiteId: 1,
-          payloadHash: PAYLOAD_HASH,
-          versionCommitment: VERSION_COMMITMENT.toString(),
-          metadataUnlockValidated: true,
-          protocolGeneration: "df-onchain-biography-v1",
-          rawPassphrase: secrets.rawPassphrase,
-          normalizedPassphrase: secrets.nfkdPassphrase,
-          identitySaltHex: secrets.identitySaltHex,
-          derivedSecretField: secrets.derivedSecretField,
-          roleWitness: secrets.roleWitness,
-          kekHex: secrets.kekHex,
-          dekHex: secrets.dekHex,
-          contentDigest: secrets.contentDigest,
-        });
-      }
       return Promise.reject(new Error(`unexpected crypto method ${method}`));
     });
   });
@@ -247,7 +157,7 @@ describe("AddVersion secret-state boundary", () => {
       lifecycle: "unmounted",
     },
   ])(
-    "retries the exact ciphertext/public package after $name and caches no secret",
+    "retries the exact public proof package after $name and caches no secret",
     async ({ error, lifecycle }) => {
       let secretInput: string = secrets.rawPassphrase;
       const clearSecretInputs = vi.fn(() => {
@@ -273,8 +183,6 @@ describe("AddVersion secret-state boundary", () => {
       const submissionPackageRef = {
         current: null as RetryableAddVersionSubmission | null,
       };
-      const cacheValidatedPersonVersion = vi.fn();
-      const defaultCache = vi.fn();
       const capturedSettlement = vi.fn();
       const onSubmissionDiscarded = vi.fn();
       const onSuccess = vi.fn();
@@ -309,8 +217,6 @@ describe("AddVersion secret-state boundary", () => {
       );
       const generatePersonCommitmentProof = vi.fn(async (input: any) => {
         expect(input.personData.derivedSecretField.toString()).toBe(secrets.derivedSecretField);
-        expect(input.contentDigestLo).toBe(secrets.contentDigestLo);
-        expect(input.contentDigestHi).toBe(secrets.contentDigestHi);
         return {
           proof: {
             circuitId: 1,
@@ -324,7 +230,6 @@ describe("AddVersion secret-state boundary", () => {
             fatherIdentityCommitment: 0n,
             motherIdentityCommitment: 0n,
             submitterAndSelfSuiteId: BigInt(SUBMITTER) | (1n << 160n),
-            versionCommitment: VERSION_COMMITMENT,
             contentDigest: secrets.contentDigest,
             roleWitness: secrets.roleWitness,
           },
@@ -347,15 +252,6 @@ describe("AddVersion secret-state boundary", () => {
             fatherVersionIndex: 0,
             motherHash: ZERO_HASH,
             motherVersionIndex: 0,
-            versionCommitment: VERSION_COMMITMENT.toString(),
-          },
-          MetadataStored: {
-            personHash: PERSON_HASH,
-            versionIndex: 1,
-            pointer: POINTER,
-            payloadHash: PAYLOAD_HASH,
-            segmentCount: 1,
-            payloadLength: 20,
           },
           TokenRewardDistributed: null,
         },
@@ -395,26 +291,9 @@ describe("AddVersion secret-state boundary", () => {
           fatherCalcRef,
           motherCalcRef,
           resolveIdentityMaterial,
-          buildMetadataPayload: () => ({
-            schema: "deepfamily/person-version@1.0",
-            person: {
-              fullName: "Ada Lovelace",
-              gender: 2,
-              birthYear: 1815,
-              birthMonth: 12,
-              birthDay: 10,
-              isBirthBC: false,
-              personHash: PERSON_HASH,
-            },
-            parents: { father: null, mother: null },
-            tag: "private revision",
-            biography: "encrypted biography",
-          }),
           generatePersonCommitmentProof,
           setProofStep: vi.fn(),
           runAddVersionOrThrow,
-          cacheValidatedPersonVersion: defaultCache,
-          captureValidatedPersonVersionCache: () => cacheValidatedPersonVersion,
           toastSuccess,
           toastError,
           invalidateByTx,
@@ -435,8 +314,6 @@ describe("AddVersion secret-state boundary", () => {
         await result.current({
           fatherVersionIndex: "",
           motherVersionIndex: "",
-          tag: "private revision",
-          biography: "encrypted biography",
         });
       });
 
@@ -446,7 +323,6 @@ describe("AddVersion secret-state boundary", () => {
       expect(clearSecretInputs).toHaveBeenCalledTimes(1);
       expect(mocks.terminateCryptoWorkerIfIdle).toHaveBeenCalledTimes(1);
       expect(mocks.terminateZkWorkerIfIdle).toHaveBeenCalledTimes(1);
-      expect(cacheValidatedPersonVersion).not.toHaveBeenCalled();
       expectNoSecretSentinels({
         localStorage: { ...localStorage },
         sessionStorage: { ...sessionStorage },
@@ -456,8 +332,6 @@ describe("AddVersion secret-state boundary", () => {
       const retryInput = {
         fatherVersionIndex: "" as const,
         motherVersionIndex: "" as const,
-        tag: "private revision",
-        biography: "encrypted biography",
       };
       let nextSubmission: RetryableAddVersionSubmission | null = null;
       if (lifecycle === "foreground") {
@@ -489,21 +363,17 @@ describe("AddVersion secret-state boundary", () => {
       expect(onSubmissionDiscarded).not.toHaveBeenCalled();
       expect(resolveIdentityMaterial).toHaveBeenCalledTimes(3);
       expect(generatePersonCommitmentProof).toHaveBeenCalledTimes(1);
-      expect(mocks.cryptoWorkerCall).toHaveBeenCalledTimes(4);
+      expect(mocks.cryptoWorkerCall).not.toHaveBeenCalled();
       const completesLocally = lifecycle === "foreground";
-      expect(cacheValidatedPersonVersion).toHaveBeenCalledTimes(completesLocally ? 1 : 0);
       expect(toastSuccess).toHaveBeenCalledTimes(completesLocally ? 1 : 0);
       expect(invalidateByTx).toHaveBeenCalledTimes(completesLocally ? 1 : 0);
-      expect(defaultCache).not.toHaveBeenCalled();
       expect(mocks.settleTransaction).not.toHaveBeenCalled();
       expect(capturedSettlement).toHaveBeenLastCalledWith({
         phase: "done",
         transactionHash: "0xadd",
       });
       expect(onSuccess).toHaveBeenCalledTimes(lifecycle === "foreground" ? 1 : 0);
-      if (completesLocally) {
-        expectNoSecretSentinels(cacheValidatedPersonVersion.mock.calls[0][0]);
-      } else {
+      if (!completesLocally) {
         expect(mocks.reader.getVersionDetails).not.toHaveBeenCalled();
       }
       expectNoSecretSentinels({
@@ -531,7 +401,6 @@ describe("AddVersion secret-state boundary", () => {
           resolveIdentity = resolve;
         }),
     );
-    const buildMetadataPayload = vi.fn();
     const runAddVersionOrThrow = vi.fn();
     const setIsSubmitting = vi.fn();
     const onSubmissionDiscarded = vi.fn();
@@ -552,11 +421,9 @@ describe("AddVersion secret-state boundary", () => {
         fatherCalcRef: { current: null },
         motherCalcRef: { current: null },
         resolveIdentityMaterial,
-        buildMetadataPayload,
         generatePersonCommitmentProof: vi.fn(),
         setProofStep: vi.fn(),
         runAddVersionOrThrow,
-        cacheValidatedPersonVersion: vi.fn(),
         toastSuccess: vi.fn(),
         toastError,
         invalidateByTx: vi.fn(),
@@ -576,8 +443,6 @@ describe("AddVersion secret-state boundary", () => {
       pending = result.current({
         fatherVersionIndex: "",
         motherVersionIndex: "",
-        tag: "",
-        biography: "",
       });
     });
     await vi.waitFor(() => expect(resolveIdentityMaterial).toHaveBeenCalledOnce());
@@ -591,7 +456,6 @@ describe("AddVersion secret-state boundary", () => {
 
     expect(submissionPackageRef.current).toBe(nextSubmission);
     expect(resolveIdentityMaterial).toHaveBeenCalledOnce();
-    expect(buildMetadataPayload).not.toHaveBeenCalled();
     expect(mocks.cryptoWorkerCall).not.toHaveBeenCalled();
     expect(runAddVersionOrThrow).not.toHaveBeenCalled();
     expect(clearSecretInputs).not.toHaveBeenCalled();
@@ -613,8 +477,6 @@ describe("AddVersion secret-state boundary", () => {
       const formInput = {
         fatherVersionIndex: "" as const,
         motherVersionIndex: "" as const,
-        tag: "private revision",
-        biography: "encrypted biography",
       };
       const publicPerson = {
         fullName: "Ada Lovelace",
@@ -628,12 +490,12 @@ describe("AddVersion secret-state boundary", () => {
       const { hasPassphrase: _hasPassphrase, ...publicIdentity } = publicPerson;
       const submissionPackageRef = {
         current: {
-          draftKey: JSON.stringify({
+          draftKey: id(JSON.stringify({
             data: addVersionSchema.parse(formInput),
             person: publicIdentity,
             father: null,
             mother: null,
-          }),
+          })),
           scope: createAddVersionTransactionScope({
             chainId: 71,
             contractAddress: CONTRACT,
@@ -648,15 +510,10 @@ describe("AddVersion secret-state boundary", () => {
               fatherIdentityCommitment: 0n,
               motherIdentityCommitment: 0n,
               submitterAndSelfSuiteId: BigInt(SUBMITTER) | (1n << 160n),
-              versionCommitment: VERSION_COMMITMENT,
             },
             fatherVersionIndex: 0,
             motherVersionIndex: 0,
-            metadataEnvelope: new Uint8Array(20),
           },
-          versionCommitment: VERSION_COMMITMENT,
-          payloadHash: PAYLOAD_HASH,
-          validated: {} as any,
           personHash: PERSON_HASH,
           fatherHash: ZERO_HASH,
           motherHash: ZERO_HASH,
@@ -700,11 +557,9 @@ describe("AddVersion secret-state boundary", () => {
           fatherCalcRef: { current: null },
           motherCalcRef: { current: null },
           resolveIdentityMaterial,
-          buildMetadataPayload: vi.fn(),
           generatePersonCommitmentProof,
           setProofStep: vi.fn(),
           runAddVersionOrThrow,
-          cacheValidatedPersonVersion: vi.fn(),
           toastSuccess: vi.fn(),
           toastError: vi.fn(),
           invalidateByTx: vi.fn(),
@@ -720,7 +575,7 @@ describe("AddVersion secret-state boundary", () => {
 
       await act(async () => {
         await result.current(
-          changedDraft ? { ...formInput, biography: "changed biography" } : formInput,
+          changedDraft ? { ...formInput, fatherVersionIndex: 1 } : formInput,
         );
       });
 
@@ -736,13 +591,11 @@ describe("AddVersion secret-state boundary", () => {
     },
   );
 
-  it("does not read anchors or cache after scope changes while a receipt is pending", async () => {
+  it("does not read Reader details after scope changes while a receipt is pending", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const formInput = {
       fatherVersionIndex: "" as const,
       motherVersionIndex: "" as const,
-      tag: "private revision",
-      biography: "encrypted biography",
     };
     const publicPerson = {
       fullName: "Ada Lovelace",
@@ -756,12 +609,12 @@ describe("AddVersion secret-state boundary", () => {
     const { hasPassphrase: _hasPassphrase, ...publicIdentity } = publicPerson;
     const submissionPackageRef = {
       current: {
-        draftKey: JSON.stringify({
+        draftKey: id(JSON.stringify({
           data: addVersionSchema.parse(formInput),
           person: publicIdentity,
           father: null,
           mother: null,
-        }),
+        })),
         scope: createAddVersionTransactionScope({
           chainId: 71,
           contractAddress: CONTRACT,
@@ -776,15 +629,10 @@ describe("AddVersion secret-state boundary", () => {
             fatherIdentityCommitment: 0n,
             motherIdentityCommitment: 0n,
             submitterAndSelfSuiteId: BigInt(SUBMITTER) | (1n << 160n),
-            versionCommitment: VERSION_COMMITMENT,
           },
           fatherVersionIndex: 0,
           motherVersionIndex: 0,
-          metadataEnvelope: new Uint8Array(20),
         },
-        versionCommitment: VERSION_COMMITMENT,
-        payloadHash: PAYLOAD_HASH,
-        validated: {} as any,
         personHash: PERSON_HASH,
         fatherHash: ZERO_HASH,
         motherHash: ZERO_HASH,
@@ -798,7 +646,6 @@ describe("AddVersion secret-state boundary", () => {
           resolveReceipt = resolve;
         }),
     );
-    const cacheValidatedPersonVersion = vi.fn();
     const invalidateByTx = vi.fn();
     const setSuccessResult = vi.fn();
     const signer = {
@@ -829,11 +676,9 @@ describe("AddVersion secret-state boundary", () => {
         fatherCalcRef: { current: null },
         motherCalcRef: { current: null },
         resolveIdentityMaterial: vi.fn(),
-        buildMetadataPayload: vi.fn(),
         generatePersonCommitmentProof: vi.fn(),
         setProofStep: vi.fn(),
         runAddVersionOrThrow,
-        cacheValidatedPersonVersion,
         toastSuccess: vi.fn(),
         toastError: vi.fn(),
         invalidateByTx,
@@ -860,7 +705,6 @@ describe("AddVersion secret-state boundary", () => {
 
     expect(submissionPackageRef.current).toBeNull();
     expect(mocks.reader.getVersionDetails).not.toHaveBeenCalled();
-    expect(cacheValidatedPersonVersion).not.toHaveBeenCalled();
     expect(invalidateByTx).not.toHaveBeenCalled();
     expect(setSuccessResult).toHaveBeenCalledTimes(1);
     expect(setSuccessResult).toHaveBeenCalledWith(null);

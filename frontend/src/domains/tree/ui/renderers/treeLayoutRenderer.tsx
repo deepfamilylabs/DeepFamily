@@ -79,7 +79,6 @@ export function TreeLayoutNodes(props: {
         if (!ui) return null;
         const isSel = pn.id === selectedId;
         const isHover = hoverId === pn.id;
-        const tagText = ui.tagText || "";
         const totalVersions = deduplicateChildren ? ui.totalVersions : undefined;
         const handleEndorse = () => actions.openEndorseById(pn.id);
         return (
@@ -101,7 +100,6 @@ export function TreeLayoutNodes(props: {
               hover={isHover}
               versionText={ui.versionText}
               titleText={ui.titleText}
-              tagText={tagText}
               gender={ui.gender}
               birthPlace={ui.birthPlace}
               birthDateText={ui.birthDateText}

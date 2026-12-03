@@ -38,7 +38,6 @@ export function TreeViewProvider({ children }: { children: React.ReactNode }) {
   const { errors, push } = useErrorMonitor();
   const runtime = useTreeRuntime();
   const {
-    idbHydrated,
     nodesData,
     setNodesData,
     nodesDataRef,
@@ -118,11 +117,6 @@ export function TreeViewProvider({ children }: { children: React.ReactNode }) {
 
   const {
     clearAllCaches,
-    clearMetadataUnlockCache,
-    captureMetadataCacheRevision,
-    cacheValidatedPersonVersion,
-    cacheConfirmedPersonVersion,
-    persistValidatedPersonVersion,
     invalidateTreeRootCache,
     invalidateByTx,
     bumpEndorsementCount,
@@ -152,7 +146,6 @@ export function TreeViewProvider({ children }: { children: React.ReactNode }) {
   });
 
   const graphValue: TreeGraphDataValue = {
-    idbHydrated,
     rootId: runtime.rootId,
     rootExists,
     reachableNodeIds,
@@ -173,7 +166,6 @@ export function TreeViewProvider({ children }: { children: React.ReactNode }) {
     invalidateTreeRootCache,
     errors,
     clearAllCaches,
-    clearMetadataUnlockCache,
   };
 
   const nodeAccessValue: TreeNodeAccessValue = {
@@ -185,11 +177,6 @@ export function TreeViewProvider({ children }: { children: React.ReactNode }) {
 
   const mutationsValue: TreeMutationsValue = {
     clearAllCaches,
-    clearMetadataUnlockCache,
-    captureMetadataCacheRevision,
-    cacheValidatedPersonVersion,
-    cacheConfirmedPersonVersion,
-    persistValidatedPersonVersion,
     bumpEndorsementCount,
     invalidateByTx,
     markVersionMinted,

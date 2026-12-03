@@ -232,7 +232,6 @@
       "creator": "创建者",
       "fatherHash": "父亲哈希",
       "motherHash": "母亲哈希",
-      "versionCommitment": "版本承诺",
       "unknown": "未知"
     },
     "trustedEndorsersQuery": {
@@ -662,7 +661,6 @@
       "motherVersion": "母亲版本序号",
       "addedBy": "添加者",
       "timestamp": "时间戳",
-      "tag": "标签",
       "nft": "NFT",
       "tokenId": "Token ID",
       "fullName": "全名",
@@ -674,14 +672,6 @@
       "mintNFTTooltip": "将此人物铸造成 NFT",
       "uri": "URI",
       "loading": "NFT 信息加载中…",
-      "versionCommitment": "版本承诺",
-      "metadataPointer": "元数据指针",
-      "metadataPayloadHash": "元数据载荷哈希",
-      "metadataPayloadLength": "元数据大小",
-      "privateMetadata": "私密版本元数据",
-      "unlockedOnDevice": "已在此设备解锁",
-      "locked": "已锁定",
-      "versionBiography": "加密版本传记",
       "nftPublicStory": "NFT 公开传记",
       "trustedEndorsers": "推荐来源",
       "trustedAccount": "推荐账户",
@@ -714,74 +704,6 @@
       "customNetwork": "请输入网络名称、有效的链 ID、RPC URL 和合约地址",
       "chainIdConflict": "链 ID 已存在于内置网络中",
       "rpcConflict": "RPC 已存在于内置网络中"
-    }
-  },
-  "metadataUnlock": {
-    "openButton": "解锁版本",
-    "title": "解锁加密的版本元数据",
-    "scopeSummary": "当前家族视图 · {{count}} 个版本待解锁",
-    "scopeSummaryEmpty": "当前家族视图 · 没有待解锁的版本",
-    "close": "关闭",
-    "lockedSection": "锁定的版本",
-    "selectedCount": "已选 {{count}} 个版本",
-    "checking": "正在读取并校验加密资料…",
-    "passphraseLabel": "身份口令",
-    "batchPassphraseHint": "将用本次输入的口令逐个尝试解锁所选版本。",
-    "passphrasePlaceholder": "输入身份口令",
-    "passphrasePlaceholderIdle": "请先选择要解锁的版本",
-    "passphraseVisibility": {
-      "show": "显示身份口令",
-      "hide": "隐藏身份口令"
-    },
-    "passphraseNote": "身份口令仅在本机用于解密，不会保存。",
-    "progressTitle": {
-      "running": "正在解锁",
-      "cancelling": "正在取消"
-    },
-    "progressCounts": "成功 {{succeeded}} · 失败 {{failed}} · 命中缓存 {{skipped}}",
-    "result": {
-      "completed": "已完成：成功 {{succeeded}} 个，失败 {{failed}} 个。",
-      "cancelled": "已取消：成功 {{succeeded}} 个，失败 {{failed}} 个。",
-      "skipped": "命中缓存 {{count}} 个。",
-      "retryHint": "失败的版本仍保持选中，可换一个口令重试。"
-    },
-    "readFailures": "{{count}} 个版本读取失败。",
-    "cancel": "取消解锁",
-    "unlock": "解锁所选版本",
-    "unlockCount": "解锁所选 {{count}} 个版本",
-    "clearCache": "清除明文缓存",
-    "errors": {
-      "config": "请先配置有效的 RPC 端点、链 ID 和 DeepFamily 代理地址。",
-      "failed": "元数据解锁失败"
-    },
-    "automaticHint": "系统仅为当前家族视图中的版本在后台尝试一次空口令。其余版本可在这里输入对应口令解锁。",
-    "automaticHintEmpty": "系统仅为当前家族视图中的版本在后台尝试一次空口令。",
-    "automaticPaused": "已清除明文缓存，本次会话已暂停后台空口令解锁。",
-    "automaticSelectionPaused": "已选择版本准备手动解锁，后台自动尝试已暂停。取消全部选择后会继续自动尝试。",
-    "selectPerson": "选择 {{person}} 在当前视图中的所有版本",
-    "selectVersion": "选择 {{person}} 的版本 {{version}}",
-    "version": "版本 {{version}}",
-    "versionCount": "{{count}} 个版本",
-    "nameAfterUnlock": "解锁后显示姓名",
-    "viewing": "正在查看",
-    "noLockedVersions": "当前家族视图中没有需要解锁的版本",
-    "selectHint": "选择人物或具体版本后，将自动读取并校验资料。",
-    "retryRead": "重新读取所选版本",
-    "localSection": "本机保存",
-    "remember": "在本机记住解锁结果",
-    "rememberDeviceHint": "之后解锁的明文将保存在此浏览器中。",
-    "rememberSessionHint": "之后的解锁结果仅用于本次查看。",
-    "unlockedSummary": "当前视图中 {{count}} 个版本已在本机解锁",
-    "versionStatus": {
-      "locked": "未解锁",
-      "checking": "正在校验…",
-      "ready": "已检查，待解锁",
-      "readingFailed": "读取或资料校验失败",
-      "unlocking": "正在解锁…",
-      "failed": "解密或验证失败",
-      "unlocked": "已解锁",
-      "persistenceFailed": "已解锁，但未能保存在本机",
-      "validationFailed": "加密资料验证失败"
     }
   },
   "common": {
@@ -1133,15 +1055,10 @@
     "fatherInfo": "父亲信息",
     "motherInfo": "母亲信息",
     "versionIndex": "版本序号",
-    "tag": "标签",
-    "tagPlaceholder": "例如：族谱记载",
-    "biography": "传记",
-    "biographyPlaceholder": "生平经历、事迹、家族记忆……",
     "validating": "校验版本中...",
-    "changedAfterPreparation": "版本内容在准备后发生变化。请重新输入身份口令并再次提交，以生成新的证明和 envelope。",
+    "changedAfterPreparation": "身份或父母版本引用已变更，请重新输入身份口令生成证明。",
     "verifyingProof": "验证证明...",
     "transactionPreviewDescription": "证明和加密 envelope 已冻结，请确认这笔交易的精确参数后再继续。",
-    "envelopeBytes": "Envelope 字节数",
     "estimatedGas": "RPC 估算 Gas",
     "bufferedGasLimit": "含余量 Gas 上限",
     "gasEstimate": "Gas 估算",
@@ -1164,9 +1081,9 @@
     "partial": "部分",
     "complete": "完整",
     "consentTitle": "知情同意（必选）",
-    "consentHash": "我理解并同意：这个版本的加密内容及其校验值将永久公开上链，无法删除或修改。",
-    "consentLegal": "我确认提交内容合法、真实且有权公开，不包含超出约定范围的个人隐私数据。",
-    "consentPassphrase": "我理解任何人都能不限次数、不限时间地离线猜测口令；口令越弱内容越容易被解开，口令为空则等同于没有加密。",
+    "consentHash": "我理解人物哈希、父母哈希、所选版本号和提交者地址会公开并永久记录在链上。",
+    "consentLegal": "我确认关系资料真实，并有权公开该关系。",
+    "consentPassphrase": "我理解他人如果知道或猜中身份资料，可以离线尝试口令并比对哈希。留空口令会使比对更容易。",
     "consentMissing": "请勾选所有必选项后再提交。",
     "personInfo": "人物信息",
     "personInfoHint": "明文不上链",
@@ -1176,8 +1093,7 @@
     "parentNotProvided": "未填写",
     "parentNeedsVersion": "还缺版本号",
     "parentVersionShort": "版本 {{index}}",
-    "processing": "处理中...",
-    "stepEncrypt": "加密元数据信封"
+    "processing": "处理中..."
   },
   "mintNFT": {
     "title": "铸造 NFT",
@@ -1202,8 +1118,6 @@
     "alreadyMinted": "已铸造",
     "targetVersion": "目标版本",
     "targetRequired": "请填写有效的人物哈希和版本序号。",
-    "targetEnvelopeHeaderRequired": "铸造前必须验证目标元数据 envelope 的 header。",
-    "targetEnvelopeHeaderInvalid": "无法校验目标版本的元数据头，暂不能铸造。",
     "unsupportedTargetSuite": "当前应用版本不支持这份档案使用的身份协议，无法为它铸造 NFT。请刷新页面或更新到最新版本后再试。",
     "invalidPersonHashFormat": "人物哈希格式错误，应为 0x 开头的 32 字节十六进制（64 个十六进制字符）。",
     "basicInfo": "基本信息",
@@ -1224,9 +1138,6 @@
     "deathYear": "死亡年",
     "story": "公开传记",
     "storyPlaceholder": "填写完整的公开传记，或导入已解锁的私密传记。",
-    "copyBiographyWarning": "此版本已有在本机解锁的私密传记。将其复制到 NFT 传记会使这些文字永久公开上链。",
-    "copyBiographyConfirm": "我理解此操作会把已解密的私密传记复制到公开且不可修改的 NFT 字段。",
-    "copyBiographyToStory": "复制到公开传记",
     "tokenURI": "Token URI",
     "nftAlreadyMinted": "NFT 已铸造",
     "nftAlreadyMintedDesc": "该版本已铸造为 NFT。每个版本只能铸造一次。",
@@ -1259,7 +1170,9 @@
       "yearExceedsCurrent": "公元年份不能超过当前年份",
       "storyRequiredForTitle": "填写传记标题前请先填写正文"
     },
-    "personHashMismatch": "填写的身份信息或口令与所选档案不符。"
+    "personHashMismatch": "填写的身份信息或口令与所选档案不符。",
+    "targetIdentitySuiteRequired": "铸造需要目标版本的身份协议。",
+    "targetIdentitySuiteUnavailable": "无法从关系索引读取目标版本的身份协议。"
   },
   "endorse": {
     "title": "背书版本",
@@ -1399,21 +1312,16 @@
       "MalformedProofData": "证明数据格式错误。",
       "UnsupportedPurpose": "验证器不支持该证明用途。",
       "VerifierNotConfigured": "未配置当前操作的证明验证器。",
-      "DuplicateVersion": "该人物版本已存在。",
-      "DuplicateVersionCommitment": "该加密版本承诺已存在于链上。",
-      "CallerOrIdentitySuiteMismatch": "调用者地址或身份协议与提交的证明不匹配。",
+      "DuplicateVersion": "该关系已登记。",
       "InvalidIdentitySuite": "身份协议编号无效。",
       "InvalidMetadataArchive": "Metadata Archive 合约无效。",
       "MetadataArchiveAlreadySet": "Metadata Archive 已配置，不能替换。",
       "MetadataArchiveNotSet": "Metadata Archive 尚未配置。",
-      "InvalidMetadataEnvelope": "加密元数据信封无效。",
-      "InvalidEnvelopePrefix": "加密元数据信封头无效。",
       "InvalidMetadataArchiveAddress": "Metadata Archive 地址无效。",
       "MetadataArchiveBindingMismatch": "Metadata Archive 未绑定到当前 DeepFamily 合约。",
       "UnauthorizedCaller": "当前合约无权向 Metadata Archive 写入数据。",
       "InvalidPayloadLength": "归档载荷长度无效。",
-      "MetadataAlreadyStored": "该版本的加密元数据已存储。",
-      "StoreFailed": "Metadata Archive 拒绝写入加密元数据。",
+      "StoreFailed": "归档写入失败。",
       "InvalidTrustedEndorser": "推荐来源账户无效。",
       "TrustedEndorserAlreadyAdded": "该推荐来源账户已添加。",
       "TrustedEndorserNotFound": "该推荐来源账户不在此版本名单中。",
@@ -1597,7 +1505,7 @@
     "errors": {
       "previewRejected": "已取消，未向钱包发起请求。",
       "walletScopeChanged": "钱包网络或账户已切换，请重新预览交易。",
-      "gasEstimationFailed": "档案交易 Gas 估算失败。{{guidance}}",
+      "gasEstimationFailed": "Gas 估算失败。{{guidance}}",
       "gasLimitExceeded": "含缓冲的 Gas 超出网络单笔交易上限。{{guidance}}",
       "networkNotConfigured": "当前网络未配置档案交易限额。",
       "blockGasLimitUnavailable": "无法获取当前区块的 Gas 上限。",
@@ -1610,7 +1518,7 @@
       "guidance": {
         "story": "请把文本拆分为另一条故事记录。",
         "mint": "请先精简公开传记再铸造；NFT 与传记必须在同一笔交易内完成。",
-        "metadata": "当前网络无法在单笔交易内存储这份元数据。",
+        "version": "请检查家庭关系后重试。",
         "seal": "请刷新故事后重试。"
       }
     }
@@ -1650,8 +1558,7 @@
       "balanceUpdating": "正在更新…",
       "domains": {
         "authorization": "收款授权",
-        "lineage": "族谱背书",
-        "metadata": "公开家谱元数据"
+        "lineage": "族谱背书"
       },
       "phases": {
         "download": "正在下载公开状态",
@@ -1838,8 +1745,6 @@
     "fundingModeLabel": "存入方式",
     "familyRecordsUnavailable": "子女名单加载失败，请点击上方“刷新”重试。",
     "familyRecordsIncompatible": "当前网络的子女预算服务版本不兼容，请联系维护者更新。",
-    "publicTreeRecipient": "该子女登记时使用了空口令，姓名、生日等资料在家谱中公开，任何人都能据此领取存给 TA 的预算。为保护资金，不能用“公开预算”或“私密（身份凭据）”为 TA 存入。",
-    "fundingMetadataUnavailable": "无法核验这笔预算所需的公开家谱元数据。请重试同步，或使用独立密钥预算。",
     "periodsBeyondTimeLimit": "存入期数过多，最后几期超出链上时间上限，永远无法领取。请减少存入期数或缩短领取周期。",
     "transactionFailed": "交易未确认成功：{{hash}}。请核对状态后重试。",
     "claimPeriodsLabel": "领取期次",
@@ -1898,7 +1803,7 @@
       "publicEntry": "公开预算",
       "convenientEntry": "私密（身份凭据）",
       "independentEntry": "私密（独立密钥）",
-      "publicHint": "只需子女已登记的人物哈希，无需收款码。双方身份和预算条件会公开；知道子女身份资料和口令的人都能领取，包括登记过 TA 或 TA 子女的人。以空口令登记的子女不能使用。",
+      "publicHint": "只需子女已登记的人物哈希，无需收款码。双方身份和预算条件会公开；知道子女身份资料和口令的人都能领取，包括登记过 TA 或 TA 子女的人。不要用于以空口令登记的子女：知道其身份资料的人都能领取，而 TA 本人无法在本应用中领取。",
       "convenientHint": "需子女的身份凭据预算接收凭证，也可用其身份资料和口令代为生成。身份和预算条件不公开；知道这些资料和口令的人都能领取。以空口令登记的子女不能使用。",
       "independentHint": "需子女在独立密钥钱包的“接收预算”中生成预算接收凭证。身份和预算条件不公开；领取须同时有原独立密钥、身份资料和口令。",
       "periodDays": "每周期天数",

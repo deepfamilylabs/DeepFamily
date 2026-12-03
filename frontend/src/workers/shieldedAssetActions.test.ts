@@ -15,7 +15,6 @@ import {
 } from "@deepfamily/protocol-core";
 import { getAddress, hexlify } from "ethers";
 import { ShieldedAssetSession } from "./shieldedAssetSession";
-import { PUBLIC_TREE_RECIPIENT_MESSAGE } from "../domains/inheritance/services/shieldedPublicTreeIdentity";
 import { SHIELDED_PERIODS_BEYOND_TIME_LIMIT_MESSAGE } from "../domains/inheritance/model/shieldedBudgetPeriod";
 import type { ShieldedWorkerContext } from "../shared/workers/shieldedAssetWorkerTypes";
 const mocks = vi.hoisted(() => ({
@@ -35,8 +34,6 @@ const mocks = vi.hoisted(() => ({
   knownCheckpoint: vi.fn(),
   proofLifetime: vi.fn(),
   fundingDestination: vi.fn(),
-  publicTree: vi.fn(),
-  rebuiltPublicTree: vi.fn(),
   loadLineage: vi.fn(),
   loadTargetedLineage: vi.fn(),
   targetIdentity: vi.fn(),
@@ -136,13 +133,6 @@ vi.mock("../domains/inheritance/services/shieldedFundingPreparation", async (ori
   >()),
   prepareShieldedFund: mocks.fund,
   validateShieldedFundingDestination: mocks.fundingDestination,
-}));
-vi.mock("../domains/inheritance/services/shieldedPublicTreeIdentity", async (original) => ({
-  ...(await original<
-    typeof import("../domains/inheritance/services/shieldedPublicTreeIdentity")
-  >()),
-  findPublicTreeIdentityEvidence: mocks.publicTree,
-  findRebuiltPublicTreeIdentityEvidence: mocks.rebuiltPublicTree,
 }));
 vi.mock("../domains/inheritance/services/inheritanceChain", () => ({
   loadTargetedLineageSnapshot: mocks.loadTargetedLineage,
@@ -281,8 +271,6 @@ beforeEach(async () => {
   mocks.knownCheckpoint.mockResolvedValue(true);
   mocks.proofLifetime.mockResolvedValue(300n);
   mocks.fundingDestination.mockResolvedValue(undefined);
-  mocks.publicTree.mockReset().mockResolvedValue(null);
-  mocks.rebuiltPublicTree.mockReset().mockResolvedValue(null);
   mocks.getBlock.mockResolvedValue({ number: 12, hash: blockHash, timestamp: 1000 });
   mocks.scan.mockResolvedValue({ blockHash, spentNullifiers: new Set() });
   mocks.proof.mockResolvedValue({
@@ -1063,73 +1051,6 @@ describe("asset Worker preview and proof boundary", () => {
       })).rejects.toThrow("belongs to a different parent");
       await expect(session.call("preview", { ...request, rootIdentityCommitment: "0" }))
         .rejects.toThrow("Choose the parent whose children qualify.");
-    });
-  });
-
-  describe("identity-derived funding for a public-tree child", () => {
-    const child = `0x${"00".repeat(31)}1f`;
-    const request = (fundingEntry: "public" | "privateConvenient" | "privateIndependent") => ({
-      context,
-      slot: "identity" as const,
-      action: "fund" as const,
-      amount: "9",
-      fundingEntry,
-      periods: "1",
-      periodDays: "30",
-      rootVersionIndex: 1,
-      publicRecipient: child,
-      candidates: ["1", "2"],
-      ...(fundingEntry === "public" ? {} : { recipientCode: "verified-code" }),
-    });
-    beforeEach(() => {
-      // Two notes would need a preparatory merge, which must not happen for a refused child.
-      mocks.notes = [value(1n, 5n, secretKeys.ownerSecret), value(2n, 4n, secretKeys.ownerSecret)];
-      const snapshot = { blockNumber: 12, blockHash, timestamp: 1000n, checkpointId: 7n, versions: new Map(), endorsements: new Map(), trustedEndorsers: new Map() };
-      mocks.loadLineage.mockResolvedValue(snapshot);
-      mocks.loadTargetedLineage.mockResolvedValue(snapshot);
-      mocks.publicTree.mockResolvedValue({ versionIndex: 1 });
-      mocks.rebuiltPublicTree.mockResolvedValue({ versionIndex: 1 });
-    });
-
-    it.each([
-      ["public", undefined],
-      ["privateConvenient", "rebuild"],
-      ["public", "chain"],
-      ["privateConvenient", "chain"],
-    ] as const)(
-      "refuses %s funding in %s mode before validating or merging any input",
-      async (fundingEntry, stateReadMode) => {
-        const session = await unlocked();
-        if (fundingEntry === "privateConvenient") await verifiedCredential(await receiveCredential("fund"));
-        await expect(session.call("preview", {
-          ...request(fundingEntry), context: { ...context, stateReadMode },
-        })).rejects.toThrow(PUBLIC_TREE_RECIPIENT_MESSAGE);
-        if (stateReadMode === "chain") {
-          expect(mocks.publicTree).toHaveBeenCalledExactlyOnceWith(
-            expect.objectContaining({ chainId: 31337n, personHash: child, blockTag: 12 }),
-          );
-          expect(mocks.rebuiltPublicTree).not.toHaveBeenCalled();
-        } else {
-          expect(mocks.publicTree).not.toHaveBeenCalled();
-          expect(mocks.rebuiltPublicTree).toHaveBeenCalledExactlyOnceWith(
-            expect.objectContaining({ chainId: 31337n, personHash: child, lineage: expect.objectContaining({ blockNumber: 12, blockHash }) }),
-          );
-        }
-        expect(mocks.fundingDestination).not.toHaveBeenCalled();
-        expect(mocks.transfer).not.toHaveBeenCalled();
-        expect(mocks.fund).not.toHaveBeenCalled();
-        expect(mocks.proof).not.toHaveBeenCalled();
-      },
-    );
-
-    it("leaves independent-key funding to its authenticated credential", async () => {
-      const session = await unlocked();
-      await verifiedCredential({ ...(await receiveCredential("fund")), keyMode: 1 });
-      const preview = await session.call("preview", request("privateIndependent"));
-      expect(preview.steps.map((step) => step.action)).toEqual(["privateTransfer", "fund"]);
-      expect(mocks.publicTree).not.toHaveBeenCalled();
-      expect(mocks.rebuiltPublicTree).not.toHaveBeenCalled();
-      expect(mocks.fundingDestination).toHaveBeenCalledOnce();
     });
   });
 

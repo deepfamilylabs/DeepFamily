@@ -25,7 +25,6 @@ vi.mock("../../../../../shared/zk/publicSignalSpecs", () => ({
     fatherIdentityCommitment: 0n,
     motherIdentityCommitment: 0n,
     submitterAndSelfSuiteId: 2n,
-    versionCommitment: 3n,
   }),
 }));
 
@@ -44,8 +43,6 @@ const input = {
   fatherData: null,
   motherData: null,
   submitterAddress: "0x00000000000000000000000000000000000000aa",
-  contentDigestLo: "4",
-  contentDigestHi: "5",
 };
 
 const generatedProof = {
@@ -91,8 +88,6 @@ describe("usePersonCommitmentProof", () => {
         fatherData: null,
         motherData: null,
         submitterAddress: "0x00000000000000000000000000000000000000aa",
-        contentDigestLo: "4",
-        contentDigestHi: "5",
       });
     });
 
@@ -104,8 +99,6 @@ describe("usePersonCommitmentProof", () => {
         selfSuiteId: 1,
         fatherSuiteId: 0,
         motherSuiteId: 0,
-        contentDigestLo: "4",
-        contentDigestHi: "5",
       }),
       { timeoutMs: 240_000 },
     );
@@ -122,7 +115,6 @@ describe("usePersonCommitmentProof", () => {
         fatherIdentityCommitment: 0n,
         motherIdentityCommitment: 0n,
         submitterAndSelfSuiteId: 2n,
-        versionCommitment: 3n,
       },
     });
   });

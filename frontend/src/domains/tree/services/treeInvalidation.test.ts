@@ -85,7 +85,6 @@ describe("treeInvalidation parseTreeTxEvents", () => {
       3,
       "0x00000000000000000000000000000000000000000000000000000000000000cc",
       4,
-      456n,
     ]);
 
     const out = parseTreeTxEvents(

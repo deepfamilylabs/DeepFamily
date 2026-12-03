@@ -165,14 +165,6 @@ export default function TreeListRowRenderer(
               {ui.fullName}
             </span>
           )}
-          {ui.tagText && (
-            <span
-              className={`text-xs ${theme.tagBadgeText.html} ${theme.tagBadgeBgHtmlClass} border border-blue-200 dark:border-blue-700/40 px-1 rounded-sm`}
-              title={ui.tagText}
-            >
-              {ui.tagText}
-            </span>
-          )}
         </div>
       </div>
     </div>

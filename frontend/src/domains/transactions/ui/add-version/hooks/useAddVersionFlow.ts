@@ -126,7 +126,6 @@ export function useAddVersionFlow(options: UseAddVersionFlowOptions = {}) {
           publicSignals: args.publicSignals,
           fatherVersionIndex: args.fatherVersionIndex,
           motherVersionIndex: args.motherVersionIndex,
-          metadataEnvelope: args.metadataEnvelope,
           isDev: isDevMode(),
           reconcileTransactionHash,
           getTransactionReceipt,

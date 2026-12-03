@@ -3,7 +3,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslation } from "react-i18next";
-import { isMetadataUnlockUsable, makeNodeId } from "../../../../../shared/model";
 import type { ProtocolPassphraseRisk } from "../../../../../shared/crypto/passphraseStrength";
 import { safeCanonicalizeFullName } from "../../../../../shared/identity/fullName";
 import { useResponsiveModalMode } from "../../../../../shared/ui";
@@ -12,7 +11,7 @@ import { useContractClient } from "../../../hooks/useContractClient";
 import { useEndorsedVersionLookup } from "../../../hooks/useEndorsedVersionIndex";
 import { usePersonVersionOptions } from "../../../hooks/usePersonVersionOptions";
 import { reconcileMintVersionSelection } from "../model/mintVersionSelection";
-import { useTreeGraphData, useTreeMutations } from "../../../../tree";
+import { useTreeMutations } from "../../../../tree";
 import type { PersonHashCalculatorHandle } from "../../../../person";
 import { useTransactionModalFrameState } from "../../shared/useTransactionModalFrameState";
 import { createMintNFTSchema } from "../model/mintNftSchema";
@@ -62,14 +61,13 @@ export function useMintNftModalController({
 }: UseMintNftModalControllerArgs) {
   const { t } = useTranslation();
   const { address } = useWallet();
-  const { getVersionDetails, getMetadataCode, contract, readDeepFamilyContract } =
+  const { getVersionDetails, getVersionIdentitySuite, contract, readDeepFamilyContract } =
     useContractClient();
   // Endorsement is read from the app's RPC. Right after endorsing, the wallet
   // provider can still answer from the block before it, and this modal reads
   // the target's status once — so a stale "not endorsed" would never go away.
   const endorsementReader = readDeepFamilyContract ?? contract;
   const { markVersionMinted } = useTreeMutations();
-  const { nodesData } = useTreeGraphData();
   const mintNFTSchema = useMemo(() => createMintNFTSchema(t), [t]);
   const modalOpenRef = useRef(isOpen);
   modalOpenRef.current = isOpen;
@@ -124,22 +122,6 @@ export function useMintNftModalController({
   );
   const allConsentsChecked = consents.public && consents.age && consents.legal;
   const hasPersonInfo = Boolean(safeCanonicalizeFullName(personInfo?.fullName || ""));
-  const validatedTargetBiography = useMemo(() => {
-    if (!hasValidTarget) return undefined;
-    const exact = nodesData[makeNodeId(targetPersonHash, targetVersionIndex)];
-    const node =
-      exact ??
-      Object.values(nodesData).find(
-        (candidate) =>
-          candidate.personHash.toLowerCase() === targetPersonHash.toLowerCase() &&
-          Number(candidate.versionIndex) === targetVersionIndex,
-      );
-    if (!isMetadataUnlockUsable(node)) {
-      return undefined;
-    }
-    return node.biography;
-  }, [hasValidTarget, nodesData, targetPersonHash, targetVersionIndex]);
-
   const isDesktop = useResponsiveModalMode();
   const requestCancellation = useCallback(() => {
     modalOpenRef.current = false;
@@ -161,7 +143,7 @@ export function useMintNftModalController({
     address,
     contract: endorsementReader,
     getVersionDetails: getVersionDetails ?? undefined,
-    getMetadataCode: getMetadataCode ?? undefined,
+    getVersionIdentitySuite: getVersionIdentitySuite ?? undefined,
     targetPersonHash,
     targetVersionIndex,
     hasValidTarget,
@@ -171,7 +153,7 @@ export function useMintNftModalController({
     isAlreadyMinted,
     isCheckingStatus,
     selfSuiteId: targetSelfSuiteId,
-    envelopeHeaderError,
+    identitySuiteError,
     reset: resetTargetStatus,
   } = targetStatus;
 
@@ -387,7 +369,7 @@ export function useMintNftModalController({
       hashInputInvalid,
       hasValidTarget,
       isCheckingStatus,
-      envelopeHeaderError,
+      identitySuiteError,
       versionLookup,
       onPersonHashChange: setPersonHash,
       onVersionIndexChange: handleVersionIndexChange,
@@ -406,7 +388,6 @@ export function useMintNftModalController({
       errors,
       setValue,
       watch,
-      validatedBiography: validatedTargetBiography,
     },
     consentSection: {
       consents,
@@ -470,7 +451,7 @@ export function useMintNftModalController({
       allConsentsChecked,
       hasPersonInfo,
       hasValidTarget,
-      hasVerifiedTargetEnvelope: targetSelfSuiteId !== null,
+      hasVerifiedTargetSuite: targetSelfSuiteId !== null,
       transactionPreview,
       onTransactionPreviewDecision: decideTransactionPreview,
       onClose: handleClose,

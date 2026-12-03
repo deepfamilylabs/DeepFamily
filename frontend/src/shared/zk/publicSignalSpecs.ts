@@ -24,7 +24,6 @@ export type PersonRelationPublicSignalsStruct = {
   fatherIdentityCommitment: bigint;
   motherIdentityCommitment: bigint;
   submitterAndSelfSuiteId: bigint;
-  versionCommitment: bigint;
 };
 
 export type DisclosureBindingPublicSignalsStruct = {

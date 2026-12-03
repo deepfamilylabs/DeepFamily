@@ -14,12 +14,6 @@ describe("tokenNode", () => {
       version: {
         fatherHash: "0xfather",
       },
-      metadata: {
-        pointer: "0x00000000000000000000000000000000000000aa",
-        payloadHash: "0xpayload",
-        segmentCount: 1,
-        payloadLength: 128,
-      },
       core: {
         fullName: "Alice",
         gender: 2,

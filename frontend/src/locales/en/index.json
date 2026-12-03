@@ -232,7 +232,6 @@
       "creator": "Creator",
       "fatherHash": "Father Hash",
       "motherHash": "Mother Hash",
-      "versionCommitment": "Version Commitment",
       "unknown": "Unknown"
     },
     "trustedEndorsersQuery": {
@@ -662,7 +661,6 @@
       "motherVersion": "Mother Version",
       "addedBy": "Added By",
       "timestamp": "Timestamp",
-      "tag": "Tag",
       "nft": "NFT",
       "tokenId": "Token ID",
       "fullName": "Full Name",
@@ -674,14 +672,6 @@
       "mintNFTTooltip": "Mint this person as an NFT",
       "uri": "URI",
       "loading": "Loading NFT info…",
-      "versionCommitment": "Version Commitment",
-      "metadataPointer": "Metadata Pointer",
-      "metadataPayloadHash": "Metadata Payload Hash",
-      "metadataPayloadLength": "Metadata Size",
-      "privateMetadata": "Private Version Metadata",
-      "unlockedOnDevice": "Unlocked on this device",
-      "locked": "Locked",
-      "versionBiography": "Encrypted Version Biography",
       "nftPublicStory": "Public NFT Biography",
       "trustedEndorsers": "Recommended Sources",
       "trustedAccount": "Recommended Account",
@@ -714,74 +704,6 @@
       "customNetwork": "Please enter network name, valid chain ID, RPC URL and contract address",
       "chainIdConflict": "Chain ID already exists in built-in networks",
       "rpcConflict": "RPC already exists in built-in networks"
-    }
-  },
-  "metadataUnlock": {
-    "openButton": "Unlock versions",
-    "title": "Unlock encrypted version metadata",
-    "scopeSummary": "Current family view · {{count}} version(s) to unlock",
-    "scopeSummaryEmpty": "Current family view · nothing to unlock",
-    "close": "Close",
-    "lockedSection": "Locked versions",
-    "selectedCount": "{{count}} selected",
-    "checking": "Checking encrypted data…",
-    "passphraseLabel": "Identity passphrase",
-    "batchPassphraseHint": "The entered passphrase will be tried on each selected version.",
-    "passphrasePlaceholder": "Enter identity passphrase",
-    "passphrasePlaceholderIdle": "Select versions above first",
-    "passphraseVisibility": {
-      "show": "Show identity passphrase",
-      "hide": "Hide identity passphrase"
-    },
-    "passphraseNote": "Your passphrase is used only for local decryption and is never saved.",
-    "progressTitle": {
-      "running": "Unlocking",
-      "cancelling": "Cancelling"
-    },
-    "progressCounts": "{{succeeded}} unlocked · {{failed}} failed · {{skipped}} cached",
-    "result": {
-      "completed": "Completed: {{succeeded}} unlocked, {{failed}} failed.",
-      "cancelled": "Cancelled: {{succeeded}} unlocked, {{failed}} failed.",
-      "skipped": "{{count}} cached.",
-      "retryHint": "Failed versions stay selected, so you can try another passphrase."
-    },
-    "readFailures": "{{count}} version(s) could not be read.",
-    "cancel": "Cancel unlock",
-    "unlock": "Unlock selected versions",
-    "unlockCount": "Unlock {{count}} selected version(s)",
-    "clearCache": "Clear plaintext cache",
-    "errors": {
-      "config": "Configure a valid RPC endpoint, chain ID, and DeepFamily proxy first.",
-      "failed": "Metadata unlock failed"
-    },
-    "automaticHint": "Only versions in the current family view are tried once with an empty passphrase in the background. You can unlock the remaining versions here.",
-    "automaticHintEmpty": "Only versions in the current family view are tried once with an empty passphrase in the background.",
-    "automaticPaused": "Automatic empty-passphrase unlock is paused after clearing cached plaintext for this session.",
-    "automaticSelectionPaused": "Automatic attempts are paused while you unlock the selected versions. Clear the selection to resume them.",
-    "selectPerson": "Select all versions for {{person}} in this view",
-    "selectVersion": "Select {{person}}, version {{version}}",
-    "version": "Version {{version}}",
-    "versionCount": "{{count}} version(s)",
-    "nameAfterUnlock": "Name shown after unlock",
-    "viewing": "Viewing",
-    "noLockedVersions": "No versions in the current family view need unlocking",
-    "selectHint": "Select a person or individual versions to check them automatically.",
-    "retryRead": "Retry reading selected versions",
-    "localSection": "On this device",
-    "remember": "Remember unlocked results on this device",
-    "rememberDeviceHint": "Future unlocks will save plaintext in this browser.",
-    "rememberSessionHint": "Future unlocks are shown for this session only.",
-    "unlockedSummary": "{{count}} version(s) in this view already unlocked locally",
-    "versionStatus": {
-      "locked": "Locked",
-      "checking": "Checking…",
-      "ready": "Checked; awaiting unlock",
-      "readingFailed": "Read or data check failed",
-      "unlocking": "Unlocking…",
-      "failed": "Decryption or verification failed",
-      "unlocked": "Unlocked",
-      "persistenceFailed": "Unlocked; could not remember on this device",
-      "validationFailed": "Encrypted data verification failed"
     }
   },
   "common": {
@@ -1133,15 +1055,10 @@
     "fatherInfo": "Father Information",
     "motherInfo": "Mother Information",
     "versionIndex": "Version Index",
-    "tag": "Tag",
-    "tagPlaceholder": "e.g. From the family register",
-    "biography": "Biography",
-    "biographyPlaceholder": "Life story, deeds, family memories…",
     "validating": "Validating version...",
-    "changedAfterPreparation": "The version content changed after preparation. Re-enter the identity passphrases and submit again to build a new proof and envelope.",
+    "changedAfterPreparation": "The identity or parent reference changed after preparation. Re-enter the identity passphrases to generate a new proof.",
     "verifyingProof": "Verifying proof...",
     "transactionPreviewDescription": "The proof and encrypted envelope are frozen. Confirm these exact transaction details before continuing.",
-    "envelopeBytes": "Envelope bytes",
     "estimatedGas": "RPC estimated gas",
     "bufferedGasLimit": "Buffered gas limit",
     "gasEstimate": "Gas estimate",
@@ -1164,9 +1081,9 @@
     "partial": "Partial",
     "complete": "Complete",
     "consentTitle": "Informed consent (required)",
-    "consentHash": "I understand this version's encrypted content and its verification values go on-chain permanently and cannot be deleted or modified.",
-    "consentLegal": "I confirm the data is lawful, truthful, and authorized for disclosure; no extra private content is included.",
-    "consentPassphrase": "I understand anyone can guess the passphrase offline, without limit or deadline; the weaker it is the easier the content is to unlock, and an empty one is the same as no encryption at all.",
+    "consentHash": "I understand the person and parent hashes, selected version numbers, and submitter address are recorded publicly and permanently.",
+    "consentLegal": "I confirm the relationship is accurate and I am authorized to publish it.",
+    "consentPassphrase": "I understand that someone who knows or guesses the identity details can try passphrases offline and compare the resulting hash. Leaving the passphrase empty makes that check easier.",
     "consentMissing": "Please confirm all required checkboxes before submitting.",
     "personInfo": "Person Information",
     "personInfoHint": "Plain text stays off-chain",
@@ -1176,8 +1093,7 @@
     "parentNotProvided": "Not provided",
     "parentNeedsVersion": "Version index still missing",
     "parentVersionShort": "version {{index}}",
-    "processing": "Processing...",
-    "stepEncrypt": "Encrypt the metadata envelope"
+    "processing": "Processing..."
   },
   "mintNFT": {
     "title": "Mint NFT",
@@ -1202,8 +1118,6 @@
     "alreadyMinted": "Already Minted",
     "targetVersion": "Target Version",
     "targetRequired": "Please provide a valid person hash and version index.",
-    "targetEnvelopeHeaderRequired": "The target metadata envelope header must be verified before minting.",
-    "targetEnvelopeHeaderInvalid": "Couldn't verify the target version's metadata header, so it can't be minted.",
     "unsupportedTargetSuite": "This version of the app does not support the identity protocol used by this record, so it can't mint its NFT. Refresh the page or update to the latest version, then try again.",
     "invalidPersonHashFormat": "Person hash must be 0x-prefixed 32-byte hex (64 hex chars).",
     "basicInfo": "Basic Information",
@@ -1224,9 +1138,6 @@
     "deathYear": "Death Year",
     "story": "Public biography",
     "storyPlaceholder": "Enter the full public biography, or import the unlocked private biography.",
-    "copyBiographyWarning": "An unlocked private biography is available for this exact version. Copying it into the NFT biography makes that text permanently public on-chain.",
-    "copyBiographyConfirm": "I understand this copies decrypted private biography text into a public, immutable NFT field.",
-    "copyBiographyToStory": "Copy into public biography",
     "tokenURI": "Token URI",
     "nftAlreadyMinted": "NFT Already Minted",
     "nftAlreadyMintedDesc": "This version has already been minted as an NFT. Each version can only be minted once.",
@@ -1259,7 +1170,9 @@
       "yearExceedsCurrent": "AD year cannot exceed current year",
       "storyRequiredForTitle": "Add biography content before setting a title"
     },
-    "personHashMismatch": "The identity details or passphrase do not match the selected record."
+    "personHashMismatch": "The identity details or passphrase do not match the selected record.",
+    "targetIdentitySuiteRequired": "The identity protocol of the target version is required for minting.",
+    "targetIdentitySuiteUnavailable": "Could not read the target version’s identity protocol from the relationship index."
   },
   "endorse": {
     "title": "Endorse Version",
@@ -1399,21 +1312,16 @@
       "MalformedProofData": "Proof data is malformed.",
       "UnsupportedPurpose": "Proof purpose is not supported by the verifier.",
       "VerifierNotConfigured": "Proof verification is not configured for this operation.",
-      "DuplicateVersion": "This person version already exists.",
-      "DuplicateVersionCommitment": "This encrypted version commitment already exists on-chain.",
-      "CallerOrIdentitySuiteMismatch": "Caller address or identity protocol does not match the submitted proof.",
+      "DuplicateVersion": "This relationship is already registered.",
       "InvalidIdentitySuite": "Identity protocol number is invalid.",
       "InvalidMetadataArchive": "Metadata Archive contract is invalid.",
       "MetadataArchiveAlreadySet": "Metadata Archive is already configured and cannot be replaced.",
       "MetadataArchiveNotSet": "Metadata Archive is not configured.",
-      "InvalidMetadataEnvelope": "Encrypted metadata envelope is invalid.",
-      "InvalidEnvelopePrefix": "Encrypted metadata envelope header is invalid.",
       "InvalidMetadataArchiveAddress": "Metadata Archive address is invalid.",
       "MetadataArchiveBindingMismatch": "Metadata Archive is not bound to this DeepFamily contract.",
       "UnauthorizedCaller": "Current contract is not authorized to write to the Metadata Archive.",
       "InvalidPayloadLength": "Archive payload length is invalid.",
-      "MetadataAlreadyStored": "Encrypted metadata has already been stored for this version.",
-      "StoreFailed": "Metadata Archive rejected the encrypted metadata write.",
+      "StoreFailed": "The archive write failed.",
       "InvalidTrustedEndorser": "Recommended source account is invalid.",
       "TrustedEndorserAlreadyAdded": "Recommended source account has already been added.",
       "TrustedEndorserNotFound": "Recommended source account is not in this version list.",
@@ -1597,7 +1505,7 @@
     "errors": {
       "previewRejected": "Cancelled before the wallet request; nothing was sent.",
       "walletScopeChanged": "Wallet network or account changed; review the transaction again.",
-      "gasEstimationFailed": "Archive gas estimation failed. {{guidance}}",
+      "gasEstimationFailed": "Gas estimation failed. {{guidance}}",
       "gasLimitExceeded": "Buffered archive gas exceeds the network transaction limit. {{guidance}}",
       "networkNotConfigured": "Archive transaction limits are not configured for this network.",
       "blockGasLimitUnavailable": "Current block gas limit is unavailable.",
@@ -1610,7 +1518,7 @@
       "guidance": {
         "story": "Split the text into another logical story record.",
         "mint": "Reduce the public biography before minting; the NFT and biography must fit in one transaction.",
-        "metadata": "The current network cannot atomically store this metadata.",
+        "version": "Review the relationship and try again.",
         "seal": "Refresh the story and try again."
       }
     }
@@ -1650,8 +1558,7 @@
       "balanceUpdating": "Updating…",
       "domains": {
         "authorization": "Receive authorization",
-        "lineage": "Family endorsements",
-        "metadata": "Public family metadata"
+        "lineage": "Family endorsements"
       },
       "phases": {
         "download": "Downloading public state",
@@ -1838,8 +1745,6 @@
     "fundingModeLabel": "Funding method",
     "familyRecordsUnavailable": "The child list could not be loaded. Use Refresh above to try again.",
     "familyRecordsIncompatible": "Child budgets on this network require a service update. Contact the maintainer.",
-    "publicTreeRecipient": "This child was registered with an empty passphrase. Their name, birth date and other details are public in the family tree, so anyone could use them to claim a budget sent to this child. To protect the funds, Public budget and Private (identity credentials) are unavailable for this child.",
-    "fundingMetadataUnavailable": "Could not verify public family metadata for this budget. Retry synchronization, or use an independent-key budget.",
     "periodsBeyondTimeLimit": "Too many periods to fund: the last ones would fall due after the on-chain time limit and could never be claimed. Fund fewer periods or shorten the claim interval.",
     "transactionFailed": "Transaction success could not be confirmed: {{hash}}. Check its status before retrying.",
     "claimPeriodsLabel": "Periods to claim",
@@ -1898,7 +1803,7 @@
       "publicEntry": "Public budget",
       "convenientEntry": "Private (identity credentials)",
       "independentEntry": "Private (independent key)",
-      "publicHint": "Needs only the child’s registered person hash, no receive code. Both identities and the budget terms become public; anyone with the child’s identity details and passphrase can claim, including whoever registered the child or the child’s children. Unavailable for a child registered with an empty passphrase.",
+      "publicHint": "Needs only the child’s registered person hash, no receive code. Both identities and the budget terms become public; anyone with the child’s identity details and passphrase can claim, including whoever registered the child or the child’s children. Don’t use it for a child registered with an empty passphrase: anyone who knows their identity details could claim it, and the child can’t claim it in this app.",
       "convenientHint": "Requires the child’s identity-credentials budget receive credential, or generate it using their identity details and passphrase. Identity and budget terms stay private; anyone with those details and passphrase can claim. Unavailable for a child registered with an empty passphrase.",
       "independentHint": "Requires a budget receive credential generated under Receive budget in the child’s independent-key wallet. Identity and budget terms stay private; claiming requires the original independent key, identity details and passphrase.",
       "periodDays": "Days per period",

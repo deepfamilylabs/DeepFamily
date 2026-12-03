@@ -5,7 +5,6 @@ import { encodePublicStoryRecord } from "../../../shared/config/storyEncoding";
 import { createDeepFamilyInterface } from "../../../shared/clients/contractFactory";
 import {
   executeMintFlow,
-  readMintTargetEnvelopeHeader,
   type ExecuteMintFlowParams,
   type MintPersonVersionNFTFn,
 } from "./mintNftService";
@@ -89,41 +88,6 @@ describe("mintService executeMintFlow", () => {
     expect(input.contract.endorsedVersionIndex).not.toHaveBeenCalled();
   });
 
-  it("reads selfSuiteId only from the hash/length-authenticated target envelope header", async () => {
-    const envelope = `0x44464d3101${"00".repeat(11)}00000001`;
-    const pointer = "0x0000000000000000000000000000000000000fed";
-    const versionDetails = {
-      metadata: {
-        pointer,
-        payloadHash: ethers.keccak256(envelope),
-        segmentCount: 1,
-        payloadLength: ethers.getBytes(envelope).length,
-      },
-    };
-    const getVersionDetails = vi.fn(async () => versionDetails);
-    const getCode = vi.fn(async () => `0x00${envelope.slice(2)}`);
-
-    await expect(
-      readMintTargetEnvelopeHeader({
-        personHash: `0x${"12".repeat(32)}`,
-        versionIndex: 2,
-        getVersionDetails,
-        getCode,
-      }),
-    ).resolves.toEqual({ formatVersion: 1, selfSuiteId: 1, versionDetails });
-    expect(getCode).toHaveBeenCalledWith(ethers.getAddress(pointer), "latest");
-
-    versionDetails.metadata.payloadHash = `0x${"ff".repeat(32)}`;
-    await expect(
-      readMintTargetEnvelopeHeader({
-        personHash: `0x${"12".repeat(32)}`,
-        versionIndex: 2,
-        getVersionDetails,
-        getCode,
-      }),
-    ).rejects.toThrow(/keccak256/i);
-  });
-
   it("returns requiresEndorsement when the wallet has not endorsed the target version", async () => {
     const contract = {
       endorsedVersionIndex: vi.fn(async () => 1),
@@ -168,7 +132,7 @@ describe("mintService executeMintFlow", () => {
     expect(result).toEqual({ requiresEndorsement: true });
   });
 
-  it("rejects a disclosure proof whose suite commitment differs from the routed target header", async () => {
+  it("rejects a disclosure proof whose suite commitment differs from the registered suite", async () => {
     const contract = { endorsedVersionIndex: vi.fn() };
     await expect(
       executeMintFlow({
@@ -206,7 +170,7 @@ describe("mintService executeMintFlow", () => {
         },
         mintPersonVersionNFT: vi.fn(),
       }),
-    ).rejects.toThrow(/target envelope header/i);
+    ).rejects.toThrow(/registered identity suite/i);
     expect(contract.endorsedVersionIndex).not.toHaveBeenCalled();
   });
 

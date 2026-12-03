@@ -13,10 +13,6 @@ const personHash = `0x${"ab".repeat(32)}`;
 const submitter = "0x00000000000000000000000000000000000000aa";
 const contractAddress = "0x0000000000000000000000000000000000000abc";
 const readerAddress = "0x0000000000000000000000000000000000000def";
-const archiveAddress = "0x0000000000000000000000000000000000000acd";
-const pointer = "0x0000000000000000000000000000000000000b10";
-const payloadHash = `0x${"44".repeat(32)}`;
-const envelopeHex = `0x${"44".repeat(20)}`;
 const packedSubmitterAndSelfSuiteId = BigInt(submitter) | (1n << 160n);
 
 const successfulFlowResult = () => ({
@@ -39,15 +35,6 @@ const successfulFlowResult = () => ({
       fatherVersionIndex: 0,
       motherHash: "",
       motherVersionIndex: 0,
-      versionCommitment: "99",
-    },
-    MetadataStored: {
-      personHash,
-      versionIndex: 3,
-      pointer,
-      payloadHash,
-      segmentCount: 1,
-      payloadLength: 20,
     },
     TokenRewardDistributed: null,
   },
@@ -67,8 +54,6 @@ const mocks = vi.hoisted(() => ({
   addVersionReset: vi.fn(),
   confirmTransactionPreview: null as null | ((preview: any) => Promise<boolean> | boolean),
   invalidateByTx: vi.fn(),
-  cacheValidatedPersonVersion: vi.fn(),
-  captureMetadataCacheRevision: vi.fn(),
   toastSuccess: vi.fn(),
   toastError: vi.fn(),
   onClose: vi.fn(),
@@ -100,11 +85,9 @@ const mocks = vi.hoisted(() => ({
   },
   deepFamilyContract: {
     versionExists: vi.fn(),
-    archive: vi.fn(),
   },
   readerContract: {
     DEEP_FAMILY: vi.fn(),
-    ARCHIVE: vi.fn(),
     getVersionDetails: vi.fn(),
   },
   createDeepFamilyContract: vi.fn(),
@@ -158,9 +141,6 @@ vi.mock("../../../shared/ui", async (importOriginal) => {
 vi.mock("../../tree", () => ({
   useTreeMutations: () => ({
     invalidateByTx: mocks.invalidateByTx,
-    cacheValidatedPersonVersion: mocks.cacheValidatedPersonVersion,
-    cacheConfirmedPersonVersion: mocks.cacheValidatedPersonVersion,
-    captureMetadataCacheRevision: mocks.captureMetadataCacheRevision,
   }),
 }));
 
@@ -373,14 +353,6 @@ async function checkConsentBoxes() {
 }
 
 async function fillRequiredFields() {
-  await act(async () => {
-    fireEvent.change(screen.getByPlaceholderText("e.g. From the family register"), {
-      target: { value: "verified" },
-    });
-    fireEvent.change(screen.getByPlaceholderText("Life story, deeds, family memories…"), {
-      target: { value: "private biography" },
-    });
-  });
   await checkConsentBoxes();
 }
 
@@ -429,7 +401,7 @@ async function expectFreshParentSubmission(
     expect(mocks.personGateway.listVersionEndorsements).toHaveBeenCalledWith(changedHash, 0, 100),
   );
   const consent = screen.getByRole("checkbox", {
-    name: /guess the passphrase offline/i,
+    name: /try passphrases offline/i,
   }) as HTMLInputElement;
   expect(consent.checked).toBe(false);
   fireEvent.click(consent);
@@ -493,14 +465,8 @@ describe("AddVersionModal", () => {
       hasMore: false,
       nextOffset: 0,
     });
-    mocks.cacheValidatedPersonVersion.mockReset();
-    mocks.cacheValidatedPersonVersion.mockResolvedValue(undefined);
-    mocks.captureMetadataCacheRevision.mockReset();
-    mocks.captureMetadataCacheRevision.mockReturnValue(11);
     mocks.deepFamilyContract.versionExists.mockReset();
-    mocks.deepFamilyContract.archive.mockReset();
     mocks.readerContract.DEEP_FAMILY.mockReset();
-    mocks.readerContract.ARCHIVE.mockReset();
     mocks.readerContract.getVersionDetails.mockReset();
     mocks.createDeepFamilyContract.mockReset();
     mocks.createDeepFamilyReaderContract.mockReset();
@@ -523,9 +489,7 @@ describe("AddVersionModal", () => {
 
     mocks.signer.getAddress.mockResolvedValue(submitter);
     mocks.deepFamilyContract.versionExists.mockResolvedValue(false);
-    mocks.deepFamilyContract.archive.mockResolvedValue(archiveAddress);
     mocks.readerContract.DEEP_FAMILY.mockResolvedValue(contractAddress);
-    mocks.readerContract.ARCHIVE.mockResolvedValue(archiveAddress);
     mocks.readerContract.getVersionDetails.mockResolvedValue([
       {
         personHash,
@@ -534,11 +498,9 @@ describe("AddVersionModal", () => {
         versionIndex: 3n,
         fatherVersionIndex: 0n,
         motherVersionIndex: 0n,
-        versionCommitment: 99n,
         addedBy: submitter,
         timestamp: 789n,
       },
-      { pointer, payloadHash, segmentCount: 1n, payloadLength: 20n },
       0n,
       0n,
     ]);
@@ -565,64 +527,13 @@ describe("AddVersionModal", () => {
           personHash,
         });
       }
-      if (method === "preparePersonVersionContentV1") {
-        return Promise.resolve({
-          canonicalJsonLength: 2,
-          contentDigestLo: "7",
-          contentDigestHi: "8",
-          versionCommitment: "99",
-        });
-      }
-      if (method === "preflightPersonVersionEnvelopeSizeV1") {
-        return Promise.resolve({
-          canonicalJsonLength: 2,
-          compressedPlaintextLength: 1,
-          envelopeLength: 20,
-        });
-      }
-      if (method === "encryptPersonVersionEnvelopeV1") {
-        return Promise.resolve({
-          envelopeHex,
-          payloadHash,
-          formatVersion: 1,
-          identitySuiteId: 1,
-          envelopeLength: 20,
-          canonicalJsonLength: 2,
-          compressedPlaintextLength: 1,
-        });
-      }
-      if (method === "roundTripPersonVersionEnvelopeV1") {
-        return Promise.resolve({
-          metadata: {
-            schema: "deepfamily/person-version@1.0",
-            person: {
-              fullName: "Ada Lovelace",
-              gender: 2,
-              birthYear: 1815,
-              birthMonth: 12,
-              birthDay: 10,
-              isBirthBC: false,
-              personHash,
-            },
-            parents: { father: null, mother: null },
-            tag: "verified",
-            biography: "private biography",
-          },
-          formatVersion: 1,
-          identitySuiteId: 1,
-          payloadHash,
-          versionCommitment: "99",
-          metadataUnlockValidated: true,
-          protocolGeneration: "df-onchain-biography-v1",
-        });
-      }
       return Promise.reject(new Error(`unexpected crypto method ${method}`));
     });
     mocks.zkWorkerCall.mockImplementation((method: string) => {
       if (method === "generatePersonRelationProof") {
         return Promise.resolve({
           proof: { pi_a: [], pi_b: [], pi_c: [] },
-          publicSignals: ["11", "0", "0", packedSubmitterAndSelfSuiteId.toString(), "99"],
+          publicSignals: ["11", "0", "0", packedSubmitterAndSelfSuiteId.toString()],
         });
       }
       if (method === "verifyPersonRelationProof") {
@@ -646,7 +557,7 @@ describe("AddVersionModal", () => {
     expect(submitButton.disabled).toBe(false);
 
     const passphraseConsent = () =>
-      screen.getByRole("checkbox", { name: /guess the passphrase offline/i }) as HTMLInputElement;
+      screen.getByRole("checkbox", { name: /try passphrases offline/i }) as HTMLInputElement;
 
     fireEvent.change(screen.getByLabelText("person identity passphrase test input"), {
       target: { value: "" },
@@ -678,172 +589,6 @@ describe("AddVersionModal", () => {
     expect(submitButton.disabled).toBe(true);
   });
 
-  it("reports confirmed success even when local confirmed-node persistence fails", async () => {
-    const flowResult = successfulFlowResult();
-    mocks.addVersionRunOrThrow.mockResolvedValue(flowResult);
-    mocks.cacheValidatedPersonVersion.mockRejectedValueOnce(
-      new Error("IndexedDB confirmed-node write failed"),
-    );
-
-    renderAddVersionModal();
-
-    await waitFor(() => expect(screen.getAllByTestId("person-hash-calculator").length).toBe(3));
-    await fillRequiredFields();
-    expect(
-      (screen.getByRole("button", { name: /Add Version/i }) as HTMLButtonElement).disabled,
-    ).toBe(false);
-
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: /Add Version/i }));
-    });
-
-    await waitFor(() => expect(mocks.addVersionRunOrThrow).toHaveBeenCalledTimes(1));
-    expect(mocks.addVersionRunOrThrow).toHaveBeenCalledWith(
-      expect.objectContaining({
-        fatherVersionIndex: 0,
-        motherVersionIndex: 0,
-        metadataEnvelope: new Uint8Array(20).fill(0x44),
-        proof: expect.any(Object),
-        publicSignals: expect.objectContaining({
-          identityCommitment: 11n,
-          submitterAndSelfSuiteId: packedSubmitterAndSelfSuiteId,
-          versionCommitment: 99n,
-        }),
-      }),
-    );
-    expect(mocks.cacheValidatedPersonVersion).toHaveBeenCalledWith(
-      expect.objectContaining({
-        personHash,
-        versionIndex: 3,
-        versionCommitment: "99",
-        metadataPointer: pointer,
-        metadataPayloadHash: payloadHash,
-        metadataUnlockValidated: true,
-        tag: "verified",
-        biography: "private biography",
-      }),
-      11,
-    );
-    // The spent form gets out of the way once the result owns the view.
-    expect(formSectionsHidden()).toBe(true);
-    // Short on purpose: what was created, what it earned, and how to look it
-    // up. The parent hashes the user just typed in are not a result.
-    const summary = screen.getByRole("status", { name: /Version Added Successfully/i });
-    // This submission mined nothing, and a zero reward is not a result.
-    expect(Array.from(summary.querySelectorAll("dt")).map((dt) => dt.textContent)).toEqual([
-      "Hash",
-      "Version",
-      "Transaction",
-    ]);
-    expect(summary.textContent).not.toContain("0x331690");
-    expect(mocks.clearSecretInputs).toHaveBeenCalledTimes(3);
-    expect(mocks.terminateCryptoWorkerIfIdle).toHaveBeenCalledOnce();
-    expect(mocks.terminateZkWorkerIfIdle).toHaveBeenCalledOnce();
-    expect(mocks.terminateCryptoWorkerIfIdle.mock.invocationCallOrder[0]).toBeLessThan(
-      mocks.addVersionRunOrThrow.mock.invocationCallOrder[0],
-    );
-    expect(mocks.terminateZkWorkerIfIdle.mock.invocationCallOrder[0]).toBeLessThan(
-      mocks.addVersionRunOrThrow.mock.invocationCallOrder[0],
-    );
-    expect(mocks.cryptoWorkerCall.mock.calls.map(([method]) => method)).toEqual([
-      "deriveIdentityMaterialV1",
-      "preparePersonVersionContentV1",
-      "preflightPersonVersionEnvelopeSizeV1",
-      "encryptPersonVersionEnvelopeV1",
-      "roundTripPersonVersionEnvelopeV1",
-    ]);
-    expect(mocks.secretInputRead).not.toHaveBeenCalledWith("father");
-    expect(mocks.secretInputRead).not.toHaveBeenCalledWith("mother");
-    expect(mocks.toastSuccess).toHaveBeenCalledWith("Person version added successfully");
-    expect(mocks.invalidateByTx).toHaveBeenCalledWith({
-      events: { PersonVersionAdded: flowResult.events.PersonVersionAdded },
-      hints: { personHash, versionIndex: 3 },
-    });
-    expect(mocks.onSuccess).toHaveBeenCalledWith(flowResult);
-    expect(await screen.findByText("Version Added Successfully")).toBeTruthy();
-  });
-
-  it("refuses to cache plaintext when the confirmed Reader ref differs from the frozen envelope", async () => {
-    mocks.addVersionRunOrThrow.mockResolvedValue(successfulFlowResult());
-    mocks.readerContract.getVersionDetails.mockResolvedValueOnce([
-      {
-        personHash,
-        fatherHash: `0x${"00".repeat(32)}`,
-        motherHash: `0x${"00".repeat(32)}`,
-        versionIndex: 3n,
-        fatherVersionIndex: 0n,
-        motherVersionIndex: 0n,
-        versionCommitment: 99n,
-        addedBy: submitter,
-        timestamp: 789n,
-      },
-      // The frozen package contains exactly 20 bytes. A Reader response for a
-      // different Archive ref must not produce an unlocked NodeData record.
-      { pointer, payloadHash, segmentCount: 1n, payloadLength: 19n },
-      0n,
-      0n,
-    ]);
-
-    renderAddVersionModal();
-    await waitFor(() => expect(screen.getAllByTestId("person-hash-calculator")).toHaveLength(3));
-    await fillRequiredFields();
-
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: /Add Version/i }));
-    });
-
-    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledTimes(1));
-    expect(mocks.readerContract.getVersionDetails).toHaveBeenCalledWith(personHash, 3);
-    expect(await screen.findByText("Transaction Confirmed; Data Verification Failed")).toBeTruthy();
-    expect(screen.getByRole("alert").textContent).toContain("Transaction: 0xadd");
-    expect(mocks.cacheValidatedPersonVersion).not.toHaveBeenCalled();
-    expect(mocks.invalidateByTx).not.toHaveBeenCalled();
-    expect(mocks.onSuccess).not.toHaveBeenCalled();
-    expect(mocks.toastSuccess).not.toHaveBeenCalled();
-    expect(JSON.stringify(mocks.cacheValidatedPersonVersion.mock.calls)).not.toContain(
-      "private biography",
-    );
-  });
-
-  it("refuses to cache plaintext when the Reader pointer differs from the receipt anchor", async () => {
-    mocks.addVersionRunOrThrow.mockResolvedValue(successfulFlowResult());
-    mocks.readerContract.getVersionDetails.mockResolvedValueOnce([
-      {
-        personHash,
-        fatherHash: `0x${"00".repeat(32)}`,
-        motherHash: `0x${"00".repeat(32)}`,
-        versionIndex: 3n,
-        fatherVersionIndex: 0n,
-        motherVersionIndex: 0n,
-        versionCommitment: 99n,
-        addedBy: submitter,
-        timestamp: 789n,
-      },
-      {
-        pointer: "0x0000000000000000000000000000000000000b11",
-        payloadHash,
-        segmentCount: 1,
-        payloadLength: 20n,
-      },
-      0n,
-      0n,
-    ]);
-
-    renderAddVersionModal();
-    await waitFor(() => expect(screen.getAllByTestId("person-hash-calculator")).toHaveLength(3));
-    await fillRequiredFields();
-
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: /Add Version/i }));
-    });
-
-    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledTimes(1));
-    expect(mocks.cacheValidatedPersonVersion).not.toHaveBeenCalled();
-    expect(mocks.invalidateByTx).not.toHaveBeenCalled();
-    expect(mocks.onSuccess).not.toHaveBeenCalled();
-    expect(mocks.toastSuccess).not.toHaveBeenCalled();
-  });
-
   it("reuses the exact verified submission package after an uncertain RPC send failure", async () => {
     const flowResult = successfulFlowResult();
     mocks.addVersionRunOrThrow
@@ -868,16 +613,11 @@ describe("AddVersionModal", () => {
 
     expect(cryptoMethodsAfterFirstSend).toEqual([
       "deriveIdentityMaterialV1",
-      "preparePersonVersionContentV1",
-      "preflightPersonVersionEnvelopeSizeV1",
-      "encryptPersonVersionEnvelopeV1",
-      "roundTripPersonVersionEnvelopeV1",
     ]);
     expect(zkMethodsAfterFirstSend).toEqual([
       "generatePersonRelationProof",
       "verifyPersonRelationProof",
     ]);
-    expect(firstArgs.publicSignals.versionCommitment).toBe(99n);
 
     const backToEdit = await screen.findByRole("button", { name: /Back to edit/i });
     await act(async () => {
@@ -893,14 +633,10 @@ describe("AddVersionModal", () => {
     const secondArgs = mocks.addVersionRunOrThrow.mock.calls[1][0];
 
     // The retry receives the same frozen public package, not merely equivalent
-    // data reconstructed through a second KDF/proof/encryption pass.
+    // data reconstructed through a second KDF or proof.
     expect(secondArgs).toBe(firstArgs);
     expect(secondArgs.proof).toBe(firstArgs.proof);
     expect(secondArgs.publicSignals).toBe(firstArgs.publicSignals);
-    expect(secondArgs.metadataEnvelope).toBe(firstArgs.metadataEnvelope);
-    expect(secondArgs.publicSignals.versionCommitment).toBe(
-      firstArgs.publicSignals.versionCommitment,
-    );
     expect(mocks.cryptoWorkerCall.mock.calls.map(([method]) => method)).toEqual(
       cryptoMethodsAfterFirstSend,
     );
@@ -912,20 +648,14 @@ describe("AddVersionModal", () => {
     expect(mocks.clearSecretInputs).toHaveBeenCalledTimes(3);
     expect(mocks.terminateCryptoWorkerIfIdle).toHaveBeenCalledTimes(1);
     expect(mocks.terminateZkWorkerIfIdle).toHaveBeenCalledTimes(1);
-    expect(mocks.cacheValidatedPersonVersion).toHaveBeenCalledTimes(1);
     expect(mocks.onSuccess).toHaveBeenCalledWith(flowResult);
   });
 
-  it("reuses the encrypted package after cancelling preview without rebuilding an empty-passphrase identity", async () => {
+  it("reuses the proved package after cancelling preview without rebuilding an empty-passphrase identity", async () => {
     const flowResult = successfulFlowResult();
     mocks.addVersionRunOrThrow
       .mockImplementationOnce(async () => {
         const approved = await mocks.confirmTransactionPreview?.({
-          envelopeBytes: 20,
-          payloadBytes: 20,
-          segmentCount: 1,
-          canonicalPayload: "0x1234",
-          payloadHash,
           estimated: true,
           estimatedGas: 100n,
           gasLimit: 120n,
@@ -959,11 +689,6 @@ describe("AddVersionModal", () => {
     expect(mocks.addVersionRunOrThrow.mock.calls[1][0]).toBe(firstArgs);
     expect(
       mocks.cryptoWorkerCall.mock.calls.filter(([method]) => method === "deriveIdentityMaterialV1"),
-    ).toHaveLength(1);
-    expect(
-      mocks.cryptoWorkerCall.mock.calls.filter(
-        ([method]) => method === "encryptPersonVersionEnvelopeV1",
-      ),
     ).toHaveLength(1);
     expect(transactionRecords()).toMatchObject([
       { phase: "done", transactionHash: "0xadd" },
@@ -1061,7 +786,7 @@ describe("AddVersionModal", () => {
       expect(
         (
           screen.getByRole("checkbox", {
-            name: /guess the passphrase offline/i,
+            name: /try passphrases offline/i,
           }) as HTMLInputElement
         ).checked,
       ).toBe(false);
@@ -1079,7 +804,7 @@ describe("AddVersionModal", () => {
     });
     fireEvent.click(await screen.findByRole("button", { name: /Back to edit/i }));
     expect(
-      (screen.getByRole("checkbox", { name: /guess the passphrase offline/i }) as HTMLInputElement)
+      (screen.getByRole("checkbox", { name: /try passphrases offline/i }) as HTMLInputElement)
         .checked,
     ).toBe(false);
     expect(
@@ -1110,7 +835,6 @@ describe("AddVersionModal", () => {
       { id: originalId, phase: "done", transactionHash: "0xadd" },
     ]);
     expect(mocks.readerContract.getVersionDetails).not.toHaveBeenCalled();
-    expect(mocks.cacheValidatedPersonVersion).not.toHaveBeenCalled();
     expect(mocks.invalidateByTx).not.toHaveBeenCalled();
     expect(mocks.toastSuccess).not.toHaveBeenCalled();
     expect(mocks.toastError).not.toHaveBeenCalled();
@@ -1147,15 +871,11 @@ describe("AddVersionModal", () => {
       ]),
     );
     expect(mocks.readerContract.getVersionDetails).not.toHaveBeenCalled();
-    expect(mocks.cacheValidatedPersonVersion).not.toHaveBeenCalled();
     expect(mocks.invalidateByTx).not.toHaveBeenCalled();
     expect(mocks.toastSuccess).not.toHaveBeenCalled();
     expect(mocks.toastError).not.toHaveBeenCalled();
     expect(mocks.onSuccess).not.toHaveBeenCalled();
     expect(formSectionsHidden()).toBe(false);
-    expect(
-      (screen.getByPlaceholderText("e.g. From the family register") as HTMLInputElement).value,
-    ).toBe("");
     expect(
       screen.getAllByRole("checkbox").every((checkbox) => !(checkbox as HTMLInputElement).checked),
     ).toBe(true);
@@ -1184,7 +904,6 @@ describe("AddVersionModal", () => {
     await waitFor(() =>
       expect(transactionRecords()).toMatchObject([{ phase: "done", transactionHash: "0xadd" }]),
     );
-    expect(mocks.cacheValidatedPersonVersion).not.toHaveBeenCalled();
     expect(mocks.invalidateByTx).not.toHaveBeenCalled();
     expect(mocks.toastError).not.toHaveBeenCalled();
     expect(mocks.toastSuccess).not.toHaveBeenCalled();
@@ -1216,7 +935,7 @@ describe("AddVersionModal", () => {
     });
     fireEvent.click(
       screen.getByRole("checkbox", {
-        name: /guess the passphrase offline/i,
+        name: /try passphrases offline/i,
       }),
     );
 
@@ -1233,11 +952,6 @@ describe("AddVersionModal", () => {
       mocks.cryptoWorkerCall.mock.calls.filter(([method]) => method === "deriveIdentityMaterialV1"),
     ).toHaveLength(2);
     expect(
-      mocks.cryptoWorkerCall.mock.calls.filter(
-        ([method]) => method === "encryptPersonVersionEnvelopeV1",
-      ),
-    ).toHaveLength(2);
-    expect(
       mocks.zkWorkerCall.mock.calls.filter(([method]) => method === "generatePersonRelationProof"),
     ).toHaveLength(2);
     expect(mocks.deepFamilyContract.versionExists).toHaveBeenCalledTimes(2);
@@ -1245,17 +959,12 @@ describe("AddVersionModal", () => {
 
   describe("what the modal shows in each phase", () => {
     const preview = {
-      canonicalPayload: "0x00",
-      payloadHash: "0xhash",
-      payloadBytes: 1,
-      segmentCount: 1,
       estimated: true as const,
       estimatedGas: 100n,
       gasLimit: 120n,
       estimatedFee: 200n,
       maximumFee: 240n,
       nativeSymbol: "ETH",
-      envelopeBytes: 20,
     };
 
     async function openModal() {
@@ -1264,7 +973,7 @@ describe("AddVersionModal", () => {
       return view;
     }
 
-    it("shares its spine with minting, plus the envelope only it encrypts", async () => {
+    it("shows the relation proof and transaction stages", async () => {
       await openModal();
       await act(async () => {
         void mocks.confirmTransactionPreview?.(preview);
@@ -1276,7 +985,6 @@ describe("AddVersionModal", () => {
       expect(labels).toEqual([
         "Derive identity material",
         "Generate zero-knowledge proof",
-        "Encrypt the metadata envelope",
         "Confirm the transaction",
         "Waiting for on-chain confirmation",
       ]);
@@ -1398,7 +1106,7 @@ describe("AddVersionModal", () => {
     const recovery = await screen.findByRole("button", { name: "Reauthorize Wallet" });
     const preparedArgs = mocks.addVersionRunOrThrow.mock.calls[0][0];
     const proofWork = mocks.zkWorkerCall.mock.calls.length;
-    const encryptionWork = mocks.cryptoWorkerCall.mock.calls.length;
+    const cryptoWork = mocks.cryptoWorkerCall.mock.calls.length;
     await act(async () => { fireEvent.click(recovery); });
     expect(mocks.connectWithProvider).toHaveBeenCalledWith(
       mocks.rawWalletProvider, "metamask", { requestPermissions: true },
@@ -1413,13 +1121,13 @@ describe("AddVersionModal", () => {
     modal.refresh();
     expect(mocks.addVersionRunOrThrow).toHaveBeenCalledOnce();
     expect(mocks.zkWorkerCall).toHaveBeenCalledTimes(proofWork);
-    expect(mocks.cryptoWorkerCall).toHaveBeenCalledTimes(encryptionWork);
+    expect(mocks.cryptoWorkerCall).toHaveBeenCalledTimes(cryptoWork);
     fireEvent.click(screen.getByRole("button", { name: /Back to edit/i }));
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: /Add Version/i })); });
     expect(mocks.addVersionRunOrThrow).toHaveBeenCalledTimes(2);
     expect(mocks.addVersionRunOrThrow.mock.calls[1][0]).toBe(preparedArgs);
     expect(mocks.zkWorkerCall).toHaveBeenCalledTimes(proofWork);
-    expect(mocks.cryptoWorkerCall).toHaveBeenCalledTimes(encryptionWork);
+    expect(mocks.cryptoWorkerCall).toHaveBeenCalledTimes(cryptoWork);
   });
 
   it("finishes wallet authorization before deriving secrets or generating a proof", async () => {
@@ -1469,49 +1177,10 @@ describe("AddVersionModal", () => {
     },
   );
 
-  it("stops before Groth16, encryption, or transaction submission when gzip cannot fit", async () => {
-    const defaultCryptoCall = mocks.cryptoWorkerCall.getMockImplementation();
-    mocks.cryptoWorkerCall.mockImplementation((method: string, ...args: any[]) => {
-      if (method === "preflightPersonVersionEnvelopeSizeV1") {
-        return Promise.reject(
-          Object.assign(
-            new Error("Compressed metadata cannot fit in the 16384-byte envelope limit"),
-            {
-              code: "ENVELOPE_TOO_LARGE",
-            },
-          ),
-        );
-      }
-      return defaultCryptoCall?.(method, ...args);
-    });
-
-    renderAddVersionModal();
-    await waitFor(() => expect(screen.getAllByTestId("person-hash-calculator")).toHaveLength(3));
-    await fillRequiredFields();
-
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: /Add Version/i }));
-    });
-
-    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledTimes(1));
-    expect(mocks.cryptoWorkerCall.mock.calls.map(([method]) => method)).toEqual([
-      "deriveIdentityMaterialV1",
-      "preparePersonVersionContentV1",
-      "preflightPersonVersionEnvelopeSizeV1",
-    ]);
-    expect(mocks.zkWorkerCall).not.toHaveBeenCalled();
-    expect(mocks.addVersionRunOrThrow).not.toHaveBeenCalled();
-  });
-
-  it("shows exact envelope bytes and RPC gas before allowing the wallet request", async () => {
+  it("shows the RPC gas estimate before allowing the wallet request", async () => {
     const flowResult = successfulFlowResult();
     mocks.addVersionRunOrThrow.mockImplementation(async () => {
       const approved = await mocks.confirmTransactionPreview?.({
-        envelopeBytes: 20,
-        payloadBytes: 20,
-        segmentCount: 1,
-        canonicalPayload: "0x1234",
-        payloadHash: "0x" + "11".repeat(32),
         estimatedFee: 1n,
         maximumFee: 2n,
         nativeSymbol: "ETH",
@@ -1532,7 +1201,6 @@ describe("AddVersionModal", () => {
     });
 
     expect(await screen.findByText("Review before opening your wallet")).toBeTruthy();
-    expect(screen.getAllByText("20")[0]).toBeTruthy();
     expect(screen.getByText("123,456")).toBeTruthy();
     expect(mocks.toastSuccess).not.toHaveBeenCalled();
 
@@ -1582,7 +1250,6 @@ describe("AddVersionModal", () => {
     expect(screen.getByRole("alert").textContent).toContain("Transaction: 0xadd");
     expect(mocks.toastError).toHaveBeenCalledWith("The version transaction is confirmed. Refresh the page to load its details.");
     expect(transactionRecords()).toMatchObject([{transactionHash: "0xadd", error: {retryable: false}}]);
-    expect(mocks.cacheValidatedPersonVersion).not.toHaveBeenCalled();
     expect(mocks.onSuccess).not.toHaveBeenCalled();
     expect(mocks.addVersionRunOrThrow).toHaveBeenCalledOnce();
   });
@@ -1600,7 +1267,6 @@ describe("AddVersionModal", () => {
     })));
     await waitFor(() => expect(transactionRecords()).toMatchObject([{phase: "done", transactionHash: "0xadd"}]));
     expect(mocks.toastError).not.toHaveBeenCalled();
-    expect(mocks.cacheValidatedPersonVersion).not.toHaveBeenCalled();
     expect(mocks.onSuccess).not.toHaveBeenCalled();
   });
 

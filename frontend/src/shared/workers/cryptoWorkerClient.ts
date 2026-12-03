@@ -1,7 +1,5 @@
 import type {
   IdentityFields,
-  MetadataContextInput,
-  PersonVersionMetadataInput,
 } from "@deepfamily/protocol-core";
 import type { IdentityHashInput } from "../crypto/identityHash";
 import { serializeWorkerError } from "./workerErrors";
@@ -25,74 +23,6 @@ export interface IdentityMaterialV1Result {
   personHash: string;
 }
 
-export interface PreparedPersonVersionContentV1Result {
-  canonicalJsonLength: number;
-  contentDigestLo: string;
-  contentDigestHi: string;
-  versionCommitment: string;
-}
-
-export interface PersonVersionEnvelopeSizePreflightV1Result {
-  canonicalJsonLength: number;
-  compressedPlaintextLength: number;
-  envelopeLength: number;
-}
-
-export interface EncryptedPersonVersionEnvelopeV1Result {
-  envelopeHex: string;
-  payloadHash: string;
-  formatVersion: 1;
-  identitySuiteId: number;
-  envelopeLength: number;
-  canonicalJsonLength: number;
-  compressedPlaintextLength: number;
-}
-
-export interface ValidatedPersonVersionV1Result {
-  metadata: {
-    schema: "deepfamily/person-version@1.0";
-    person: {
-      fullName: string;
-      gender: number;
-      birthYear: number;
-      birthMonth: number;
-      birthDay: number;
-      isBirthBC: boolean;
-      personHash: string;
-    };
-    parents: {
-      father: null | {
-        fullName: string;
-        gender: number;
-        birthYear: number;
-        birthMonth: number;
-        birthDay: number;
-        isBirthBC: boolean;
-        personHash: string;
-        versionIndex: string;
-      };
-      mother: null | {
-        fullName: string;
-        gender: number;
-        birthYear: number;
-        birthMonth: number;
-        birthDay: number;
-        isBirthBC: boolean;
-        personHash: string;
-        versionIndex: string;
-      };
-    };
-    tag: string;
-    biography: string;
-  };
-  formatVersion: 1;
-  identitySuiteId: number;
-  payloadHash: string;
-  versionCommitment: string;
-  metadataUnlockValidated: true;
-  protocolGeneration: string;
-}
-
 export type PersonIdentityLookupContext = { rpcUrl: string; familyAddress: string; chainId: number };
 export type PersonIdentityCandidate = {
   personHash: string;
@@ -114,45 +44,7 @@ export type CryptoWorkerCallMap = {
     };
     result: IdentityMaterialV1Result;
   };
-  preparePersonVersionContentV1: {
-    params: {
-      metadata: PersonVersionMetadataInput;
-      derivedSecretField: number | string | bigint;
-    };
-    result: PreparedPersonVersionContentV1Result;
-  };
-  preflightPersonVersionEnvelopeSizeV1: {
-    params: { metadata: PersonVersionMetadataInput };
-    result: PersonVersionEnvelopeSizePreflightV1Result;
-  };
-  encryptPersonVersionEnvelopeV1: {
-    params: {
-      metadata: PersonVersionMetadataInput;
-      rawPassphrase: string;
-      identitySuiteId?: number | string | bigint;
-      context: MetadataContextInput;
-    };
-    result: EncryptedPersonVersionEnvelopeV1Result;
-  };
-  roundTripPersonVersionEnvelopeV1: {
-    params: {
-      envelopeHex: string;
-      rawPassphrase: string;
-      context: MetadataContextInput;
-      expectedMetadata: PersonVersionMetadataInput;
-      submitterAndSelfSuiteId?: number | string | bigint;
-      expectedSubmitter?: string;
-    };
-    result: ValidatedPersonVersionV1Result;
-  };
-  decryptPersonVersionEnvelopeV1: {
-    params: {
-      envelopeHex: string;
-      rawPassphrase: string;
-      context: MetadataContextInput;
-    };
-    result: ValidatedPersonVersionV1Result;
-  };
+
 };
 
 type CryptoWorkerRequest = { id: number; method: keyof CryptoWorkerCallMap; params: unknown };

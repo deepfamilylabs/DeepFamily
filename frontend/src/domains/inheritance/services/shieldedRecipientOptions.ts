@@ -1,4 +1,4 @@
-import { isMetadataUnlockUsable, isMinted, type NodeData } from "../../../shared/model";
+import { isMinted, type NodeData } from "../../../shared/model";
 
 export type ShieldedRecipientOption = {
   personHash: string;
@@ -11,18 +11,14 @@ export type ShieldedRecipientError = "loading" | "empty" | "invalidHash" | "notE
 
 const PERSON_HASH = /^0x[0-9a-fA-F]{64}$/;
 
-/** Only names already available in the local tree are shown; private names need a valid unlock. */
+/** Display names come from public NFT details in the local tree. */
 export function getShieldedLocalRecipientLabels(
   nodesData: Readonly<Record<string, NodeData>>,
 ): Map<string, string> {
   const labels = new Map<string, string>();
   for (const node of Object.values(nodesData)) {
     if (!PERSON_HASH.test(node.personHash)) continue;
-    const name = isMetadataUnlockUsable(node)
-      ? node.metadataPerson?.fullName?.trim()
-      : isMinted(node)
-        ? node.fullName?.trim()
-        : undefined;
+    const name = isMinted(node) ? node.fullName?.trim() : undefined;
     if (name) labels.set(node.personHash.toLowerCase(), name);
   }
   return labels;

@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useId } from "react";
 import type { FieldErrors, UseFormRegister, UseFormSetValue, UseFormWatch } from "react-hook-form";
 import {
   MODAL_FIELD,
@@ -19,7 +19,6 @@ export interface MintSupplementFormProps {
   errors: FieldErrors<MintNFTFormValues>;
   setValue: UseFormSetValue<MintNFTFormValues>;
   watch: UseFormWatch<MintNFTFormValues>;
-  validatedBiography?: string;
 }
 
 export function MintSupplementForm({
@@ -28,10 +27,7 @@ export function MintSupplementForm({
   errors,
   setValue,
   watch,
-  validatedBiography,
 }: MintSupplementFormProps) {
-  const [biographyCopyConfirmed, setBiographyCopyConfirmed] = useState(false);
-  const biographyCopyConfirmationId = useId();
   const birthPlaceId = useId();
   const deathPlaceId = useId();
   const storyId = useId();
@@ -48,13 +44,6 @@ export function MintSupplementForm({
     invalid: Boolean(errors.tokenURI),
     errorId: tokenUriErrorId,
   });
-  const canOfferBiographyCopy =
-    typeof validatedBiography === "string" && validatedBiography.length > 0;
-
-  useEffect(() => {
-    setBiographyCopyConfirmed(false);
-  }, [validatedBiography]);
-
   return (
     <div className="space-y-4">
       <ModalSectionHeading>
@@ -151,48 +140,6 @@ export function MintSupplementForm({
           <label htmlFor={storyId} className={FIELD_LABEL}>
             {t("mintNFT.story", "Life Story Summary")}
           </label>
-          {canOfferBiographyCopy && (
-            <div className="mb-3 space-y-3 rounded-xl border border-red-200 bg-red-50/70 p-3 dark:border-red-900/40 dark:bg-red-900/10">
-              <p className="text-xs font-medium leading-relaxed text-red-700 dark:text-red-300">
-                {t(
-                  "mintNFT.copyBiographyWarning",
-                  "An unlocked private biography is available for this exact version. Copying it into the NFT biography makes that text permanently public on-chain.",
-                )}
-              </p>
-              <label
-                htmlFor={biographyCopyConfirmationId}
-                className="flex cursor-pointer items-start gap-2 text-xs font-semibold text-red-700 dark:text-red-300"
-              >
-                <input
-                  id={biographyCopyConfirmationId}
-                  type="checkbox"
-                  checked={biographyCopyConfirmed}
-                  onChange={(event) => setBiographyCopyConfirmed(event.target.checked)}
-                  className="mt-0.5 h-4 w-4 rounded border-red-300 text-danger focus:ring-red-500"
-                />
-                <span>
-                  {t(
-                    "mintNFT.copyBiographyConfirm",
-                    "I understand this copies decrypted private biography text into a public, immutable NFT field.",
-                  )}
-                </span>
-              </label>
-              <button
-                type="button"
-                disabled={!biographyCopyConfirmed}
-                onClick={() =>
-                  setValue("story", validatedBiography, {
-                    shouldDirty: true,
-                    shouldTouch: true,
-                    shouldValidate: true,
-                  })
-                }
-                className="rounded-lg bg-red-600 px-3 py-2 text-xs font-bold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                {t("mintNFT.copyBiographyToStory", "Copy into public biography")}
-              </button>
-            </div>
-          )}
           <textarea
             id={storyId}
             {...register("story")}

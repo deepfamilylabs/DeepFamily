@@ -7,7 +7,6 @@ import {
   SNARK_FIELD,
   computeDisclosureBinding,
   computePersonHashFromData,
-  computeVersionCommitment,
   normalizeIdentitySuiteId,
 } from "./zk";
 import {
@@ -22,7 +21,6 @@ import { fetchZkAsset } from "./zkAssets";
 // @ts-ignore snarkjs does not publish complete browser typings.
 import * as snarkjs from "snarkjs";
 
-export type DigestLimb = string | bigint;
 
 export type PersonRelationProofParameters = {
   person: PersonData;
@@ -32,8 +30,6 @@ export type PersonRelationProofParameters = {
   selfSuiteId: number;
   fatherSuiteId: number;
   motherSuiteId: number;
-  contentDigestLo: DigestLimb;
-  contentDigestHi: DigestLimb;
 };
 
 export type DisclosureBindingProofParameters = {
@@ -202,11 +198,6 @@ export function assertPersonRelationPublicSignalsMatch(
       ? computePersonHashFromData(parameters.mother, motherSuiteId).identityCommitment
       : 0n,
     submitterAndSelfSuiteId: submitter + (selfSuiteId << 160n),
-    versionCommitment: computeVersionCommitment(
-      parameters.person.derivedSecretField,
-      parameters.contentDigestLo,
-      parameters.contentDigestHi,
-    ),
   };
   for (const fieldName of Object.keys(expected) as Array<keyof typeof expected>) {
     assertSignalMatches("Person relation", fieldName, decoded[fieldName], expected[fieldName]);
@@ -257,11 +248,6 @@ export async function generatePersonRelationProof(
   const fatherFields = preparePersonField(parameters.father, "father");
   const motherFields = preparePersonField(parameters.mother, "mother");
   const submitter = normalizeAddressField(parameters.submitterAddress, "submitterAddress");
-  computeVersionCommitment(
-    parameters.person.derivedSecretField,
-    parameters.contentDigestLo,
-    parameters.contentDigestHi,
-  );
 
   const input = {
     ...personFields,
@@ -285,8 +271,6 @@ export async function generatePersonRelationProof(
     hasFather: parameters.father === null ? 0 : 1,
     hasMother: parameters.mother === null ? 0 : 1,
     submitter: submitter.toString(),
-    contentDigestLo: BigInt(parameters.contentDigestLo).toString(),
-    contentDigestHi: BigInt(parameters.contentDigestHi).toString(),
   };
   const result = await fullProveWithDescriptor(PERSON_RELATION_PROOF_DESCRIPTOR, input);
   assertPersonRelationPublicSignalsMatch(result.publicSignals, parameters);

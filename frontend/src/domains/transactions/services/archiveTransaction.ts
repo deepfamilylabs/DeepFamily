@@ -28,11 +28,7 @@ export const archivePreviewRejectedError = (message: string) =>
     i18n: { key: "archive.errors.previewRejected" } satisfies ArchiveErrorI18n,
   }), { category: "cancelled", operation: "submit" });
 
-export interface ArchiveTransactionPreview {
-  canonicalPayload: string;
-  payloadHash: string;
-  payloadBytes: number;
-  segmentCount: number;
+export interface TransactionGasPreview {
   estimated: true;
   estimatedGas: bigint;
   gasLimit: bigint;
@@ -41,21 +37,27 @@ export interface ArchiveTransactionPreview {
   nativeSymbol: string;
 }
 
-export async function estimateArchiveTransaction(input: {
+export interface ArchiveTransactionPreview extends TransactionGasPreview {
+  canonicalPayload: string;
+  payloadHash: string;
+  payloadBytes: number;
+  segmentCount: number;
+}
+
+export async function estimateTransactionGas(input: {
   contractMethod: { estimateGas?: (...args: unknown[]) => Promise<bigint>; staticCall?: (...args: unknown[]) => Promise<unknown> };
   args: readonly unknown[];
   provider: Pick<ethers.Provider, "getNetwork" | "getBlock" | "getFeeData">;
   calldata: string;
-  payload: string;
-  kind: "Story" | "Metadata" | "Seal" | "Mint";
-}): Promise<ArchiveTransactionPreview> {
+  kind: "Story" | "Seal" | "Mint" | "Version";
+}): Promise<TransactionGasPreview> {
   const guidance =
     input.kind === "Story"
       ? "Split the text into another logical story record."
       : input.kind === "Mint"
         ? "Reduce the public biography before minting; the NFT and biography must fit in one transaction."
-        : input.kind === "Metadata"
-          ? "The current network cannot atomically store this metadata."
+        : input.kind === "Version"
+          ? "Review the relationship and try again."
           : "Refresh the story and try again.";
   const guidanceKey = `archive.errors.guidance.${input.kind.toLowerCase()}`;
   const estimationFailed = { key: "archive.errors.gasEstimationFailed", guidanceKey };
@@ -76,7 +78,7 @@ export async function estimateArchiveTransaction(input: {
       }
     }
     throw Object.assign(
-      archiveValidationError(`Archive gas estimation failed. ${guidance}`, estimationFailed),
+      archiveValidationError(`Gas estimation failed. ${guidance}`, estimationFailed),
       { cause: error },
     );
   }
@@ -115,18 +117,28 @@ export async function estimateArchiveTransaction(input: {
       key: "archive.errors.feeUnavailable",
     });
   }
-  const payloadBytes = ethers.getBytes(input.payload).length;
   return Object.freeze({
-    canonicalPayload: input.payload,
-    payloadHash: ethers.keccak256(input.payload),
-    payloadBytes,
-    segmentCount: Math.ceil(payloadBytes / ARCHIVE_MAX_SEGMENT_PAYLOAD_LENGTH),
     estimated: true as const,
     estimatedGas,
     gasLimit,
     estimatedFee: estimatedGas * BigInt(gasPrice),
     maximumFee: gasLimit * BigInt(maximumGasPrice),
     nativeSymbol,
+  });
+}
+
+export async function estimateArchiveTransaction(input: Omit<
+  Parameters<typeof estimateTransactionGas>[0],
+  "kind"
+> & { payload: string; kind: "Story" | "Seal" | "Mint" }): Promise<ArchiveTransactionPreview> {
+  const gas = await estimateTransactionGas(input);
+  const payloadBytes = ethers.getBytes(input.payload).length;
+  return Object.freeze({
+    ...gas,
+    canonicalPayload: input.payload,
+    payloadHash: ethers.keccak256(input.payload),
+    payloadBytes,
+    segmentCount: Math.ceil(payloadBytes / ARCHIVE_MAX_SEGMENT_PAYLOAD_LENGTH),
   });
 }
 

@@ -3,23 +3,19 @@ import type { WalletDraft } from "../../../shared/clients/walletDraft";
 import { ethers } from "ethers";
 import {
   computeVersionHash,
-  parseEnvelopeCommonPrefix,
   unpackSubmitterAndSelfSuiteId,
 } from "@deepfamily/protocol-core";
 import type { ProofEnvelope } from "../../../shared/zk/zk";
 import { wrapIdentityCommitmentAsPersonHash } from "../../../shared/zk/zk";
 import {
   createDeepFamilyInterface,
-  createArchiveContract,
-  createArchiveInterface,
 } from "../../../shared/clients/contractFactory";
 import { parseReceiptEvents } from "../api/txGateway";
-import { normalizeChainError, readConfirmedDetails, verifyConfirmedDetails } from "@deepfamily/chain-client";
+import { normalizeChainError } from "@deepfamily/chain-client";
 
 import {
-  assertBlobRefMatches,
-  estimateArchiveTransaction,
-  type ArchiveTransactionPreview,
+  estimateTransactionGas,
+  type TransactionGasPreview,
 } from "./archiveTransaction";
 
 export type AddVersionPublicSignals = {
@@ -27,7 +23,6 @@ export type AddVersionPublicSignals = {
   fatherIdentityCommitment: bigint;
   motherIdentityCommitment: bigint;
   submitterAndSelfSuiteId: bigint;
-  versionCommitment: bigint;
 };
 
 export type AddVersionResult = {
@@ -51,15 +46,6 @@ export type AddVersionResult = {
       fatherVersionIndex: number;
       motherHash: string;
       motherVersionIndex: number;
-      versionCommitment: string;
-    } | null;
-    MetadataStored: {
-      personHash: string;
-      versionIndex: number;
-      pointer: string;
-      payloadHash: string;
-      payloadLength: number;
-      segmentCount: number;
     } | null;
     TokenRewardDistributed: {
       miner: string;
@@ -70,7 +56,7 @@ export type AddVersionResult = {
   };
 };
 
-export type AddVersionTransactionPreview = ArchiveTransactionPreview & { envelopeBytes: number };
+export type AddVersionTransactionPreview = TransactionGasPreview;
 
 export type ExecuteAddVersionFlowParams = {
   submitContract: any;
@@ -81,7 +67,6 @@ export type ExecuteAddVersionFlowParams = {
   publicSignals: AddVersionPublicSignals;
   fatherVersionIndex: number;
   motherVersionIndex: number;
-  metadataEnvelope: Uint8Array | string;
   isDev?: boolean;
   onTransactionSubmitted?: (txHash: string) => void;
   onTransactionConfirmed?: (txHash: string, receipt: ContractReceipt) => void;
@@ -130,13 +115,11 @@ function parseAddVersionReceipt(input: {
   receipt: ContractReceipt;
   transactionHash: string;
   contractAddress?: string | null;
-  archiveAddress: string;
 }): AddVersionResult {
-  const { receipt, transactionHash, contractAddress, archiveAddress } = input;
+  const { receipt, transactionHash, contractAddress } = input;
   const events: AddVersionResult["events"] = {
     PersonHashZKVerified: null,
     PersonVersionAdded: null,
-    MetadataStored: null,
     TokenRewardDistributed: null,
   };
 
@@ -144,7 +127,6 @@ function parseAddVersionReceipt(input: {
   let versionIndex = 0;
   let rewardAmount = 0;
   const eventInterface = createDeepFamilyInterface();
-  const archiveInterface = createArchiveInterface();
 
   for (const parsedEvent of parseReceiptEvents(receipt, eventInterface, contractAddress)) {
     switch (parsedEvent.name) {
@@ -166,7 +148,6 @@ function parseAddVersionReceipt(input: {
           fatherVersionIndex: Number(parsedEvent.args.fatherVersionIndex),
           motherHash: parsedEvent.args.motherHash,
           motherVersionIndex: Number(parsedEvent.args.motherVersionIndex),
-          versionCommitment: parsedEvent.args.versionCommitment.toString(),
         };
         break;
       case "TokenRewardDistributed":
@@ -179,18 +160,6 @@ function parseAddVersionReceipt(input: {
         rewardAmount = Number(parsedEvent.args.reward) / Math.pow(10, 18);
         break;
     }
-  }
-
-  for (const parsedEvent of parseReceiptEvents(receipt, archiveInterface, archiveAddress)) {
-    if (parsedEvent.name !== "MetadataStored") continue;
-    events.MetadataStored = {
-      personHash: parsedEvent.args.personHash,
-      versionIndex: Number(parsedEvent.args.versionIndex),
-      pointer: parsedEvent.args.blob.pointer,
-      payloadHash: parsedEvent.args.blob.payloadHash,
-      payloadLength: Number(parsedEvent.args.blob.payloadLength),
-      segmentCount: Number(parsedEvent.args.blob.segmentCount),
-    };
   }
 
   return {
@@ -214,8 +183,6 @@ function assertReconciledAddVersion(input: {
   expectedSubmitter: string;
   fatherVersionIndex: number;
   motherVersionIndex: number;
-  versionCommitment: bigint;
-  metadataEnvelope: Uint8Array | string;
 }): void {
   const receiptHash = input.receipt?.hash ?? input.receipt?.transactionHash;
   if (Number(input.receipt?.status) !== 1) {
@@ -234,24 +201,15 @@ function assertReconciledAddVersion(input: {
   }
 
   const version = input.result.events.PersonVersionAdded;
-  const metadata = input.result.events.MetadataStored;
-  const expectedPayloadHash = ethers.keccak256(input.metadataEnvelope);
-  const expectedPayloadLength = ethers.getBytes(input.metadataEnvelope).length;
   const matches =
     version !== null &&
-    metadata !== null &&
     sameHex(version.personHash, input.expectedPersonHash) &&
     sameHex(version.fatherHash, input.expectedFatherHash) &&
     sameHex(version.motherHash, input.expectedMotherHash) &&
     version.fatherVersionIndex === input.fatherVersionIndex &&
     version.motherVersionIndex === input.motherVersionIndex &&
-    version.versionCommitment === input.versionCommitment.toString() &&
     sameHex(version.addedBy, input.expectedSubmitter) &&
-    sameHex(metadata.personHash, input.expectedPersonHash) &&
-    metadata.versionIndex === version.versionIndex &&
-    sameHex(metadata.payloadHash, expectedPayloadHash) &&
-    metadata.payloadLength === expectedPayloadLength &&
-    metadata.segmentCount === Math.ceil(expectedPayloadLength / 16_384);
+    Number.isSafeInteger(version.versionIndex) && version.versionIndex > 0;
 
   if (!matches) {
     throw makeReconciliationError(
@@ -271,7 +229,6 @@ export async function executeAddVersionFlow({
   publicSignals,
   fatherVersionIndex,
   motherVersionIndex,
-  metadataEnvelope,
   isDev = false,
   onTransactionSubmitted,
   onTransactionConfirmed,
@@ -280,15 +237,11 @@ export async function executeAddVersionFlow({
   getTransactionReceipt,
   confirmTransactionPreview,
 }: ExecuteAddVersionFlowParams): Promise<AddVersionResult> {
-  metadataEnvelope = ethers.hexlify(metadataEnvelope);
-  const archiveAddress = await preflightContract.archive();
-  const archive = createArchiveContract(archiveAddress, preflightContract.runner);
   const addPersonArgs = [
     proof,
     publicSignals,
     fatherVersionIndex,
     motherVersionIndex,
-    metadataEnvelope,
   ] as const;
   const expectedTransactionData = createDeepFamilyInterface().encodeFunctionData(
     "addPersonVersion",
@@ -306,17 +259,12 @@ export async function executeAddVersionFlow({
       : wrapIdentityCommitmentAsPersonHash(publicSignals.motherIdentityCommitment);
   const packedSubmitter = unpackSubmitterAndSelfSuiteId(publicSignals.submitterAndSelfSuiteId);
   const expectedSubmitter = ethers.getAddress(draft.account);
-  const envelopePrefix = parseEnvelopeCommonPrefix(metadataEnvelope);
 
   if (
     ethers.getAddress(packedSubmitter.submitter) !== expectedSubmitter
   ) {
     throw makeValidationError("CallerMismatch");
   }
-  if (packedSubmitter.selfSuiteId !== envelopePrefix.identitySuiteId) {
-    throw makeValidationError("CallerOrIdentitySuiteMismatch");
-  }
-
   if (
     expectedFatherHash === expectedPersonHash ||
     expectedMotherHash === expectedPersonHash ||
@@ -339,7 +287,6 @@ export async function executeAddVersionFlow({
     fatherVersionIndex,
     motherHash: expectedMotherHash,
     motherVersionIndex,
-    versionCommitment: publicSignals.versionCommitment,
   });
 
   // A hash recorded from this exact frozen package is the only safe basis for
@@ -363,7 +310,6 @@ export async function executeAddVersionFlow({
       receipt,
       transactionHash: reconcileTransactionHash,
       contractAddress,
-      archiveAddress,
     });
     assertReconciledAddVersion({
       receipt,
@@ -375,17 +321,9 @@ export async function executeAddVersionFlow({
       expectedSubmitter,
       fatherVersionIndex,
       motherVersionIndex,
-      versionCommitment: publicSignals.versionCommitment,
-      metadataEnvelope,
     });
     onTransactionConfirmed?.(result.transactionHash, receipt);
-    return verifyConfirmedDetails(result.transactionHash, async () => {
-      const ref = await readConfirmedDetails(result.transactionHash, () =>
-        archive.metadataRef(expectedPersonHash, result.index, { blockTag: receipt.blockNumber }),
-      );
-      assertBlobRefMatches(ref, result.events.MetadataStored!);
-      return result;
-    });
+    return result;
   }
 
   const verifierRegistryFn = preflightContract?.verifierRegistry;
@@ -415,13 +353,13 @@ export async function executeAddVersionFlow({
     try {
       const exists = await versionExistsFn(expectedPersonHash, versionHash);
       if (exists) {
-        const duplicateError = new Error("DuplicateVersionCommitment");
-        (duplicateError as any).reason = "DuplicateVersionCommitment";
-        (duplicateError as any).__dfDecodedReason = "DuplicateVersionCommitment";
+        const duplicateError = new Error("DuplicateVersion");
+        (duplicateError as any).reason = "DuplicateVersion";
+        (duplicateError as any).__dfDecodedReason = "DuplicateVersion";
         throw duplicateError;
       }
     } catch (preflightError: any) {
-      if ((preflightError as any)?.reason === "DuplicateVersionCommitment") {
+      if ((preflightError as any)?.reason === "DuplicateVersion") {
         throw preflightError;
       }
       if (isDev) {
@@ -433,21 +371,16 @@ export async function executeAddVersionFlow({
     }
   }
 
-  const gasDetails = await estimateArchiveTransaction({
+  const gasDetails = await estimateTransactionGas({
     contractMethod: submitContract.addPersonVersion,
     args: addPersonArgs,
     provider: submitContract.runner?.provider ?? submitContract.runner,
     calldata: expectedTransactionData,
-    payload: metadataEnvelope,
-    kind: "Metadata",
+    kind: "Version",
   });
 
   if (confirmTransactionPreview) {
-    const preview: AddVersionTransactionPreview = {
-      ...gasDetails,
-      envelopeBytes: gasDetails.payloadBytes,
-    };
-    const approved = await confirmTransactionPreview(preview);
+    const approved = await confirmTransactionPreview(gasDetails);
     if (!approved) {
       throw Object.assign(new Error("Add Version submission cancelled before wallet request"), {
         reason: "Add Version submission cancelled before wallet request",
@@ -495,7 +428,6 @@ export async function executeAddVersionFlow({
     receipt: finalTransaction.receipt,
     transactionHash: finalTransaction.transactionHash,
     contractAddress,
-    archiveAddress,
   });
   assertReconciledAddVersion({
     receipt: finalTransaction.receipt,
@@ -507,17 +439,7 @@ export async function executeAddVersionFlow({
     expectedSubmitter,
     fatherVersionIndex,
     motherVersionIndex,
-    versionCommitment: publicSignals.versionCommitment,
-    metadataEnvelope,
   });
   onTransactionConfirmed?.(result.transactionHash, finalTransaction.receipt);
-  return verifyConfirmedDetails(result.transactionHash, async () => {
-    const ref = await readConfirmedDetails(result.transactionHash, () =>
-      archive.metadataRef(expectedPersonHash, result.index, {
-        blockTag: finalTransaction.receipt.blockNumber,
-      }),
-    );
-    assertBlobRefMatches(ref, result.events.MetadataStored!);
-    return result;
-  });
+  return result;
 }

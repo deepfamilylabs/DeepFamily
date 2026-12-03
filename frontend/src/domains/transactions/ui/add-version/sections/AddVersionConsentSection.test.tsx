@@ -26,12 +26,12 @@ describe("AddVersionConsentSection", () => {
     );
 
     expect(screen.getAllByRole("checkbox")).toHaveLength(3);
-    expect(screen.getByText(/permanently and cannot be deleted or modified/i)).toBeTruthy();
-    expect(screen.getByText(/lawful, truthful, and authorized/i)).toBeTruthy();
-    expect(screen.getByText(/guess the passphrase offline/i)).toBeTruthy();
+    expect(screen.getByText(/recorded publicly and permanently/i)).toBeTruthy();
+    expect(screen.getByText(/relationship is accurate/i)).toBeTruthy();
+    expect(screen.getByText(/try passphrases offline/i)).toBeTruthy();
   });
 
-  it("warns that an empty passphrase is the same as no encryption", () => {
+  it("warns about an empty identity passphrase", () => {
     render(
       <AddVersionConsentSection
         t={t as any}
@@ -41,7 +41,7 @@ describe("AddVersionConsentSection", () => {
       />,
     );
 
-    expect(screen.getByText(/an empty one is the same as no encryption at all/i)).toBeTruthy();
+    expect(screen.getByText(/leaving the passphrase empty makes that check easier/i)).toBeTruthy();
   });
 
   it("reports the toggled consent key", () => {
@@ -55,7 +55,7 @@ describe("AddVersionConsentSection", () => {
       />,
     );
 
-    fireEvent.click(screen.getByText(/guess the passphrase offline/i));
+    fireEvent.click(screen.getByText(/try passphrases offline/i));
     expect(onToggleConsent.mock.calls).toEqual([["passphrase"]]);
   });
 });

@@ -1,9 +1,8 @@
 import { computeVersionHash, packSubmitterAndSelfSuiteId } from "@deepfamily/protocol-core";
 import { ethers } from "ethers";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   createDeepFamilyInterface,
-  createArchiveInterface,
 } from "../../../shared/clients/contractFactory";
 import { wrapIdentityCommitmentAsPersonHash } from "../../../shared/zk/zk";
 import { executeAddVersionFlow, type AddVersionPublicSignals } from "./addVersionService";
@@ -11,19 +10,7 @@ import { contractFeeReplacement } from "../test-helpers/contractReplacement";
 import { captureWalletDraft } from "../../../shared/clients/walletDraft";
 import { passiveWalletRpc } from "../../../shared/clients/test-helpers/walletRpc";
 
-const archiveMock = vi.hoisted(() => ({ metadataRef: vi.fn() }));
-
-vi.mock("../../../shared/clients/contractFactory", async () => ({
-  ...(await vi.importActual<typeof import("../../../shared/clients/contractFactory")>(
-    "../../../shared/clients/contractFactory",
-  )),
-  createArchiveContract: () => ({
-    metadataRef: (...args: any[]) => archiveMock.metadataRef(...args),
-  }),
-}));
-
 const CONTRACT = "0x0000000000000000000000000000000000000abc";
-const ARCHIVE = "0x0000000000000000000000000000000000000acd";
 const SUBMITTER = "0x00000000000000000000000000000000000000aa";
 const VERIFIER = "0x0000000000000000000000000000000000000def";
 
@@ -36,26 +23,6 @@ function testDraft(chainId = 31337n, onReadAccounts?: () => void) {
   return captureWalletDraft({ signer, chainId, account: SUBMITTER, isCurrent: () => true });
 }
 
-const metadataEnvelope = (selfSuiteId = 1): Uint8Array => {
-  const envelope = new Uint8Array(20);
-  envelope.set(new TextEncoder().encode("DFM1"));
-  envelope[4] = 1;
-  envelope[16] = (selfSuiteId >>> 24) & 0xff;
-  envelope[17] = (selfSuiteId >>> 16) & 0xff;
-  envelope[18] = (selfSuiteId >>> 8) & 0xff;
-  envelope[19] = selfSuiteId & 0xff;
-  return envelope;
-};
-
-beforeEach(() => {
-  archiveMock.metadataRef.mockReset().mockResolvedValue({
-    pointer: "0x0000000000000000000000000000000000000b10",
-    payloadHash: ethers.keccak256(metadataEnvelope()),
-    payloadLength: 20n,
-    segmentCount: 1n,
-  });
-});
-
 const proof = { circuitId: 1, proofEncodingId: 1, proofData: "0x1234" } as const;
 
 const rootSignals = (submitter = SUBMITTER, selfSuiteId = 1): AddVersionPublicSignals => ({
@@ -63,7 +30,6 @@ const rootSignals = (submitter = SUBMITTER, selfSuiteId = 1): AddVersionPublicSi
   fatherIdentityCommitment: 0n,
   motherIdentityCommitment: 0n,
   submitterAndSelfSuiteId: packSubmitterAndSelfSuiteId(submitter, selfSuiteId),
-  versionCommitment: 99n,
 });
 
 const parentedSignals = (): AddVersionPublicSignals => ({
@@ -71,13 +37,11 @@ const parentedSignals = (): AddVersionPublicSignals => ({
   fatherIdentityCommitment: 22n,
   motherIdentityCommitment: 33n,
   submitterAndSelfSuiteId: packSubmitterAndSelfSuiteId(SUBMITTER, 1),
-  versionCommitment: 99n,
 });
 
 const receiptFor = (args: any[], hash = "0xtxhash") => {
-  const [, signals, fatherVersionIndex, motherVersionIndex, envelope] = args;
+  const [, signals, fatherVersionIndex, motherVersionIndex] = args;
   const iface = createDeepFamilyInterface();
-  const archive = createArchiveInterface();
   const personHash = wrapIdentityCommitmentAsPersonHash(signals.identityCommitment);
   const fatherHash =
     signals.fatherIdentityCommitment === 0n
@@ -103,20 +67,6 @@ const receiptFor = (args: any[], hash = "0xtxhash") => {
           fatherVersionIndex,
           motherHash,
           motherVersionIndex,
-          signals.versionCommitment,
-        ]),
-      },
-      {
-        address: ARCHIVE,
-        ...archive.encodeEventLog(archive.getEvent("MetadataStored")!, [
-          personHash,
-          1n,
-          {
-            pointer: "0x0000000000000000000000000000000000000b10",
-            payloadHash: ethers.keccak256(envelope),
-            payloadLength: ethers.getBytes(envelope).length,
-            segmentCount: 1,
-          },
         ]),
       },
     ],
@@ -132,7 +82,6 @@ const submitMethod = (receipt?: any) =>
   );
 
 const preflightContract = (overrides: Record<string, unknown> = {}) => ({
-  archive: vi.fn(async () => ARCHIVE),
   versionExists: vi.fn(async () => false),
   verifierRegistry: vi.fn(async () => VERIFIER),
   personVersionsCount: vi.fn(async () => 2n),
@@ -142,11 +91,10 @@ const preflightContract = (overrides: Record<string, unknown> = {}) => ({
 describe("addVersionService fresh-v1 flow", () => {
   it("discovers a fee replacement through the real ethers contract response", async () => {
     const signals = rootSignals();
-    const envelope = metadataEnvelope();
     const eventInterface = createDeepFamilyInterface();
     const tracked = contractFeeReplacement({eventInterface,
-      receipt: receiptFor([proof, signals, 0, 0, envelope]), from: SUBMITTER, to: CONTRACT,
-      data: eventInterface.encodeFunctionData("addPersonVersion", [proof, signals, 0, 0, envelope])});
+      receipt: receiptFor([proof, signals, 0, 0]), from: SUBMITTER, to: CONTRACT,
+      data: eventInterface.encodeFunctionData("addPersonVersion", [proof, signals, 0, 0])});
     const submit = submitMethod();
     submit.mockResolvedValueOnce(tracked.transaction as never);
     const result = await executeAddVersionFlow({
@@ -161,14 +109,13 @@ describe("addVersionService fresh-v1 flow", () => {
       },
       preflightContract: preflightContract(), contractAddress: CONTRACT, draft: testDraft(),
       proof, publicSignals: signals, fatherVersionIndex: 0, motherVersionIndex: 0,
-      metadataEnvelope: envelope,
     });
     expect(tracked.wasScanned()).toBe(true);
     expect(result.transactionHash).toBe(tracked.transactionHash);
     expect(submit).toHaveBeenCalledOnce();
   }, 1500);
 
-  it("rejects a duplicate versionCommitment before proof submission", async () => {
+  it("rejects a a repeated relationship before wallet submission", async () => {
     const signals = rootSignals();
     const preflight = preflightContract({ versionExists: vi.fn(async () => true) });
     const submit = submitMethod();
@@ -192,9 +139,8 @@ describe("addVersionService fresh-v1 flow", () => {
         publicSignals: signals,
         fatherVersionIndex: 0,
         motherVersionIndex: 0,
-        metadataEnvelope: metadataEnvelope(),
       }),
-    ).rejects.toMatchObject({ reason: "DuplicateVersionCommitment" });
+    ).rejects.toMatchObject({ reason: "DuplicateVersion" });
 
     const personHash = wrapIdentityCommitmentAsPersonHash(signals.identityCommitment);
     const expectedVersionHash = computeVersionHash({
@@ -203,7 +149,6 @@ describe("addVersionService fresh-v1 flow", () => {
       fatherVersionIndex: 0,
       motherHash: ethers.ZeroHash,
       motherVersionIndex: 0,
-      versionCommitment: signals.versionCommitment,
     });
     expect(preflight.versionExists).toHaveBeenCalledWith(personHash, expectedVersionHash);
     expect(submit).not.toHaveBeenCalled();
@@ -232,13 +177,12 @@ describe("addVersionService fresh-v1 flow", () => {
         publicSignals: rootSignals(),
         fatherVersionIndex: 0,
         motherVersionIndex: 0,
-        metadataEnvelope: metadataEnvelope(),
       }),
     ).rejects.toMatchObject({ reason: "VerifierRouteNotSet" });
     expect(submit).not.toHaveBeenCalled();
   });
 
-  it("rejects packed submitter or self-suite values that disagree with caller/header", async () => {
+  it("rejects packed submitter or self-suite values with a different caller or invalid suite", async () => {
     const base = {
       submitContract: {
         runner: {
@@ -262,7 +206,6 @@ describe("addVersionService fresh-v1 flow", () => {
         ...base,
         draft: testDraft(),
         publicSignals: rootSignals("0x00000000000000000000000000000000000000BB"),
-        metadataEnvelope: metadataEnvelope(),
       }),
     ).rejects.toMatchObject({ reason: "CallerMismatch" });
 
@@ -270,10 +213,9 @@ describe("addVersionService fresh-v1 flow", () => {
       executeAddVersionFlow({
         ...base,
         draft: testDraft(),
-        publicSignals: rootSignals(SUBMITTER, 2),
-        metadataEnvelope: metadataEnvelope(1),
+        publicSignals: { ...rootSignals(), submitterAndSelfSuiteId: BigInt(SUBMITTER) },
       }),
-    ).rejects.toMatchObject({ reason: "CallerOrIdentitySuiteMismatch" });
+    ).rejects.toMatchObject({ code: "ZERO_IDENTITY_SUITE" });
   });
 
   it("rejects parent indices without commitments and out-of-range referenced versions", async () => {
@@ -297,7 +239,6 @@ describe("addVersionService fresh-v1 flow", () => {
         publicSignals: rootSignals(),
         fatherVersionIndex: 1,
         motherVersionIndex: 0,
-        metadataEnvelope: metadataEnvelope(),
       }),
     ).rejects.toMatchObject({ reason: "InvalidParentHash" });
 
@@ -321,7 +262,6 @@ describe("addVersionService fresh-v1 flow", () => {
         publicSignals: parentedSignals(),
         fatherVersionIndex: 1,
         motherVersionIndex: 1,
-        metadataEnvelope: metadataEnvelope(),
       }),
     ).rejects.toMatchObject({ reason: "InvalidFatherVersionIndex" });
     expect(submit).not.toHaveBeenCalled();
@@ -329,16 +269,9 @@ describe("addVersionService fresh-v1 flow", () => {
 
   it("reconciles a known submitted transaction before duplicate preflight or resubmission", async () => {
     const signals = rootSignals();
-    const envelope = metadataEnvelope();
     const personHash = wrapIdentityCommitmentAsPersonHash(signals.identityCommitment);
     const eventInterface = createDeepFamilyInterface();
-    const archiveInterface = new ethers.Interface([
-      "event MetadataStored(bytes32 indexed personHash,uint256 indexed versionIndex,(bytes32 payloadHash,address pointer,uint64 payloadLength,uint32 segmentCount) blob)",
-    ]);
     const added = eventInterface.getEvent("PersonVersionAdded")!;
-    const stored = archiveInterface.getEvent("MetadataStored")!;
-    const pointer = "0x0000000000000000000000000000000000000b10";
-    const payloadHash = ethers.keccak256(envelope);
     const transactionHash = `0x${"aa".repeat(32)}`;
     const addedLog = eventInterface.encodeEventLog(added, [
       personHash,
@@ -349,12 +282,6 @@ describe("addVersionService fresh-v1 flow", () => {
       0n,
       ethers.ZeroHash,
       0n,
-      signals.versionCommitment,
-    ]);
-    const storedLog = archiveInterface.encodeEventLog(stored, [
-      personHash,
-      1n,
-      { pointer, payloadHash, payloadLength: envelope.length, segmentCount: 1 },
     ]);
     const receipt = {
       hash: transactionHash,
@@ -362,7 +289,6 @@ describe("addVersionService fresh-v1 flow", () => {
       blockNumber: 55,
       logs: [
         { address: CONTRACT, topics: addedLog.topics, data: addedLog.data },
-        { address: ARCHIVE, topics: storedLog.topics, data: storedLog.data },
       ],
     };
     const getTransactionReceipt = vi.fn(async () => receipt);
@@ -396,7 +322,6 @@ describe("addVersionService fresh-v1 flow", () => {
         publicSignals: signals,
         fatherVersionIndex: 0,
         motherVersionIndex: 0,
-        metadataEnvelope: envelope,
         onTransactionSubmitted,
       }),
     ).rejects.toThrow("RPC timeout while waiting for receipt");
@@ -425,7 +350,6 @@ describe("addVersionService fresh-v1 flow", () => {
       publicSignals: signals,
       fatherVersionIndex: 0,
       motherVersionIndex: 0,
-      metadataEnvelope: envelope,
       reconcileTransactionHash: transactionHash,
       getTransactionReceipt,
     });
@@ -439,8 +363,7 @@ describe("addVersionService fresh-v1 flow", () => {
       index: 1,
       transactionHash,
       events: {
-        PersonVersionAdded: { versionCommitment: "99", addedBy: ethers.getAddress(SUBMITTER) },
-        MetadataStored: { payloadHash, payloadLength: envelope.length },
+        PersonVersionAdded: { addedBy: ethers.getAddress(SUBMITTER) },
       },
     });
   });
@@ -470,7 +393,6 @@ describe("addVersionService fresh-v1 flow", () => {
         publicSignals: rootSignals(),
         fatherVersionIndex: 0,
         motherVersionIndex: 0,
-        metadataEnvelope: metadataEnvelope(),
         reconcileTransactionHash: transactionHash,
         getTransactionReceipt,
       }),
@@ -504,7 +426,6 @@ describe("addVersionService fresh-v1 flow", () => {
         publicSignals: rootSignals(),
         fatherVersionIndex: 0,
         motherVersionIndex: 0,
-        metadataEnvelope: metadataEnvelope(),
         reconcileTransactionHash: transactionHash,
         getTransactionReceipt: async () => ({
           hash: `0x${"bc".repeat(32)}`,
@@ -545,7 +466,6 @@ describe("addVersionService fresh-v1 flow", () => {
         publicSignals: rootSignals(),
         fatherVersionIndex: 0,
         motherVersionIndex: 0,
-        metadataEnvelope: metadataEnvelope(),
         reconcileTransactionHash: transactionHash,
         getTransactionReceipt: async () => ({
           hash: transactionHash,
@@ -563,7 +483,6 @@ describe("addVersionService fresh-v1 flow", () => {
   it("continues when the duplicate preflight RPC is unavailable and submits only the v1 ABI tuple", async () => {
     const submit = submitMethod();
     const signals = rootSignals();
-    const envelope = metadataEnvelope();
     const result = await executeAddVersionFlow({
       submitContract: {
         runner: {
@@ -586,17 +505,16 @@ describe("addVersionService fresh-v1 flow", () => {
       publicSignals: signals,
       fatherVersionIndex: 0,
       motherVersionIndex: 0,
-      metadataEnvelope: envelope,
     });
 
-    expect(submit).toHaveBeenCalledWith(proof, signals, 0, 0, ethers.hexlify(envelope), {
+    expect(submit).toHaveBeenCalledWith(proof, signals, 0, 0, {
       chainId: 31337n,
       gasLimit: 1200n,
     });
     expect(result.transactionHash).toBe("0xtxhash");
   });
 
-  it("awaits an exact envelope/gas preview after estimation and before wallet submission", async () => {
+  it("awaits an gas preview after estimation and before wallet submission", async () => {
     const order: string[] = [];
     const submit = submitMethod();
     submit.estimateGas.mockImplementation(async () => {
@@ -614,7 +532,6 @@ describe("addVersionService fresh-v1 flow", () => {
       order.push("confirm");
       expect(submit).not.toHaveBeenCalled();
       expect(preview).toMatchObject({
-        envelopeBytes: 20,
         estimatedGas: 1_000n,
         gasLimit: 1_200n,
         estimated: true,
@@ -644,7 +561,6 @@ describe("addVersionService fresh-v1 flow", () => {
       publicSignals: rootSignals(),
       fatherVersionIndex: 0,
       motherVersionIndex: 0,
-      metadataEnvelope: metadataEnvelope(),
       confirmTransactionPreview,
     });
 
@@ -678,7 +594,6 @@ describe("addVersionService fresh-v1 flow", () => {
         publicSignals: rootSignals(),
         fatherVersionIndex: 0,
         motherVersionIndex: 0,
-        metadataEnvelope: metadataEnvelope(),
         onTransactionSubmitted,
       }),
     ).rejects.toMatchObject({
@@ -693,7 +608,6 @@ describe("addVersionService fresh-v1 flow", () => {
 
   it("accepts an exact repriced replacement and records its final hash", async () => {
     const signals = rootSignals();
-    const envelope = metadataEnvelope();
     const replacementHash = `0x${"22".repeat(32)}`;
     const originalHash = `0x${"11".repeat(32)}`;
     const expectedData = createDeepFamilyInterface().encodeFunctionData("addPersonVersion", [
@@ -701,7 +615,6 @@ describe("addVersionService fresh-v1 flow", () => {
       signals,
       0,
       0,
-      envelope,
     ]);
     const replacement = { replaceableTransaction() { return this; },
       hash: replacementHash,
@@ -714,7 +627,7 @@ describe("addVersionService fresh-v1 flow", () => {
       wait: vi.fn(),
     };
     const replacementReceipt = {
-      ...receiptFor([proof, signals, 0, 0, envelope], replacementHash),
+      ...receiptFor([proof, signals, 0, 0], replacementHash),
       hash: replacementHash,
       status: 1,
       blockNumber: 56,
@@ -755,7 +668,6 @@ describe("addVersionService fresh-v1 flow", () => {
       publicSignals: signals,
       fatherVersionIndex: 0,
       motherVersionIndex: 0,
-      metadataEnvelope: envelope,
       onTransactionSubmitted,
     });
 
@@ -769,7 +681,6 @@ describe("addVersionService fresh-v1 flow", () => {
 
   it("terminates a cancelled or calldata-changing nonce replacement", async () => {
     const signals = rootSignals();
-    const envelope = metadataEnvelope();
     const originalHash = `0x${"33".repeat(32)}`;
     const makeSubmit = (replacementError: Error) => {
       const submit = submitMethod();
@@ -790,7 +701,6 @@ describe("addVersionService fresh-v1 flow", () => {
       publicSignals: signals,
       fatherVersionIndex: 0,
       motherVersionIndex: 0,
-      metadataEnvelope: envelope,
     };
 
     const cancelled = Object.assign(new Error("cancelled"), {
@@ -872,7 +782,6 @@ describe("addVersionService fresh-v1 flow", () => {
         publicSignals: rootSignals(),
         fatherVersionIndex: 0,
         motherVersionIndex: 0,
-        metadataEnvelope: metadataEnvelope(),
         confirmTransactionPreview,
       }),
     ).rejects.toThrow(/estimation failed/i);
@@ -880,21 +789,15 @@ describe("addVersionService fresh-v1 flow", () => {
     expect(confirmTransactionPreview).not.toHaveBeenCalled();
   });
 
-  it("parses PersonVersionAdded and Archive MetadataStored without tag or CID", async () => {
+  it("parses the registered relationship and reward from the receipt", async () => {
     const signals = parentedSignals();
     const personHash = wrapIdentityCommitmentAsPersonHash(signals.identityCommitment);
     const fatherHash = wrapIdentityCommitmentAsPersonHash(signals.fatherIdentityCommitment);
     const motherHash = wrapIdentityCommitmentAsPersonHash(signals.motherIdentityCommitment);
     const eventInterface = createDeepFamilyInterface();
-    const archiveInterface = new ethers.Interface([
-      "event MetadataStored(bytes32 indexed personHash,uint256 indexed versionIndex,(bytes32 payloadHash,address pointer,uint64 payloadLength,uint32 segmentCount) blob)",
-    ]);
     const verified = eventInterface.getEvent("PersonHashZKVerified")!;
     const added = eventInterface.getEvent("PersonVersionAdded")!;
     const rewarded = eventInterface.getEvent("TokenRewardDistributed")!;
-    const stored = archiveInterface.getEvent("MetadataStored")!;
-    const pointer = "0x0000000000000000000000000000000000000b10";
-    const payloadHash = ethers.keccak256(metadataEnvelope());
     const encodedLogs = [
       { address: CONTRACT, ...eventInterface.encodeEventLog(verified, [personHash, SUBMITTER]) },
       {
@@ -908,7 +811,6 @@ describe("addVersionService fresh-v1 flow", () => {
           1n,
           motherHash,
           1n,
-          signals.versionCommitment,
         ]),
       },
       {
@@ -918,14 +820,6 @@ describe("addVersionService fresh-v1 flow", () => {
           personHash,
           2n,
           1_000_000_000_000_000_000n,
-        ]),
-      },
-      {
-        address: ARCHIVE,
-        ...archiveInterface.encodeEventLog(stored, [
-          personHash,
-          2n,
-          { pointer, payloadHash, payloadLength: 20, segmentCount: 1 },
         ]),
       },
     ];
@@ -941,7 +835,6 @@ describe("addVersionService fresh-v1 flow", () => {
     };
     const submit = submitMethod(receipt);
     const onTransactionSubmitted = vi.fn();
-    const envelope = metadataEnvelope();
 
     const result = await executeAddVersionFlow({
       submitContract: {
@@ -961,12 +854,11 @@ describe("addVersionService fresh-v1 flow", () => {
       publicSignals: signals,
       fatherVersionIndex: 1,
       motherVersionIndex: 1,
-      metadataEnvelope: envelope,
       onTransactionSubmitted,
     });
 
     expect(onTransactionSubmitted).toHaveBeenCalledWith("0xtxhash");
-    expect(submit).toHaveBeenCalledWith(proof, signals, 1, 1, ethers.hexlify(envelope), {
+    expect(submit).toHaveBeenCalledWith(proof, signals, 1, 1, {
       chainId: 31337n,
       gasLimit: 1200n,
     });
@@ -978,50 +870,10 @@ describe("addVersionService fresh-v1 flow", () => {
         PersonVersionAdded: {
           personHash,
           versionIndex: 2,
-          versionCommitment: "99",
           fatherHash,
           motherHash,
         },
-        MetadataStored: {
-          personHash,
-          versionIndex: 2,
-          pointer: ethers.getAddress(pointer),
-          payloadHash,
-          segmentCount: 1,
-          payloadLength: 20,
-        },
       },
     });
-  });
-});
-
-
-describe("Add Version confirmation readback", () => {
-  it.each([
-    [false, "read"], [true, "read"], [false, "mismatch"], [true, "mismatch"],
-  ] as const)("preserves confirmation after readback failure (reconciled: %s, failure: %s)", async (reconciled, failure) => {
-    const signals = rootSignals();
-    const envelope = metadataEnvelope();
-    if (failure === "read") archiveMock.metadataRef.mockRejectedValueOnce(new Error("metadataRef RPC unavailable"));
-    else archiveMock.metadataRef.mockResolvedValueOnce({pointer: ethers.ZeroAddress, payloadHash: ethers.ZeroHash, payloadLength: 1n, segmentCount: 1n});
-    const submit = submitMethod();
-    const options = {
-      submitContract: {
-        runner: {provider: { getBlockNumber: async () => 12,
-          getNetwork: async () => ({chainId: 31337n}),
-          getBlock: async () => ({gasLimit: 30000000n}),
-          getFeeData: async () => ({gasPrice: 1n}),
-        }},
-        addPersonVersion: submit,
-      },
-      preflightContract: preflightContract(),
-      contractAddress: CONTRACT, draft: testDraft(),
-      proof, publicSignals: signals, fatherVersionIndex: 0, motherVersionIndex: 0, metadataEnvelope: envelope,
-      ...(reconciled ? {reconcileTransactionHash: "0xtxhash", getTransactionReceipt: async () => receiptFor([proof, signals, 0, 0, envelope])} : {}),
-    };
-    await expect(executeAddVersionFlow(options)).rejects.toMatchObject({
-      transactionHash: "0xtxhash", transactionConfirmed: true, verificationFailure: failure,
-    });
-    expect(submit).toHaveBeenCalledTimes(reconciled ? 0 : 1);
   });
 });

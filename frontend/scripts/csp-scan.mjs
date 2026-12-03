@@ -124,32 +124,18 @@ const runWorkerFlows = async (page) => {
     return `/assets/${file}`
   }
   const vector = JSON.parse(
-    await fs.readFile(new URL('../../protocol-vectors/onchain-biography-v1.json', import.meta.url), 'utf8')
+    await fs.readFile(new URL('../../protocol-vectors/relationship-versions-v1.json', import.meta.url), 'utf8')
   )
-  const { fullName, gender, birthYear, birthMonth, birthDay, isBirthBC } =
-    JSON.parse(vector.metadata.canonicalJsonUtf8).person
-  const c = vector.context
   const input = {
     cryptoUrl: workerUrl('crypto'),
     zkUrl: workerUrl('zk'),
     assetUrl: workerUrl('shieldedAsset'),
-    identity: { fullName, gender, birthYear, birthMonth, birthDay, isBirthBC },
+    identity: vector.identityInput,
     rawPassphrase: vector.identity.rawPassphrase,
     receivePassphrase: RECEIVE_CODE_PASSPHRASE,
     receiveContext: { ...rpcFixture.context, rpcUrl },
     expiresAt: rpcFixture.expiresAt,
     identitySuiteId: vector.identity.identitySuiteId,
-    envelopeHex: vector.envelope.envelopeHex,
-    context: {
-      chainId: String(c.chainId),
-      deepFamilyProxy: c.deepFamilyProxy,
-      personHash: c.personHash,
-      fatherHash: c.fatherHash,
-      fatherVersionIndex: String(c.fatherVersionIndex),
-      motherHash: c.motherHash,
-      motherVersionIndex: String(c.motherVersionIndex),
-      versionCommitment: String(c.versionCommitment),
-    },
   }
 
   // An app page hosts the workers, so they start under the Trusted Types policy the app installs.
@@ -171,10 +157,6 @@ const runWorkerFlows = async (page) => {
       worker.onerror = (event) => reject(new Error(`${method}: ${event.message || 'worker failed to load'}`))
       worker.postMessage({ id, method, params })
     })
-    const context = { ...input.context }
-    for (const key of ['chainId', 'fatherVersionIndex', 'motherVersionIndex', 'versionCommitment']) {
-      context[key] = BigInt(context[key])
-    }
     const { identity, rawPassphrase, receivePassphrase, identitySuiteId } = input
     const workers = []
     const startWorker = (url) => {
@@ -196,11 +178,6 @@ const runWorkerFlows = async (page) => {
       const zk = startWorker(input.zkUrl)
       const asset = startWorker(input.assetUrl)
       const material = await call(crypto, 'deriveIdentityMaterialV1', { identity, rawPassphrase, identitySuiteId })
-      const unlocked = await call(crypto, 'decryptPersonVersionEnvelopeV1', {
-        envelopeHex: input.envelopeHex,
-        rawPassphrase,
-        context,
-      })
       const receiver = await call(crypto, 'deriveIdentityMaterialV1', {
         identity,
         rawPassphrase: receivePassphrase,
@@ -255,8 +232,6 @@ const runWorkerFlows = async (page) => {
       ], 'letter delivery')
       return {
         personHash: lower(material.personHash),
-        unlockValidated: unlocked.metadataUnlockValidated,
-        versionCommitment: String(unlocked.versionCommitment),
         receiverPersonHash: lower(receiver.personHash),
         receiverIdentityCommitment: String(receiver.identityCommitment),
         createdPersonHash: lower(created.personHash),
@@ -288,8 +263,6 @@ const runWorkerFlows = async (page) => {
 
   const checks = [
     ['the vector identity derives to its person hash', result.personHash === String(vector.identity.personHash).toLowerCase()],
-    ['the vector envelope unlocks', result.unlockValidated === true],
-    ['the unlocked version commitment matches', result.versionCommitment === String(vector.metadata.versionCommitment)],
     ['the receive code verifies', result.receiveCodeVerified === true],
     [
       'both workers derive the same receiving identity',

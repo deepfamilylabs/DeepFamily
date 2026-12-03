@@ -5,7 +5,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeNodeId, type NodeData } from "../../../../../shared/model";
 import { PaperGenealogyView as PaperGenealogyViewBase } from "../PaperGenealogyView";
 import { buildPaperGenerations as buildPaperGenerationsBase } from "../paperData";
-import { withValidatedPaperMetadata } from "../paperTestMetadata";
 import { getSuFullRecordText, SU_BODY_LINE_HEIGHT } from "../layout/suPagination";
 
 vi.mock("react-i18next", () => ({
@@ -95,14 +94,14 @@ function makeWideFamily(childCount: number) {
 
 function PaperGenealogyView(props: ComponentProps<typeof PaperGenealogyViewBase>) {
   return (
-    <PaperGenealogyViewBase {...props} nodesData={withValidatedPaperMetadata(props.nodesData)} />
+    <PaperGenealogyViewBase {...props} nodesData={props.nodesData} />
   );
 }
 
 function buildPaperGenerations(input: Parameters<typeof buildPaperGenerationsBase>[0]) {
   return buildPaperGenerationsBase({
     ...input,
-    nodesData: withValidatedPaperMetadata(input.nodesData),
+    nodesData: input.nodesData,
   });
 }
 
@@ -118,6 +117,7 @@ describe("SuBookRenderer", () => {
         id: family.root.id,
         personHash: family.root.personHash,
         versionIndex: 1,
+        tokenId: "1",
         fullName: "贾源",
       },
     };
@@ -152,12 +152,14 @@ describe("SuBookRenderer", () => {
         id: family.root.id,
         personHash: family.root.personHash,
         versionIndex: 1,
+        tokenId: "1",
         fullName: "曹操",
       },
       [family.son.id]: {
         id: family.son.id,
         personHash: family.son.personHash,
         versionIndex: 1,
+        tokenId: "2",
         fullName: "曹丕",
         gender: 1,
         birthYear: 187,
@@ -166,6 +168,7 @@ describe("SuBookRenderer", () => {
         id: family.daughter.id,
         personHash: family.daughter.personHash,
         versionIndex: 1,
+        tokenId: "3",
         fullName: "曹华",
         gender: 2,
         birthYear: 190,
@@ -228,8 +231,7 @@ describe("SuBookRenderer", () => {
         personHash: family.root.personHash,
         versionIndex: 1,
         fullName: "曹操",
-        metadataUnlockValidated: true,
-        biography: story,
+        nftPublicStory: story,
       },
     };
 
@@ -274,8 +276,7 @@ describe("SuBookRenderer", () => {
         versionIndex: 1,
         fullName: "曹长文",
         gender: 1,
-        metadataUnlockValidated: true,
-        biography: story,
+        nftPublicStory: story,
       },
     };
     const generations = buildPaperGenerations({

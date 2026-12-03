@@ -81,27 +81,12 @@ const PUBLIC_ERRORS = new Map<string, PublicWorkerError>([
   ],
 ]);
 
-const PUBLIC_MESSAGES = new Map<string, PublicWorkerError>([
-  [
-    "Refusing to cache metadata whose public anchors do not match NodeData",
-    {
-      message: "Refusing to cache metadata whose public anchors do not match NodeData",
-      name: "MetadataUnlockError",
-    },
-  ],
-]);
-
 export function serializeWorkerError(error: unknown): PublicWorkerError {
   try {
     if (error && typeof error === "object") {
       const code = (error as { code?: unknown }).code;
       if (typeof code === "string") {
         const diagnostic = PUBLIC_ERRORS.get(code);
-        if (diagnostic) return { ...diagnostic };
-      }
-      const message = (error as { message?: unknown }).message;
-      if (typeof message === "string") {
-        const diagnostic = PUBLIC_MESSAGES.get(message);
         if (diagnostic) return { ...diagnostic };
       }
     }

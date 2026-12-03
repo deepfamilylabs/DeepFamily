@@ -5,7 +5,6 @@ import { assertPhaseHandled, type TransactionPhase } from "../shared/transaction
 import { AddVersionConsentSection } from "./sections/AddVersionConsentSection";
 import { AddVersionFooter } from "./sections/AddVersionFooter";
 import { AddVersionStatusPanel } from "./sections/AddVersionStatusPanel";
-import { MetadataEncryptionSection } from "./sections/MetadataEncryptionSection";
 import { ParentIdentitySection } from "./sections/ParentIdentitySection";
 import { PersonIdentitySection } from "./sections/PersonIdentitySection";
 
@@ -68,7 +67,6 @@ export default function AddVersionModal(props: AddVersionModalProps) {
                 <ParentIdentitySection t={t} {...addVersion.motherSection} />
               </div>
             </div>
-            <MetadataEncryptionSection t={t} {...addVersion.metadataSection} />
 
             <AddVersionConsentSection t={t} {...addVersion.consentSection} />
           </div>

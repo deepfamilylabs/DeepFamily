@@ -14,16 +14,8 @@ export interface VersionStructFields {
   motherHash?: string;
   fatherVersionIndex?: string;
   motherVersionIndex?: string;
-  versionCommitment?: string;
   addedBy?: string;
   timestamp?: number;
-}
-
-export interface MetadataRefFields {
-  pointer?: string;
-  payloadHash?: string;
-  payloadLength?: number;
-  segmentCount?: number;
 }
 
 export interface CoreInfoFields {
@@ -45,7 +37,6 @@ export interface CoreInfoFields {
 
 export interface ParsedVersionDetails {
   version: VersionStructFields;
-  metadata: MetadataRefFields;
   endorsementCount: number;
   tokenId: string;
 }
@@ -54,7 +45,6 @@ export interface ParsedNftDetails {
   personHash: string;
   versionIndex: number;
   version: VersionStructFields;
-  metadata: MetadataRefFields;
   core: CoreInfoFields;
   endorsementCount?: number;
   nftTokenURI?: string;
@@ -79,13 +69,9 @@ export function parseVersionStruct(versionStruct: any): VersionStructFields {
       : versionStruct[5] !== undefined
         ? versionStruct[5].toString()
         : undefined;
-  const versionCommitmentRaw =
-    versionStruct.versionCommitment !== undefined
-      ? versionStruct.versionCommitment
-      : versionStruct[6];
-  const addedBy = versionStruct.addedBy || versionStruct[7];
+  const addedBy = versionStruct.addedBy || versionStruct[6];
   const timestampRaw =
-    versionStruct.timestamp !== undefined ? versionStruct.timestamp : versionStruct[8];
+    versionStruct.timestamp !== undefined ? versionStruct.timestamp : versionStruct[7];
   const timestamp =
     timestampRaw !== undefined && timestampRaw !== null ? Number(timestampRaw) : undefined;
   return {
@@ -98,24 +84,8 @@ export function parseVersionStruct(versionStruct: any): VersionStructFields {
     motherHash,
     fatherVersionIndex,
     motherVersionIndex,
-    versionCommitment:
-      versionCommitmentRaw !== undefined && versionCommitmentRaw !== null
-        ? versionCommitmentRaw.toString()
-        : undefined,
     addedBy,
     timestamp,
-  };
-}
-
-export function parseMetadataRef(metadataRef: any): MetadataRefFields {
-  if (!metadataRef) return {};
-  return {
-    pointer: metadataRef.pointer,
-    payloadHash: metadataRef.payloadHash,
-    payloadLength:
-      metadataRef.payloadLength === undefined ? undefined : Number(metadataRef.payloadLength),
-    segmentCount:
-      metadataRef.segmentCount === undefined ? undefined : Number(metadataRef.segmentCount),
   };
 }
 
@@ -174,13 +144,11 @@ export function parseCoreInfo(coreInfo: any): CoreInfoFields {
 
 export function parseVersionDetailsResult(ret: any): ParsedVersionDetails {
   const versionStruct = ret?.[0];
-  const metadataRef = ret?.[1];
-  const endorsementCount = Number(ret?.[2] ?? 0);
-  const tokenIdVal = ret?.[3];
+  const endorsementCount = Number(ret?.[1] ?? 0);
+  const tokenIdVal = ret?.[2];
   const tokenId = tokenIdVal !== undefined && tokenIdVal !== null ? tokenIdVal.toString() : "0";
   return {
     version: parseVersionStruct(versionStruct),
-    metadata: parseMetadataRef(metadataRef),
     endorsementCount,
     tokenId,
   };
@@ -190,10 +158,9 @@ export function parseNftDetailsResult(ret: any): ParsedNftDetails {
   const personHash = ret?.[0];
   const versionIndex = Number(ret?.[1] ?? 0);
   const versionStruct = ret?.[2];
-  const metadataRef = ret?.[3];
-  const coreInfo = ret?.[4];
-  const endorsementCountRaw = ret?.[5];
-  const nftTokenURI = ret?.[6];
+  const coreInfo = ret?.[3];
+  const endorsementCountRaw = ret?.[4];
+  const nftTokenURI = ret?.[5];
   const endorsementCount =
     endorsementCountRaw !== undefined && endorsementCountRaw !== null
       ? Number(endorsementCountRaw)
@@ -202,7 +169,6 @@ export function parseNftDetailsResult(ret: any): ParsedNftDetails {
     personHash,
     versionIndex,
     version: parseVersionStruct(versionStruct),
-    metadata: parseMetadataRef(metadataRef),
     core: parseCoreInfo(coreInfo),
     endorsementCount,
     nftTokenURI,

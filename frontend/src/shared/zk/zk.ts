@@ -27,10 +27,8 @@ export const DOMAIN_SUITE = 1000n;
 export const DOMAIN_NAME_SECRET = 1001n;
 export const DOMAIN_IDENTITY = 1002n;
 export const DOMAIN_DISCLOSURE = 1003n;
-export const DOMAIN_VERSION_COMMITMENT = 1004n;
 
 const UINT32_MAX = (1n << 32n) - 1n;
-const UINT128_MAX = (1n << 128n) - 1n;
 
 export interface PersonData {
   fullName: string;
@@ -126,18 +124,6 @@ export function computeDisclosureBinding(
   suiteCommitment: bigint,
 ): bigint {
   return poseidon4([DOMAIN_DISCLOSURE, nameField, packedBirthGenderField, suiteCommitment]);
-}
-
-export function computeVersionCommitment(
-  derivedSecretField: bigint,
-  contentDigestLo: string | number | bigint,
-  contentDigestHi: string | number | bigint,
-): bigint {
-  const lo = toBigInt(contentDigestLo);
-  const hi = toBigInt(contentDigestHi);
-  if (lo < 0n || lo > UINT128_MAX) throw new Error("contentDigestLo must be a uint128");
-  if (hi < 0n || hi > UINT128_MAX) throw new Error("contentDigestHi must be a uint128");
-  return poseidon4([DOMAIN_VERSION_COMMITMENT, derivedSecretField, lo, hi]);
 }
 
 export function wrapIdentityCommitmentAsPersonHash(identityCommitment: bigint): string {

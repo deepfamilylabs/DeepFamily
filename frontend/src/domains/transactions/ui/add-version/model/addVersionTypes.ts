@@ -14,22 +14,11 @@ export type AddVersionT = TFunction;
 export interface AddVersionFormInput {
   fatherVersionIndex: number | "";
   motherVersionIndex: number | "";
-  tag: string;
-  biography: string;
 }
 
 export interface AddVersionFormData {
   fatherVersionIndex: number;
   motherVersionIndex: number;
-  tag: string;
-  biography: string;
-}
-
-export interface EncryptedMetadataBundle {
-  envelope: Uint8Array;
-  payloadHash: string;
-  envelopeLength: number;
-  versionCommitment: bigint;
 }
 
 export interface PersonInfoPublic {
@@ -65,7 +54,6 @@ export interface AddVersionFlowArgs {
   publicSignals: AddVersionPublicSignals;
   fatherVersionIndex: number;
   motherVersionIndex: number;
-  metadataEnvelope: Uint8Array;
 }
 
 export interface AddVersionSuccessResultView {

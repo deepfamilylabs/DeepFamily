@@ -173,7 +173,7 @@ describe("errors", () => {
 
     expect(resolveErrorReason(error)).toBe("DuplicateVersion");
     expect(getFriendlyError(error, passthroughT as any).message).toBe(
-      "This version already exists on-chain.",
+      "This relationship is already registered.",
     );
   });
 
@@ -339,7 +339,7 @@ describe("errors", () => {
 
     expect(resolveErrorReason(error)).toBe("DuplicateVersion");
     expect(getFriendlyError(error, passthroughT as any).message).toBe(
-      "This version already exists on-chain.",
+      "This relationship is already registered.",
     );
   });
 
@@ -621,8 +621,14 @@ describe("Archive validation guidance", () => {
       )
       .join("\n");
     const keys = new Set([...services.matchAll(/"(archive\.errors\.[\w.]+)"/g)].map((m) => m[1]));
-    for (const kind of ["story", "mint", "metadata", "seal"])
-      keys.add(`archive.errors.guidance.${kind}`);
+    // Guidance keys are built from each `kind`, so read the kinds from the services themselves.
+    const kinds = new Set(
+      [...services.matchAll(/kind: ("\w+"(?:\s*\|\s*"\w+")*)/g)].flatMap((m) =>
+        [...m[1].matchAll(/"(\w+)"/g)].map((k) => k[1].toLowerCase()),
+      ),
+    );
+    expect([...kinds]).toEqual(expect.arrayContaining(["story", "mint", "version", "seal"]));
+    for (const kind of kinds) keys.add(`archive.errors.guidance.${kind}`);
     expect(keys.size).toBeGreaterThan(8);
     for (const locale of ["en", "zh-CN"]) {
       const messages = JSON.parse(

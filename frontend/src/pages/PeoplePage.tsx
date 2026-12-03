@@ -2,8 +2,6 @@ import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { PersonStoryModal, type EndorseSuccessHandler } from "../domains/person";
 import {
-  MetadataUnlockControl,
-  useMetadataUnlockScope,
   useTreeGraphData,
   useTreeMutations,
   useTreeNodeAccess,
@@ -21,7 +19,6 @@ export default function PeoplePage() {
   const { t } = useTranslation();
   const peoplePage = usePeoplePageController();
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [metadataUnlockOpen, setMetadataUnlockOpen] = useState(false);
   const { rootId, rootExists, nodesData } = useTreeGraphData();
   const { loading, progress, refresh, clearAllCaches } = useTreeStatus();
   const { rootHash, rootVersionIndex } = useConfig();
@@ -45,7 +42,6 @@ export default function PeoplePage() {
     const hash = (rootHash || "").trim();
     return hash.length > 12 ? `${hash.slice(0, 6)}…${hash.slice(-4)}` : hash;
   }, [nodesData, rootHash, rootId]);
-  const { unlockedCount } = useMetadataUnlockScope();
 
   return (
     <div className="min-h-screen bg-surface-body pb-[var(--app-statusbar-h)] text-ink selection:bg-primary/30">
@@ -57,8 +53,6 @@ export default function PeoplePage() {
         peopleCount={progress?.created || 0}
         generationCount={progress?.depth || 0}
         loading={loading}
-        unlockedCount={unlockedCount}
-        onOpenUnlock={() => setMetadataUnlockOpen(true)}
         onRefresh={refresh}
         onClearCaches={clearAllCaches}
         configOpen={settingsOpen}
@@ -108,12 +102,6 @@ export default function PeoplePage() {
           ) : null}
         </div>
       </div>
-      <MetadataUnlockControl
-        open={metadataUnlockOpen}
-        target={null}
-        onOpenChange={setMetadataUnlockOpen}
-        showTrigger={false}
-      />
     </div>
   );
 }

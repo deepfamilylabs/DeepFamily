@@ -4,11 +4,8 @@ import { encodePublicStoryRecord } from "../../../shared/config/storyEncoding";
 import { createDeepFamilyInterface } from "../../../shared/clients/contractFactory";
 import { parseReceiptEvents } from "../api/txGateway";
 import {
-  assertIdentitySuiteSupported,
   assertUnicodeScalarString,
   computeSuiteCommitment,
-  readMetadataEnvelopeFromRef,
-  type BytesLike,
 } from "@deepfamily/protocol-core";
 
 export type MintDisclosurePublicSignals = {
@@ -17,56 +14,6 @@ export type MintDisclosurePublicSignals = {
   minter: bigint;
   suiteCommitment: bigint;
 };
-
-export type MintTargetEnvelopeHeader = {
-  formatVersion: number;
-  selfSuiteId: number;
-};
-
-export type MintVersionDetailsReader = (personHash: string, versionIndex: number) => Promise<any>;
-
-export type MintMetadataCodeReader = (
-  pointer: string,
-  blockTag: string | number,
-) => Promise<BytesLike>;
-
-/**
- * Resolves the suite from the target version's hash/length-authenticated data-contract envelope.
- * Cached UI metadata is deliberately not accepted as the authority for proof routing.
- */
-export async function readMintTargetEnvelopeHeader(input: {
-  personHash: string;
-  versionIndex: number;
-  getVersionDetails: MintVersionDetailsReader;
-  getCode: MintMetadataCodeReader;
-}): Promise<MintTargetEnvelopeHeader & { versionDetails: any }> {
-  const versionDetails = await input.getVersionDetails(input.personHash, input.versionIndex);
-  const metadata = versionDetails?.metadata ?? versionDetails?.[1];
-  if (!metadata) {
-    throw new Error("Target version does not contain a metadata reference");
-  }
-
-  const pointer = metadata.pointer;
-  const payloadHash = metadata.payloadHash;
-  const payloadLength = metadata.payloadLength;
-  if (typeof pointer !== "string" || typeof payloadHash !== "string") {
-    throw new Error("Target version metadata reference is incomplete");
-  }
-
-  const verified = await readMetadataEnvelopeFromRef({
-    getCode: input.getCode,
-    pointer,
-    payloadHash,
-    payloadLength: payloadLength as bigint | number | string,
-    segmentCount: metadata.segmentCount,
-  });
-
-  return {
-    formatVersion: verified.prefix.formatVersion,
-    selfSuiteId: assertIdentitySuiteSupported(verified.prefix.identitySuiteId),
-    versionDetails,
-  };
-}
 
 export type MintCoreInfo = {
   basicInfo: {
@@ -162,7 +109,7 @@ export async function executeMintFlow({
     throw new Error("Target identity suite must be a nonzero uint32");
   }
   if (publicSignals.suiteCommitment !== computeSuiteCommitment(selfSuiteId)) {
-    throw new Error("Disclosure suite commitment does not match the target envelope header");
+    throw new Error("Disclosure suite commitment does not match the registered identity suite");
   }
 
   assertUnicodeScalarString(storyTitle, "Mint biography title");
