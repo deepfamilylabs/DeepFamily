@@ -17,7 +17,7 @@ from slither.detectors.abstract_detector import AbstractDetector
 def main():
     root, artifacts, report_path = map(Path, sys.argv[1:])
     if version("slither-analyzer") != "0.11.6" or version("crytic-compile") != "0.4.2":
-        raise RuntimeError("Install the pinned security/slither-requirements.txt environment")
+        raise RuntimeError("Run npm run contracts:security:setup to install the pinned analyzer")
 
     # Passing the platform instance bypasses compile_all's project auto-detection, which
     # does not recognize hardhat.config.mjs and otherwise silently analyzes zero contracts.

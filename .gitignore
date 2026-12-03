@@ -5,6 +5,7 @@ node_modules/
 # Build outputs
 artifacts/
 /test-results/
+/.venv-slither/
 zk-artifacts/
 /circuits/ptau/*.ptau
 # Raw browser proving files are pinned by the circuit manifests and stay out of Git. Their Brotli

@@ -10,6 +10,12 @@ import {
   prepareCurrentBuildInfo,
   SLITHER_VERSION,
 } from "../scripts/check-solidity-security.mjs";
+import {
+  SLITHER_PYTHON_VERSION,
+  resolveSlitherPython,
+  slitherVenvPython,
+} from "../scripts/lib/slitherEnvironment.mjs";
+import { parseArguments as parseSlitherSetupArguments } from "../scripts/setup-slither.mjs";
 
 const baseline = (findings = []) => ({ version: 1, slitherVersion: SLITHER_VERSION, findings });
 const finding = (overrides = {}) => ({
@@ -175,5 +181,47 @@ describe("Solidity security gate", function () {
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
+  });
+
+  it("prefers an explicit interpreter, then the project analyzer environment", () => {
+    const root = "/repo";
+    const local = slitherVenvPython(root, "linux");
+    assert.equal(local, path.join(root, ".venv-slither", "bin", "python"));
+    assert.equal(
+      slitherVenvPython(root, "win32"),
+      path.join(root, ".venv-slither", "Scripts", "python.exe"),
+    );
+    const resolve = (env, present) =>
+      resolveSlitherPython({
+        root,
+        env,
+        platform: "linux",
+        exists: (file) => present && file === local,
+      });
+    assert.equal(resolve({ SOLIDITY_SECURITY_PYTHON: "/opt/py" }, true), "/opt/py");
+    assert.equal(resolve({}, true), local);
+    assert.equal(resolve({}, false), "python3");
+    assert.deepEqual(parseSlitherSetupArguments([]), { python: "python3" });
+    assert.deepEqual(parseSlitherSetupArguments(["--python", "python3.14"]), {
+      python: "python3.14",
+    });
+    assert.throws(() => parseSlitherSetupArguments(["--python"]), /Usage/);
+  });
+
+  it("runs the same pinned setup and check in CI", () => {
+    const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+    const workflow = fs.readFileSync(
+      path.join(root, ".github/workflows/solidity-security.yml"),
+      "utf8",
+    );
+    assert.match(
+      workflow,
+      new RegExp(`python-version: "${SLITHER_PYTHON_VERSION.replaceAll(".", "\\.")}"`),
+    );
+    assert.match(workflow, /run: npm run contracts:security:setup\n/);
+    assert.match(workflow, /run: npm run contracts:security\n/);
+    const scripts = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).scripts;
+    assert.equal(scripts["contracts:security:setup"], "node scripts/setup-slither.mjs");
+    assert.equal(scripts["contracts:security"], "node scripts/check.mjs solidity");
   });
 });

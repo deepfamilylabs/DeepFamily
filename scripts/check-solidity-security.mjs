@@ -6,6 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { resolveSlitherPython } from "./lib/slitherEnvironment.mjs";
 import { verificationPaths } from "./lib/verificationPaths.mjs";
 
 export const SLITHER_VERSION = "0.11.6";
@@ -218,7 +219,7 @@ export function evaluateSlitherReport(report, baseline) {
 }
 
 export function main() {
-  const executable = process.env.SOLIDITY_SECURITY_PYTHON || "python3";
+  const executable = resolveSlitherPython({ root: ROOT });
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "deepfamily-slither-"));
   const reportDirectory = verificationPaths(ROOT).security;
   const reportPath = path.join(reportDirectory, "slither.json");

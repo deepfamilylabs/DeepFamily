@@ -40,8 +40,9 @@ this file when reproducing a failure.
 
 ## Solidity static analysis
 
-`.github/workflows/solidity-security.yml` installs the pinned analyzer environment from
-`security/slither-requirements.txt`, forces a production Solidity build and runs the internal
+`.github/workflows/solidity-security.yml` runs `npm run contracts:security:setup`, which installs
+the pinned analyzer environment from `security/slither-requirements.txt`, then
+`npm run contracts:security`, which forces a production Solidity build and runs the internal
 `scripts/check-solidity-security.mjs` script. Its Python driver explicitly loads the Hardhat
 compilation, including the project's `.mjs` configuration. It analyzes current inputs selected
 by the production artifacts, rather than every historical build-info file. Missing artifacts,
@@ -57,9 +58,10 @@ position before detection. This preserves every queried operation and all detect
 making the selected `incorrect-return` path reproducible. The report records this policy, and
 the gate rejects reports from a different analysis configuration.
 
-For a local run, install the requirements in a Python 3.14.4 environment, run the existing
-`npm run build -- --force`, then invoke the script with that environment's Python executable
-in `SOLIDITY_SECURITY_PYTHON` (the default is `python3`).
+For a local run, `npm run contracts:security:setup` creates the gitignored `.venv-slither/`
+with Python 3.14.4, the CI version; pass `-- --python <executable>` when `python3` is another
+version. `npm run contracts:security` then uses that environment. `SOLIDITY_SECURITY_PYTHON`
+selects another analyzer interpreter.
 
 The full report is written to `test-results/security/slither.json`, outside Hardhat's compiler-managed `artifacts/` directory so builds and `hardhat clean` preserve it. Dependency and test-contract
 findings are filtered from the report; production contracts retain all detector categories.
