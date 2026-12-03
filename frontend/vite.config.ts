@@ -80,7 +80,7 @@ const zkAssetDigests = Object.fromEntries(
   listZkPublicAssets(fileURLToPath(new URL('..', import.meta.url))).map(asset => [asset.path, asset.sha256])
 )
 
-// Committed Brotli copies that decode to their pinned digest and fit the Pages asset limit.
+// Local Brotli copies that decode to their pinned digest and fit the Pages asset limit.
 const servableZkCopies = (): string[] => {
   const { served, unusable } = listServableBrotliAssets(fileURLToPath(new URL('..', import.meta.url)))
   for (const file of unusable) console.warn(`[zk] ${file} is stale or over the Pages limit; the asset host serves it`)
@@ -254,7 +254,7 @@ export default defineConfig(({ command, mode }) => {
   }
   const zkAssetBuildBaseUrl = (zkAssetBaseUrlFromEnv ?? '').replace(/\/+$/, '')
   const zkAssetBaseUrl = command === 'build' ? zkAssetBuildBaseUrl : ''
-  // A remote build serves each valid committed Brotli copy from this site before the asset host;
+  // A remote build serves each valid local Brotli copy from this site before the asset host;
   // same-origin builds and the dev server keep serving raw files.
   const zkSameOriginAssets = zkAssetBaseUrl ? servableZkCopies() : []
   const zkAssetOrigin = cspOriginOf('VITE_ZK_ASSET_BASE_URL', zkAssetBuildBaseUrl)

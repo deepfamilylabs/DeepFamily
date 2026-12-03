@@ -157,7 +157,7 @@ describe("ZK public proving assets", function () {
     }
   });
 
-  it("restores files from committed Brotli copies and downloads only the rest", async function () {
+  it("restores files from local Brotli copies and downloads only the rest", async function () {
     writeLocal(
       "frontend/public/zk/identity/person_commitment.wasm.br",
       brotliCompressSync(BYTES["frontend/public/zk/identity/person_commitment.wasm"]),
@@ -181,7 +181,7 @@ describe("ZK public proving assets", function () {
     }
   });
 
-  it("serves only committed copies that decode to their digest within the asset limit", function () {
+  it("serves only local copies that decode to their digest within the asset limit", function () {
     const claimZkey = "frontend/public/zk/shielded/shielded_claim_64_final.zkey";
     writeLocal(
       "frontend/public/zk/identity/person_commitment.wasm.br",
@@ -200,7 +200,7 @@ describe("ZK public proving assets", function () {
         "frontend/public/zk/shielded/shielded_claim_64.wasm.br",
       ],
     });
-    // The Pages asset limit applies to each committed copy itself.
+    // The Pages asset limit applies to each local copy itself.
     expect(listServableBrotliAssets(root, 0).served).to.deep.equal([]);
   });
 
@@ -238,7 +238,7 @@ describe("ZK public proving assets", function () {
       expect(error?.message).to.match(/VITE_ZK_ASSET_BASE_URL is not set/);
     });
 
-    it("needs no asset host when every committed copy is current", async function () {
+    it("needs no asset host when every local copy is current", async function () {
       for (const [file, bytes] of Object.entries(BYTES))
         writeLocal(`${file}.br`, brotliCompressSync(bytes));
       const result = await fetchZkAssets({

@@ -40,8 +40,8 @@ export function configuredZkAssetBaseUrl(root = ROOT) {
   return url;
 }
 
-/** The committed Brotli copy decoded to its pinned bytes, or null when missing or stale. */
-async function committedCopy(file, digest) {
+/** The local Brotli copy decoded to its pinned bytes, or null when missing or stale. */
+async function localCopy(file, digest) {
   let bytes;
   try {
     bytes = await fs.readFile(`${file}.br`);
@@ -58,7 +58,7 @@ async function committedCopy(file, digest) {
 }
 
 /**
- * Install the digest-checked raw WASM/zkey files, decoding committed Brotli copies first. Only
+ * Install the digest-checked raw WASM/zkey files, decoding local Brotli copies first. Only
  * files without a valid copy come from the asset host, where fetch decodes Content-Encoding: br.
  */
 export async function fetchZkAssets({
@@ -74,7 +74,7 @@ export async function fetchZkAssets({
   for (const asset of assets) {
     const destination = path.join(root, asset.file);
     if ((await localDigest(destination)) === asset.sha256) continue;
-    let bytes = await committedCopy(destination, asset.sha256);
+    let bytes = await localCopy(destination, asset.sha256);
     const fromCopy = bytes !== null;
     if (!fromCopy) {
       // Resolved on first use, so a checkout whose copies are all current needs no asset host.
