@@ -9,7 +9,6 @@ import {
   computeProfileIdentityCommitment,
   makeStubProof,
   makeAddPersonPublicSignals,
-  makeMetadataEnvelope,
   makeTestPerson,
 } from "./helpers/testHelper.mjs";
 
@@ -48,23 +47,22 @@ describe("Person Version (add-person) Tests", function () {
     expect(totalVersions).to.equal(1n);
   });
 
-  it("prevents duplicate version (same inputs)", async () => {
-    const { deepFamily, reader, signer } = await baseSetup();
+  it("rejects the same relationship from another wallet", async () => {
+    const { deepFamily, signer } = await baseSetup();
+    const [, otherSigner] = await hre.ethers.getSigners();
     const person = makeTestPerson("Duplicate Subject");
-    await addPerson(hre.ethers, deepFamily, signer, null, { person, tag: "v1" });
+    await addPerson(hre.ethers, deepFamily, signer, null, { person });
     await expect(
-      addPerson(hre.ethers, deepFamily, signer, null, { person, tag: "v1" }),
-    ).to.be.revertedWithCustomError(deepFamily, "DuplicateVersionCommitment");
+      addPerson(hre.ethers, deepFamily, otherSigner, null, { person }),
+    ).to.be.revertedWithCustomError(deepFamily, "DuplicateVersion");
   });
 
-  it("allows only one of two pending submissions for the same version commitment", async () => {
+  it("allows only one of two pending submissions for the same relationship", async () => {
     const { deepFamily, reader, signer } = await baseSetup();
     const person = makeTestPerson("Concurrent Duplicate Subject");
     const identityCommitment = commitmentOf(person);
     const signerAddress = await signer.getAddress();
-    const publicSignals = makeAddPersonPublicSignals(identityCommitment, signerAddress, {
-      tag: "same-canonical-plaintext",
-    });
+    const publicSignals = makeAddPersonPublicSignals(identityCommitment, signerAddress);
     const personHash = computePersonHash(hre.ethers, identityCommitment);
     const provider = hre.ethers.provider;
     const pendingTransactions = [];
@@ -82,7 +80,6 @@ describe("Person Version (add-person) Tests", function () {
           publicSignals,
           0,
           0,
-          makeMetadataEnvelope(hre.ethers, 1, { tag: "randomized-envelope-a" }),
           { nonce: firstNonce, gasLimit: 12_000_000 },
         );
       pendingTransactions.push(firstTransaction);
@@ -93,7 +90,6 @@ describe("Person Version (add-person) Tests", function () {
           publicSignals,
           0,
           0,
-          makeMetadataEnvelope(hre.ethers, 1, { tag: "randomized-envelope-b" }),
           { nonce: firstNonce + 1, gasLimit: 12_000_000 },
         );
       pendingTransactions.push(secondTransaction);
@@ -186,15 +182,17 @@ describe("Person Version (add-person) Tests", function () {
     const commitment = commitmentOf(person);
 
     await addPerson(hre.ethers, deepFamily, signer, commitment, { person, tag: "first" });
-    await addPerson(hre.ethers, deepFamily, signer, commitment, { person, tag: "second" });
+    const fatherPerson = makeTestPerson("Multi Version Father", { birthYear: 1970 });
+    await addPerson(hre.ethers, deepFamily, signer, commitment, { person, fatherPerson });
 
     const personHash = computePersonHash(hre.ethers, commitment);
     const [versions, totalVersions] = await reader.listPersonVersions(personHash, 0, 100);
     expect(totalVersions).to.equal(2n);
-    expect(versions[0].versionCommitment).to.not.equal(versions[1].versionCommitment);
+    expect(versions[0].fatherHash).to.equal(hre.ethers.ZeroHash);
+    expect(versions[1].fatherHash).to.equal(computePersonHash(hre.ethers, commitmentOf(fatherPerson)));
   });
 
-  it("rewards only the first eligible version and rejects a replayed version commitment", async () => {
+  it("rewards only the first eligible version and rejects a replayed relationship", async () => {
     const { deepFamily, reader, token, signer } = await baseSetup();
     const fatherPerson = makeTestPerson("Reward Father", { birthYear: 1970 });
     const motherPerson = makeTestPerson("Reward Mother", { birthYear: 1972, gender: 2 });
@@ -227,7 +225,6 @@ describe("Person Version (add-person) Tests", function () {
         firstSignals,
         1,
         1,
-        makeMetadataEnvelope(hre.ethers, 1, { tag: "child-v1" }),
       );
 
     expect(await token.totalAdditions()).to.equal(1n);
@@ -236,7 +233,7 @@ describe("Person Version (add-person) Tests", function () {
       await deepFamily.rewardClaimedByPerson(computePersonHash(hre.ethers, childCommitment)),
     ).to.equal(true);
 
-    // Randomized envelope bytes cannot bypass the context-scoped commitment key.
+    // An identical relationship can only be registered once.
     await expect(
       deepFamily
         .connect(signer)
@@ -245,9 +242,8 @@ describe("Person Version (add-person) Tests", function () {
           firstSignals,
           1,
           1,
-          makeMetadataEnvelope(hre.ethers, 1, { tag: "different-ciphertext" }),
         ),
-    ).to.be.revertedWithCustomError(deepFamily, "DuplicateVersionCommitment");
+    ).to.be.revertedWithCustomError(deepFamily, "DuplicateVersion");
 
     await addPerson(hre.ethers, deepFamily, signer, childCommitment, {
       person: childPerson,
@@ -256,13 +252,13 @@ describe("Person Version (add-person) Tests", function () {
       fatherIdentityCommitment: fatherCommitment,
       motherIdentityCommitment: motherCommitment,
       fatherVersionIndex: 1,
-      motherVersionIndex: 1,
-      tag: "child-v2",
+      motherVersionIndex: 0,
     });
 
     const childHash = computePersonHash(hre.ethers, childCommitment);
     const [, totalVersions] = await reader.listPersonVersions(childHash, 0, 0);
     expect(totalVersions).to.equal(2n);
+    expect((await reader.getVersionDetails(childHash, 2)).version.motherVersionIndex).to.equal(0n);
     expect(await token.totalAdditions()).to.equal(1n);
     expect(await token.balanceOf(signerAddress)).to.equal(balanceBefore + firstReward);
   });
@@ -305,10 +301,7 @@ describe("Person Version (add-person) Tests", function () {
     await addPerson(hre.ethers, deepFamily, signer, childCommitment, {
       person: childPerson,
       fatherPerson,
-      motherPerson,
       fatherIdentityCommitment: fatherCommitment,
-      motherIdentityCommitment: motherCommitment,
-      tag: "child-backfilled-v2",
     });
 
     const [, totalVersions] = await reader.listPersonVersions(childHash, 0, 0);
@@ -414,9 +407,8 @@ describe("Person Version (add-person) Tests", function () {
           publicSignals,
           0,
           0,
-          makeMetadataEnvelope(hre.ethers, 1, { tag: "v1" }),
         ),
-    ).to.be.revertedWithCustomError(deepFamily, "CallerOrIdentitySuiteMismatch");
+    ).to.be.revertedWithCustomError(deepFamily, "CallerMismatch");
   });
 
   it("addPersonVersion allows zero parents when parent commitments are zero", async () => {
@@ -445,7 +437,6 @@ describe("Person Version (add-person) Tests", function () {
           publicSignals,
           1,
           0,
-          makeMetadataEnvelope(hre.ethers, 1, { tag: "invalid-parent" }),
         ),
     ).to.be.revertedWithCustomError(deepFamily, "InvalidParentHash");
   });
@@ -456,7 +447,6 @@ describe("Person Version (add-person) Tests", function () {
 
     const fatherSignals = makeAddPersonPublicSignals(501n, signerAddress, {
       fatherIdentityCommitment: 601n,
-      versionCommitment: 701n,
     });
     await expect(
       deepFamily
@@ -466,13 +456,11 @@ describe("Person Version (add-person) Tests", function () {
           fatherSignals,
           1,
           0,
-          makeMetadataEnvelope(hre.ethers, 1, { tag: "father-index-out-of-range" }),
         ),
     ).to.be.revertedWithCustomError(deepFamily, "InvalidFatherVersionIndex");
 
     const motherSignals = makeAddPersonPublicSignals(502n, signerAddress, {
       motherIdentityCommitment: 602n,
-      versionCommitment: 702n,
     });
     await expect(
       deepFamily
@@ -482,7 +470,6 @@ describe("Person Version (add-person) Tests", function () {
           motherSignals,
           0,
           1,
-          makeMetadataEnvelope(hre.ethers, 1, { tag: "mother-index-out-of-range" }),
         ),
     ).to.be.revertedWithCustomError(deepFamily, "InvalidMotherVersionIndex");
   });

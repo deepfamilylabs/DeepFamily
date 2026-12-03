@@ -1,4 +1,4 @@
-// Release-frozen Archive V1 wire interface. Changes require an explicit protocol revision.
+// Release-frozen Story Archive and Reader wire interfaces.
 const definition = {
   schemaVersion: 1,
   types: {
@@ -92,47 +92,6 @@ const definition = {
           {
             name: "deepFamily",
             type: "address",
-          },
-        ],
-      },
-      {
-        type: "event",
-        name: "MetadataStored",
-        topic0: "0x74f16ce0ab387b28ad33a7a3e2ea7f6096d64e0c04df1626c7df48eaebf80e4e",
-        anonymous: false,
-        inputs: [
-          {
-            name: "personHash",
-            type: "bytes32",
-            indexed: true,
-          },
-          {
-            name: "versionIndex",
-            type: "uint256",
-            indexed: true,
-          },
-          {
-            name: "blob",
-            type: "tuple",
-            components: [
-              {
-                name: "payloadHash",
-                type: "bytes32",
-              },
-              {
-                name: "pointer",
-                type: "address",
-              },
-              {
-                name: "payloadLength",
-                type: "uint64",
-              },
-              {
-                name: "segmentCount",
-                type: "uint32",
-              },
-            ],
-            indexed: false,
           },
         ],
       },
@@ -320,19 +279,6 @@ const definition = {
       },
       {
         type: "function",
-        name: "apiVersion",
-        selector: "0x25829410",
-        stateMutability: "pure",
-        inputs: [],
-        outputs: [
-          {
-            name: "",
-            type: "uint256",
-          },
-        ],
-      },
-      {
-        type: "function",
         name: "appendStoryRecord",
         selector: "0xd6180410",
         stateMutability: "nonpayable",
@@ -445,46 +391,6 @@ const definition = {
       },
       {
         type: "function",
-        name: "metadataRef",
-        selector: "0xa9014530",
-        stateMutability: "view",
-        inputs: [
-          {
-            name: "personHash",
-            type: "bytes32",
-          },
-          {
-            name: "versionIndex",
-            type: "uint256",
-          },
-        ],
-        outputs: [
-          {
-            name: "blob",
-            type: "tuple",
-            components: [
-              {
-                name: "payloadHash",
-                type: "bytes32",
-              },
-              {
-                name: "pointer",
-                type: "address",
-              },
-              {
-                name: "payloadLength",
-                type: "uint64",
-              },
-              {
-                name: "segmentCount",
-                type: "uint32",
-              },
-            ],
-          },
-        ],
-      },
-      {
-        type: "function",
         name: "sealStory",
         selector: "0xa65f15a6",
         stateMutability: "nonpayable",
@@ -526,50 +432,6 @@ const definition = {
               {
                 name: "isSealed",
                 type: "bool",
-              },
-            ],
-          },
-        ],
-      },
-      {
-        type: "function",
-        name: "storeMetadata",
-        selector: "0xed9db949",
-        stateMutability: "nonpayable",
-        inputs: [
-          {
-            name: "personHash",
-            type: "bytes32",
-          },
-          {
-            name: "versionIndex",
-            type: "uint256",
-          },
-          {
-            name: "envelope",
-            type: "bytes",
-          },
-        ],
-        outputs: [
-          {
-            name: "blob",
-            type: "tuple",
-            components: [
-              {
-                name: "payloadHash",
-                type: "bytes32",
-              },
-              {
-                name: "pointer",
-                type: "address",
-              },
-              {
-                name: "payloadLength",
-                type: "uint64",
-              },
-              {
-                name: "segmentCount",
-                type: "uint32",
               },
             ],
           },
@@ -719,11 +581,6 @@ const definition = {
         },
       },
       activeBinding: "DEEP_FAMILY.archive() == address(this)",
-      metadata: {
-        authorization: "msg.sender == DEEP_FAMILY",
-        key: ["personHash", "versionIndex"],
-        writeOnce: true,
-      },
       story: {
         authorization: "msg.sender == DEEP_FAMILY.ownerOf(tokenId)",
         schema: "nonzero opaque bytes; reserved biography schema rejected by ordinary append",
@@ -923,46 +780,6 @@ const definition = {
       },
       {
         type: "function",
-        name: "getVersionMetadataRef",
-        selector: "0x72b543c4",
-        stateMutability: "view",
-        inputs: [
-          {
-            name: "personHash",
-            type: "bytes32",
-          },
-          {
-            name: "versionIndex",
-            type: "uint256",
-          },
-        ],
-        outputs: [
-          {
-            name: "metadata",
-            type: "tuple",
-            components: [
-              {
-                name: "payloadHash",
-                type: "bytes32",
-              },
-              {
-                name: "pointer",
-                type: "address",
-              },
-              {
-                name: "payloadLength",
-                type: "uint64",
-              },
-              {
-                name: "segmentCount",
-                type: "uint32",
-              },
-            ],
-          },
-        ],
-      },
-      {
-        type: "function",
         name: "listStoryRecords",
         selector: "0x8a822679",
         stateMutability: "view",
@@ -1045,11 +862,6 @@ const definition = {
         deepFamilyHasCode: true,
         archiveHasCode: true,
         archiveReverseBinding: "ARCHIVE.DEEP_FAMILY() == DEEP_FAMILY",
-      },
-      getVersionMetadataRef: {
-        versionIndexing: "one-based",
-        requiresExistingVersion: true,
-        source: "ARCHIVE.metadataRef(personHash,versionIndex)",
       },
       storyPaginationMaximum: 100,
       largeBytesReturned: false,
@@ -1244,7 +1056,6 @@ const definition = {
       archiveHasCode: true,
       archiveReverseBinding: "IDeepFamilyArchive(candidate).DEEP_FAMILY() == address(this)",
       archiveKind: "0xbc9b8c5e2836ffe8b3db14ba7b3e2b5a7c8714f4a9e01b435aad3396f45af12c",
-      apiVersion: 1,
       erc165: true,
       mintBiography:
         "optional compressed payload; initialized in Archive before safeMint; no supplementInfo.story",

@@ -31,8 +31,6 @@ describe("zk-person-hash-check helpers", function () {
         hasFather: 0,
         hasMother: 0,
         submitter: "4660",
-        contentDigestLo: 7,
-        contentDigestHi: 8,
       };
       const validated = validatePersonCommitmentInput(raw);
       expect(validated.nameField).to.equal(123n);
@@ -66,8 +64,6 @@ describe("zk-person-hash-check helpers", function () {
           hasFather: 2,
           hasMother: 0,
           submitter: 1,
-          contentDigestLo: 7,
-          contentDigestHi: 8,
         }),
       ).to.throw(/hasFather must be 0 or 1/);
     });
@@ -108,8 +104,6 @@ describe("zk-person-hash-check helpers", function () {
           selfSuiteId: 2,
           fatherSuiteId: 1,
           motherSuiteId: 1,
-          contentDigestLo: 7,
-          contentDigestHi: 8,
         },
       );
 
@@ -119,7 +113,6 @@ describe("zk-person-hash-check helpers", function () {
         built.father.identityCommitment.toString(),
         built.mother.identityCommitment.toString(),
         built.submitterAndSelfSuiteId.toString(),
-        built.versionCommitment.toString(),
       ]);
     });
   });

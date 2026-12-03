@@ -8,7 +8,6 @@ import {
   buildPersonCommitmentCircuitInput,
   computeProfileIdentityCommitment,
   makeAddPersonPublicSignals,
-  makeMetadataEnvelope,
   makeStubProof,
   makeTestPerson,
   setupStubVerifiers,
@@ -84,7 +83,6 @@ async function buildAddPersonAttempt(signer, opts = {}) {
     },
     publicSignals: makeAddPersonPublicSignals(built.person.identityCommitment, signerAddr, {
       ...opts.meta,
-      versionCommitment: built.versionCommitment,
     }),
   };
 }
@@ -133,7 +131,7 @@ describe("Proof transport layer tests", function () {
       const proof = makeStubProof();
 
       await expect(
-        adapter.verifyProof(PURPOSE_PERSON, 255, proof.proofData, Array(5).fill(0)),
+        adapter.verifyProof(PURPOSE_PERSON, 255, proof.proofData, Array(4).fill(0)),
       ).to.be.revertedWithCustomError(adapter, "UnsupportedProofEncoding");
     });
 
@@ -141,7 +139,7 @@ describe("Proof transport layer tests", function () {
       const { adapter } = await deployStubAdapter();
 
       await expect(
-        adapter.verifyProof(PURPOSE_PERSON, 1, "0x1234", Array(5).fill(0)),
+        adapter.verifyProof(PURPOSE_PERSON, 1, "0x1234", Array(4).fill(0)),
       ).to.be.revertedWithCustomError(adapter, "MalformedProofData");
     });
 
@@ -150,7 +148,7 @@ describe("Proof transport layer tests", function () {
       const proof = makeStubProof();
 
       await expect(
-        adapter.verifyProof(PURPOSE_PERSON, 1, proof.proofData, Array(4).fill(0)),
+        adapter.verifyProof(PURPOSE_PERSON, 1, proof.proofData, Array(5).fill(0)),
       ).to.be.revertedWithCustomError(adapter, "MalformedProofData");
     });
 
@@ -219,7 +217,6 @@ describe("Proof transport layer tests", function () {
             attempt.publicSignals,
             0,
             0,
-            makeMetadataEnvelope(hre.ethers, 1, { tag: "missing-route" }),
           ),
       ).to.be.revertedWithCustomError(deepFamily, "VerifierRouteNotSet");
     });
@@ -246,7 +243,6 @@ describe("Proof transport layer tests", function () {
             attempt.publicSignals,
             0,
             0,
-            makeMetadataEnvelope(hre.ethers, 1, { tag: "invalid-proof" }),
           ),
       ).to.be.revertedWithCustomError(deepFamily, "InvalidZKProof");
     });

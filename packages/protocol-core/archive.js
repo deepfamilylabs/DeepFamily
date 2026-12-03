@@ -8,10 +8,8 @@ import {
   MAX_UINT64,
   ZERO_ADDRESS,
 } from "./constants.js";
-import { asUint8Array, bigintFrom, equalBytesConstantTime, readUint32BE } from "./bytes.js";
-import { normalizeBytes32 } from "./aad.js";
+import { asUint8Array, bigintFrom, equalBytesConstantTime, normalizeBytes32, readUint32BE } from "./bytes.js";
 import { assertAddress } from "./identity.js";
-import { parseEnvelopeCommonPrefix } from "./envelope.js";
 import { ProtocolError, protocolAssert } from "./errors.js";
 
 function nonzeroAddress(value, label) {
@@ -209,10 +207,4 @@ export async function readArchiveBlob(input) {
     "Logical payload keccak256 does not match BlobRef.payloadHash",
   );
   return { payload, payloadHash, payloadLength: payload.length, segmentCount: ref.segmentCount };
-}
-
-/** DFM dispatch happens after the generic Archive reader has verified all bytes. */
-export async function readMetadataEnvelopeFromRef(input) {
-  const blob = await readArchiveBlob(input);
-  return { ...blob, envelope: blob.payload, prefix: parseEnvelopeCommonPrefix(blob.payload) };
 }

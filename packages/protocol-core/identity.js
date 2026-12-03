@@ -7,8 +7,6 @@ import {
   DOMAIN_IDENTITY,
   DOMAIN_NAME_SECRET,
   DOMAIN_SUITE,
-  FILE_KDF_SUITE_ARGON2ID_CANDIDATE_1,
-  FILE_PASSWORD_DOMAIN,
   IDENTITY_PASSWORD_DOMAIN,
   IDENTITY_SALT_DOMAIN,
   MAX_UINT32,
@@ -79,18 +77,6 @@ export function assertIdentitySuiteSupported(identitySuiteId) {
   return Number(suite);
 }
 
-export function assertFileKdfSuiteSupported(kdfSuite) {
-  const suite = bigintFrom(kdfSuite, "kdfSuite", 0xffn);
-  protocolAssert(suite !== 0n, "ZERO_FILE_KDF_SUITE", "kdfSuite must be nonzero");
-  if (suite !== BigInt(FILE_KDF_SUITE_ARGON2ID_CANDIDATE_1)) {
-    throw new UnsupportedProtocolError(
-      "UNSUPPORTED_FILE_KDF_SUITE",
-      `Unsupported file KDF suite ${suite.toString()}`,
-    );
-  }
-  return Number(suite);
-}
-
 export function normalizePassphrase(rawPassphrase) {
   protocolAssert(
     typeof rawPassphrase === "string",
@@ -122,10 +108,6 @@ export function buildDomainSeparatedPasswordBytes(domain, rawPassphrase) {
 
 export function buildIdentityPasswordBytes(rawPassphrase) {
   return buildDomainSeparatedPasswordBytes(IDENTITY_PASSWORD_DOMAIN, rawPassphrase);
-}
-
-export function buildFilePasswordBytes(rawPassphrase) {
-  return buildDomainSeparatedPasswordBytes(FILE_PASSWORD_DOMAIN, rawPassphrase);
 }
 
 export function deriveDeterministicIdentitySalt(
@@ -200,19 +182,6 @@ export async function deriveIdentitySecretBytes(input) {
   const identity = normalizeIdentityFields(input.identity);
   const salt = deriveDeterministicIdentitySalt(identity, suite);
   const password = buildIdentityPasswordBytes(input.rawPassphrase);
-  try {
-    return await deriveCandidateArgon2id(password, salt);
-  } finally {
-    wipeBytes(password);
-    wipeBytes(salt);
-  }
-}
-
-export async function deriveFileKekBytes(input) {
-  assertFileKdfSuiteSupported(input.kdfSuite ?? FILE_KDF_SUITE_ARGON2ID_CANDIDATE_1);
-  const salt = copyBytes(input.fileSalt, "fileSalt");
-  protocolAssert(salt.length === 16, "INVALID_FILE_SALT", "fileSalt must be 16 bytes");
-  const password = buildFilePasswordBytes(input.rawPassphrase);
   try {
     return await deriveCandidateArgon2id(password, salt);
   } finally {

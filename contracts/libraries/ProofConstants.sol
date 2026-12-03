@@ -51,7 +51,7 @@ library ProofConstants {
   // constants; fixed-array declarations preserve each generated verifier's ABI.
   // ---------------------------------------------------------------------------
 
-  uint256 internal constant PERSON_RELATION_PUBLIC_SIGNALS_LEN = 5;
+  uint256 internal constant PERSON_RELATION_PUBLIC_SIGNALS_LEN = 4;
   uint256 internal constant DISCLOSURE_BINDING_PUBLIC_SIGNALS_LEN = 4;
 
   // BEGIN GENERATED SHIELDED SIGNAL LENGTHS

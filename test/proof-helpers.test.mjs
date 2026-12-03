@@ -8,7 +8,6 @@ const {
   buildPersonRelationInput,
   computeAtomicSuiteCommitment,
   computePersonHashFromInput,
-  splitContentDigest,
 } = personRelationProof;
 const { assertDisclosureBindingPublicSignalsMatch, buildDisclosureBindingInput } =
   disclosureBindingProof;
@@ -41,7 +40,6 @@ const mother = {
   birthDay: 6,
   gender: 2,
 };
-const contentDigest = `0x${"0123456789abcdef".repeat(4)}`;
 
 describe("fresh-v1 proof helpers", function () {
   it("trims name boundaries while keeping the atomic identity suite explicit", function () {
@@ -94,14 +92,12 @@ describe("fresh-v1 proof helpers", function () {
     expect(withBom.personHash).not.to.equal(withSpace.personHash);
   });
 
-  it("builds mixed-suite relation input, packed signal, digest limbs, and version commitment", function () {
+  it("builds mixed-suite relation input, and the packed signal", function () {
     const built = buildPersonRelationInput(child, father, mother, submitter, {
       selfSuiteId: 2,
       fatherSuiteId: 1,
       motherSuiteId: 1,
-      contentDigest,
     });
-    const { contentDigestLo, contentDigestHi } = splitContentDigest(contentDigest);
 
     expect(built).to.include({ circuitId: 1, proofEncodingId: 1 });
     expect(built.input).to.include({ hasFather: 1, hasMother: 1 });
@@ -109,11 +105,6 @@ describe("fresh-v1 proof helpers", function () {
     expect(built.input.fatherSuiteId).to.equal("1");
     expect(built.input.motherSuiteId).to.equal("1");
     expect(built.submitterAndSelfSuiteId).to.equal(BigInt(submitter) + (2n << 160n));
-    expect(built.contentDigestLo).to.equal(contentDigestLo);
-    expect(built.contentDigestHi).to.equal(contentDigestHi);
-    expect(built.versionCommitment).to.equal(
-      poseidon4([1004n, child.derivedSecretField, contentDigestLo, contentDigestHi]),
-    );
     expect(built.person.identitySuiteId).to.equal(2n);
     expect(built.father.identitySuiteId).to.equal(1n);
     expect(built.mother.identitySuiteId).to.equal(1n);
@@ -122,8 +113,6 @@ describe("fresh-v1 proof helpers", function () {
   it("canonicalizes every null-parent witness field and suite ID to zero", function () {
     const built = buildPersonRelationInput(child, null, null, submitter, {
       selfSuiteId: 1,
-      contentDigestLo: 7,
-      contentDigestHi: 8,
     });
     expect(built.father).to.equal(null);
     expect(built.mother).to.equal(null);
@@ -138,22 +127,18 @@ describe("fresh-v1 proof helpers", function () {
     const built = buildPersonRelationInput(child, father, null, submitter, {
       selfSuiteId: 2,
       fatherSuiteId: 1,
-      contentDigestLo: 7,
-      contentDigestHi: 8,
     });
     const expected = [
       built.person.identityCommitment,
       built.father.identityCommitment,
       0n,
       built.submitterAndSelfSuiteId,
-      built.versionCommitment,
     ];
     const names = [
       "identityCommitment",
       "fatherIdentityCommitment",
       "motherIdentityCommitment",
       "submitterAndSelfSuiteId",
-      "versionCommitment",
     ];
     expect(() => assertPersonRelationPublicSignalsMatch(built, expected)).not.to.throw();
     names.forEach((name, index) => {
@@ -165,31 +150,19 @@ describe("fresh-v1 proof helpers", function () {
     });
   });
 
-  it("rejects out-of-domain suite, digest, address, and identity inputs before proving", function () {
+  it("rejects out-of-domain suite, address, and identity inputs before proving", function () {
     expect(() =>
       buildPersonRelationInput(child, null, null, submitter, {
         selfSuiteId: 0,
-        contentDigestLo: 1,
-        contentDigestHi: 2,
       }),
     ).to.throw(/selfSuiteId must be a nonzero uint32/);
     expect(() =>
       buildPersonRelationInput(child, father, null, submitter, {
         fatherSuiteId: 0,
-        contentDigestLo: 1,
-        contentDigestHi: 2,
       }),
     ).to.throw(/fatherSuiteId must be a nonzero uint32/);
     expect(() =>
-      buildPersonRelationInput(child, null, null, submitter, {
-        contentDigestLo: 1n << 128n,
-        contentDigestHi: 2,
-      }),
-    ).to.throw(/contentDigestLo must be a uint128/);
-    expect(() =>
       buildPersonRelationInput(child, null, null, 1n << 160n, {
-        contentDigestLo: 1,
-        contentDigestHi: 2,
       }),
     ).to.throw(/submitter must be a uint160/);
     expect(() => computePersonHashFromInput({ ...child, gender: 256 })).to.throw(/gender/);

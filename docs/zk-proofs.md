@@ -11,11 +11,8 @@ DeepFamily has two frozen proof purposes:
 
 The purpose is fixed by the entrypoint; callers do not supply it. A caller supplies a `circuitId`
 inside `ProofEnvelope`, and the contract resolves exactly
-`verifierRegistry[purpose][circuitId]`. Routes are permanent once registered: the contract never
-marks one as active/current. An older registered person route can still prove a parentless
-version with the same identity commitment. For a version declaring a parent, the upgraded family
-also requires adapter purpose support. A deployment using the original adapter must register the
-updated person verifier under a fresh ID for these submissions. The identity hash stays the same.
+`verifierRegistry[purpose][circuitId]`. The contract keeps registered routes available. Deploy the
+relationship-version contract with the matching four-signal PersonRelation verifier.
 
 The current development manifest assigns circuit ID `1` independently to both purposes. The same
 numeric ID may be used under different purposes because the full key is `(purpose,circuitId)`.
@@ -26,16 +23,16 @@ The shielded inheritance pool uses a separate set of action circuits. Version-1 
 
 ### Canonical identity
 
-Full names and passphrases for person identities, metadata files, and independent asset-key
-credentials use the same **trim-only** preparation:
+Full names and passphrases for person identities and independent asset-key credentials use
+**trim-only** preparation:
 
 - require a string containing valid Unicode scalar values; isolated UTF-16 surrogates are rejected;
 - remove only leading and trailing characters in the explicitly frozen Unicode 17.0.0
   `White_Space` set;
 - preserve every remaining code point exactly, including internal whitespace, controls, case,
   fullwidth forms, combining sequences, and otherwise invisible characters;
-- require the prepared full name to be nonempty and at most 256 UTF-8 bytes; an empty prepared
-  identity/file passphrase is valid and still executes the complete Argon2id derivation.
+- require the prepared full name to be nonempty and at most 256 UTF-8 bytes. An empty prepared
+  identity passphrase is valid and still executes the complete Argon2id derivation.
   Independent asset-key credentials require a nonempty prepared passphrase.
 
 There is no NFC/NFKC normalization, compatibility folding, non-ASCII space mapping, whitespace
@@ -54,41 +51,17 @@ U+FEFF (BOM), U+200B (zero-width space), and U+180E are outside this set and rem
 input even at the edges. The implementation uses this explicit set rather than host `trim()`,
 regular-expression whitespace tables, or browser/Node ICU normalization.
 
-The release manifest records this same trim-only preparation for identity suites, file KDF suites,
-and `independentKeyCredentials`. Independent asset keys keep their separate KDF domains and field
+The release manifest records this same trim-only preparation for identity suites and
+`independentKeyCredentials`. Independent asset keys keep their separate KDF domains and field
 encoding, but use the shared name/passphrase preparation functions. See
 [independent keys and recovery](frontend.md#independent-keys-backup-and-recovery).
 
 `npm run test:protocol` verifies the generated Unicode normalization and PRECIS utility tables
 against hash-pinned official UCD sources and executes the protocol tests. Normalization utilities
-support passphrase strength analysis; these tables are not used to rewrite or restrict identity,
-file, or independent-key inputs. `npm test` includes these checks; the utility table checks require
+support passphrase strength analysis; these tables are not used to rewrite or restrict identity and independent-key inputs. `npm test` includes these checks; the utility table checks require
 access to the official downloads.
 Identity suite 1 derives its 16-byte deterministic salt from the suite ID, canonical name, and
-packed birth/gender field. The file KDF uses the same user-entered passphrase with a different
-password-input domain and a random 16-byte `fileSalt`.
-
-The candidate suite-1 byte rules are:
-
-```text
-canonicalFullName = trimUnicodeWhiteSpace(rawFullName)
-preparedPassphrase = trimUnicodeWhiteSpace(rawPassphrase)
-
-identityPassword = UTF8("DeepFamily:IdentityKDF:v1") || 0x00 || UTF8(preparedPassphrase)
-filePassword     = UTF8("DeepFamily:FileKDF:v1")     || 0x00 || UTF8(preparedPassphrase)
-
-identitySalt = first16(keccak256(solidityPacked(
-  "deepfamily:identity-kdf-salt:v1", // string
-  identitySuiteId,                    // uint32
-  canonicalFullName,                  // string
-  bytes32(packedBirthGenderField)     // left-zero-padded
-)))
-```
-
-Both current suite-1 paths use Argon2id version `0x13`, `65,536 KiB` memory, 3 iterations,
-parallelism 1, and a 32-byte output. These parameters remain a development candidate pending the
-required device matrix and attacker-cost study; a release must freeze them without silently
-reinterpreting suite ID 1.
+packed birth/gender field.
 
 ### Domains and derivations
 
@@ -97,7 +70,6 @@ DOMAIN_SUITE              = 1000
 DOMAIN_NAME_SECRET        = 1001
 DOMAIN_IDENTITY           = 1002
 DOMAIN_DISCLOSURE         = 1003
-DOMAIN_VERSION_COMMITMENT = 1004
 
 namePrehash = keccak256(
   UTF8("deepfamily:name-prehash:v1") || UTF8(canonicalFullName)
@@ -140,37 +112,13 @@ disclosureBinding = Poseidon4(
 The bit layout is non-overlapping: `birthYear[25..40]`, `birthMonth[17..24]`,
 `birthDay[9..16]`, `gender[1..8]`, and `isBirthBC[0]`.
 
-For a person-version metadata object, the canonical client also computes:
-
-```text
-contentDigest = keccak256(canonicalJsonBytes)
-contentDigestLo = low 128 bits of contentDigest
-contentDigestHi = high 128 bits of contentDigest
-
-versionCommitment = Poseidon4(
-  DOMAIN_VERSION_COMMITMENT,
-  derivedSecretField,
-  contentDigestLo,
-  contentDigestHi
-)
-```
-
-`contentDigest` is private and never appears in calldata, events, `PersonVersion`, `MetadataRef`,
-or the DFM1 envelope. The relation circuit proves that `versionCommitment` uses the exact same
-`derivedSecretField` as the self identity commitment. It does **not** prove that the private digest
-came from the plaintext encrypted in the envelope. The frontend therefore performs a complete
-encrypt/decrypt round trip before wallet submission and recomputes the commitment after every
-unlock. A valid witness holder can still deliberately create a self-consistent but semantically
-false record; the contract cannot prevent that without proving the plaintext/encryption relation.
-
 ## PersonRelation Circuit
 
 ### Statement
 
-The circuit proves one complete relation statement: the current person's identity commitment, the
-optional father and mother identity commitments, the submitter/self-suite binding, and a keyed
-version commitment. `circuitId` selects the verifier for this whole statement; it does not select a
-different verifier per parent and is not an identity-suite ID.
+The circuit proves the current person's identity commitment, the optional father and mother
+identity commitments, and the submitter/self-suite binding. `circuitId` selects the verifier for the
+whole statement.
 
 ### Private inputs
 
@@ -183,9 +131,9 @@ roleSuiteId
 ```
 
 The self role uses `selfSuiteId`; father and mother use `fatherSuiteId` and `motherSuiteId`.
-`contentDigestLo` and `contentDigestHi` are also private. Parent presence is controlled by private
-boolean `hasFather` / `hasMother`; all identity inputs and the suite ID of a null parent must be
-zero. A present parent's suite ID, derived secret and resulting identity commitment must be nonzero.
+Private booleans `hasFather` and `hasMother` indicate which parents were supplied. All identity
+inputs and the suite ID of an absent parent must be zero. A present parent's suite ID, derived
+secret and resulting identity commitment must be nonzero.
 Both parents can subsequently register using the same identity opening.
 The current person must supply a nonzero `derivedSecretField` to register.
 
@@ -194,7 +142,6 @@ The circuit constrains:
 - every role suite ID to 32 bits;
 - `selfSuiteId` to nonzero;
 - `submitter` to 160 bits;
-- `contentDigestLo` and `contentDigestHi` to 128 bits each;
 - identity birth/gender fields to their declared widths and month to at most 12;
 - `hasFather` and `hasMother` to boolean values.
 
@@ -208,7 +155,6 @@ The order is a frozen entrypoint ABI:
   fatherIdentityCommitment,
   motherIdentityCommitment,
   submitterAndSelfSuiteId,
-  versionCommitment
 ]
 ```
 
@@ -219,57 +165,17 @@ submitterAndSelfSuiteId = uint160(submitter) + uint32(selfSuiteId) * 2^160
 ```
 
 It is at most 192 bits and therefore has no BN254 field-reduction ambiguity. `DeepFamily` compares
-the low 160 bits to `msg.sender` and the next 32 bits to the nonzero big-endian self suite read from
-DFM1 common-prefix bytes `0x10..0x13`; bits above 191 must be zero because the contract compares the
-whole value with the constructed expected value. Father and mother suite IDs remain private and
-are not written to the child's envelope or to a person-level mapping.
+the low 160 bits to `msg.sender`, requires a nonzero suite in the next 32 bits and rejects higher bits. The lineage index saves the suite for the version.
 
 ### Contract flow
 
 ```solidity
-struct PersonProofPublicSignals {
-  uint256 identityCommitment;
-  uint256 fatherIdentityCommitment;
-  uint256 motherIdentityCommitment;
-  uint256 submitterAndSelfSuiteId;
-  uint256 versionCommitment;
-}
-
-function addPersonVersion(
-  ProofEnvelope calldata proof,
-  PersonProofPublicSignals calldata publicSignals,
-  uint256 fatherVersionIndex,
-  uint256 motherVersionIndex,
-  bytes calldata metadataEnvelope
-) external;
+addPersonVersion(proof, publicSignals, fatherVersionIndex, motherVersionIndex)
 ```
 
-Before proof verification, the contract requires the envelope to be at least 20 bytes, checks
-`DFM1`, checks a nonzero `formatVersion`, reads a nonzero big-endian self suite at the fixed offset,
-and compares it with the packed signal and caller. It intentionally does not parse format-1
-selectors, header length, salts, IVs, ciphertext, tags, gzip, or JSON.
-
-After proof verification, the contract wraps each nonzero identity commitment with Keccak to obtain
-the person/parent hashes, checks parent-version references, rejects a duplicate context-scoped
-`versionHash`, creates `PersonVersion`, and asks the single bound Archive to store the exact
-envelope in the same transaction.
-
-The duplicate key is:
-
-```text
-versionHash = keccak256(abi.encode(
-  keccak256("DeepFamily:VersionHash:v1"),
-  personHash,
-  fatherHash,
-  fatherVersionIndex,
-  motherHash,
-  motherVersionIndex,
-  versionCommitment
-))
-```
-
-Random file salt, DEK, and IV changes do not change a canonical client's `versionCommitment`.
-Changing any canonical metadata byte, including `tag` or `biography`, does.
+The contract validates parent references and rejects a duplicate
+`keccak256(abi.encode(VERSION_HASH_DOMAIN, personHash, fatherHash, fatherVersionIndex, motherHash, motherVersionIndex))`.
+It assigns a version and indexes the commitments and identity suite atomically.
 
 ## DisclosureBinding Circuit
 
@@ -300,17 +206,10 @@ ID and uses the same value in `identityCommitment` and `disclosureBinding`.
 ]
 ```
 
-The frontend and the command-line mint helper verify the archived bytes against the selected
-version's metadata reference, read `selfSuiteId` from the DFM1 common prefix, and check that
-they support that suite.
-The Mint contract consumes the proof's public
-`suiteCommitment`, recomputes the disclosure binding from the canonical public full name and
-birth/gender calldata, requires `minter == msg.sender`, and derives the target `personHash` from the
-public identity commitment.
-
-Private encrypted `biography` is not a mint public signal and is not automatically copied into the
-NFT. The mint biography record, token URI, and appended DFS1 story records are separate
-intentionally public NFT data.
+The frontend and CLI read the registered suite from
+`DeepFamilyLineageIndex.versionParents(personHash, versionIndex)`. The mint contract verifies the
+disclosure binding, proof minter and identity commitment. The NFT biography, token URI and appended
+Story records are public.
 
 ## Shielded inheritance circuits
 
@@ -349,7 +248,7 @@ The following historical experiment predates the switch back to the fixed librar
 
 The FFT domains were unchanged. These small historical samples showed reduced constraints and key sizes, but did not establish a consistent proving-time or memory improvement. A later isolated comparison, holding all other current circuitry constant, likewise did not detect a stable browser proving-time difference between the library and project-owned Merkle implementations. CLI process measurements do not establish browser or mobile performance. The library choice is based on reviewability and maintenance responsibility; the unconditional project bounds and full protocol regressions remain necessary.
 
-Public and private funding share `shield → donor VALUE → fund → child BUDGET → claim → child VALUE`. Initial/continuation `fundMode` is separate from budget kind and key mode. Both modes use the same `shielded_fund` circuit, proving key and verifier, with 26 public signals. The circuit retains both 64-level qualification paths and both 32-level note paths. The UI labels Public budget, Private (identity credentials) and Private (independent key) correspond to `(budgetKind, keyMode)` values `(1,0)`, `(0,0)` and `(0,1)`, respectively; the recovered summary's `bindingKind` matches `budgetKind`. The wallet checks the registered child’s proof-bound identity suite before offering public funding. Both `keyMode = 0` entries are claimable by anyone who can rebuild the child’s identity secret; the wallet refuses them when the empty public-tree passphrase reproduces the child’s person hash from a version's metadata envelope. The circuits cannot enforce this because they do not evaluate the identity KDF. Public initial funding needs only the child's `personHash`, publishes ten canonical recovery fields and implicitly fixes the identity-derived owner. Private initial funding and refills verify matching Fund credentials and on-chain receive presentations and publishes ten zeros. Each funding proves donor ownership, conservation and the child’s current trusted endorsement under the policy’s parent version through `ShieldedDirectChildCurrent`, the template both Claim depths also use; it does not prove that the donor is that parent, so anyone may fund. Initial funding also proves a unique enrollment for the identity and policy. A continuation preserves binding, mode, private owner, P/E, period and start; cross-structure or mode conversion is rejected. Fund also requires `eligibleFrom + (templateRemainingPeriods + budgetPeriods) * periodDays * 86400 <= 2^64 - 1`. The bound is exact for initial funding. A refill counts the selected template and the new periods. Claimed periods and other refills also use indices, so the total enrollment can still exceed the uint64 time domain.
+Public and private funding share `shield → donor VALUE → fund → child BUDGET → claim → child VALUE`. Initial/continuation `fundMode` is separate from budget kind and key mode. Both modes use the same `shielded_fund` circuit, proving key and verifier, with 26 public signals. The circuit retains both 64-level qualification paths and both 32-level note paths. The UI labels Public budget, Private (identity credentials) and Private (independent key) correspond to `(budgetKind, keyMode)` values `(1,0)`, `(0,0)` and `(0,1)`, respectively; the recovered summary's `bindingKind` matches `budgetKind`. The wallet checks the registered child’s proof-bound identity suite before offering public funding. Both `keyMode = 0` entries are claimable by anyone who can rebuild the child’s identity secret. Neither the circuits, which do not evaluate the identity KDF, nor the wallet check the child’s passphrase before funding; only Fund credentials require a nonempty passphrase. Public initial funding needs only the child's `personHash`, publishes ten canonical recovery fields and implicitly fixes the identity-derived owner. Private initial funding and refills verify matching Fund credentials and on-chain receive presentations and publishes ten zeros. Each funding proves donor ownership, conservation and the child’s current trusted endorsement under the policy’s parent version through `ShieldedDirectChildCurrent`, the template both Claim depths also use; it does not prove that the donor is that parent, so anyone may fund. Initial funding also proves a unique enrollment for the identity and policy. A continuation preserves binding, mode, private owner, P/E, period and start; cross-structure or mode conversion is rejected. Fund also requires `eligibleFrom + (templateRemainingPeriods + budgetPeriods) * periodDays * 86400 <= 2^64 - 1`. The bound is exact for initial funding. A refill counts the selected template and the new periods. Claimed periods and other refills also use indices, so the total enrollment can still exceed the uint64 time domain.
 
 The two private entries use the same owner-bound BUDGET format and HPKE encryption. They differ in key derivation and authorization: identity credentials reconstruct mode-0 keys, while mode 1 uses separate Spend/View branches derived from the independent key root and requires their owner secret alongside the identity proof. The independent-key entry keeps the same identity and lineage requirements for claims.
 
@@ -459,22 +358,23 @@ ciphertext are additional.
 
 The final shielded artifacts use the same logical `/zk/shielded/` paths in every environment and are installed in
 `frontend/public/zk/shielded/` by `zk:setup` with the manifest recording their ceremony evidence. The
-verification-key metadata and the adjacent Brotli copies (`<file>.br`) are committed; the raw WASM/zkey
-files are not. They are pinned by the manifests' `wasmSha256` and `zkeySha256` of the original bytes.
-Every copy fits Cloudflare Pages' 25 MiB asset limit, so a remote build serves each committed copy that
-decodes to its pin from its own `/zk` with `Content-Encoding: br` declared in `_headers`. R2 hosts
-every file at `<VITE_ZK_ASSET_BASE_URL>/<sha256>/<file name>.br`, with `Content-Encoding: br`, the
-original content type and immutable caching, for files without a valid copy and for same-origin
-copies that arrive still encoded or stale. The `.br` suffix gives compressed objects separate URLs
-from previously published uncompressed objects.
+verification-key metadata is committed; the raw WASM/zkey files and their Brotli copies
+(`<file>.br`) are not. They are pinned by the manifests' `wasmSha256` and `zkeySha256` of the original bytes.
+R2 hosts every file at `<VITE_ZK_ASSET_BASE_URL>/<sha256>/<file name>.br`, with `Content-Encoding: br`, the
+original content type and immutable caching. A build from a fresh checkout, such as Cloudflare Pages,
+loads every proving file from there. A build that finds a local copy decoding to its pin (for example
+after `zk:assets:compress`) serves it from its own `/zk` with `Content-Encoding: br` declared in
+`_headers`, since every copy fits the Pages 25 MiB asset limit; copies that arrive still encoded or
+stale fall back to R2. The `.br` suffix gives compressed objects separate URLs from previously
+published uncompressed objects.
 
 `npm run zk:assets:compress` validates the pinned files and writes the adjacent `.br` copies at
-Brotli quality 5; commit them after any setup that changes a key. `npm run zk:assets:publish`
-compresses the same way, reports sizes and uploads the new objects.
+Brotli quality 5. `npm run zk:assets:publish` compresses the same way, reports sizes and uploads the
+new objects; run it after any setup that changes a key.
 Browser and Node fetch decompress the HTTP response automatically;
 the loader checks the decoded bytes against the original manifest digest. `zk:assets:fetch`
-installs the decoded files in a checkout from the committed copies and downloads only the files they
-do not cover. The Vite dev server serves the original local files.
+installs the decoded files in a checkout, decoding any valid local copies first and downloading the
+rest from R2. The Vite dev server serves the original local files.
 Compression changes transfer size, while proving-key contents, prover memory, constraints and
 submitted proofs remain unchanged. Business metadata keeps its existing gzip format.
 
@@ -547,7 +447,7 @@ runtime benchmarks and deployment acceptance evidence. Development keys cannot b
 production release.
 
 The checked-in keys and current protocol release manifest are development-only. The manifest marks
-identity/file KDF suite 1 as `candidate-awaiting-device-benchmark`, trusted setup as requiring a
+identity suite 1 as `candidate-awaiting-device-benchmark`, trusted setup as requiring a
 fresh v1 ceremony, and deployments as absent. Do not describe the protocol as production-frozen
 until device benchmarks, attacker-cost analysis, a fresh reviewed setup, artifact hashes, golden
 vectors, and deployment/runtime evidence have all been recorded and the release gates pass.
@@ -572,50 +472,18 @@ installation, and optional multi-party setup details.
 
 ## Versioning Rules
 
-- Identity and file KDF suite IDs are append-only. A published ID's normalization, domains, salt
+- Identity suite IDs are append-only. A published ID's normalization, domains, salt
   derivation, Argon2 parameters, and field encoding must never be reinterpreted.
 - A new identity suite normally creates a new `personHash`; relation proofs can mix self and parent
   suites because each role has its own private suite ID.
 - If a new suite keeps the same circuit mathematics, it can use an existing compatible route. If
   packing or circuit mathematics changes, register a new `circuitId`; do not disable the old one.
-- File-KDF parameter upgrades may append a selector within a compatible envelope format. A new
-  cipher, KDF algorithm, or incompatible envelope layout needs a new nonzero `formatVersion` while
-  preserving the 20-byte common prefix if it is to use the same DeepFamily entrypoint.
 - A public-signal ABI change on a published deployment requires a new purpose/entrypoint and
   protocol generation. Unpublished development deployments follow the complete-replacement rule
   described above.
 
 ## Security Properties and Limits
 
-- Private identity witnesses, parent suite IDs, and plaintext digest limbs remain off-chain.
-- Submitter/minter binding prevents an observer from replaying a proof as a different caller.
-- Per-role suite commitments prevent a mixed-suite parent from being interpreted using the child's
-  suite.
-- `versionCommitment` is a deterministic keyed commitment for duplicate detection and post-decrypt
-  consistency; it is not encryption and does not hide equality after the passphrase is known.
-- The contract validates the DFM1 common prefix and self-suite byte binding, not format-1
-  cryptography or plaintext. Unknown or malicious envelopes can be archived and must fail closed in
-  clients.
-- Format-1 AES-GCM AAD binds chain ID, DeepFamily proxy, person and parent references,
-  `versionCommitment`, self identity suite, and the format selectors. This is a client-verifiable
-  context binding, not a contract-level global replay prohibition.
-- A stronger new KDF does not retroactively protect an old weak envelope that used the same
-  passphrase; an attacker can use the cheapest available oracle.
-- Every circuit, public-signal spec, verifier, adapter, artifact descriptor, release manifest, and
-  documentation update must land together. A mismatch normally manifests as proof rejection,
-  incorrect parent linkage, or failed mint disclosure binding.
-
-Circuit entrypoint and browser artifact basenames use `snake_case`. Claim variants
-explicitly include their qualification-path capacity: `shielded_claim_32` and
-`shielded_claim_64`, with `ShieldedClaim32Verifier` and `ShieldedClaim64Verifier`
-as their Solidity names. Single-input VALUE entrypoints keep their unsuffixed names;
-four-input variants use `_4`. Fund uses one unsuffixed entrypoint for both modes.
-Shared templates are not circuit entrypoints or separate proving-key sets.
-
-The Claim32 variant (`shielded_claim_32`) shares the fourteen public signals and
-single-note, three-period rules of Claim64 (`shielded_claim_64`). Both compact endorsement and trusted paths must fit
-32 levels. Browser proving selects Claim32 for those paths and downloads only that
-variant; otherwise it uses the existing 64-level Claim circuit. The adapter tries the
-Claim32 verifier before the standard Claim verifier, using the same purpose 4 and
-256-byte proof encoding. A 64-level proof therefore incurs an extra verifier attempt.
-Both versions use the existing lineage index and checkpoint; no second tree is maintained.
+- A registered person hash supports offline comparison against guessed identity fields and passphrases.
+- The relation proof authenticates the identity commitments and their submitter. Relationships and version references are public.
+- Private funding requires a matching Fund credential, and the pool verifies its receive authorization before accepting funding. A public identity budget needs no recipient interaction, so anyone who can rebuild the heir's identity secret can claim it.

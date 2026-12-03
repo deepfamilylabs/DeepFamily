@@ -1,7 +1,4 @@
 import "../hardhat-test-setup.mjs";
-import assert from "node:assert/strict";
-import fs from "node:fs";
-import { fileURLToPath } from "node:url";
 import { expect } from "chai";
 import hre from "hardhat";
 import { deployIntegratedFixture } from "./fixtures/integrated.mjs";
@@ -13,32 +10,8 @@ import {
   makeTestPerson,
   setupStubVerifiers,
 } from "./helpers/testHelper.mjs";
-import {
-  ZERO_BYTES32,
-  asUint8Array,
-  computePersonVersionContentCommitment,
-  decryptPersonVersionEnvelope,
-  encryptPersonVersionEnvelope,
-  parseCanonicalPersonVersion,
-  parseFormat1Envelope,
-  wipePreparedPersonVersionContent,
-} from "../packages/protocol-core/index.js";
-
 const PERSON_RELATION = 0;
 const SECOND_PERSON_CIRCUIT_ID = STUB_CIRCUIT_ID + 1;
-const vectorPath = fileURLToPath(
-  new URL("../protocol-vectors/onchain-biography-v1.json", import.meta.url),
-);
-const protocolVector = JSON.parse(fs.readFileSync(vectorPath, "utf8"));
-const protocolVectorMetadata = parseCanonicalPersonVersion(
-  asUint8Array(protocolVector.metadata.canonicalJsonHex),
-);
-
-function sequentialProtocolRandom(start = 0) {
-  let next = start;
-  return (length) => Uint8Array.from({ length }, () => next++ & 0xff);
-}
-
 function parameterSnapshot(parameter) {
   const snapshot = {
     name: parameter.name,
@@ -104,28 +77,6 @@ async function deployStubAdapter() {
   );
   await adapter.waitForDeployment();
   return adapter;
-}
-
-async function encryptedVectorForCurrentDeployment(deepFamily, versionCommitment) {
-  const network = await hre.ethers.provider.getNetwork();
-  const context = {
-    chainId: network.chainId,
-    deepFamilyProxy: await deepFamily.getAddress(),
-    personHash: protocolVectorMetadata.person.personHash,
-    fatherHash: ZERO_BYTES32,
-    fatherVersionIndex: 0n,
-    motherHash: ZERO_BYTES32,
-    motherVersionIndex: 0n,
-    versionCommitment,
-  };
-  const encrypted = await encryptPersonVersionEnvelope({
-    metadata: protocolVectorMetadata,
-    rawPassphrase: protocolVector.identity.rawPassphrase,
-    identitySuiteId: 1,
-    context,
-    randomBytes: sequentialProtocolRandom(),
-  });
-  return { context, encrypted };
 }
 
 describe("fresh-v1 contract edge regressions", function () {
@@ -258,109 +209,6 @@ describe("fresh-v1 contract edge regressions", function () {
     });
   });
 
-  describe("opaque Archive acceptance versus production decoding", () => {
-    it("archives a structurally valid envelope with invalid GCM authentication that clients reject", async () => {
-      const { deepFamily, archive } = await hre.networkHelpers.loadFixture(deployIntegratedFixture);
-      const [signer] = await hre.ethers.getSigners();
-      await setupStubVerifiers(hre.ethers, deepFamily);
-      const prepared = computePersonVersionContentCommitment({
-        metadata: protocolVectorMetadata,
-        derivedSecretField: BigInt(protocolVector.identity.derivedSecretField),
-      });
-
-      try {
-        const { context, encrypted } = await encryptedVectorForCurrentDeployment(
-          deepFamily,
-          prepared.versionCommitment,
-        );
-        const corruptedEnvelope = encrypted.envelope.slice();
-        corruptedEnvelope[corruptedEnvelope.length - 1] ^= 0x01;
-        expect(() => parseFormat1Envelope(corruptedEnvelope)).not.to.throw();
-
-        const signerAddress = await signer.getAddress();
-        const identityCommitment = BigInt(protocolVector.identity.identityCommitment);
-        const publicSignals = makeAddPersonPublicSignals(identityCommitment, signerAddress, {
-          selfSuiteId: 1,
-          versionCommitment: prepared.versionCommitment,
-        });
-        await (
-          await deepFamily
-            .connect(signer)
-            .addPersonVersion(
-              makeStubProof(),
-              publicSignals,
-              0,
-              0,
-              hre.ethers.hexlify(corruptedEnvelope),
-            )
-        ).wait();
-
-        const metadata = await archive.metadataRef(context.personHash, 1);
-        const runtimeCode = await hre.ethers.provider.getCode(metadata.pointer);
-        expect(metadata.payloadHash).to.equal(hre.ethers.keccak256(corruptedEnvelope));
-        await assert.rejects(
-          decryptPersonVersionEnvelope({
-            envelope: hre.ethers.getBytes(runtimeCode).slice(1),
-            rawPassphrase: protocolVector.identity.rawPassphrase,
-            context,
-          }),
-          (error) => error?.code === "AES_GCM_AUTHENTICATION_FAILED",
-        );
-      } finally {
-        wipePreparedPersonVersionContent(prepared);
-      }
-    });
-
-    it("archives an authenticated envelope whose false chain commitment clients reject", async () => {
-      const { deepFamily, archive } = await hre.networkHelpers.loadFixture(deployIntegratedFixture);
-      const [signer] = await hre.ethers.getSigners();
-      await setupStubVerifiers(hre.ethers, deepFamily);
-      const prepared = computePersonVersionContentCommitment({
-        metadata: protocolVectorMetadata,
-        derivedSecretField: BigInt(protocolVector.identity.derivedSecretField),
-      });
-      const falseVersionCommitment = prepared.versionCommitment + 1n;
-
-      try {
-        const { context, encrypted } = await encryptedVectorForCurrentDeployment(
-          deepFamily,
-          falseVersionCommitment,
-        );
-        const signerAddress = await signer.getAddress();
-        const identityCommitment = BigInt(protocolVector.identity.identityCommitment);
-        const publicSignals = makeAddPersonPublicSignals(identityCommitment, signerAddress, {
-          selfSuiteId: 1,
-          versionCommitment: falseVersionCommitment,
-        });
-        await (
-          await deepFamily
-            .connect(signer)
-            .addPersonVersion(
-              makeStubProof(),
-              publicSignals,
-              0,
-              0,
-              hre.ethers.hexlify(encrypted.envelope),
-            )
-        ).wait();
-
-        const metadata = await archive.metadataRef(context.personHash, 1);
-        const runtimeCode = await hre.ethers.provider.getCode(metadata.pointer);
-        expect(metadata.payloadHash).to.equal(encrypted.payloadHash);
-        await assert.rejects(
-          decryptPersonVersionEnvelope({
-            envelope: hre.ethers.getBytes(runtimeCode).slice(1),
-            rawPassphrase: protocolVector.identity.rawPassphrase,
-            context,
-          }),
-          (error) => error?.code === "VERSION_COMMITMENT_MISMATCH",
-        );
-      } finally {
-        wipePreparedPersonVersionContent(prepared);
-      }
-    });
-  });
-
   describe("fresh-v1 ABI snapshots", () => {
     it("freezes AddVersion structs, PersonVersion storage getter and emitted event", async () => {
       const { abi } = await hre.artifacts.readArtifact("DeepFamily");
@@ -376,11 +224,9 @@ describe("fresh-v1 contract edge regressions", function () {
           scalar("fatherIdentityCommitment", "uint256"),
           scalar("motherIdentityCommitment", "uint256"),
           scalar("submitterAndSelfSuiteId", "uint256"),
-          scalar("versionCommitment", "uint256"),
         ]),
         scalar("fatherVersionIndex", "uint256"),
         scalar("motherVersionIndex", "uint256"),
-        scalar("metadataEnvelope", "bytes"),
       ]);
       expect(addPersonVersion.outputs).to.deep.equal([]);
       expect(addPersonVersion.stateMutability).to.equal("nonpayable");
@@ -397,7 +243,6 @@ describe("fresh-v1 contract edge regressions", function () {
         scalar("versionIndex", "uint256"),
         scalar("fatherVersionIndex", "uint256"),
         scalar("motherVersionIndex", "uint256"),
-        scalar("versionCommitment", "uint256"),
         scalar("addedBy", "address"),
         scalar("timestamp", "uint96"),
       ];
@@ -419,7 +264,6 @@ describe("fresh-v1 contract edge regressions", function () {
         eventField("fatherVersionIndex", "uint256", false),
         eventField("motherHash", "bytes32", false),
         eventField("motherVersionIndex", "uint256", false),
-        eventField("versionCommitment", "uint256", false),
       ]);
 
       expect(allParameterNames(abi)).not.to.include.members([
@@ -463,48 +307,8 @@ describe("fresh-v1 contract edge regressions", function () {
       ]);
     });
 
-    it("freezes BlobRef, MetadataStored and Reader aggregate return structs", async () => {
+    it("freezes the Archive binding and Reader aggregate return structs", async () => {
       const archiveArtifact = await hre.artifacts.readArtifact("DeepFamilyArchive");
-      const metadataRefFields = [
-        scalar("payloadHash", "bytes32"),
-        scalar("pointer", "address"),
-        scalar("payloadLength", "uint64"),
-        scalar("segmentCount", "uint32"),
-      ];
-      const metadataTuple = tuple(
-        "metadata",
-        "struct IDeepFamilyArchive.BlobRef",
-        metadataRefFields,
-      );
-
-      const store = abiEntry(archiveArtifact.abi, "function", "storeMetadata");
-      expect(store.inputs.map(parameterSnapshot)).to.deep.equal([
-        scalar("personHash", "bytes32"),
-        scalar("versionIndex", "uint256"),
-        scalar("envelope", "bytes"),
-      ]);
-      expect(store.outputs.map(parameterSnapshot)).to.deep.equal([
-        { ...metadataTuple, name: "blob" },
-      ]);
-      expect(store.stateMutability).to.equal("nonpayable");
-
-      const metadataRef = abiEntry(archiveArtifact.abi, "function", "metadataRef");
-      expect(metadataRef.inputs.map(parameterSnapshot)).to.deep.equal([
-        scalar("personHash", "bytes32"),
-        scalar("versionIndex", "uint256"),
-      ]);
-      expect(metadataRef.outputs.map(parameterSnapshot)).to.deep.equal([
-        { ...metadataTuple, name: "blob" },
-      ]);
-      expect(metadataRef.stateMutability).to.equal("view");
-
-      const stored = abiEntry(archiveArtifact.abi, "event", "MetadataStored");
-      expect(stored.inputs.map(parameterSnapshot)).to.deep.equal([
-        eventField("personHash", "bytes32", true),
-        eventField("versionIndex", "uint256", true),
-        { ...metadataTuple, name: "blob", indexed: false },
-      ]);
-
       const deepFamilyGetter = abiEntry(archiveArtifact.abi, "function", "DEEP_FAMILY");
       expect(deepFamilyGetter.inputs).to.deep.equal([]);
       expect(deepFamilyGetter.outputs.map(parameterSnapshot)).to.deep.equal([
@@ -526,11 +330,9 @@ describe("fresh-v1 contract edge regressions", function () {
           scalar("versionIndex", "uint256"),
           scalar("fatherVersionIndex", "uint256"),
           scalar("motherVersionIndex", "uint256"),
-          scalar("versionCommitment", "uint256"),
           scalar("addedBy", "address"),
           scalar("timestamp", "uint96"),
         ]),
-        metadataTuple,
         scalar("endorsementCount", "uint256"),
         scalar("tokenId", "uint256"),
       ]);

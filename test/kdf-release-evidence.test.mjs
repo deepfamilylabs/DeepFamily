@@ -24,17 +24,14 @@ const ROOT = path.resolve(import.meta.dirname, "..");
 const TEMPLATE_SCRIPT = path.join(ROOT, "scripts/kdf-release-evidence-template.mjs");
 
 const manifestFixture = () => ({
-  protocol: "deepfamily/onchain-biography-unified-passphrase-v1",
-  protocolGeneration: "df-onchain-biography-v1",
+  protocol: "deepfamily/relationship-versions-v1",
+  protocolGeneration: "df-relationship-versions-v1",
   identitySuites: { 1: { kdf: structuredClone(KDF_BASELINE_CANDIDATE) } },
-  fileKdfSuites: { 1: { kdf: structuredClone(KDF_BASELINE_CANDIDATE) } },
   releaseEvidence: {
     kdfDeviceMatrix: {
       latencyBudgets: {
         identitySingleDerivationP95Milliseconds: null,
-        fileSingleDerivationP95Milliseconds: null,
         completeAddVersionP95Milliseconds: null,
-        serialUnlock: { versionCount: null, p95Milliseconds: null },
       },
       stressRequirements: {
         minimumDurationSeconds: KDF_MINIMUM_STRESS_DURATION_SECONDS,
@@ -50,9 +47,7 @@ const productionBindingFixture = () => {
   const selectedCandidateId = "argon2id-m65536-t3-p1-baseline";
   const latencyBudgets = {
     identitySingleDerivationP95Milliseconds: 300,
-    fileSingleDerivationP95Milliseconds: 300,
     completeAddVersionP95Milliseconds: 2_000,
-    serialUnlock: { versionCount: 3, p95Milliseconds: 2_000 },
   };
   const stressRequirements = {
     minimumDurationSeconds: KDF_MINIMUM_STRESS_DURATION_SECONDS,
@@ -124,7 +119,7 @@ describe("KDF schema-v1 incomplete evidence templates", function () {
       selectedCandidateId: null,
       selectedKdf: null,
     });
-    expect(template.profiles.map(({ purpose }) => purpose)).to.deep.equal(["identity", "file"]);
+    expect(template.profiles.map(({ purpose }) => purpose)).to.deep.equal(["identity"]);
     expect(template.profiles.every(({ implementations }) => implementations.length === 0)).to.equal(
       true,
     );
@@ -146,7 +141,6 @@ describe("KDF schema-v1 incomplete evidence templates", function () {
         manifest,
         manifestBinding: deviceBinding,
         identitySuite: manifest.identitySuites["1"],
-        fileSuite: manifest.fileKdfSuites["1"],
       }),
     ).to.throw(/selectedCandidateId is missing/u);
   });
@@ -162,7 +156,6 @@ describe("KDF schema-v1 incomplete evidence templates", function () {
         manifest,
         manifestBinding: attackerBinding,
         identitySuite: manifest.identitySuites["1"],
-        fileSuite: manifest.fileKdfSuites["1"],
         selectedCandidate: {
           selectedCandidateId,
           selectedKdf: structuredClone(KDF_BASELINE_CANDIDATE),
@@ -249,8 +242,7 @@ describe("KDF schema-v1 incomplete evidence templates", function () {
     for (const phrase of [
       "status: incomplete",
       "1800",
-      "4 identity KDF",
-      "2 file KDF",
+      "3 identity KDF",
       "security bits",
       "password-cracking years",
     ]) {

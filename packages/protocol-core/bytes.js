@@ -179,3 +179,14 @@ export function writeUint32BE(bytes, offset, value) {
 export function wipeBytes(value) {
   if (value instanceof Uint8Array) value.fill(0);
 }
+
+export function normalizeBytes32(value, label = "bytes32") {
+  try {
+    const bytes = getBytes(value);
+    protocolAssert(bytes.length === 32, "INVALID_BYTES32", `${label} must be 32 bytes`);
+    return hexlify(bytes);
+  } catch (error) {
+    if (error instanceof ProtocolError) throw error;
+    throw new ProtocolError("INVALID_BYTES32", `${label} must be 32-byte hex`, { cause: error });
+  }
+}

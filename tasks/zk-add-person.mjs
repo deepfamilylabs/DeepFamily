@@ -11,11 +11,10 @@ import {
 
 // Usage:
 // npx hardhat add-person-version --proof ./proof.json --public ./public.json \
-//   --father-version 0 --mother-version 0 \
-//   --metadata-envelope ./metadata.dfm1
+//   --father-version 0 --mother-version 0
 // Notes:
 // - publicSignals order: [identityCommitment, fatherIdentityCommitment,
-//   motherIdentityCommitment, submitterAndSelfSuiteId, versionCommitment]
+//   motherIdentityCommitment, submitterAndSelfSuiteId]
 // - The packed signal's low 160 bits must equal msg.sender.
 // - Ensure your DeepFamily deployment is configured with a valid verifier address.
 
@@ -89,7 +88,6 @@ const action = async (args, hre) => {
 
   const proofJson = loadJson(args.proof);
   const pubJson = loadJson(args.public);
-  const metadataEnvelope = fs.readFileSync(path.resolve(process.cwd(), args.metadataEnvelope));
 
   const rawProof = extractProofShape(proofJson);
   const publicSignals = normalizePublicSignals(pubJson, sender);
@@ -120,7 +118,6 @@ const action = async (args, hre) => {
       personProofPublicSignals,
       Number(args.fatherVersion),
       Number(args.motherVersion),
-      metadataEnvelope,
     ),
     onSubmitted: (hash) => console.log("Tx:", hash),
     label: "zk-add-person-version",
@@ -172,12 +169,6 @@ export default task("add-person-version", "Submit Groth16 proof to addPersonVers
     description: "PersonRelation circuit ID (default 1)",
     type: ArgumentType.STRING,
     defaultValue: "1",
-  })
-  .addOption({
-    name: "metadataEnvelope",
-    description: "Path to the complete encrypted metadata envelope",
-    type: ArgumentType.FILE_WITHOUT_DEFAULT,
-    defaultValue: undefined,
   })
   .setAction(() => Promise.resolve({ default: action }))
   .build();

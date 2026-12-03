@@ -463,7 +463,6 @@ describe("DeepFamily lineage index", function () {
     expect(await deepFamily.lineageIndex()).to.equal(await lineageIndex.getAddress());
     expect(await lineageIndex.DEEP_FAMILY()).to.equal(await deepFamily.getAddress());
     expect(await lineageIndex.indexKind()).to.equal(hre.ethers.id("deepfamily.lineage-index.v1"));
-    expect(await lineageIndex.apiVersion()).to.equal(2n);
 
     await expect(
       deepFamily.connect(owner).setLineageIndex(await lineageIndex.getAddress()),

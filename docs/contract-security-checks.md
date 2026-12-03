@@ -68,7 +68,7 @@ in the report. Any reviewed High/Medium exception must identify one exact findin
 its code-specific rationale in `security/slither-baseline.json`. Reviews are bound to SHA-256
 snapshots of their related source files; changed sources and obsolete exceptions fail the check.
 
-The reviewed baseline contains 72 High/Medium findings.
+The reviewed baseline contains 71 High/Medium findings.
 
 | Detector | Count | Review basis |
 | --- | ---: | --- |
@@ -77,7 +77,7 @@ The reviewed baseline contains 72 High/Medium findings.
 | `uninitialized-local` | 16 | Default-zero values are intentional, or arrays/locals are assigned before use. |
 | `divide-before-multiply` | 4 | Calendar conversion requires integer quotients and remainder subtraction. |
 | `incorrect-equality` | 2 | Dictionary absence and unchanged-root rejection require exact equality. |
-| `unused-return` | 3 | Calls intentionally check existence or perform storage side effects; the reader's tuple results are assigned. |
+| `unused-return` | 2 | Calls intentionally check existence or perform storage side effects; the reader's tuple results are assigned. |
 | `write-after-write` | 1 | Calendar conversion deliberately reuses a local intermediate after deriving the day. |
 
 Each exception remains attached to its exact finding and related sources in the baseline;

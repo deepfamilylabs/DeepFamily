@@ -29,8 +29,6 @@ const baseInput = {
   hasFather: 1,
   hasMother: 1,
   submitter: "103929005307130220006098923584552504982110632080",
-  contentDigestLo: "7",
-  contentDigestHi: "8",
 };
 
 const MAX_UINT32 = (1n << 32n) - 1n;
@@ -94,11 +92,10 @@ async function testParentExistence() {
     if (result.publicSignals[3] !== both.publicSignals[3]) {
       throw new Error("Packed submitter/self suite changed with parent presence");
     }
-    if (result.publicSignals[4] !== both.publicSignals[4]) {
-      throw new Error("Version commitment changed with parent presence");
-    }
   }
-  console.log("PASS: canonical null parents produce zero outputs without changing self/version");
+  console.log(
+    "PASS: canonical null parents produce zero outputs without changing self or submitter/suite",
+  );
 
   await expectRejected("hasFather is boolean", { ...baseInput, hasFather: 2 });
   await expectRejected("hasMother is boolean", { ...baseInput, hasMother: 2 });

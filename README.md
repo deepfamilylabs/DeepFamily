@@ -23,13 +23,13 @@ DeepFamily creates the decentralized family tree infrastructure, using zero-know
 
 > This is an open-source protocol/tooling suite—feel free to deploy and operate it yourself.
 
-> **Release status:** the on-chain biography v1 implementation is still development-only. Identity
-> and file KDF suite 1 await the required device/attacker-cost studies, and production requires a
+> **Release status:** the relationship-version implementation is development-only. Identity
+> suite 1 awaits the required device/attacker-cost studies, and production requires a
 > fresh reviewed ZK ceremony plus finalized artifact, vector, deployment, and runtime evidence.
 
 ### Core Principles
 
-- **Zero-Knowledge Privacy**: Private family tree construction with selective disclosure through NFT minting
+- **Zero-Knowledge Privacy**: Public family relationships with selective disclosure through NFT minting
 - **Globally Accessible**: Borderless family connections accessible from anywhere in the world
 - **Immutable Heritage**: Permanent on-chain storage preserves data across generations
 - **Contribution Incentives**: Protocol mechanisms encourage complete, connected family data
@@ -41,26 +41,22 @@ DeepFamily creates the decentralized family tree infrastructure, using zero-know
 
 - Build a global family tree graph through parent-child hash connections
 - Zero-knowledge proofs bind private identity witnesses to person/parent commitments
-- Each version stores an immutable encrypted DFM1 metadata envelope on-chain; person, parent,
-  `tag`, and private `biography` plaintext stay off-chain
-- Multiple versions per person allow different contributors to record the same individual
-- One user-entered passphrase drives domain-separated identity and file KDFs; matching identity
-  fields, suite, and passphrase reproduce the same person hash
-- Full names and identity/file/independent-key passphrases remove only leading and trailing Unicode White_Space;
-  all interior characters, case, fullwidth forms, and combining sequences remain exact
+- A version stores a person hash, both parent hashes and their selected version indices.
+- Each relationship tuple can be registered once. A change to either parent reference creates a new version.
+- Matching identity fields, suite and passphrase reproduce the same person hash. Argon2id and proof generation run locally.
+- Full names and passphrases trim leading and trailing Unicode White_Space and preserve interior characters.
 
 ### Endorsement, Incentives & Public Records
 
 - Community endorsement validates data quality across versions
 - Endorsed versions can be minted as permanent public NFT records
-- Private encrypted biography and public NFT story data are independent; public story records can be
-  permanently sealed
+- Public NFT biographies and Story records can be permanently sealed.
 - Personal details remain private until an endorsed contributor mints an NFT
 
 ### Family Inheritance
 
 - A public `shield` deposit places the selected ERC-20 or native asset in its canonical pool. A unified `fund` action initializes a private rule while funding an eligible direct child, or adds another budget under an existing enrollment. Rules are recovered from encrypted donor memos; they have no standalone asset note.
-- Funding offers **Public budget**, **Private (identity credentials)**, and **Private (independent key)**. Each spends donor VALUE and creates child BUDGET notes. Public budget needs only the child's registered person hash and publishes the recipient and budget terms. Private modes need a verified receive code of the matching type. Private (independent key) binds a separate funds owner; identity credentials alone cannot derive that independent key root.
+- Funding requires the recipient’s verified independent-key budget credential and creates an encrypted BUDGET note.
 - A child proves current lineage eligibility and claims 1–3 matured periods from one budget note into a private VALUE note. Each budget fixes its period duration in days at initial funding. Claims preserve the remaining budget terms; private transfers and a public exit are separate transactions. Insufficient budgets do not consume a period.
 - Independent keys default to a random 32-byte root, with wallet-signature derivation as an explicit alternative. The same root is backed up as 24 English recovery words or a Shielded Key. **Unlock independent key** accepts words or a Shielded Key. For signature-derived keys, the original signing wallet produces a recovery candidate that must be confirmed against matching pool history. Both creation methods require saving words or a Key and re-importing that backup after clearing the in-memory independent key. Identity credentials recreate their derived funds without a separate key backup; independent-key budget claims also require the original identity credentials and current eligibility. See [independent keys and recovery](docs/shielded-independent-key-spec.md) for the exact rules.
 - Gas-paying wallets, public deposits, and public exit addresses and amounts remain visible. Privacy depends on avoiding address funding and timing links; the pool does not offer absolute anonymity. Each asset has its own balances, budgets and anonymity set.
@@ -78,8 +74,8 @@ DeepFamily creates the decentralized family tree infrastructure, using zero-know
 | Contract                          | Purpose                                                                                                             |
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
 | **DeepFamily.sol**                | Core protocol — ZK proof validation, endorsement governance, NFT minting, and canonical Archive binding. UUPS proxy |
-| **DeepFamilyArchive.sol**         | Immutable Metadata + Story archive; atomic 16 KiB segments, paged manifests, owner append/seal                      |
-| **DeepFamilyReader.sol**          | Aggregated/paginated read views with immutable proxy/Archive bindings and metadata refs                             |
+| **DeepFamilyArchive.sol**         | Immutable NFT Story archive with atomic 16 KiB segments, paged manifests, and owner append and seal operations |
+| **DeepFamilyReader.sol**          | Aggregated and paginated views of people, versions, and public NFT Stories |
 | **DeepFamilyToken.sol**           | Utility token powering endorsement and incentive mechanics                                                          |
 | **GovernanceTimelock.sol**        | Production owner and DEEP protocol treasury; enforces a delay on multisig-approved administration and spending      |
 | **PersonCommitmentVerifier.sol**  | ZK verifier for person identity and parent commitment proofs                                                        |
@@ -191,8 +187,8 @@ temporary directories and require only npm dependencies and the pinned Circom co
 | Command                        | Purpose                                                            |
 | ------------------------------ | ------------------------------------------------------------------ |
 | `npm run zk:fetch`             | Install host-native and canonical audit-reference Circom compilers |
-| `npm run zk:assets:compress`   | Write the committed Brotli copies of the browser WASM/zkey files   |
-| `npm run zk:assets:fetch`      | Install the pinned browser WASM/zkey files from the committed copies, downloading the rest from R2 |
+| `npm run zk:assets:compress`   | Write local Brotli copies of the browser WASM/zkey files           |
+| `npm run zk:assets:fetch`      | Install the pinned browser WASM/zkey files from local copies, downloading the rest from R2 |
 | `npm run zk:assets:publish`    | Compress and upload new browser WASM/zkey files to R2              |
 | `npm run zk:build`             | Compile all 15 Circom circuits                                     |
 | `npm run zk:setup:dev`         | Regenerate all 15 development artifact sets                        |
@@ -223,20 +219,20 @@ Current checked-in keys remain development-only and unattested until the final s
 run and its outputs reviewed. Local functionality and real-proof acceptance can reuse the current
 pinned files; the setup command creates their final replacement for every environment.
 
-The raw browser `.wasm` and `.zkey` files are not committed; their `.vkey.json` files, the
-small shared `shielded/receive-link-keys.json` and their adjacent Brotli copies (`<file>.br`) are.
-The circuit manifests pin each uncompressed file's SHA-256. Several raw files exceed Cloudflare
-Pages' 25 MiB asset limit, but every copy fits: a remote build serves each committed copy that
-decodes to its pin from the site's own `/zk`, declaring `Content-Encoding: br` in `_headers`.
-Files without a valid copy, and copies that arrive still encoded or stale, load from R2 at
-`<VITE_ZK_ASSET_BASE_URL>/<sha256>/<file name>.br`. Objects carry `Content-Encoding: br`
+The raw browser `.wasm` and `.zkey` files and their Brotli copies (`<file>.br`) are not committed;
+their `.vkey.json` files and the small shared `shielded/receive-link-keys.json` are.
+The circuit manifests pin each uncompressed file's SHA-256. Proving files load from R2 at
+`<VITE_ZK_ASSET_BASE_URL>/<sha256>/<file name>.br`; a build from a fresh checkout, such as
+Cloudflare Pages, has no local copies and loads all of them there. A build that finds a local copy
+decoding to its pin (each fits Pages' 25 MiB asset limit, unlike several raw files) serves it from
+the site's own `/zk`, declaring `Content-Encoding: br` in `_headers`; copies that arrive still
+encoded or stale fall back to R2. Objects carry `Content-Encoding: br`
 and the original file's content type, so native browser and Node fetch decode them before the
 unchanged manifest digest is checked. The repository names no host: set the variable
 in `frontend/.env.local`, in the GitHub repository variables for CI, and in Cloudflare Pages.
-`npm run zk:assets:fetch` installs the decoded files in a fresh checkout from the committed copies
-and downloads only what they do not cover (`dev:all` and CI do this automatically).
-After any setup that changes a key, run `npm run zk:assets:compress` (Brotli quality 5) and commit
-the refreshed copies. Keep R2 complete with `npm run zk:assets:publish` (with `R2_ACCOUNT_ID`,
+`npm run zk:assets:fetch` installs the decoded files in a fresh checkout, decoding any valid local
+copies first and downloading the rest (`dev:all` and CI do this automatically).
+After any setup that changes a key, keep R2 complete with `npm run zk:assets:publish` (with `R2_ACCOUNT_ID`,
 `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` and `R2_BUCKET` in `.env`), which also compresses
 and reports sizes before uploading, before deploying a build that uses the new URLs. Compression reduces
 download size; decoded proving-key size, prover memory, circuit constraints and proof bytes
@@ -717,7 +713,7 @@ governance task rejects upgrade and ownership-transfer functions. See
 - [Zero-Knowledge Proofs](docs/zk-proofs.md) - ZK proof system and circuit documentation
 - [Shielded Independent Keys and Recovery](docs/shielded-independent-key-spec.md) - Independent key root derivation, recovery words, Shielded Keys, and backup verification
 - [Frontend Integration](docs/frontend.md) - React component and UI development guide
-- [Frontend Security](docs/frontend-security.md) - Passphrase, Archive unlock, and plaintext cache boundaries
+- [Frontend Security](docs/frontend-security.md) - Identity passphrases and public graph cache boundaries
 
 ## Contributing
 

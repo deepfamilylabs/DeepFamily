@@ -32,8 +32,6 @@ describe("Hardhat Tasks Integration", function () {
     mothername: "",
     fatherversion: "0",
     motherversion: "0",
-    tag: "task-v1",
-    biography: "Task integration encrypted biography",
   };
 
   before(async function () {

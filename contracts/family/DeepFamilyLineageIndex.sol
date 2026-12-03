@@ -109,10 +109,6 @@ contract DeepFamilyLineageIndex is ERC165, IDeepFamilyLineageIndex {
     return keccak256("deepfamily.lineage-index.v1");
   }
 
-  function apiVersion() external pure override returns (uint256) {
-    return 2;
-  }
-
   function supportsInterface(
     bytes4 interfaceId
   ) public view override(ERC165, IERC165) returns (bool) {

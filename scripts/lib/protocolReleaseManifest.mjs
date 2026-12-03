@@ -7,42 +7,17 @@ import { expectedContractInterfaces } from "./archiveInterfaceDefinition.mjs";
 import { sanitizeReleaseEnvironment } from "./portableCommand.mjs";
 
 import {
-  AES_GCM_IV_BYTES,
-  AES_GCM_TAG_BYTES,
-  AES_KEY_BYTES,
   CANDIDATE_ARGON2ID_PROFILE,
-  CIPHER_SUITE_AES_256_GCM,
-  COMPRESSION_SUITE_GZIP_V1,
-  DFM1_COMMON_PREFIX_BYTES,
-  DFM1_FORMAT_1,
-  DFM1_FORMAT_1_HEADER_BYTES,
-  DFM1_FORMAT_1_OVERHEAD_BYTES,
-  DFM1_MAX_CONTENT_CIPHERTEXT_BYTES,
-  DFM1_MAX_ENVELOPE_BYTES,
   DOMAIN_DISCLOSURE,
   DOMAIN_IDENTITY,
   DOMAIN_NAME_SECRET,
   DOMAIN_SUITE,
-  DOMAIN_VERSION_COMMITMENT,
-  FILE_KDF_SUITE_ARGON2ID_CANDIDATE_1,
-  FILE_PASSWORD_DOMAIN,
-  FILE_SALT_BYTES,
   IDENTITY_PASSWORD_DOMAIN,
   IDENTITY_SALT_DOMAIN,
   IDENTITY_SUITE_CANDIDATE_1,
   SUPPORTED_IDENTITY_SUITE_IDS,
-  MAX_CANONICAL_JSON_BYTES,
   MAX_FULL_NAME_UTF8_BYTES,
-  MAX_TAG_UTF8_BYTES,
-  METADATA_CONTENT_AAD_DOMAIN,
-  METADATA_CONTENT_AAD_DOMAIN_TEXT,
-  METADATA_CONTEXT_AAD_DOMAIN,
-  METADATA_CONTEXT_AAD_DOMAIN_TEXT,
-  METADATA_WRAP_AAD_DOMAIN,
-  METADATA_WRAP_AAD_DOMAIN_TEXT,
   NAME_PREHASH_DOMAIN,
-  PERSON_VERSION_SCHEMA,
-  PLAINTEXT_CODEC_CANONICAL_JSON_V1,
   PROTOCOL_GENERATION as PROTOCOL_CORE_GENERATION,
   PROTOCOL_IMPLEMENTATION_STATUS,
   VERSION_HASH_DOMAIN,
@@ -100,7 +75,7 @@ export const groth16VerifierAdapterBindingsFromAddresses = (addresses) => ({
 export const PROTOCOL_RELEASE_MANIFEST_PATH = "protocol-release-manifest.json";
 export const PROTOCOL_DEPLOYMENT_EVIDENCE_SCHEMA_VERSION = 1;
 
-const PROTOCOL_IDENTIFIER = "deepfamily/onchain-biography-unified-passphrase-v1";
+const PROTOCOL_IDENTIFIER = "deepfamily/relationship-versions-v1";
 const PROTOCOL_GENERATION = PROTOCOL_CORE_GENERATION;
 
 // Each artifact is the Hardhat output of its registered source.
@@ -288,135 +263,10 @@ const eventTopic0 = (signature) => id(signature);
 
 const validateFrozenV1Constants = ({
   manifest,
-  format1,
   identitySuite,
-  fileSuite,
   personRoute,
   disclosureRoute,
 }) => {
-  assertExactJson(
-    manifest.envelope,
-    {
-      payloadHash: "keccak256(envelope)",
-      universalPrefix: {
-        minimumBytes: DFM1_COMMON_PREFIX_BYTES,
-        magic: "0x44464d31",
-        formatVersion: { offset: 4, bytes: 1, nonZero: true },
-        selfIdentitySuiteId: {
-          offset: 16,
-          bytes: 4,
-          encoding: "uint32-big-endian",
-          nonZero: true,
-        },
-      },
-      dataContract: {
-        runtimeEncoding:
-          "Archive BlobRef: STOP-prefixed segments, DFBP manifests for multiple segments",
-        stopPrefix: "0x00",
-        payloadStartsAtCodeOffset: 1,
-        payloadLengthIncludesStop: false,
-        payloadHashIncludesStop: false,
-      },
-    },
-    "envelope definition",
-  );
-
-  const { status: formatStatus, ...formatDefinition } = format1 ?? {};
-  assertNonemptyString(formatStatus, "format 1 status");
-  assertExactJson(
-    formatDefinition,
-    {
-      name: "DFM1-format-1",
-      maximumBytes: DFM1_MAX_ENVELOPE_BYTES,
-      headerLength: DFM1_FORMAT_1_HEADER_BYTES,
-      fixedEnvelopeOverhead: DFM1_FORMAT_1_OVERHEAD_BYTES,
-      maximumContentCiphertextBytes: DFM1_MAX_CONTENT_CIPHERTEXT_BYTES,
-      selectors: {
-        flags: 0,
-        plaintextCodec: PLAINTEXT_CODEC_CANONICAL_JSON_V1,
-        compressionSuite: COMPRESSION_SUITE_GZIP_V1,
-        cipherSuite: CIPHER_SUITE_AES_256_GCM,
-        kdfSuite: FILE_KDF_SUITE_ARGON2ID_CANDIDATE_1,
-      },
-      offsets: {
-        flags: 5,
-        plaintextCodec: 6,
-        compressionSuite: 7,
-        cipherSuite: 8,
-        kdfSuite: 9,
-        headerLength: 10,
-        contentCiphertextLength: 12,
-        identitySuiteId: 16,
-        reserved: 20,
-        fileSalt: 24,
-        wrapIV: 40,
-        contentIV: 52,
-        wrappedDEK: 64,
-        wrappedDEKTag: 96,
-        contentCiphertext: 112,
-      },
-      lengths: {
-        fileSalt: FILE_SALT_BYTES,
-        wrapIV: AES_GCM_IV_BYTES,
-        contentIV: AES_GCM_IV_BYTES,
-        dek: AES_KEY_BYTES,
-        wrappedDEK: AES_KEY_BYTES,
-        gcmTag: AES_GCM_TAG_BYTES,
-      },
-      plaintext: {
-        schema: PERSON_VERSION_SCHEMA,
-        maximumUtf8Bytes: MAX_CANONICAL_JSON_BYTES,
-        tagMaximumUtf8Bytes: MAX_TAG_UTF8_BYTES,
-        serialization: "df-canonical-json-v1",
-        compression: {
-          name: "gzip-v1",
-          level: 6,
-          mtime: 0,
-          members: 1,
-          allowTrailingData: false,
-        },
-      },
-      cipher: {
-        name: "AES-256-GCM",
-        keyBytes: AES_KEY_BYTES,
-        ivBytes: AES_GCM_IV_BYTES,
-        tagBytes: AES_GCM_TAG_BYTES,
-      },
-      aad: {
-        contextDomain: {
-          text: METADATA_CONTEXT_AAD_DOMAIN_TEXT,
-          keccak256: METADATA_CONTEXT_AAD_DOMAIN,
-        },
-        wrapDomain: {
-          text: METADATA_WRAP_AAD_DOMAIN_TEXT,
-          keccak256: METADATA_WRAP_AAD_DOMAIN,
-        },
-        contentDomain: {
-          text: METADATA_CONTENT_AAD_DOMAIN_TEXT,
-          keccak256: METADATA_CONTENT_AAD_DOMAIN,
-        },
-        contextAbiWords: [
-          "bytes32 contextDomain",
-          "uint256 chainId",
-          "address deepFamilyProxy",
-          "bytes32 personHash",
-          "bytes32 fatherHash",
-          "uint256 fatherVersionIndex",
-          "bytes32 motherHash",
-          "uint256 motherVersionIndex",
-          "uint256 versionCommitment",
-          "uint32 identitySuiteId",
-          "uint8 formatVersion",
-          "uint8 plaintextCodec",
-          "uint8 compressionSuite",
-          "uint8 cipherSuite",
-          "uint8 kdfSuite",
-        ],
-      },
-    },
-    "format 1 definition",
-  );
-
   const { status: identityStatus, ...identityDefinition } = identitySuite ?? {};
   assertNonemptyString(identityStatus, "identity suite 1 status");
   assertExactJson(
@@ -434,20 +284,6 @@ const validateFrozenV1Constants = ({
       fieldEncoding: "big-endian uint256 mod BN254 scalar field",
     },
     "identity suite 1 definition",
-  );
-
-  const { status: fileStatus, ...fileDefinition } = fileSuite ?? {};
-  assertNonemptyString(fileStatus, "file KDF suite 1 status");
-  assertExactJson(
-    fileDefinition,
-    {
-      ...expectedTrimOnlyTextPreparation(),
-      passwordDomain: FILE_PASSWORD_DOMAIN,
-      passwordDomainSeparatorHex: "00",
-      saltBytes: CANDIDATE_ARGON2ID_PROFILE.saltBytes,
-      kdf: expectedArgon2idProfile(),
-    },
-    "file KDF suite 1 definition",
   );
 
   assertExactJson(
@@ -489,11 +325,9 @@ const validateFrozenV1Constants = ({
         nameSecret: Number(DOMAIN_NAME_SECRET),
         identity: Number(DOMAIN_IDENTITY),
         disclosure: Number(DOMAIN_DISCLOSURE),
-        version: Number(DOMAIN_VERSION_COMMITMENT),
       },
-      contentDigest: "keccak256(canonicalJsonBytes)",
-      contentDigestLimbs: "uint128-low, uint128-high",
-      versionCommitment: "Poseidon4(1004,derivedSecretField,contentDigestLo,contentDigestHi)",
+      versionHash:
+        "keccak256(abi.encode(VERSION_HASH_DOMAIN,personHash,fatherHash,fatherVersionIndex,motherHash,motherVersionIndex))",
       versionHashDomain: {
         text: VERSION_HASH_DOMAIN_TEXT,
         keccak256: VERSION_HASH_DOMAIN,
@@ -548,7 +382,6 @@ const validateFrozenV1Constants = ({
     );
   }
 
-  assert(DFM1_FORMAT_1 === 1, "protocol-core format 1 ID changed");
   assert(IDENTITY_SUITE_CANDIDATE_1 === 1, "protocol-core identity suite 1 ID changed");
 };
 
@@ -1537,11 +1370,8 @@ export const inspectProtocolReleaseManifest = ({
       "protocol",
       "releaseStatus",
       "protocolGeneration",
-      "envelope",
-      "formats",
       "identity",
       "identitySuites",
-      "fileKdfSuites",
       "independentKeyCredentials",
       "commitments",
       "contractInterfaces",
@@ -1559,51 +1389,16 @@ export const inspectProtocolReleaseManifest = ({
     manifest.releaseStatus === "development" || manifest.releaseStatus === "production",
     "releaseStatus is invalid",
   );
-  assert(
-    manifest.formats?.["1"]?.maximumBytes === 16_384,
-    "format 1 envelope maximum must be 16,384",
-  );
-  assert(manifest.envelope?.universalPrefix?.minimumBytes === 20, "prefix must be 20 bytes");
-  assert(manifest.envelope?.universalPrefix?.magic === "0x44464d31", "magic must be DFM1");
-  assert(
-    manifest.envelope?.universalPrefix?.formatVersion?.offset === 4,
-    "formatVersion offset must be 4",
-  );
-  assert(
-    manifest.envelope?.universalPrefix?.selfIdentitySuiteId?.offset === 16,
-    "self identity suite offset must be 16",
-  );
-  assert(
-    manifest.envelope?.dataContract?.runtimeEncoding ===
-      "Archive BlobRef: STOP-prefixed segments, DFBP manifests for multiple segments",
-    "data-contract runtime encoding changed",
-  );
-
   // Every published identity ID must be explicitly enabled by the SDK.
-  assertExactKeys(manifest.formats, ["1"], "format ID set");
   assertExactKeys(manifest.identitySuites, SUPPORTED_IDENTITY_SUITE_IDS.map(String), "identity suite ID set");
-  assertExactKeys(manifest.fileKdfSuites, ["1"], "file KDF suite ID set");
   assert(
     Array.isArray(manifest.proofRoutes) && manifest.proofRoutes.length === 2,
     "v1 proof route set must contain exactly two routes",
   );
 
-  const format1 = manifest.formats["1"];
-  assert(
-    format1?.status === "development" || format1?.status === "frozen",
-    "format 1 status is invalid",
-  );
-  assert(format1?.headerLength === 112, "format 1 headerLength must be 112");
-  assert(format1?.fixedEnvelopeOverhead === 128, "format 1 overhead must be 128");
-  assert(format1?.maximumContentCiphertextBytes === 16_256, "format 1 payload limit changed");
-  assert(format1?.plaintext?.schema === "deepfamily/person-version@1.0", "schema changed");
-  assert(format1?.aad?.contextAbiWords?.length === 15, "context AAD must contain 15 words");
-
   const identitySuite = manifest.identitySuites["1"];
-  const fileSuite = manifest.fileKdfSuites["1"];
   const kdfSuites = [
     ...Object.entries(manifest.identitySuites).map(([id, suite]) => [`identity suite ${id}`, suite]),
-    ["file KDF suite 1", fileSuite],
   ];
   // IDs sharing this derivation are separated by their salt and commitment. Validate
   // the full definition for every ID, including ones with the same KDF parameters.
@@ -1667,7 +1462,6 @@ export const inspectProtocolReleaseManifest = ({
     "fatherIdentityCommitment",
     "motherIdentityCommitment",
     "submitterAndSelfSuiteId",
-    "versionCommitment",
   ]);
   assertExactSignalNames(disclosureRoute, [
     "identityCommitment",
@@ -1677,9 +1471,7 @@ export const inspectProtocolReleaseManifest = ({
   ]);
   validateFrozenV1Constants({
     manifest,
-    format1,
     identitySuite,
-    fileSuite,
     personRoute,
     disclosureRoute,
   });
@@ -1691,7 +1483,7 @@ export const inspectProtocolReleaseManifest = ({
     "golden vector status is invalid",
   );
   assert(
-    goldenVectors?.path === "protocol-vectors/onchain-biography-v1.json",
+    goldenVectors?.path === "protocol-vectors/relationship-versions-v1.json",
     "unexpected golden vector path",
   );
   assertSha256(goldenVectors?.sha256, "golden vector hash");
@@ -1727,16 +1519,9 @@ export const inspectProtocolReleaseManifest = ({
     deviceMatrixBinding.latencyBudgets,
     [
       "identitySingleDerivationP95Milliseconds",
-      "fileSingleDerivationP95Milliseconds",
       "completeAddVersionP95Milliseconds",
-      "serialUnlock",
     ],
     "kdfDeviceMatrix latency budgets",
-  );
-  assertExactKeys(
-    deviceMatrixBinding.latencyBudgets.serialUnlock,
-    ["versionCount", "p95Milliseconds"],
-    "kdfDeviceMatrix serial unlock budget",
   );
   assertExactKeys(
     deviceMatrixBinding.stressRequirements,
@@ -1909,11 +1694,9 @@ export const inspectProtocolReleaseManifest = ({
     assert(
       protocolImplementationStatus?.releaseStatus === "production" &&
         protocolImplementationStatus?.identitySuite1 === "frozen" &&
-        protocolImplementationStatus?.fileKdfSuite1 === "frozen" &&
         protocolImplementationStatus?.productionFrozen === true,
       "shared protocol implementation constants are not production-frozen",
     );
-    assert(format1.status === "frozen", "format 1 is not frozen");
     for (const [label, suite] of kdfSuites) {
       assert(suite.status === "frozen", `${label} is not frozen`);
     }
@@ -2135,7 +1918,6 @@ export const inspectProtocolReleaseManifest = ({
       manifest,
       manifestBinding: manifest.releaseEvidence.kdfDeviceMatrix,
       identitySuite,
-      fileSuite,
     });
     const attackerStudyEvidence = readBoundCanonicalJsonEvidence({
       root: resolvedRoot,
@@ -2148,7 +1930,6 @@ export const inspectProtocolReleaseManifest = ({
       manifest,
       manifestBinding: manifest.releaseEvidence.kdfAttackerCostStudy,
       identitySuite,
-      fileSuite,
       selectedCandidate: selectedKdfCandidate,
     });
     assert(

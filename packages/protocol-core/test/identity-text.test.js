@@ -1,20 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  ZERO_BYTES32,
-  buildFilePasswordBytes,
   buildIdentityPasswordBytes,
   canonicalizeFullName,
-  computePersonVersionContentCommitment,
-  decryptPersonVersionEnvelope,
-  deriveIdentityMaterial,
-  encryptPersonVersionEnvelope,
   normalizePassphrase,
   normalizeShieldedIndependentKeyIdentity,
   normalizeShieldedIndependentKeyPassphrase,
-  roundTripPersonVersionEnvelope,
   trimUnicodeWhiteSpace,
-  wipeBytes,
 } from "../index.js";
 
 const whiteSpace = [
@@ -88,7 +80,6 @@ test("both identity inputs preserve compatibility forms, combining marks and all
     assert.equal(prepareIndependentKeyName(`\u3000${value}\u0085`), value);
     assert.equal(normalizeShieldedIndependentKeyPassphrase(`\u3000${value}\u0085`), value);
     assert.deepEqual(buildIdentityPasswordBytes(` ${value} `), buildIdentityPasswordBytes(value));
-    assert.deepEqual(buildFilePasswordBytes(` ${value} `), buildFilePasswordBytes(value));
     assert.deepEqual(
       Buffer.from(buildIdentityPasswordBytes(value)),
       Buffer.from(`DeepFamily:IdentityKDF:v1\0${value}`, "utf8"),
@@ -106,7 +97,6 @@ test("both identity inputs preserve compatibility forms, combining marks and all
   ]) {
     assert.notEqual(canonicalizeFullName(first), canonicalizeFullName(second));
     assert.notDeepEqual(buildIdentityPasswordBytes(first), buildIdentityPasswordBytes(second));
-    assert.notDeepEqual(buildFilePasswordBytes(first), buildFilePasswordBytes(second));
   }
 });
 
@@ -129,57 +119,4 @@ test("trim-only keeps Unicode scalar, name length and public empty-passphrase va
   }
   assert.throws(() => canonicalizeFullName(null), { code: "INVALID_FULL_NAME" });
   assert.throws(() => normalizePassphrase(null), { code: "INVALID_PASSPHRASE" });
-});
-
-test("trimmed raw Unicode credentials round-trip identity, metadata encryption and decryption", async () => {
-  const fullName = "Ａlice\u00a0  e\u0301\u200b";
-  const passphrase = "口令·\u00a0e\u0301\u200d🔬\u0000";
-  const rawIdentity = { ...identity, fullName: `\t ${fullName}\u3000` };
-  const rawPassphrase = `\u0085 ${passphrase}\u3000`;
-  const material = await deriveIdentityMaterial({ identity: rawIdentity, rawPassphrase });
-  try {
-    const metadata = {
-      schema: "deepfamily/person-version@1.0",
-      person: { ...material.identity, personHash: material.personHash },
-      parents: { father: null, mother: null },
-      tag: "原文标签",
-      biography: "  原文 e\u0301\n  ",
-    };
-    const prepared = computePersonVersionContentCommitment({
-      metadata,
-      derivedSecretField: material.derivedSecretField,
-    });
-    const context = {
-      chainId: 31337n,
-      deepFamilyProxy: "0x1111111111111111111111111111111111111111",
-      personHash: material.personHash,
-      fatherHash: ZERO_BYTES32,
-      fatherVersionIndex: 0n,
-      motherHash: ZERO_BYTES32,
-      motherVersionIndex: 0n,
-      versionCommitment: prepared.versionCommitment,
-    };
-    const encrypted = await encryptPersonVersionEnvelope({ metadata, rawPassphrase, context });
-    const result = await roundTripPersonVersionEnvelope({
-      envelope: encrypted.envelope,
-      rawPassphrase: passphrase,
-      context,
-      expectedMetadata: metadata,
-    });
-    assert.equal(result.metadata.person.fullName, fullName);
-    assert.equal(result.metadata.biography, metadata.biography);
-    assert.equal(result.metadataUnlockValidated, true);
-    await assert.rejects(
-      decryptPersonVersionEnvelope({
-        envelope: encrypted.envelope,
-        rawPassphrase: passphrase.replace("e\u0301", "é"),
-        context,
-      }),
-      { code: "AES_GCM_AUTHENTICATION_FAILED" },
-    );
-    wipeBytes(prepared.canonicalJsonBytes);
-  } finally {
-    wipeBytes(material.identitySalt);
-    wipeBytes(material.derivedSecretBytes);
-  }
 });

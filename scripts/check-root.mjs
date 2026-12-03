@@ -29,12 +29,8 @@ async function checkPerson(deepFamily, reader, personData, versionIndex = 1) {
 
   // Get version details
   try {
-    const [versionDetails, metadataRef] = await reader.getVersionDetails(personHash, versionIndex);
+    const [versionDetails] = await reader.getVersionDetails(personHash, versionIndex);
     console.log(`\nVersion ${versionIndex} details:`);
-    console.log(`  Version commitment: ${versionDetails.versionCommitment}`);
-    console.log(`  Metadata pointer: ${metadataRef.pointer}`);
-    console.log(`  Metadata payload hash: ${metadataRef.payloadHash}`);
-    console.log(`  Metadata payload length: ${metadataRef.payloadLength}`);
     console.log(`  Added at: ${new Date(Number(versionDetails.timestamp) * 1000).toISOString()}`);
     console.log(`  Added by: ${versionDetails.addedBy}`);
     if (versionDetails.fatherHash !== ZeroHash) {
@@ -279,15 +275,11 @@ async function main() {
       console.log(`Person exists (total versions: ${existsResult.totalVersions})`);
       // Get detailed info (reuse logic above)
       try {
-        const [versionDetails, metadataRef] = await deepFamilyReader.getVersionDetails(
+        const [versionDetails] = await deepFamilyReader.getVersionDetails(
           customHash,
           version,
         );
         console.log(`\nVersion ${version} details:`);
-        console.log(`  Version commitment: ${versionDetails.versionCommitment}`);
-        console.log(`  Metadata pointer: ${metadataRef.pointer}`);
-        console.log(`  Metadata payload hash: ${metadataRef.payloadHash}`);
-        console.log(`  Metadata payload length: ${metadataRef.payloadLength}`);
         console.log(
           `  Added at: ${new Date(Number(versionDetails.timestamp) * 1000).toISOString()}`,
         );

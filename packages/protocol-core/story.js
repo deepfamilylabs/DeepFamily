@@ -16,9 +16,9 @@ import {
   STORY_RECORD_DOMAIN,
   ZERO_BYTES32,
 } from "./constants.js";
-import { normalizeBytes32 } from "./aad.js";
 import {
   asUint8Array,
+  normalizeBytes32,
   assertUnicodeScalarString,
   bigintFrom,
   decodeUtf8Fatal,

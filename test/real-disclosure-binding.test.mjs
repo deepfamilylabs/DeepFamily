@@ -4,7 +4,6 @@ import hre from "hardhat";
 import { generateDisclosureBindingProof } from "../lib/disclosureBindingProof.js";
 import { generatePersonRelationProof } from "../lib/personCommitmentProof.js";
 import { deployIntegratedFixture } from "./fixtures/integrated.mjs";
-import { makeMetadataEnvelope } from "./helpers/testHelper.mjs";
 
 describe("Real disclosure binding proof", function () {
   this.timeout(90_000);
@@ -24,9 +23,7 @@ describe("Real disclosure binding proof", function () {
       gender: 255,
     };
 
-    const personProof = await generatePersonRelationProof(person, null, null, signerAddress, {
-      contentDigest: hre.ethers.id("real-disclosure-gender-255"),
-    });
+    const personProof = await generatePersonRelationProof(person, null, null, signerAddress);
     await deepFamily
       .connect(signer)
       .addPersonVersion(
@@ -34,7 +31,6 @@ describe("Real disclosure binding proof", function () {
         personProof.publicSignalsStruct,
         0,
         0,
-        makeMetadataEnvelope(hre.ethers, 1, { tag: "real-disclosure" }),
       );
 
     const personHash = personProof.person.personHash;

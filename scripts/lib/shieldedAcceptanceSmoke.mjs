@@ -597,20 +597,14 @@ export async function runShieldedAcceptanceSmoke({
       1n,
       "Shielded smoke requires the current child endorsement",
     );
-    assert.equal(
-      personResult.metadata.parents.father.personHash.toLowerCase(),
-      fatherMaterial.personHash.toLowerCase(),
-    );
-    assert.equal(
-      personResult.metadata.parents.mother.personHash.toLowerCase(),
-      motherMaterial.personHash.toLowerCase(),
-    );
+    const parents = await lineage.versionParents(childMaterial.personHash, 1);
+    assert.equal(parents.fatherIdentityCommitment, fatherMaterial.identityCommitment);
+    assert.equal(parents.motherIdentityCommitment, motherMaterial.identityCommitment);
     if ((await family.personVersionsCount(fatherMaterial.personHash)) === 0n) {
       const result = await addPersonVersion({
         deepFamily: family,
         signer,
         personData: father,
-        versionContent: { tag: "shielded-acceptance-root", biography: "Acceptance policy root" },
         proofArtifacts,
       });
       await recordReceipt("shielded-add-father-person", result.receipt);

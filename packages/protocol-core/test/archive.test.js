@@ -7,10 +7,8 @@ import {
   ZERO_ADDRESS,
   decodeStoryRecord,
   encodeStoryRecord,
-  parseMetadataEnvelope,
   predictArchiveSegmentCount,
   readArchiveBlob,
-  readMetadataEnvelopeFromRef,
   readStoryRecord,
   STORY_ENVELOPE_SCHEMA_ID,
   writeUint32BE,
@@ -304,23 +302,4 @@ test("Story reader accepts ethers Result refs using their named tuple fields", a
   assert.equal(result.decoded.content, "Exact chain result");
   assert.equal(result.timestamp, 123n);
   assert.deepEqual(result.payload, payload);
-});
-
-test("future Metadata format above 16 KiB has transparent blob/common-prefix readback", async () => {
-  const payload = new Uint8Array(32_768).fill(6);
-  payload.set([0x44, 0x46, 0x4d, 0x31, 2], 0);
-  writeUint32BE(payload, 16, 1);
-  const fixture = archiveFixture(payload);
-  const result = await readMetadataEnvelopeFromRef({ ...fixture.ref, getCode: fixture.getCode });
-  assert.equal(result.prefix.formatVersion, 2);
-  assert.deepEqual(result.envelope, payload);
-  assert.throws(
-    () => parseMetadataEnvelope(result.envelope),
-    (error) => error.code === "UNSUPPORTED_ENVELOPE_FORMAT",
-  );
-  payload[4] = 1;
-  assert.throws(
-    () => parseMetadataEnvelope(payload),
-    (error) => error.code === "ENVELOPE_TOO_LARGE",
-  );
 });

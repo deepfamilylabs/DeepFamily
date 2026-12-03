@@ -559,10 +559,6 @@ async function seedSingleLanguage(dataFile, deepFamily, deepFamilyReader, archiv
       motherData,
       fatherVersion,
       motherVersion,
-      versionContent: {
-        tag: personInfo.tag || "",
-        biography: personInfo.biography ?? personInfo.story ?? "",
-      },
     });
     const addElapsed = Date.now() - addStart;
     const proofMs = addResult?.timing?.proofGeneration ?? null;
@@ -572,9 +568,6 @@ async function seedSingleLanguage(dataFile, deepFamily, deepFamilyReader, archiv
     if (proofMs !== null) {
       console.log(`  [ok]ZK proof generated in ${proofMs}ms`);
     }
-    console.log(
-      `  [ok]Encrypted DFM1 metadata stored (${addResult.metadataEnvelope.length} bytes, payloadHash ${addResult.payloadHash})`,
-    );
     console.log("  >addPersonVersion transaction submitted, waiting for confirmation...");
     console.log(
       `  [ok]addPersonVersion confirmed (tx: ${txHash || "unknown"}) — proof ${
@@ -620,7 +613,6 @@ async function seedSingleLanguage(dataFile, deepFamily, deepFamilyReader, archiv
       storyState: null,
       owner: signer.address,
       isExisting: false,
-      metadataPayloadHash: addResult.payloadHash,
     };
     addedPersons.push(savedPerson);
     newlyAddedPersons++;

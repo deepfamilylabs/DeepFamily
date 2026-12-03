@@ -26,18 +26,18 @@ async function fixture() {
   const counterVerifier = await hre.ethers.deployContract("IdentityCounterVerifierMock");
   const state = await deployIdentityAuthorizationState(hre, await counterVerifier.getAddress());
   const verifier = await hre.ethers.deployContract("ReceivePresentationVerifierMock");
-  const family = await hre.ethers.deployContract("ArchiveCallerHarness");
   const factory = await hre.ethers.deployContract("PrivateLetterPoolFactoryMock", [
     await state.getAddress(),
   ]);
   const config = [
-    await family.getAddress(),
+    // PrivateLetterArchive only requires DeepFamily to be a contract; it never calls it.
+    await counterVerifier.getAddress(),
     await state.getAddress(),
     await verifier.getAddress(),
     await factory.getAddress(),
   ];
   const archive = await hre.ethers.deployContract("PrivateLetterArchive", config);
-  return { state, counterVerifier, verifier, family, factory, config, archive };
+  return { state, counterVerifier, verifier, factory, config, archive };
 }
 
 async function update(context, overrides = {}) {

@@ -63,11 +63,6 @@ contract DeepFamilyReader {
     } catch {
       revert InvalidArchiveAddress();
     }
-    try boundArchive.apiVersion() returns (uint256 version) {
-      if (version != 1) revert InvalidArchiveAddress();
-    } catch {
-      revert InvalidArchiveAddress();
-    }
     DEEP_FAMILY = boundDeepFamily;
     ARCHIVE = boundArchive;
   }
@@ -80,7 +75,6 @@ contract DeepFamilyReader {
     view
     returns (
       DeepFamily.PersonVersion memory version,
-      IDeepFamilyArchive.BlobRef memory metadata,
       uint256 endorsementCount,
       uint256 tokenId
     )
@@ -88,7 +82,6 @@ contract DeepFamilyReader {
     _validateVersion(personHash, versionIndex);
     uint256 arrayIndex = versionIndex - 1;
     version = _readPersonVersion(personHash, arrayIndex);
-    metadata = _readMetadataRef(personHash, versionIndex);
     endorsementCount = DEEP_FAMILY.versionEndorsementCount(personHash, arrayIndex);
     tokenId = DEEP_FAMILY.versionToTokenId(personHash, versionIndex);
   }
@@ -102,7 +95,6 @@ contract DeepFamilyReader {
       bytes32 personHash,
       uint256 versionIndex,
       DeepFamily.PersonVersion memory version,
-      IDeepFamilyArchive.BlobRef memory metadata,
       DeepFamily.PersonCoreInfo memory coreInfo,
       uint256 endorsementCount,
       string memory nftTokenURI
@@ -114,17 +106,8 @@ contract DeepFamilyReader {
     versionIndex = DEEP_FAMILY.tokenIdToVersionIndex(tokenId);
     uint256 arrayIndex = versionIndex - 1;
     version = _readPersonVersion(personHash, arrayIndex);
-    metadata = _readMetadataRef(personHash, versionIndex);
     coreInfo = _readCoreInfo(tokenId);
     endorsementCount = DEEP_FAMILY.versionEndorsementCount(personHash, arrayIndex);
-  }
-
-  function getVersionMetadataRef(
-    bytes32 personHash,
-    uint256 versionIndex
-  ) external view returns (IDeepFamilyArchive.BlobRef memory metadata) {
-    _validateVersion(personHash, versionIndex);
-    return _readMetadataRef(personHash, versionIndex);
   }
 
   function getStoryState(
@@ -409,13 +392,6 @@ contract DeepFamilyReader {
     uint256 arrayIndex
   ) internal view returns (DeepFamily.PersonVersion memory version) {
     return DEEP_FAMILY.personVersionAt(personHash, arrayIndex);
-  }
-
-  function _readMetadataRef(
-    bytes32 personHash,
-    uint256 versionIndex
-  ) internal view returns (IDeepFamilyArchive.BlobRef memory metadata) {
-    return ARCHIVE.metadataRef(personHash, versionIndex);
   }
 
   function _readCoreInfo(

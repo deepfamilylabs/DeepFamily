@@ -10,18 +10,17 @@ import {
 } from "@deepfamily/protocol-core";
 
 describe("fresh-v1 public signal specs", function () {
-  it("freezes the PersonRelation five-signal ABI", function () {
+  it("freezes the PersonRelation four-signal ABI", function () {
     expect(PERSON_RELATION_V1_PUBLIC_SIGNAL_SPEC).to.include({
       name: "person-relation-v1",
       purpose: "PersonRelation",
-      length: 5,
+      length: 4,
     });
     expect(PERSON_RELATION_V1_PUBLIC_SIGNAL_SPEC.fieldOrder).to.deep.equal([
       "identityCommitment",
       "fatherIdentityCommitment",
       "motherIdentityCommitment",
       "submitterAndSelfSuiteId",
-      "versionCommitment",
     ]);
   });
 
@@ -65,12 +64,11 @@ describe("fresh-v1 public signal specs", function () {
   });
 
   it("decodes both frozen orders", function () {
-    expect(decodePersonRelationPublicSignals(["11", "22", "33", "44", "55"])).to.deep.equal({
+    expect(decodePersonRelationPublicSignals(["11", "22", "33", "44"])).to.deep.equal({
       identityCommitment: 11n,
       fatherIdentityCommitment: 22n,
       motherIdentityCommitment: 33n,
       submitterAndSelfSuiteId: 44n,
-      versionCommitment: 55n,
     });
     expect(decodeDisclosureBindingPublicSignals(["11", "22", "33", "44"])).to.deep.equal({
       identityCommitment: 11n,

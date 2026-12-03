@@ -386,7 +386,10 @@ describe("Endorse Tests", function () {
 
   it("updates endorsement counts when switching versions", async () => {
     const { deepFamily, signers, commitment, personHash, person } = await createBasicPerson();
-    await addPerson(hre.ethers, deepFamily, signers[0], commitment, { person, tag: "second" });
+    await addPerson(hre.ethers, deepFamily, signers[0], commitment, {
+      person,
+      fatherPerson: makeTestPerson("Father for Second Version", { birthYear: 1970 }),
+    });
 
     const [endorser] = signers;
     await endorseVersion(deepFamily, endorser, personHash, 1);

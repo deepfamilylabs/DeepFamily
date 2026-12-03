@@ -18,20 +18,20 @@
   },
   "circuits": {
     "person_commitment": {
-      "sourceSha256": "d52ff915a906444a59af2041ef5bdaf193c95ea43a83b115ed53f9fc6f82b9ae",
-      "r1csSha256": "a1c6ab7e1f0b5f404da18c1c430b5989a1310874fb34ee6f2e64e07a0399479c",
-      "wasmSha256": "b10f4b7b5ba460c9cf7e990c30f746550b14984b5dce5afb203277e5e0901114",
-      "zkeySha256": "f1f12d10e4e6db4177573bcc129a61d16b3587bd8d887314b3e3fb9ee8601297",
-      "verificationKeySha256": "3dbf9c855b58107aa1b1a7f9742202e78658b88391fcfbd14517cea33105b2cb",
-      "solidityVerifierSha256": "f000db378f0496155271749c20e277fa26bffe5829681f45a024d1a7ee533812"
+      "sourceSha256": "a80fa2d7164f09c4b44257ca4306daceb1e1625bf3ca3e1ca5f4a3afd3ae8e1f",
+      "r1csSha256": "91b6460a88611ab73215c7e958e74f05e38d07a423be60c13c060ee24413189d",
+      "wasmSha256": "da1824ef4b2b3745cb3b6e99a0a0a98eab942696f144d56aad119c31e06d7b1f",
+      "zkeySha256": "d1baf35279b32911fa62a993981dfbf384af1bffdf4876755854f50a1fcf1b62",
+      "verificationKeySha256": "24b9e0880c93b9fab27e7117470dc687a3bb89407d188bfc181c89a72925aecd",
+      "solidityVerifierSha256": "5e0a65a45070f2476985b75a9fe31448c4df6d5cdd51a73dd2a988b6cd7db2b3"
     },
     "disclosure_binding": {
       "sourceSha256": "ce0308ca6af430da7dc09720659465b5d750153e755508f8d654c90ba898ccdb",
       "r1csSha256": "b7e51378ad88bc98239e404d848c893cc286ed489fc54f995fa54e3daa8eea99",
       "wasmSha256": "550466e9c9f1f5dfe71b8d2e0fd04a092f3736504463c4844c4f038ac153ee12",
-      "zkeySha256": "a97d6d6ce9a0f361f8e49dd258c4db51dfb14e176fcf2424d6110f7b34a9e70d",
-      "verificationKeySha256": "f149f726eda85245522fc839b2afae56977574117b225a6b5ab7712d3b0ad559",
-      "solidityVerifierSha256": "5a868d2a83b391a1410f0e4177150e1a0ab175412297c6bef7da5d25d3bdd846"
+      "zkeySha256": "9372a40e94723e2dd2584f56b942602c7dd4c9e08e0097e06815f7020af126a7",
+      "verificationKeySha256": "fda4c3242b7ab94b8d02614c2f302e8752cdfaa4d79119dc6c2382d00a3a6014",
+      "solidityVerifierSha256": "7559a48162334d077c4b3ced4b3dd25a0e83615e273001874069379c0093cc46"
     }
   }
 }

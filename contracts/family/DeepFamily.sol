@@ -7,7 +7,7 @@ import "@openzeppelin/contracts-upgradeable/proxy/utils/Initializable.sol";
 import "@openzeppelin/contracts-upgradeable/proxy/utils/UUPSUpgradeable.sol";
 import "poseidon-solidity/PoseidonT5.sol";
 import {IDeepFamilyArchive} from "../interfaces/IDeepFamilyArchive.sol";
-import {IDeepFamilyLineageIndex, ILineageVersionHookV1} from "../interfaces/IDeepFamilyLineageIndex.sol";
+import {IDeepFamilyLineageIndex} from "../interfaces/IDeepFamilyLineageIndex.sol";
 import {ERC165Checker} from "@openzeppelin/contracts/utils/introspection/ERC165Checker.sol";
 import {IProofVerifierAdapter} from "../interfaces/IProofVerifierAdapter.sol";
 import {AdultAgeGate} from "./AdultAgeGate.sol";
@@ -64,12 +64,11 @@ contract DeepFamily is
   error MalformedProofData();
 
   // Business logic errors
-  error DuplicateVersionCommitment();
+  error DuplicateVersion();
   error MustEndorseVersionFirst();
   error VersionAlreadyMinted();
   error BasicInfoMismatch();
   error CallerMismatch();
-  error CallerOrIdentitySuiteMismatch();
   error InvalidParentHash();
   error MustBeAdult();
   error InvalidArchive();
@@ -78,8 +77,6 @@ contract DeepFamily is
   error InvalidLineageIndex();
   error LineageIndexAlreadySet();
   error LineageIndexNotSet();
-  error InvalidMetadataEnvelope();
-  error InvalidEnvelopePrefix();
   error InvalidIdentitySuite();
 
   // Token-related errors
@@ -120,7 +117,6 @@ contract DeepFamily is
     uint256 versionIndex;
     uint256 fatherVersionIndex;
     uint256 motherVersionIndex;
-    uint256 versionCommitment;
     address addedBy;
     uint96 timestamp;
   }
@@ -156,7 +152,6 @@ contract DeepFamily is
     uint256 fatherIdentityCommitment;
     uint256 motherIdentityCommitment;
     uint256 submitterAndSelfSuiteId;
-    uint256 versionCommitment;
   }
 
   struct DisclosureBindingPublicSignals {
@@ -230,8 +225,7 @@ contract DeepFamily is
     bytes32 fatherHash,
     uint256 fatherVersionIndex,
     bytes32 motherHash,
-    uint256 motherVersionIndex,
-    uint256 versionCommitment
+    uint256 motherVersionIndex
   );
 
   event PersonVersionEndorsed(
@@ -532,7 +526,7 @@ contract DeepFamily is
     }
   }
 
-  /** @notice Permanently bind the immutable archive for metadata and public stories. */
+  /** @notice Permanently bind the immutable public story archive. */
   function setArchive(address candidate) external onlyProxy onlyOwner {
     if (archive != address(0)) revert ArchiveAlreadySet();
     if (candidate == address(0) || candidate.code.length == 0) revert InvalidArchive();
@@ -550,11 +544,6 @@ contract DeepFamily is
     } catch {
       revert InvalidArchive();
     }
-    try target.apiVersion() returns (uint256 version) {
-      if (version != 1) revert InvalidArchive();
-    } catch {
-      revert InvalidArchive();
-    }
     archive = candidate;
     emit ArchiveSet(candidate);
   }
@@ -563,6 +552,9 @@ contract DeepFamily is
   function setLineageIndex(address candidate) external onlyProxy onlyOwner {
     if (lineageIndex != address(0)) revert LineageIndexAlreadySet();
     if (candidate == address(0) || candidate.code.length == 0) revert InvalidLineageIndex();
+    if (!ERC165Checker.supportsInterface(candidate, type(IDeepFamilyLineageIndex).interfaceId)) {
+      revert InvalidLineageIndex();
+    }
     IDeepFamilyLineageIndex target = IDeepFamilyLineageIndex(candidate);
     try target.DEEP_FAMILY() returns (address bound) {
       if (bound != address(this)) revert InvalidLineageIndex();
@@ -571,17 +563,6 @@ contract DeepFamily is
     }
     try target.indexKind() returns (bytes32 kind) {
       if (kind != keccak256("deepfamily.lineage-index.v1")) revert InvalidLineageIndex();
-    } catch {
-      revert InvalidLineageIndex();
-    }
-    try target.apiVersion() returns (uint256 version) {
-      bytes4 expected = type(IDeepFamilyLineageIndex).interfaceId;
-      if (version == 1) {
-        expected ^=
-          IDeepFamilyLineageIndex.onVersionAdded.selector ^
-          ILineageVersionHookV1.onVersionAdded.selector;
-      } else if (version != 2) revert InvalidLineageIndex();
-      if (!ERC165Checker.supportsInterface(candidate, expected)) revert InvalidLineageIndex();
     } catch {
       revert InvalidLineageIndex();
     }
@@ -655,34 +636,6 @@ contract DeepFamily is
     emit TrustedEndorserRemoved(personHash, versionIndex, account);
   }
 
-  function _validateMetadataEnvelope(
-    bytes calldata metadataEnvelope,
-    uint256 submitterAndSelfSuiteId
-  ) internal view {
-    if (metadataEnvelope.length < 0x14) revert InvalidMetadataEnvelope();
-
-    uint32 containerMagic;
-    uint8 formatVersion;
-    uint32 headerSelfSuiteId;
-    assembly ("memory-safe") {
-      let firstWord := calldataload(metadataEnvelope.offset)
-      containerMagic := shr(224, firstWord)
-      formatVersion := byte(4, firstWord)
-      headerSelfSuiteId := shr(224, calldataload(add(metadataEnvelope.offset, 0x10)))
-    }
-
-    if (containerMagic != 0x44464d31 || formatVersion == 0) {
-      revert InvalidEnvelopePrefix();
-    }
-    if (headerSelfSuiteId == 0) revert InvalidIdentitySuite();
-
-    uint256 expectedSubmitterAndSelfSuiteId = uint256(uint160(msg.sender)) |
-      (uint256(headerSelfSuiteId) << 160);
-    if (submitterAndSelfSuiteId != expectedSubmitterAndSelfSuiteId) {
-      revert CallerOrIdentitySuiteMismatch();
-    }
-  }
-
   function _addPersonInternal(
     bytes32 personHash,
     bytes32 fatherHash,
@@ -690,9 +643,8 @@ contract DeepFamily is
     uint256 fatherVersionIndex,
     uint256 motherVersionIndex,
     PersonProofPublicSignals calldata publicSignals,
-    bytes calldata metadataEnvelope
+    uint32 identitySuiteId
   ) internal {
-    uint256 versionCommitment = publicSignals.versionCommitment;
     if (personHash == bytes32(0)) revert InvalidPersonHash();
     if (fatherHash == personHash || motherHash == personHash) revert InvalidParentHash();
     if (fatherHash != bytes32(0) && fatherHash == motherHash) revert InvalidParentHash();
@@ -707,11 +659,10 @@ contract DeepFamily is
         fatherHash,
         fatherVersionIndex,
         motherHash,
-        motherVersionIndex,
-        versionCommitment
+        motherVersionIndex
       )
     );
-    if (versionExists[personHash][versionHash]) revert DuplicateVersionCommitment();
+    if (versionExists[personHash][versionHash]) revert DuplicateVersion();
     versionExists[personHash][versionHash] = true;
 
     uint256 versionIndex = personVersions[personHash].length + 1;
@@ -723,32 +674,19 @@ contract DeepFamily is
         versionIndex: versionIndex,
         fatherVersionIndex: fatherVersionIndex,
         motherVersionIndex: motherVersionIndex,
-        versionCommitment: versionCommitment,
         addedBy: msg.sender,
         timestamp: uint96(block.timestamp)
       })
     );
 
-    IDeepFamilyArchive(archive).storeMetadata(personHash, versionIndex, metadataEnvelope);
-    IDeepFamilyLineageIndex index = _lineage();
-    if (index.apiVersion() == 1) {
-      ILineageVersionHookV1(address(index)).onVersionAdded(
-        personHash,
-        versionIndex,
-        publicSignals.identityCommitment,
-        publicSignals.fatherIdentityCommitment,
-        publicSignals.motherIdentityCommitment
-      );
-    } else {
-      index.onVersionAdded(
-        personHash,
-        versionIndex,
-        publicSignals.identityCommitment,
-        publicSignals.fatherIdentityCommitment,
-        publicSignals.motherIdentityCommitment,
-        uint32(publicSignals.submitterAndSelfSuiteId >> 160)
-      );
-    }
+    _lineage().onVersionAdded(
+      personHash,
+      versionIndex,
+      publicSignals.identityCommitment,
+      publicSignals.fatherIdentityCommitment,
+      publicSignals.motherIdentityCommitment,
+      identitySuiteId
+    );
 
     _addTrustedEndorserInternal(personHash, versionIndex, msg.sender);
     if (fatherHash != bytes32(0)) {
@@ -772,8 +710,7 @@ contract DeepFamily is
       fatherHash,
       fatherVersionIndex,
       motherHash,
-      motherVersionIndex,
-      versionCommitment
+      motherVersionIndex
     );
     // Reward the first complete-parent claim for a person. Parent versions may remain unspecified
     // (index 0) and the parent records do not need to exist on-chain yet.
@@ -789,34 +726,28 @@ contract DeepFamily is
   }
 
   /**
-   * @notice Add a person version via a ZK relation proof and archive its encrypted envelope.
+   * @notice Register a distinct person and parent reference tuple via a ZK relation proof.
    * @dev Public signals order: identityCommitment, fatherIdentityCommitment,
-   *      motherIdentityCommitment, submitterAndSelfSuiteId, versionCommitment.
+   *      motherIdentityCommitment, submitterAndSelfSuiteId.
    */
   function addPersonVersion(
     ProofEnvelope calldata proof,
     PersonProofPublicSignals calldata publicSignals,
     uint256 fatherVersionIndex,
-    uint256 motherVersionIndex,
-    bytes calldata metadataEnvelope
+    uint256 motherVersionIndex
   ) external nonReentrant {
-    if (archive == address(0)) revert ArchiveNotSet();
     if (lineageIndex == address(0)) revert LineageIndexNotSet();
-    _validateMetadataEnvelope(metadataEnvelope, publicSignals.submitterAndSelfSuiteId);
+    uint256 packed = publicSignals.submitterAndSelfSuiteId;
+    if (address(uint160(packed)) != msg.sender) revert CallerMismatch();
+    uint32 identitySuiteId = uint32(packed >> 160);
+    if (identitySuiteId == 0 || packed >> 192 != 0) revert InvalidIdentitySuite();
 
     address adapter = _getVerifier(proof.circuitId, ProofPurpose.PersonRelation);
-    // On an upgraded proxy, a pre-upgrade adapter still verifies the older parent statement.
-    if (
-      publicSignals.fatherIdentityCommitment != 0 || publicSignals.motherIdentityCommitment != 0
-    ) {
-      _requireVerifierPurpose(adapter, ProofPurpose.PersonRelation);
-    }
     uint256[] memory ps = new uint256[](ProofConstants.PERSON_RELATION_PUBLIC_SIGNALS_LEN);
     ps[0] = publicSignals.identityCommitment;
     ps[1] = publicSignals.fatherIdentityCommitment;
     ps[2] = publicSignals.motherIdentityCommitment;
     ps[3] = publicSignals.submitterAndSelfSuiteId;
-    ps[4] = publicSignals.versionCommitment;
 
     if (
       !IProofVerifierAdapter(adapter).verifyProof(
@@ -854,7 +785,7 @@ contract DeepFamily is
       fatherVersionIndex,
       motherVersionIndex,
       publicSignals,
-      metadataEnvelope
+      identitySuiteId
     );
   }
 

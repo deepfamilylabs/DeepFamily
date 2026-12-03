@@ -2,27 +2,27 @@
   "version": 1,
   "slitherVersion": "0.11.6",
   "sourceSha256": {
-    "contracts/adapters/Groth16VerifierAdapter.sol": "4565e8f3eafd6e152b60ac5af56118eff3ce3ceed67cf4fbab62f4e95a5ac258",
+    "contracts/adapters/Groth16VerifierAdapter.sol": "65122270d056d6e0be5bdf181c2fd987cba9b099fe7c390b0bb24ca655079444",
     "contracts/family/AdultAgeGate.sol": "5bf06089e8be949f735553218a277d330076d3c4ac6aa55c65b87bea3141e6a6",
-    "contracts/family/DeepFamily.sol": "f0fb7a24a234e81cf0978253a183ce6bcf391471c30d44ea10cb391a990cfffa",
-    "contracts/family/DeepFamilyLineageIndex.sol": "272b67298afdb4e2b9bea9ba8562a9956e1fb4b259b8e2e62160bcd1a8b6a32b",
-    "contracts/family/DeepFamilyReader.sol": "ef7586e28db347a2e9b0ccd0ff51eea8faef71b4d00d98656c4627e27f371e2e",
+    "contracts/family/DeepFamily.sol": "5c333dae35c1d6a5c4025ba9b8db9d7c0d27a7eb1a79c47d1dfa9e6f5a16dc66",
+    "contracts/family/DeepFamilyLineageIndex.sol": "f221f99d851c0c034f7a607d58a7e3a7b28e9b4d5cc9c4c4a6c5a0e33383a520",
+    "contracts/family/DeepFamilyReader.sol": "89a78a69d6050c2b1346063112ab921eaa62b230395acca2725502554b69d040",
     "contracts/family/DeepFamilyToken.sol": "6e5ac701240222518504edebceed3b3f147c0b875bfeb09e5d0cd4a04da5f19f",
     "contracts/libraries/LeanMerklePath.sol": "540edc4624b120e107bb73c174d17db143ff0759a4c1e7bdedd051edf553a054",
     "contracts/receive/IdentityAuthorizationState.sol": "e78f17d7984d4b948a219ba07f04e75d74b196903605d70b10d868a68d06a774",
     "contracts/shielded/ShieldedNativePool.sol": "639f4b328cf0d1c3050e4a3c88ab9dfca0f4138b9be899fbe7b086786dcf77a6",
     "contracts/shielded/ShieldedPoolCore.sol": "dfc1f684ef6a3bfcc41e3862feb5cc279aef491b21f25b34bcabeb667628fddc",
-    "contracts/verifiers/DisclosureBindingVerifier.sol": "5a868d2a83b391a1410f0e4177150e1a0ab175412297c6bef7da5d25d3bdd846",
-    "contracts/verifiers/PersonCommitmentVerifier.sol": "f000db378f0496155271749c20e277fa26bffe5829681f45a024d1a7ee533812",
-    "contracts/verifiers/ShieldedClaim32Verifier.sol": "83054c5054ec8dd02c382d0b2866eb90a0170cc28da61587265de6402ff04c75",
-    "contracts/verifiers/ShieldedClaim64Verifier.sol": "0386d968a4d6bfdca5d1494f51e59849f65775ae118b7cf2839da75fbe6606f6",
-    "contracts/verifiers/ShieldedFundVerifier.sol": "da8b236ecdab48c775d4f13d0527726f08b99e08b2da0f7a67d822fc0245e5e8",
-    "contracts/verifiers/ShieldedIdentityCounterUpdateVerifier.sol": "36fb51d5e17b41ad630d1e4772afeb66a80cd086410b9f634ee755faa8f7698e",
-    "contracts/verifiers/ShieldedPrivateTransfer4Verifier.sol": "65aabb62e02cca72f5c884a4d5cbb460a3ea6ec5ae26a304aba68c8ffa6b32cf",
-    "contracts/verifiers/ShieldedPrivateTransferVerifier.sol": "b6208ac2b0844a1c7d819535bde6f084efd4e3c223006f79481ba4b046a0a9b5",
-    "contracts/verifiers/ShieldedShieldVerifier.sol": "723d1c8b0378f3351dd4760cce9ff8520e023fbb1fb913fb9dbd70bb22f8b3ea",
-    "contracts/verifiers/ShieldedUnshield4Verifier.sol": "c1662f541136efe0f46d2395d824f1d4eae0a8f6cec1d623eee80d1464c2225c",
-    "contracts/verifiers/ShieldedUnshieldVerifier.sol": "6bf3d28164b6504f0880de120dd4b58ca500829340f2b1eb1bc85bd9d257c5bb",
+    "contracts/verifiers/DisclosureBindingVerifier.sol": "7559a48162334d077c4b3ced4b3dd25a0e83615e273001874069379c0093cc46",
+    "contracts/verifiers/PersonCommitmentVerifier.sol": "5e0a65a45070f2476985b75a9fe31448c4df6d5cdd51a73dd2a988b6cd7db2b3",
+    "contracts/verifiers/ShieldedClaim32Verifier.sol": "db2d32d485ed2d700d65e0f4b332845d8997ab115fd557f9eb9597b8dce92494",
+    "contracts/verifiers/ShieldedClaim64Verifier.sol": "d2c060a840fab29793a2f019678a16f3f4bd39e277e966c95f477707e87d271f",
+    "contracts/verifiers/ShieldedFundVerifier.sol": "1b7f1cc3e445cc42596a250cafaa8bf684885ffc184681eb7f4a32a1258f9bc1",
+    "contracts/verifiers/ShieldedIdentityCounterUpdateVerifier.sol": "2e835ac31e48038a9b6b74714ddcc7d0be3f5bbf3a26cb84350a2cd95fd8be3c",
+    "contracts/verifiers/ShieldedPrivateTransfer4Verifier.sol": "6c9607c242bbcbec2788aca62311658a2419b123f419f1b536fd7ea7673ef7d1",
+    "contracts/verifiers/ShieldedPrivateTransferVerifier.sol": "ea11e42ac69acf6effe2e4b5a4d95352db5c2f6715c828ec809c2077c8990b04",
+    "contracts/verifiers/ShieldedShieldVerifier.sol": "3d2aaf351c59d09a499216b7c226e03d5586b2677b3bd372f3a0366d660d8f51",
+    "contracts/verifiers/ShieldedUnshield4Verifier.sol": "1ba0091f7aae1f2c1cd93336a1f328a9f69b89b239d4c1d6991ac1c83bd57d83",
+    "contracts/verifiers/ShieldedUnshieldVerifier.sol": "b86bbcb054750b9fd72091b696b0256a67afdaea6c6ab3a91d78b01e109fe0fa",
     "node_modules/poseidon-solidity/PoseidonT3.sol": "08a7493be37838166954af6c77d583d797cc17d37673196498fc70cbf557831c",
     "node_modules/poseidon-solidity/PoseidonT4.sol": "289e22a19a20bcec7519e29d172b8c1624b65ac6140d1982fe029254e1600a8f",
     "node_modules/poseidon-solidity/PoseidonT5.sol": "69d69724244679b80a243e517aca5d3e5d067c51d352bf072db22dd5afbeb85e"
@@ -156,10 +156,10 @@
       "sources": ["contracts/verifiers/ShieldedFundVerifier.sol"]
     },
     {
-      "id": "327f38010d226d91a443e05f8e43cdc96cc46537f7be9a5e1a4f6155e18ab337",
+      "id": "e331296af4d3334919f2fe893e06ca658546aeec6e34bdfcffacb59a732c2702",
       "check": "incorrect-return",
       "impact": "High",
-      "subject": "PersonCommitmentVerifier.verifyProof(uint256[2],uint256[2][2],uint256[2],uint256[5]) (contracts/verifiers/PersonCommitmentVerifier.sol#71-195) calls PersonCommitmentVerifier.verifyProof.asm_0.checkField() (contracts/verifiers/PersonCommitmentVerifier.sol#73-78) which halt the execution return(uint256,uint256)(0,0x20) (contracts/verifiers/PersonCommitmentVerifier.sol#76)",
+      "subject": "PersonCommitmentVerifier.verifyProof(uint256[2],uint256[2][2],uint256[2],uint256[4]) (contracts/verifiers/PersonCommitmentVerifier.sol#68-188) calls PersonCommitmentVerifier.verifyProof.asm_0.checkField() (contracts/verifiers/PersonCommitmentVerifier.sol#70-75) which halt the execution return(uint256,uint256)(0,0x20) (contracts/verifiers/PersonCommitmentVerifier.sol#73)",
       "reason": "This generated snarkjs verifier deliberately returns one ABI-encoded false word on an invalid field or a failed precompile. Its outer verifyProof has no modifier or required cleanup. The consuming adapter and business contract reject false; exiting the verifier at this point is the intended fail-closed behavior.",
       "sources": ["contracts/verifiers/PersonCommitmentVerifier.sol"]
     },
@@ -183,10 +183,10 @@
       ]
     },
     {
-      "id": "4049ed5e0852712b7ace534c23a6d5c53d6c8436fa20df6989cc17ca5a2a681b",
+      "id": "fc839359d1e27f0d9effa2a3fc06c52eefcda305d976c1becae0923c0e419d51",
       "check": "incorrect-return",
       "impact": "High",
-      "subject": "PersonCommitmentVerifier.verifyProof.asm_0.checkPairing() (contracts/verifiers/PersonCommitmentVerifier.sol#106-171) calls PersonCommitmentVerifier.verifyProof.asm_0.g1_mulAccC() (contracts/verifiers/PersonCommitmentVerifier.sol#81-104) which halt the execution return(uint256,uint256)(0,0x20) (contracts/verifiers/PersonCommitmentVerifier.sol#92)",
+      "subject": "PersonCommitmentVerifier.verifyProof.asm_0.checkPairing() (contracts/verifiers/PersonCommitmentVerifier.sol#103-166) calls PersonCommitmentVerifier.verifyProof.asm_0.g1_mulAccC() (contracts/verifiers/PersonCommitmentVerifier.sol#78-101) which halt the execution return(uint256,uint256)(0,0x20) (contracts/verifiers/PersonCommitmentVerifier.sol#89)",
       "reason": "This generated snarkjs verifier deliberately returns one ABI-encoded false word on an invalid field or a failed precompile. Its outer verifyProof has no modifier or required cleanup. The consuming adapter and business contract reject false; exiting the verifier at this point is the intended fail-closed behavior.",
       "sources": ["contracts/verifiers/PersonCommitmentVerifier.sol"]
     },
@@ -230,10 +230,10 @@
       "sources": ["contracts/verifiers/DisclosureBindingVerifier.sol"]
     },
     {
-      "id": "5d19cc6c2f10d8b0a74adc5e867cd1443c4ecc41d3bd684d40729053122d689e",
+      "id": "613610c88b54fb419e8712cf71ab435a9207ac9789c2fdf927c62b808f198e95",
       "check": "incorrect-return",
       "impact": "High",
-      "subject": "PersonCommitmentVerifier.verifyProof(uint256[2],uint256[2][2],uint256[2],uint256[5]) (contracts/verifiers/PersonCommitmentVerifier.sol#71-195) calls PersonCommitmentVerifier.verifyProof.asm_0.checkPairing() (contracts/verifiers/PersonCommitmentVerifier.sol#106-171) which halt the execution return(uint256,uint256)(0,0x20) (contracts/verifiers/PersonCommitmentVerifier.sol#92)",
+      "subject": "PersonCommitmentVerifier.verifyProof(uint256[2],uint256[2][2],uint256[2],uint256[4]) (contracts/verifiers/PersonCommitmentVerifier.sol#68-188) calls PersonCommitmentVerifier.verifyProof.asm_0.checkPairing() (contracts/verifiers/PersonCommitmentVerifier.sol#103-166) which halt the execution return(uint256,uint256)(0,0x20) (contracts/verifiers/PersonCommitmentVerifier.sol#89)",
       "reason": "This generated snarkjs verifier deliberately returns one ABI-encoded false word on an invalid field or a failed precompile. Its outer verifyProof has no modifier or required cleanup. The consuming adapter and business contract reject false; exiting the verifier at this point is the intended fail-closed behavior.",
       "sources": ["contracts/verifiers/PersonCommitmentVerifier.sol"]
     },
@@ -616,26 +616,18 @@
       "sources": ["contracts/family/DeepFamilyLineageIndex.sol"]
     },
     {
-      "id": "1f7f6c99d5dda102798058d1a623587e89e832393e9ecddb8a288df064d3275b",
+      "id": "0de607cff4f42148fa9b91e69f26128da383f14b3851053babbbef8cb17424a8",
       "check": "unused-return",
       "impact": "Medium",
-      "subject": "DeepFamily._addPersonInternal(bytes32,bytes32,bytes32,uint256,uint256,DeepFamily.PersonProofPublicSignals,bytes) (contracts/family/DeepFamily.sol#686-789) ignores return value by IDeepFamilyArchive(archive).storeMetadata(personHash,versionIndex,metadataEnvelope) (contracts/family/DeepFamily.sol#732)",
-      "reason": "storeMetadata performs the required atomic archive write and reverts if it fails. Its returned BlobRef is a location for readers, not a success boolean or authorization result; the caller intentionally does not duplicate it in family storage.",
-      "sources": ["contracts/family/DeepFamily.sol"]
-    },
-    {
-      "id": "d39cb039296754fc31d23ffedcfa6bfca7689046d8e7c338a25d31af881a818f",
-      "check": "unused-return",
-      "impact": "Medium",
-      "subject": "DeepFamilyReader._readCoreInfo(uint256) (contracts/family/DeepFamilyReader.sol#421-425) ignores return value by (coreInfo.basicInfo,coreInfo.supplementInfo) = DEEP_FAMILY.nftCoreInfo(tokenId) (contracts/family/DeepFamilyReader.sol#424)",
+      "subject": "DeepFamilyReader._readCoreInfo(uint256) (contracts/family/DeepFamilyReader.sol#397-401) ignores return value by (coreInfo.basicInfo,coreInfo.supplementInfo) = DEEP_FAMILY.nftCoreInfo(tokenId) (contracts/family/DeepFamilyReader.sol#400)",
       "reason": "Both nftCoreInfo tuple members are assigned directly into the returned memory struct's basicInfo and supplementInfo fields. The result is consumed through member assignments; no required return value is discarded.",
       "sources": ["contracts/family/DeepFamilyReader.sol"]
     },
     {
-      "id": "cd3867fd483bfeaa630a7bf63a9c264f6944eca8ada45b5b2203cfbf9fcdbe98",
+      "id": "c77a541c781ca3614e86280e7eeeb0888cfe7a5d66c69854e78ce0b741fffa7c",
       "check": "unused-return",
       "impact": "Medium",
-      "subject": "DeepFamilyReader._requireOwned(uint256) (contracts/family/DeepFamilyReader.sol#403-405) ignores return value by DEEP_FAMILY.ownerOf(tokenId) (contracts/family/DeepFamilyReader.sol#404)",
+      "subject": "DeepFamilyReader._requireOwned(uint256) (contracts/family/DeepFamilyReader.sol#386-388) ignores return value by DEEP_FAMILY.ownerOf(tokenId) (contracts/family/DeepFamilyReader.sol#387)",
       "reason": "This read helper calls the fixed ERC-721 ownerOf solely to require existence of a minted token. ownerOf reverts for a nonexistent token; public reader access does not require a particular owner address, so its returned owner is intentionally unused.",
       "sources": ["contracts/family/DeepFamilyReader.sol"]
     },

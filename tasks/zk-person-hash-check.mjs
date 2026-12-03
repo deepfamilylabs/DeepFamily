@@ -15,7 +15,6 @@ import { PERSON_RELATION_PROOF_DESCRIPTOR } from "../lib/proofDescriptors.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const UINT32_MAX = (1n << 32n) - 1n;
-const UINT128_MAX = (1n << 128n) - 1n;
 const UINT160_MAX = (1n << 160n) - 1n;
 
 const DEFAULT_WASM_CANDIDATES = resolveDescriptorNodeArtifactCandidates(
@@ -128,12 +127,6 @@ function validatePersonCommitmentInput(raw) {
     hasFather: normalizeBit(raw.hasFather, "hasFather", { defaultValue: 0 }),
     hasMother: normalizeBit(raw.hasMother, "hasMother", { defaultValue: 0 }),
     submitter: normalizeBigIntField(raw.submitter, "submitter", { maximum: UINT160_MAX }),
-    contentDigestLo: normalizeBigIntField(raw.contentDigestLo, "contentDigestLo", {
-      maximum: UINT128_MAX,
-    }),
-    contentDigestHi: normalizeBigIntField(raw.contentDigestHi, "contentDigestHi", {
-      maximum: UINT128_MAX,
-    }),
   };
 
   if (input.derivedSecretField === 0n) throw new Error("derivedSecretField must be nonzero");
@@ -210,12 +203,6 @@ async function computeExpectedSignals(input) {
         ? computeIdentityCommitment(roleFields(input, "mother"), input.motherSuiteId)
         : 0n,
     submitterAndSelfSuiteId: input.submitter + (input.selfSuiteId << 160n),
-    versionCommitment: poseidon4([
-      1004n,
-      input.derivedSecretField,
-      input.contentDigestLo,
-      input.contentDigestHi,
-    ]),
   };
   return PERSON_RELATION_V1_PUBLIC_SIGNAL_SPEC.fieldOrder.map((name) => values[name].toString());
 }

@@ -3,7 +3,7 @@ pragma solidity ^0.8.28;
 
 import {IERC165} from "@openzeppelin/contracts/utils/introspection/IERC165.sol";
 
-/** @notice Immutable metadata and append-only story archive protocol. */
+/** @notice Append-only story archive protocol. */
 interface IDeepFamilyArchive is IERC165 {
   struct BlobRef {
     bytes32 payloadHash;
@@ -27,7 +27,6 @@ interface IDeepFamilyArchive is IERC165 {
     bool isSealed;
   }
 
-  event MetadataStored(bytes32 indexed personHash, uint256 indexed versionIndex, BlobRef blob);
   event StoryRecordAppended(
     uint256 indexed tokenId,
     uint64 indexed index,
@@ -38,6 +37,7 @@ interface IDeepFamilyArchive is IERC165 {
     bytes32 recordHash,
     bytes32 newHead
   );
+
   event StorySealed(
     uint256 indexed tokenId,
     uint64 totalRecords,
@@ -49,22 +49,14 @@ interface IDeepFamilyArchive is IERC165 {
 
   function DEEP_FAMILY() external view returns (address);
   function archiveKind() external pure returns (bytes32);
-  function apiVersion() external pure returns (uint256);
-  function storeMetadata(
-    bytes32 personHash,
-    uint256 versionIndex,
-    bytes calldata envelope
-  ) external returns (BlobRef memory blob);
-  function metadataRef(
-    bytes32 personHash,
-    uint256 versionIndex
-  ) external view returns (BlobRef memory blob);
+
   function initializeStory(
     uint256 tokenId,
     address author,
     bytes calldata payload,
     bytes32 expectedPayloadHash
   ) external;
+
   function appendStoryRecord(
     uint256 tokenId,
     uint64 expectedIndex,
@@ -73,14 +65,17 @@ interface IDeepFamilyArchive is IERC165 {
     bytes calldata payload,
     bytes32 expectedPayloadHash
   ) external returns (StoryRecordRef memory record);
+
   function sealStory(
     uint256 tokenId,
     uint64 expectedCount,
     bytes32 expectedHead
   ) external returns (StoryState memory state);
+
   function storyRecordRef(
     uint256 tokenId,
     uint64 index
   ) external view returns (StoryRecordRef memory record);
+
   function storyState(uint256 tokenId) external view returns (StoryState memory state);
 }

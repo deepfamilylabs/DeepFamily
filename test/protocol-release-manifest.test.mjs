@@ -122,9 +122,7 @@ const createContractInterfaceArtifactFixture = () => {
 const KDF_SELECTED_CANDIDATE_ID = "argon2id-m65536-t3-p1-baseline";
 const KDF_LATENCY_BUDGETS = Object.freeze({
   identitySingleDerivationP95Milliseconds: 300,
-  fileSingleDerivationP95Milliseconds: 300,
   completeAddVersionP95Milliseconds: 2_000,
-  serialUnlock: Object.freeze({ versionCount: 3, p95Milliseconds: 2_000 }),
 });
 const KDF_STRESS_REQUIREMENTS = Object.freeze({
   minimumDurationSeconds: 1_800,
@@ -151,35 +149,16 @@ const basicLatency = (p95Milliseconds) => ({
 
 const kdfMeasurements = ({ multiplier = 1 } = {}) => ({
   identitySingleDerivation: basicLatency(150 * multiplier),
-  fileSingleDerivation: basicLatency(150 * multiplier),
   completeAddVersion: {
     ...basicLatency(1_000 * multiplier),
-    identityKdfExecutions: 4,
-    fileKdfExecutions: 2,
+    identityKdfExecutions: 3,
     proofGenerationExecutions: 1,
-    gzipCompressionExecutions: 1,
-    gzipDecompressionExecutions: 1,
-    aesGcmEncryptions: 2,
-    aesGcmDecryptions: 2,
-    roundTripDecodeIncluded: true,
     freshInputsPerSample: true,
     reusedIntermediateValues: false,
     componentP95Milliseconds: {
       identityKdf: 400 * multiplier,
-      fileKdf: 200 * multiplier,
       proofGeneration: 300 * multiplier,
-      gzip: 50 * multiplier,
-      aesGcm: 50 * multiplier,
     },
-  },
-  serialUnlock: {
-    versionCount: KDF_LATENCY_BUDGETS.serialUnlock.versionCount,
-    ...basicLatency(1_200 * multiplier),
-    strictlySerial: true,
-    identityKdfExecutionsPerVersion: 1,
-    fileKdfExecutionsPerVersion: 1,
-    freshInputsPerVersion: true,
-    reusedIntermediateValues: false,
   },
 });
 
@@ -205,9 +184,7 @@ const createProductionFixture = () => {
   );
   const manifest = structuredClone(inspectProtocolReleaseManifest({ root: ROOT }).manifest);
   manifest.releaseStatus = "production";
-  manifest.formats["1"].status = "frozen";
   manifest.identitySuites["1"].status = "frozen";
-  manifest.fileKdfSuites["1"].status = "frozen";
   manifest.goldenVectors.status = "frozen";
 
   const routeHashes = [
@@ -316,7 +293,6 @@ const createProductionFixture = () => {
 
   const kdfProfiles = [
     ["identity", manifest.identitySuites["1"].kdf],
-    ["file", manifest.fileKdfSuites["1"].kdf],
   ];
   const heavierKdf = {
     ...structuredClone(manifest.identitySuites["1"].kdf),
@@ -345,7 +321,7 @@ const createProductionFixture = () => {
         kdf: heavierKdf,
         environmentResults: kdfEnvironmentResults({
           memoryKiB: heavierKdf.memoryKiB,
-          multiplier: 2,
+          multiplier: 3,
         }),
       },
     ],
@@ -527,7 +503,6 @@ const createProductionFixture = () => {
       protocolImplementationStatus: {
         releaseStatus: "production",
         identitySuite1: "frozen",
-        fileKdfSuite1: "frozen",
         productionFrozen: true,
       },
       ...overrides,
@@ -617,12 +592,11 @@ const acceptanceReportForManifest = (manifest) => ({
 });
 
 describe("protocol release manifest", function () {
-  it("uses one trim-only rule for person, file and independent-key inputs", function () {
+  it("uses one trim-only rule for identity and independent-key inputs", function () {
     const { manifest } = inspectProtocolReleaseManifest({ root: ROOT });
     for (const definition of [
       manifest.identity.fullName,
       manifest.identitySuites["1"],
-      manifest.fileKdfSuites["1"],
       manifest.independentKeyCredentials.fullName,
       manifest.independentKeyCredentials.passphrase,
     ]) {
@@ -653,8 +627,8 @@ describe("protocol release manifest", function () {
 
     assert.match(evidence.manifestSha256, /^[0-9a-f]{64}$/);
     assert.equal(interfaceEvidence.status, "passed");
-    assert.equal(interfaceEvidence.contracts.deepFamilyArchive.checkedFragments, 20);
-    assert.equal(interfaceEvidence.contracts.deepFamilyReader.checkedFragments, 7);
+    assert.equal(interfaceEvidence.contracts.deepFamilyArchive.checkedFragments, 16);
+    assert.equal(interfaceEvidence.contracts.deepFamilyReader.checkedFragments, 6);
     assert.equal(interfaceEvidence.contracts.deepFamily.checkedFragments, 4);
     assert.equal(
       interfaceEvidence.contracts.deepFamilyArchive.abiPolicy.nonErrorFragments,
@@ -672,30 +646,18 @@ describe("protocol release manifest", function () {
       interfaceEvidence.contracts.deepFamilyArchive.abiPolicy.errorFragments,
       "excluded",
     );
-    assert.equal(interfaceEvidence.contracts.deepFamilyArchive.artifactNonErrorFragments, 20);
+    assert.equal(interfaceEvidence.contracts.deepFamilyArchive.artifactNonErrorFragments, 16);
     assert.equal(
       interfaceEvidence.contracts.deepFamilyArchive.selectors.appendStoryRecord,
       "0xd6180410",
     );
     assert.equal(interfaceEvidence.contracts.deepFamilyArchive.selectors.sealStory, "0xa65f15a6");
-    assert.equal(
-      interfaceEvidence.contracts.deepFamilyArchive.selectors.storeMetadata,
-      "0xed9db949",
-    );
-    assert.equal(
-      interfaceEvidence.contracts.deepFamilyArchive.eventTopics.MetadataStored,
-      "0x74f16ce0ab387b28ad33a7a3e2ea7f6096d64e0c04df1626c7df48eaebf80e4e",
-    );
-    assert.equal(
-      interfaceEvidence.contracts.deepFamilyReader.selectors.getVersionMetadataRef,
-      "0x72b543c4",
-    );
     assert.equal(interfaceEvidence.contracts.deepFamily.selectors.setArchive, "0x499dfd71");
-    assert.equal(evidence.manifest.proofRoutes[0].publicSignals.length, 5);
+    assert.equal(evidence.manifest.proofRoutes[0].publicSignals.length, 4);
     assert.equal(evidence.manifest.proofRoutes[1].publicSignals.length, 4);
     assert.equal(
       evidence.manifest.goldenVectors.sha256,
-      "690db5cdfd4690699bc814fa171d7c2480538279b4e12f19f1449048a887d447",
+      "57d460de55115098d604f3cd42adf6441cde3bdb7e274d3c9a4186a7ac20dae7",
     );
   });
 
@@ -768,33 +730,19 @@ describe("protocol release manifest", function () {
     });
   }
 
-  it("rejects a moved universal self-suite offset", function () {
-    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "deepfamily-protocol-manifest-"));
-    try {
-      const manifest = structuredClone(inspectProtocolReleaseManifest({ root: ROOT }).manifest);
-      manifest.envelope.universalPrefix.selfIdentitySuiteId.offset = 17;
-      writeCanonicalJson(path.join(directory, PROTOCOL_RELEASE_MANIFEST_PATH), manifest);
-      assert.throws(
-        () => inspectProtocolReleaseManifest({ root: directory }),
-        /self identity suite offset must be 16/,
-      );
-    } finally {
-      fs.rmSync(directory, { recursive: true, force: true });
-    }
-  });
 
   it("rejects a compiled contract ABI that drifts from the frozen projection", function () {
     const fixture = createContractInterfaceArtifactFixture();
     try {
       fixture.mutateArchive((archive) => {
         archive.abi.find(
-          (fragment) => fragment.type === "function" && fragment.name === "storeMetadata",
+          (fragment) => fragment.type === "function" && fragment.name === "appendStoryRecord",
         ).inputs[1].type = "uint32";
       });
 
       assert.throws(
         () => fixture.inspect(),
-        /DeepFamilyArchive function storeMetadata ABI does not match/,
+        /DeepFamilyArchive function appendStoryRecord ABI does not match/,
       );
     } finally {
       fixture.cleanup();
@@ -891,41 +839,6 @@ describe("production protocol release manifest evidence", function () {
 
   for (const [label, mutate, pattern] of [
     [
-      "data-contract STOP boundary",
-      (manifest) => {
-        manifest.envelope.dataContract.payloadHashIncludesStop = true;
-      },
-      /envelope definition does not match/,
-    ],
-    [
-      "format selector",
-      (manifest) => {
-        manifest.formats["1"].selectors.cipherSuite = 2;
-      },
-      /format 1 definition does not match/,
-    ],
-    [
-      "format offset",
-      (manifest) => {
-        manifest.formats["1"].offsets.wrappedDEKTag = 95;
-      },
-      /format 1 definition does not match/,
-    ],
-    [
-      "format field length",
-      (manifest) => {
-        manifest.formats["1"].lengths.fileSalt = 32;
-      },
-      /format 1 definition does not match/,
-    ],
-    [
-      "AAD domain hash",
-      (manifest) => {
-        manifest.formats["1"].aad.contentDomain.keccak256 = `0x${hash("0")}`;
-      },
-      /format 1 definition does not match/,
-    ],
-    [
       "identity normalization",
       (manifest) => {
         manifest.identitySuites["1"].normalization = "NFKD";
@@ -966,13 +879,6 @@ describe("production protocol release manifest evidence", function () {
         manifest.identitySuites["1"].codePointRestriction = "PRECIS FreeformClass (RFC 8264)";
       },
       /identity suite 1 definition does not match/,
-    ],
-    [
-      "file passphrase trim flag",
-      (manifest) => {
-        manifest.fileKdfSuites["1"].trim = false;
-      },
-      /file KDF suite 1 definition does not match/,
     ],
     [
       "identity whitespace Unicode version",
@@ -1018,13 +924,6 @@ describe("production protocol release manifest evidence", function () {
       /identity suite 1 definition does not match/,
     ],
     [
-      "file password domain",
-      (manifest) => {
-        manifest.fileKdfSuites["1"].passwordDomain = "DeepFamily:IdentityKDF:v1";
-      },
-      /file KDF suite 1 definition does not match/,
-    ],
-    [
       "commitment domain",
       (manifest) => {
         manifest.commitments.domains.version = 1005;
@@ -1057,7 +956,7 @@ describe("production protocol release manifest evidence", function () {
       "contract function selector",
       (manifest) => {
         const store = manifest.contractInterfaces.deepFamilyArchive.abi.find(
-          (fragment) => fragment.type === "function" && fragment.name === "storeMetadata",
+          (fragment) => fragment.type === "function" && fragment.name === "appendStoryRecord",
         );
         store.selector = "0x00000000";
       },
@@ -1072,12 +971,12 @@ describe("production protocol release manifest evidence", function () {
       /contract interface definition does not match/,
     ],
     [
-      "MetadataStored indexed field",
+      "StoryRecordAppended indexed field",
       (manifest) => {
         const event = manifest.contractInterfaces.deepFamilyArchive.abi.find(
-          (fragment) => fragment.type === "event" && fragment.name === "MetadataStored",
+          (fragment) => fragment.type === "event" && fragment.name === "StoryRecordAppended",
         );
-        event.inputs[1].indexed = false;
+        event.inputs[0].indexed = false;
       },
       /contract interface definition does not match/,
     ],
@@ -1114,25 +1013,11 @@ describe("production protocol release manifest evidence", function () {
       /DisclosureBinding route definition does not match/,
     ],
     [
-      "unreviewed format ID",
-      (manifest) => {
-        manifest.formats["2"] = structuredClone(manifest.formats["1"]);
-      },
-      /format ID set must contain exactly 1/,
-    ],
-    [
       "unreviewed identity suite ID",
       (manifest) => {
         manifest.identitySuites["2"] = structuredClone(manifest.identitySuites["1"]);
       },
       /identity suite ID set must contain exactly 1/,
-    ],
-    [
-      "unreviewed file KDF suite ID",
-      (manifest) => {
-        manifest.fileKdfSuites["2"] = structuredClone(manifest.fileKdfSuites["1"]);
-      },
-      /file KDF suite ID set must contain exactly 1/,
     ],
     [
       "unreviewed proof route",
@@ -1157,7 +1042,6 @@ describe("production protocol release manifest evidence", function () {
           protocolImplementationStatus: {
             releaseStatus: "development",
             identitySuite1: "candidate-awaiting-device-benchmark",
-            fileKdfSuite1: "candidate-awaiting-device-benchmark",
             productionFrozen: false,
           },
         }),
@@ -1167,7 +1051,7 @@ describe("production protocol release manifest evidence", function () {
 
   for (const [label, relativePath] of [
     ["manifest", PROTOCOL_RELEASE_MANIFEST_PATH],
-    ["golden vectors", "protocol-vectors/onchain-biography-v1.json"],
+    ["golden vectors", "protocol-vectors/relationship-versions-v1.json"],
     ["device matrix", "release-evidence/kdf-device-matrix.json"],
     ["attacker study", "release-evidence/kdf-attacker-study.json"],
   ]) {
@@ -1230,14 +1114,6 @@ describe("production protocol release manifest evidence", function () {
       /latency budgets do not match the manifest/,
     ],
     [
-      "single-version unlock budget",
-      (report, productionFixture) => {
-        report.latencyBudgets.serialUnlock.versionCount = 1;
-        productionFixture.manifest.releaseEvidence.kdfDeviceMatrix.latencyBudgets.serialUnlock.versionCount = 1;
-      },
-      /versionCount must cover multiple versions/,
-    ],
-    [
       "candidate missing a shared environment ID",
       (report) => {
         report.candidates[0].environmentResults.pop();
@@ -1247,9 +1123,9 @@ describe("production protocol release manifest evidence", function () {
     [
       "incomplete AddVersion identity KDF execution count",
       (report) => {
-        report.candidates[0].environmentResults[0].measurements.completeAddVersion.identityKdfExecutions = 3;
+        report.candidates[0].environmentResults[0].measurements.completeAddVersion.identityKdfExecutions = 2;
       },
-      /identityKdfExecutions must be 4/,
+      /identityKdfExecutions must be 3/,
     ],
     [
       "incomplete AddVersion proof execution count",
@@ -1263,14 +1139,7 @@ describe("production protocol release manifest evidence", function () {
       (report) => {
         report.candidates[0].environmentResults[0].measurements.completeAddVersion.reusedIntermediateValues = true;
       },
-      /must not reuse KDF outputs, KEKs, DEKs or derived secrets/,
-    ],
-    [
-      "parallel multi-version unlock",
-      (report) => {
-        report.candidates[0].environmentResults[0].measurements.serialUnlock.strictlySerial = false;
-      },
-      /must execute versions strictly serially/,
+      /must not reuse KDF outputs or derived secrets/,
     ],
     [
       "short stress run",
@@ -1541,12 +1410,6 @@ describe("production protocol release manifest evidence", function () {
     assert.throws(() => fixture.inspect(), /deployment definition must contain exactly/);
   });
 
-  it("does not accept a production label while format 1 remains mutable", function () {
-    fixture.manifest.formats["1"].status = "development";
-    fixture.writeManifest();
-
-    assert.throws(() => fixture.inspect(), /format 1 is not frozen/);
-  });
 });
 
 describe("stable target deployment projection", function () {

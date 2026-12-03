@@ -7,16 +7,14 @@ export const PERSON_RELATION_V1_PUBLIC_SIGNAL_SPEC = Object.freeze({
     "fatherIdentityCommitment",
     "motherIdentityCommitment",
     "submitterAndSelfSuiteId",
-    "versionCommitment",
   ]),
   fieldBitWidths: Object.freeze({
     identityCommitment: 254,
     fatherIdentityCommitment: 254,
     motherIdentityCommitment: 254,
     submitterAndSelfSuiteId: 192,
-    versionCommitment: 254,
   }),
-  length: 5,
+  length: 4,
 });
 
 export const DISCLOSURE_BINDING_V1_PUBLIC_SIGNAL_SPEC = Object.freeze({

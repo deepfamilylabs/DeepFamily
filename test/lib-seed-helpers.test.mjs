@@ -1,7 +1,6 @@
 import "../hardhat-test-setup.mjs";
 import { expect } from "chai";
 import hre from "hardhat";
-import { parseFormat1Envelope, PERSON_VERSION_SCHEMA } from "@deepfamily/protocol-core";
 import seedHelpers from "../lib/seedHelpers.js";
 import { deployIntegratedFixture } from "./fixtures/integrated.mjs";
 import { setupStubVerifiers } from "./helpers/testHelper.mjs";
@@ -175,10 +174,6 @@ describe("SeedHelpers Library Tests", function () {
         deepFamily,
         signer,
         personData,
-        versionContent: {
-          tag: "v1",
-          biography: "Canonical encrypted seed-helper biography",
-        },
       });
 
       expect(result.personHash).to.be.a("string");
@@ -186,20 +181,12 @@ describe("SeedHelpers Library Tests", function () {
       expect(result.tx).to.exist;
       expect(result.receipt).to.exist;
       expect(result.identitySuiteId).to.equal(1);
-      expect(result.metadata.schema).to.equal(PERSON_VERSION_SCHEMA);
-      expect(result.metadata.person.fullName).to.equal(personData.fullName);
-      expect(result.metadata.tag).to.equal("v1");
-      expect(result.metadata.biography).to.equal("Canonical encrypted seed-helper biography");
-
-      const parsedEnvelope = parseFormat1Envelope(result.metadataEnvelope);
-      expect(parsedEnvelope.identitySuiteId).to.equal(1);
-      const [version, metadataRef] = await reader.getVersionDetails(result.personHash, 1);
-      expect(version.versionCommitment).to.equal(result.versionCommitment);
-      expect(metadataRef.payloadHash).to.equal(result.payloadHash);
-      expect(metadataRef.payloadLength).to.equal(BigInt(result.metadataEnvelope.length));
-      expect(await ethers.provider.getCode(metadataRef.pointer)).to.equal(
-        `0x00${ethers.hexlify(result.metadataEnvelope).slice(2)}`,
-      );
+      const versionDetails = await reader.getVersionDetails(result.personHash, 1);
+      expect(versionDetails.version.personHash).to.equal(result.personHash);
+      const index = await ethers.getContractAt("DeepFamilyLineageIndex", await deepFamily.lineageIndex());
+      expect((await index.versionParents(result.personHash, 1)).identitySuiteId).to.equal(BigInt(result.identitySuiteId));
+      const addedTx = await ethers.provider.getTransaction(result.transactionHash);
+      expect(deepFamily.interface.parseTransaction({ data: addedTx.data }).args).to.have.length(4);
 
       const checkResult = await checkPersonExists({
         deepFamily,
@@ -225,7 +212,6 @@ describe("SeedHelpers Library Tests", function () {
         deepFamily,
         signer,
         personData: fatherData,
-        versionContent: { tag: "v1", biography: "Father biography" },
       });
 
       const childData = {
@@ -244,7 +230,6 @@ describe("SeedHelpers Library Tests", function () {
         personData: childData,
         fatherData,
         fatherVersion: 1,
-        versionContent: { tag: "v1", biography: "Child biography" },
       });
 
       expect(childResult.personHash).to.be.a("string");
@@ -274,7 +259,6 @@ describe("SeedHelpers Library Tests", function () {
         deepFamily,
         signer,
         personData: testPersonData,
-        versionContent: { tag: "v1", biography: "Mint test biography" },
       });
 
       return {
@@ -351,7 +335,7 @@ describe("SeedHelpers Library Tests", function () {
       console.log(`    NFT minted, TokenID: ${result.tokenId}`);
     });
 
-    it("rejects an explicit suite that differs from the selected version's archive", async function () {
+    it("rejects an explicit suite that differs from the selected version's indexed suite", async function () {
       const { deepFamily, archive, token, signer, testPersonHash, testPersonData } =
         await createEndorsedPersonFixture();
       await endorseVersion({ deepFamily, token, signer, personHash: testPersonHash, versionIndex: 1 });
@@ -372,6 +356,7 @@ describe("SeedHelpers Library Tests", function () {
       // Keep the real submitted call and receipt while simulating an unusable event decoder.
       const withoutMintEvent = {
         archive: (...args) => deepFamily.archive(...args),
+        lineageIndex: (...args) => deepFamily.lineageIndex(...args),
         personVersionsCount: (...args) => deepFamily.personVersionsCount(...args),
         endorsedVersionIndex: (...args) => deepFamily.endorsedVersionIndex(...args),
         connect: (runner) => deepFamily.connect(runner),
@@ -405,7 +390,6 @@ describe("SeedHelpers Library Tests", function () {
         deepFamily,
         signer,
         personData: newPersonData,
-        versionContent: { tag: "v1", biography: "Unendorsed biography" },
       });
 
       const supplementInfo = {
@@ -451,7 +435,6 @@ describe("SeedHelpers Library Tests", function () {
         deepFamily,
         signer,
         personData,
-        versionContent: { tag: "v1", biography: "Complete workflow biography" },
       });
 
       expect(addResult.personHash).to.exist;

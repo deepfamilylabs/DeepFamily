@@ -1,11 +1,11 @@
 import { encodeStoryRecord } from "@deepfamily/protocol-core";
 /**
- * Contract-test helpers for the v1 proof and encrypted-metadata ABI.
+ * Contract-test helpers for the person relationship proof ABI.
  *
  * These helpers intentionally use always-true verifier stubs. They exercise the
  * contract's routing and business bindings without generating Groth16 proofs.
  */
-import { AbiCoder, ethers as ethersLib } from "ethers";
+import { AbiCoder } from "ethers";
 import { poseidon4 } from "poseidon-lite";
 import { buildDisclosureBindingInput } from "../../lib/disclosureBindingProof.js";
 import {
@@ -35,26 +35,6 @@ function resolveIdentitySuiteId(source = {}, fallback = 1) {
     throw new Error("identitySuiteId and selfSuiteId must identify the same atomic suite");
   }
   return BigInt(identitySuiteId ?? roleSuiteId ?? fallback);
-}
-
-function defaultContentDigest(ethers, tag = "v1") {
-  return ethers.keccak256(ethers.toUtf8Bytes(`DeepFamily:test-version-content:${String(tag)}`));
-}
-
-function withContentDigest(ethers, opts = {}) {
-  if (opts.contentDigest !== undefined) {
-    return { contentDigest: opts.contentDigest };
-  }
-  if (opts.contentDigestLo !== undefined || opts.contentDigestHi !== undefined) {
-    if (opts.contentDigestLo === undefined || opts.contentDigestHi === undefined) {
-      throw new Error("contentDigestLo and contentDigestHi must be provided together");
-    }
-    return {
-      contentDigestLo: opts.contentDigestLo,
-      contentDigestHi: opts.contentDigestHi,
-    };
-  }
-  return { contentDigest: defaultContentDigest(ethers, opts.tag) };
 }
 
 export function computeSuiteCommitment(identitySuiteId = 1) {
@@ -164,7 +144,6 @@ export function buildPersonCommitmentCircuitInput(
   submitterAddress,
   opts = {},
 ) {
-  const ethers = opts.ethers ?? ethersLib;
   const selfSuiteId = resolveIdentitySuiteId(opts, resolveIdentitySuiteId(person));
   const fatherSuiteId = father
     ? resolveIdentitySuiteId({ selfSuiteId: opts.fatherSuiteId }, resolveIdentitySuiteId(father))
@@ -177,30 +156,7 @@ export function buildPersonCommitmentCircuitInput(
     selfSuiteId,
     fatherSuiteId,
     motherSuiteId,
-    ...withContentDigest(ethers, opts),
   });
-}
-
-export function makeMetadataEnvelope(ethers, identitySuiteId = 1, opts = {}) {
-  const suiteId = BigInt(identitySuiteId);
-  if (suiteId < 0n || suiteId > 0xffffffffn) {
-    throw new Error("identitySuiteId must fit uint32");
-  }
-
-  const bytes = new Uint8Array(opts.length ?? 20);
-  if (bytes.length < 20) throw new Error("test metadata envelope must be at least 20 bytes");
-  bytes.set([0x44, 0x46, 0x4d, 0x31, Number(opts.formatVersion ?? 1)], 0);
-  new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).setUint32(
-    16,
-    Number(suiteId),
-    false,
-  );
-
-  if (opts.tag !== undefined) {
-    const marker = ethers.getBytes(defaultContentDigest(ethers, opts.tag));
-    bytes.set(marker.slice(0, Math.min(11, bytes.length - 5)), 5);
-  }
-  return ethers.hexlify(bytes);
 }
 
 /** Deploys a real lineage index for `deepFamily`, linking its own Poseidon T3/T4/T6 copies. */
@@ -298,22 +254,12 @@ export function makeStubProof(overrides = {}) {
 
 export function makeAddPersonPublicSignals(identityCommitment, submitterAddress, opts = {}) {
   const identitySuiteId = resolveIdentitySuiteId(opts);
-  const defaultVersionCommitment =
-    BigInt(
-      ethersLib.keccak256(
-        ethersLib.solidityPacked(
-          ["uint256", "string"],
-          [BigInt(identityCommitment), String(opts.tag ?? "v1")],
-        ),
-      ),
-    ) % SNARK_FIELD;
   return {
     identityCommitment: BigInt(identityCommitment),
     fatherIdentityCommitment: BigInt(opts.fatherIdentityCommitment ?? 0n),
     motherIdentityCommitment: BigInt(opts.motherIdentityCommitment ?? 0n),
     submitterAndSelfSuiteId:
       opts.submitterAndSelfSuiteId ?? BigInt(submitterAddress) | (identitySuiteId << 160n),
-    versionCommitment: BigInt(opts.versionCommitment ?? defaultVersionCommitment),
   };
 }
 
@@ -332,7 +278,7 @@ function resolveTestPerson(opts, prefix = "") {
   });
 }
 
-/** Add one encrypted-metadata person version through the stub relation route. */
+/** Add one relationship version through the stub relation route. */
 export async function addPerson(ethers, deepFamily, signer, identityCommitment, opts = {}) {
   const signerAddress = await signer.getAddress();
   const person = resolveTestPerson(opts);
@@ -348,7 +294,6 @@ export async function addPerson(ethers, deepFamily, signer, identityCommitment, 
       ...opts,
       ethers,
       selfSuiteId: identitySuiteId,
-      tag: opts.tag ?? "v1",
     },
   );
 
@@ -374,20 +319,11 @@ export async function addPerson(ethers, deepFamily, signer, identityCommitment, 
     throw new Error("motherIdentityCommitment does not match motherPerson");
   }
 
-  const versionCommitment = BigInt(opts.versionCommitment ?? built.versionCommitment);
   const publicSignals = makeAddPersonPublicSignals(resolvedIdentityCommitment, signerAddress, {
     selfSuiteId: identitySuiteId,
     fatherIdentityCommitment,
     motherIdentityCommitment,
-    versionCommitment,
   });
-  const metadataEnvelope =
-    opts.metadataEnvelope ??
-    makeMetadataEnvelope(ethers, identitySuiteId, {
-      tag: opts.tag ?? "v1",
-      formatVersion: opts.formatVersion,
-    });
-
   const tx = await deepFamily
     .connect(signer)
     .addPersonVersion(
@@ -395,13 +331,12 @@ export async function addPerson(ethers, deepFamily, signer, identityCommitment, 
       publicSignals,
       fatherIdentityCommitment === 0n ? 0 : (opts.fatherVersionIndex ?? 0),
       motherIdentityCommitment === 0n ? 0 : (opts.motherVersionIndex ?? 0),
-      metadataEnvelope,
     );
   await tx.wait();
   return built.person.personHash;
 }
 
-/** Full stubbed mint flow: add encrypted version, endorse, and mint. */
+/** Full stubbed mint flow: add a relationship version, endorse, and mint. */
 export async function mintPerson(
   ethers,
   deepFamily,

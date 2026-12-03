@@ -3,17 +3,6 @@ pragma solidity ^0.8.28;
 
 import {IERC165} from "@openzeppelin/contracts/utils/introspection/IERC165.sol";
 
-/** @dev Existing immutable v1 indexes keep their original write hook after a family upgrade. */
-interface ILineageVersionHookV1 {
-  function onVersionAdded(
-    bytes32 personHash,
-    uint256 versionIndex,
-    uint256 identity,
-    uint256 father,
-    uint256 mother
-  ) external;
-}
-
 /**
  * @notice Poseidon LeanIMT mirror of DeepFamily's endorsement and trusted-endorser state, so a
  *         zero-knowledge proof can show membership in that state without naming the record.
@@ -70,7 +59,6 @@ interface IDeepFamilyLineageIndex is IERC165 {
 
   function DEEP_FAMILY() external view returns (address);
   function indexKind() external pure returns (bytes32);
-  function apiVersion() external pure returns (uint256);
 
   function onVersionAdded(
     bytes32 personHash,

@@ -50,15 +50,13 @@ struct PersonVersion {
   uint256 versionIndex; // Version index (starts from 1)
   uint256 fatherVersionIndex; // Father's version reference (0=unspecified)
   uint256 motherVersionIndex; // Mother's version reference (0=unspecified)
-  uint256 versionCommitment; // Keyed canonical-metadata commitment from the relation proof
   address addedBy; // Contributor address (packed with timestamp)
   uint96 timestamp; // Addition timestamp (packed with addedBy)
 }
 ```
 
-`tag` and private `biography` are encrypted inside the metadata envelope; neither is stored as a
-plaintext `PersonVersion` field. `versionCommitment` is deterministic for a canonical plaintext and
-identity secret, while the encrypted envelope is randomized.
+Each version stores relationship references, the submitter address and the registration timestamp.
+The lineage index stores the identity suite for the registered version.
 
 #### Proof Transport and Public Signals
 
@@ -79,7 +77,6 @@ struct PersonProofPublicSignals {
   uint256 fatherIdentityCommitment;
   uint256 motherIdentityCommitment;
   uint256 submitterAndSelfSuiteId;
-  uint256 versionCommitment;
 }
 
 struct DisclosureBindingPublicSignals {
@@ -115,7 +112,7 @@ struct PersonSupplementInfo {
 
 #### Story Archive Structures
 
-`IDeepFamilyArchive` declares `BlobRef`, `StoryRecordRef` and `StoryState`. The immutable Archive owns metadata refs and all Story records/state. DeepFamily holds one `archive` binding. See the [Archive interface](../contracts/interfaces/IDeepFamilyArchive.sol) and [shared Archive codec](../packages/protocol-core/archive.js) for structures, commitments and bytecode layout.
+`IDeepFamilyArchive` declares `BlobRef`, `StoryRecordRef` and `StoryState`. The immutable Archive owns Story records and their state. DeepFamily holds one `archive` binding. The structures, commitments and bytecode layout are defined in the [Archive interface](../contracts/interfaces/IDeepFamilyArchive.sol) and [shared Archive codec](../packages/protocol-core/archive.js).
 
 ### Core Hash Computation
 
@@ -124,12 +121,6 @@ The active system derives person hashes as follows:
 1. Off-chain code computes `identityCommitment`
 2. The contract derives `personHash` as `keccak256(bytes32(identityCommitment))`
 3. Parent references are validated against wrapped parent commitments
-
-For canonical metadata bytes, the client splits `keccak256(canonicalJsonBytes)` into low/high
-128-bit limbs. The relation circuit publishes
-`Poseidon4(1004,derivedSecretField,contentDigestLo,contentDigestHi)` as `versionCommitment`, using
-the same self secret as `identityCommitment`. This proves keying, but not that the private digest
-matches the encrypted plaintext; clients must verify that after decryption.
 
 The mint flow computes a separate `disclosureBinding` from the intentionally disclosed canonical
 full name, packed birth/gender fields, and the proof's `suiteCommitment`.
@@ -143,31 +134,19 @@ function addPersonVersion(
     ProofEnvelope calldata proof,
     PersonProofPublicSignals calldata publicSignals,
     uint256 fatherVersionIndex,
-    uint256 motherVersionIndex,
-    bytes calldata metadataEnvelope
+    uint256 motherVersionIndex
 ) external
 ```
 
-**Verification Process**:
+The entrypoint checks the caller in the low 160 bits of `submitterAndSelfSuiteId`, reads the nonzero
+suite from the next 32 bits, and rejects higher bits. The selected PersonRelation verifier checks the four public signals. Each nonzero identity commitment is wrapped in a person hash.
 
-1. Requires the one-time `archive` and `lineageIndex` bindings to be configured.
-2. Reads only the 20-byte envelope common prefix: magic `DFM1`, nonzero `formatVersion`, and the
-   nonzero big-endian self suite at bytes `0x10..0x13`.
-3. Requires `submitterAndSelfSuiteId` to equal the caller in the low 160 bits plus that header suite
-   in the next 32 bits; bits above 191 are therefore rejected.
-4. Selects `verifierRegistry[PersonRelation][proof.circuitId]` and sends the five ordered public
-   signals to its adapter.
-5. Wraps each nonzero identity commitment as `keccak256(bytes32(identityCommitment))` and validates
-   the parent references.
-6. Rejects a duplicate `versionHash` scoped to the person, parent references, and
-   `versionCommitment`.
-7. Creates the version and calls the fixed Archive with the exact envelope in the same transaction.
-8. Reports the version's own, father, and mother identity commitments to the lineage index
-   (`onVersionAdded`), which stores the parents digest the endorsement tree needs.
+The contract validates both parent references, rejects an existing relationship hash, assigns a
+one-based version, and indexes the commitments and suite in the same transaction.
 
-DeepFamily does not parse format-1 selectors, salts, IVs, ciphertext, GCM tags, gzip, or JSON. It
-also does not calculate `versionCommitment` from `contentCiphertext`; the contract has neither the
-plaintext nor the identity secret required to do so.
+```solidity
+keccak256(abi.encode(VERSION_HASH_DOMAIN, personHash, fatherHash, fatherVersionIndex, motherHash, motherVersionIndex))
+```
 
 **Mining Reward Semantics**:
 
@@ -223,21 +202,17 @@ function mintPersonVersionNFT(
 7. `publicSignals.suiteCommitment` is used in the contract's disclosure-binding recomputation
 8. Linked `AdultAgeGate` age validation must pass
 
-The frontend and the command-line mint helper read the selected version's authenticated
-archive header and derive the proof using its identity suite. A supplied suite in a seed
-file must agree with that header. The
-mint contract itself does not read or parse the metadata envelope header. Private encrypted
-`biography` and the public mint biography are independent data. The client encodes the public
-biography as `storyPayload`; the mint initializes its Archive record and verifies
-`expectedStoryPayloadHash` before the ERC721 receiver callback. An empty payload creates no
-biography record. Copying private biography text into a public record requires an explicit product
-action.
+The frontend and CLI read the registered suite from
+`DeepFamilyLineageIndex.versionParents(personHash, versionIndex)`. Mint initializes the public
+Story Archive and verifies the biography payload hash before the ERC721 receiver callback.
+An empty payload creates no biography entry.
 
-#### Atomic Story and Metadata Archive
+#### Atomic Story Archive
 
-`DeepFamilyArchive` exposes `storeMetadata`, `metadataRef`, `appendStoryRecord`, `sealStory`, `storyRecordRef` and `storyState`. Metadata keys are write-once and only DeepFamily may store them. Story append/seal requires the current NFT owner and matching expected index/count plus head. Nonempty payloads are segmented into 16 KiB bytecode contracts and paged manifests atomically; the Archive has no business total-length cap. DFM1 format-1 alone retains its 16 KiB envelope limit.
+NFT owners append or seal records using the expected index or count and head. The Archive splits
+large payloads into 16 KiB bytecode segments and writes manifest pages atomically.
 
-The [Archive contract](../contracts/family/DeepFamilyArchive.sol) defines the API, events and authorization; the [shared Story codec](../packages/protocol-core/story.js) defines the DFS1 text encoding. Contract and interface names have no version suffix. `archiveKind()` and `apiVersion()` identify the supported protocol, while payload formats and compression codecs carry their own version identifiers.
+The [Archive contract](../contracts/family/DeepFamilyArchive.sol) defines the API, events and authorization; the [shared Story codec](../packages/protocol-core/story.js) defines the DFS1 text encoding. Contract and interface names have no version suffix. `archiveKind()` identifies the supported protocol, while payload formats and compression codecs carry their own version identifiers.
 
 A **story record** is one logical entry with a schema, author, timestamp and payload reference.
 Each payload may occupy multiple physical **segments**, indexed by manifest **pages**.
@@ -272,45 +247,6 @@ invalid key, or a wallet with no native balance, stops the script before seeding
 first on localhost (already included in `dev:all`). Resuming a seed preserves existing NFT
 ownership; changing `PRIVATE_KEY` does not transfer previously minted NFTs or change their creator.
 
-### DFM1 Contract-Visible Prefix and Format-1 Layout
-
-All envelopes accepted by the current `addPersonVersion` ABI share a permanent 20-byte prefix:
-
-| Envelope offset | Bytes | Meaning checked by DeepFamily                      |
-| --------------: | ----: | -------------------------------------------------- |
-|          `0x00` |     4 | ASCII `DFM1` (`0x44464d31`)                        |
-|          `0x04` |     1 | nonzero `formatVersion`                            |
-|    `0x05..0x0f` |    11 | format-specific; not interpreted by DeepFamily     |
-|          `0x10` |     4 | nonzero big-endian `uint32` self identity-suite ID |
-
-The current client implements format 1 with this exact layout:
-
-|     Offset | Bytes | Field                         | Format-1 rule                    |
-| ---------: | ----: | ----------------------------- | -------------------------------- |
-|     `0x00` |     4 | magic                         | `DFM1`                           |
-|     `0x04` |     1 | `formatVersion`               | `1`                              |
-|     `0x05` |     1 | flags                         | `0`                              |
-|     `0x06` |     1 | plaintext codec               | `1`, canonical JSON v1           |
-|     `0x07` |     1 | compression suite             | `1`, gzip-v1                     |
-|     `0x08` |     1 | cipher suite                  | `1`, AES-256-GCM                 |
-|     `0x09` |     1 | file-KDF suite                | `1`, candidate Argon2id profile  |
-|     `0x0a` |     2 | header length                 | big-endian `112`                 |
-|     `0x0c` |     4 | content ciphertext length `N` | big-endian, `1..16,256`          |
-|     `0x10` |     4 | self identity-suite ID        | nonzero big-endian `uint32`      |
-|     `0x14` |     4 | reserved                      | zero                             |
-|     `0x18` |    16 | random file salt              | file-KEK salt                    |
-|     `0x28` |    12 | wrap IV                       | AES-GCM DEK wrapping             |
-|     `0x34` |    12 | content IV                    | AES-GCM content encryption       |
-|     `0x40` |    32 | wrapped DEK                   | ciphertext without tag           |
-|     `0x60` |    16 | wrapped-DEK tag               | AES-GCM tag                      |
-|     `0x70` |   `N` | content ciphertext            | encrypted `gzip(canonical JSON)` |
-| `0x70 + N` |    16 | content tag                   | AES-GCM tag                      |
-
-The envelope length is exactly `128 + N`. The data-contract STOP byte precedes envelope offset
-zero, so runtime code length is `129 + N`; none of the table offsets include STOP. Archive and
-Reader enforce none of these format-1 rows. DeepFamily enforces only the common-prefix rows, while
-the client strictly validates the complete table before running a KDF.
-
 ## DeepFamilyReader.sol - Aggregated Read Contract
 
 Phase 3 moves expensive detail and paginated read aggregation out of `DeepFamily`.
@@ -318,9 +254,9 @@ Phase 3 moves expensive detail and paginated read aggregation out of `DeepFamily
 validates the proxy's configured Archive and the Archive's reverse `DEEP_FAMILY` binding, then
 stores both as immutables. Write calls continue to target `DeepFamily`.
 
-Reader returns references; it never returns or parses the large envelope. Clients read the pointer
-with `eth_getCode`, require runtime length `payloadLength + 1`, require the leading STOP, hash
-`code[1:]`, parse the 20-byte common prefix, and only then dispatch a supported format parser.
+Version details return the relationship, endorsement count and token ID. Story queries return
+hash-bound BlobRef and StoryRecordRef tuples. The shared archive reader fetches and verifies
+those payloads through `eth_getCode`.
 
 ### Query Functions (Paginated)
 
@@ -330,7 +266,6 @@ with `eth_getCode`, require runtime length `payloadLength + 1`, require the lead
 function getVersionDetails(bytes32 personHash, uint256 versionIndex)
   external view returns (PersonVersion memory, IDeepFamilyArchive.BlobRef memory, uint256, uint256)
 function listPersonVersions(bytes32 personHash, uint256 offset, uint256 limit) external view returns (PersonVersion[] memory, uint256, bool, uint256)
-function getVersionMetadataRef(bytes32 personHash, uint256 versionIndex) external view returns (IDeepFamilyArchive.BlobRef memory)
 ```
 
 #### Family Tree Queries
@@ -367,8 +302,7 @@ event PersonVersionAdded(
   bytes32 fatherHash,
   uint256 fatherVersionIndex,
   bytes32 motherHash,
-  uint256 motherVersionIndex,
-  uint256 versionCommitment
+  uint256 motherVersionIndex
 );
 
 event PersonVersionEndorsed(
@@ -419,7 +353,6 @@ event ArchiveSet(address indexed archive);
 event LineageIndexSet(address indexed lineageIndex);
 ```
 
-`DeepFamilyArchive` emits `MetadataStored`, `StoryRecordAppended` and `StorySealed`. All events carry complete reference or final-state commitments; see the [Archive interface](../contracts/interfaces/IDeepFamilyArchive.sol).
 
 ### Key Storage Mappings
 
@@ -459,10 +392,7 @@ Story references and state live in the private `_storyRecords` and `_storyStates
   CFX on Conflux eSpace; receive/fallback revert)
 - **Permanent ZK Routing**: Each `(purpose,circuitId)` adapter route is once-set and can neither be
   replaced nor cleared; the contract never designates one route as current or newer
-- **Opaque Archive Boundary**: DeepFamily checks only the fixed DFM1 common prefix and packed
-  caller/self-suite binding; Archive and Reader do not interpret envelope formats
-- **Atomic Version Storage**: proof verification, duplicate marking, version creation, and Archive
-  write all succeed or revert in one transaction
+- **Atomic Version Storage**. Proof verification, duplicate marking, version creation and lineage indexing complete in the same transaction.
 
 ## Upgradeability & Governance (UUPS)
 
@@ -1005,9 +935,7 @@ cancelled with `governance-cancel` while the old Timelock still owns `main`.
   before staging an upgrade through the timelock. When `upgrade-schedule` deploys a candidate, it
   prints an exact source-verification command and exits without scheduling; after explorer
   verification succeeds, rerun with that address in `--implementation` to create the operation.
-- The current baseline includes the single `archive` slot and the `PersonVersion`
-  `versionCommitment` field. A supported implementation must not move, reuse, clear, or reinterpret
-  that Archive binding.
+- The relationship-version layout is a fresh deployment baseline. Upgrade checks protect that baseline and the public Story Archive binding.
 
 ### Reentrancy Guard
 
@@ -1161,7 +1089,7 @@ membership without naming the record. Both trees mirror public DeepFamily state 
 indexed reveals nothing DeepFamily does not already publish.
 **Upgradeability**: None. It binds the proxy in its constructor (`DEEP_FAMILY`), and the proxy binds
 it once through `setLineageIndex`, which checks ERC-165 support, the reverse binding,
-`indexKind() == keccak256("deepfamily.lineage-index.v1")`, and `apiVersion() == 1`.
+and `indexKind() == keccak256("deepfamily.lineage-index.v1")`.
 
 | Tree        | Id  | One leaf per               | Leaf                                                                                            |
 | ----------- | --- | -------------------------- | ----------------------------------------------------------------------------------------------- |
@@ -1174,7 +1102,8 @@ personHash` and emits `VersionIndexed` with all three commitments, because DeepF
 only their Keccak wraps. Changing an endorsement rewrites its leaf with a new `writtenAt`;
 cancelling it or removing a trusted endorser writes zero into the leaf. Leaves are never removed.
 
-Version 2 of the immutable index also records the proof-bound self identity suite in its version event, global pages and targeted parent openings. During a family proxy upgrade, the original v1 index keeps its original write hook. The wallet can recover the suite for v1 rows from the archived DFM1 header at the snapshot block. Public funding binds the registered child's identity commitment, regardless of the payer's supported suites. The recipient claims with the suite used for that identity.
+The v2 index records the proof-bound identity suite in `VersionIndexed`, global pages and
+`versionParents`. Minting and inheritance look up the suite for the selected version.
 
 The trees follow zk-kit LeanIMT semantics: a node hash is `PoseidonT3(left, right)` and a node
 without a right sibling rises unchanged. Every node stays in storage, so a write recomputes its
@@ -1295,7 +1224,7 @@ Private funding verifies the disclosed Fund credential in the client and atomica
 
 Rules are private parameters. Policy commitment P binds the parent identity/version, rate, positive uint32 periodDays, random policy salt and allocation-key commitment. The parent identity/version only determines which direct children qualify; the donor need not be that parent, and the proof does not authorize the donor on the parent's behalf; enrollment commitment E binds P, the child, eligibility start and enrollment salt. `fundMode = 0` consumes donor VALUE plus a unique policy/heir enrollment tag and fixes `eligibleFrom = asOf + 7200`. `fundMode = 1` consumes new donor VALUE plus a randomized read-use tag, proves the historical budget template's membership, and preserves P/E and terms without consuming or counting the template balance. A spent or zero-value template remains usable.
 
-`budgetKind` is independent of `fundMode`: 0 is a private owner-bound budget, 1 is a public identity-bound budget. Legal `(budgetKind,keyMode)` pairs are `(1,0)`, `(0,0)` and `(0,1)`. A public budget needs no recipient interaction, so its claim authority is exactly the heir’s identity secret: anyone who knows the heir’s identity details and passphrase, including whoever registered the heir or the heir’s children, can claim it. For an empty-passphrase (public-tree) identity that is everyone. The contract cannot observe the passphrase; the reference wallet refuses public and identity-credential funding for public-tree heirs. Every private initial funding and refill requires a currently valid Fund credential. The proof binds its identity, owner, mode and viewing key to the actual new budget and historical template. A refill preserves binding kind, P/E, terms, key mode and complete original receiving keys; an expired or revoked code may be replaced by a matching current credential.
+`budgetKind` is independent of `fundMode`: 0 is a private owner-bound budget, 1 is a public identity-bound budget. Legal `(budgetKind,keyMode)` pairs are `(1,0)`, `(0,0)` and `(0,1)`. A public budget needs no recipient interaction, so its claim authority is exactly the heir’s identity secret: anyone who knows the heir’s identity details and passphrase, including whoever registered the heir or the heir’s children, can claim it. For an empty-passphrase (public-tree) identity that is everyone. The contract cannot observe the passphrase, and the reference wallet does not check it before funding. Identity-credential funding still needs a Fund credential, which the wallet issues only for a nonempty passphrase; a public budget needs none. Every private initial funding and refill requires a currently valid Fund credential. The proof binds its identity, owner, mode and viewing key to the actual new budget and historical template. A refill preserves binding kind, P/E, terms, key mode and complete original receiving keys; an expired or revoked code may be replaced by a matching current credential.
 
 The interface uses the following names. The recovered budget summary's `bindingKind` matches the funding action's `budgetKind`:
 
@@ -1399,8 +1328,8 @@ Localhost, testnet acceptance and guarded Mainnet release use the same integrate
 ### PersonCommitmentVerifier.sol
 
 **Purpose**: Validates person identity commitments and optional parent commitments for `addPersonVersion()`
-**Public Signals**: 5 values (`identityCommitment`, `fatherIdentityCommitment`,
-`motherIdentityCommitment`, `submitterAndSelfSuiteId`, `versionCommitment`)
+**Public Signals**: 4 values (`identityCommitment`, `fatherIdentityCommitment`,
+`motherIdentityCommitment`, `submitterAndSelfSuiteId`)
 **Verification**: Groth16 proof with circuit `person_commitment.circom`
 
 ### DisclosureBindingVerifier.sol
@@ -1451,7 +1380,7 @@ error InvalidFullName();
 error InvalidZKProof();
 
 // Business logic errors
-error DuplicateVersionCommitment();
+error DuplicateVersion();
 error MustEndorseVersionFirst();
 error VersionAlreadyMinted();
 
@@ -1468,7 +1397,7 @@ error TokenContractNotSet();
 - **Input Validation**: Comprehensive parameter checking with custom constraints
 - **Access Control**: Role-based permissions with explicit error types
 - **Immutability Controls**: Sealed stories and initialized contracts prevent further modification
-- **Domain Separation**: domain constants in Poseidon inputs (1000–1004 for identity and relation
+- **Domain Separation**: domain constants in Poseidon inputs (1000–1003 for identity and relation
   proofs, 1007–1009 for the lineage index) + Keccak wrapping for
   `personHash` and a distinct Keccak domain for `versionHash`
 

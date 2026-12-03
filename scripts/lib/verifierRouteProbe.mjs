@@ -18,9 +18,7 @@ async function currentProof(purpose) {
   let result;
   if (purpose === 0) {
     const { generatePersonRelationProof } = await import("../../lib/personCommitmentProof.js");
-    result = await generatePersonRelationProof(person, null, null, submitter, {
-      contentDigest: "0x" + "01".repeat(32),
-    });
+    result = await generatePersonRelationProof(person, null, null, submitter);
   } else {
     const { generateDisclosureBindingProof } = await import("../../lib/disclosureBindingProof.js");
     result = await generateDisclosureBindingProof(person, submitter);

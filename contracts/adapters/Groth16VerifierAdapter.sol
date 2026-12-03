@@ -16,7 +16,7 @@ interface IGroth16PersonRelationVerifier {
     uint256[2] calldata a,
     uint256[2][2] calldata b,
     uint256[2] calldata c,
-    uint256[5] calldata publicSignals
+    uint256[4] calldata publicSignals
   ) external view returns (bool);
 }
 
@@ -223,7 +223,7 @@ contract Groth16VerifierAdapter is IShieldedPoolVerifierAdapter {
     );
 
     if (purpose == ProofConstants.PROOF_PURPOSE_PERSON_RELATION) {
-      uint256[5] memory personSignals;
+      uint256[4] memory personSignals;
       for (uint256 i = 0; i < ProofConstants.PERSON_RELATION_PUBLIC_SIGNALS_LEN; ++i) {
         personSignals[i] = publicSignals[i];
       }

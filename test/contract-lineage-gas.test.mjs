@@ -12,7 +12,6 @@ import {
   addPerson,
   buildPersonCommitmentCircuitInput,
   makeAddPersonPublicSignals,
-  makeMetadataEnvelope,
   makeStubProof,
   makeTestPerson,
   setupStubVerifiers,
@@ -98,12 +97,11 @@ async function submitChildVersion({ deepFamily, manager, lineageIndex }) {
   const signals = makeAddPersonPublicSignals(built.person.identityCommitment, manager.address, {
     fatherIdentityCommitment: built.father.identityCommitment,
     motherIdentityCommitment: built.mother.identityCommitment,
-    versionCommitment: built.versionCommitment,
   });
   const method = deepFamily.connect(manager).addPersonVersion;
   const measurement = await measure(
     method,
-    [makeStubProof(), signals, 0, 0, makeMetadataEnvelope(hre.ethers, 1, { tag: "gas-child" })],
+    [makeStubProof(), signals, 0, 0],
     "addPersonVersion (complete parents)",
     TRUSTED_TREE,
     lineageIndex,

@@ -2,7 +2,6 @@ pragma circom 2.2.3;
 
 include "circomlib/circuits/bitify.circom";
 include "circomlib/circuits/comparators.circom";
-include "circomlib/circuits/poseidon.circom";
 include "lib/identity.circom";
 
 // PersonRelation v1 public signals (order is protocol ABI):
@@ -10,7 +9,6 @@ include "lib/identity.circom";
 // 2. fatherIdentityCommitment
 // 3. motherIdentityCommitment
 // 4. submitterAndSelfSuiteId
-// 5. versionCommitment
 
 template PersonRelation() {
     signal input nameField;
@@ -43,14 +41,11 @@ template PersonRelation() {
     signal input hasFather;
     signal input hasMother;
     signal input submitter;
-    signal input contentDigestLo;
-    signal input contentDigestHi;
 
     signal output identityCommitment;
     signal output fatherIdentityCommitment;
     signal output motherIdentityCommitment;
     signal output submitterAndSelfSuiteId;
-    signal output versionCommitment;
 
     component hasFatherBit = Num2Bits(1);
     hasFatherBit.in <== hasFather;
@@ -58,10 +53,6 @@ template PersonRelation() {
     hasMotherBit.in <== hasMother;
     component submitterBits = Num2Bits(160);
     submitterBits.in <== submitter;
-    component digestLoBits = Num2Bits(128);
-    digestLoBits.in <== contentDigestLo;
-    component digestHiBits = Num2Bits(128);
-    digestHiBits.in <== contentDigestHi;
 
     component selfSuite = AtomicSuiteCommitment();
     selfSuite.suiteId <== selfSuiteId;
@@ -167,13 +158,6 @@ template PersonRelation() {
     submitterAndSelfSuiteId <==
         submitter + selfSuiteId * 1461501637330902918203684832716283019655932542976;
 
-    component versionPoseidon = Poseidon(4);
-    versionPoseidon.inputs[0] <== 1004;
-    // This is deliberately the exact same signal used by selfCore.
-    versionPoseidon.inputs[1] <== derivedSecretField;
-    versionPoseidon.inputs[2] <== contentDigestLo;
-    versionPoseidon.inputs[3] <== contentDigestHi;
-    versionCommitment <== versionPoseidon.out;
 }
 
 component main = PersonRelation();

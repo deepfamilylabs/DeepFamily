@@ -184,9 +184,9 @@ describe("Receive presentation real-proof canonical pool and letter integration"
           await state.getAddress(),
           await router.getAddress(),
         );
-        const family = await hre.ethers.deployContract("ArchiveCallerHarness");
         const letters = await hre.ethers.deployContract("PrivateLetterArchive", [
-          await family.getAddress(),
+          // PrivateLetterArchive only requires DeepFamily to be a contract; it never calls it.
+          await lineage.getAddress(),
           await state.getAddress(),
           await generated.ReceivePresentationVerifier.getAddress(),
           await factory.getAddress(),

@@ -16,7 +16,6 @@ contract DeepFamilyArchive is IDeepFamilyArchive, ERC165, BlobArchive {
   error InvalidDeepFamilyAddress();
   error UnauthorizedCaller();
   error ArchiveNotActive();
-  error MetadataAlreadyStored();
   error MustBeNFTHolder();
   error InvalidSchemaId();
   error PayloadHashMismatch();
@@ -33,8 +32,6 @@ contract DeepFamilyArchive is IDeepFamilyArchive, ERC165, BlobArchive {
     keccak256("deepfamily/story-biography-envelope@1.0");
   address public immutable override DEEP_FAMILY;
 
-  mapping(bytes32 personHash => mapping(uint256 versionIndex => BlobRef blob))
-    private _metadataRefs;
   mapping(uint256 tokenId => mapping(uint64 index => StoryRecordRef record)) private _storyRecords;
   mapping(uint256 tokenId => StoryState state) private _storyStates;
   mapping(uint256 tokenId => bool initialized) private _emptyStoryInitialized;
@@ -48,36 +45,11 @@ contract DeepFamilyArchive is IDeepFamilyArchive, ERC165, BlobArchive {
     return keccak256("deepfamily.archive.v1");
   }
 
-  function apiVersion() external pure override returns (uint256) {
-    return 1;
-  }
-
   function supportsInterface(
     bytes4 interfaceId
   ) public view override(ERC165, IERC165) returns (bool) {
     return
       interfaceId == type(IDeepFamilyArchive).interfaceId || super.supportsInterface(interfaceId);
-  }
-
-  function storeMetadata(
-    bytes32 personHash,
-    uint256 versionIndex,
-    bytes calldata envelope
-  ) external override returns (BlobRef memory blob) {
-    if (msg.sender != DEEP_FAMILY) revert UnauthorizedCaller();
-    _requireActive();
-    if (_metadataRefs[personHash][versionIndex].pointer != address(0))
-      revert MetadataAlreadyStored();
-    blob = _storeBlob(envelope, keccak256(envelope));
-    _metadataRefs[personHash][versionIndex] = blob;
-    emit MetadataStored(personHash, versionIndex, blob);
-  }
-
-  function metadataRef(
-    bytes32 personHash,
-    uint256 versionIndex
-  ) external view override returns (BlobRef memory blob) {
-    return _metadataRefs[personHash][versionIndex];
   }
 
   /** @notice Seed a mint's immutable biography before its ERC721 receiver callback. */

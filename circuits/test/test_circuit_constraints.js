@@ -23,7 +23,6 @@ async function expectRejected(label, operation) {
 }
 
 const MAX_UINT32 = (1n << 32n) - 1n;
-const MAX_UINT128 = (1n << 128n) - 1n;
 const MAX_UINT160 = (1n << 160n) - 1n;
 const SNARK_FIELD = 21888242871839275222246405745257275088548364400416034343698204186575808495617n;
 
@@ -50,26 +49,24 @@ const withPresentParent = (input, role) => {
 async function runPersonConstraintTests() {
   const personInput = readFixture("person_commitment_input.json");
   const personResult = await calculateWitnessIsolated(personInput);
-  if (personResult.publicSignals.length !== 5) {
+  if (personResult.publicSignals.length !== 4) {
     throw new Error(
-      `PersonRelation must expose exactly 5 signals, got ${personResult.publicSignals.length}`,
+      `PersonRelation must expose exactly 4 signals, got ${personResult.publicSignals.length}`,
     );
   }
-  console.log("PASS: PersonRelation valid five-signal proof");
+  console.log("PASS: PersonRelation valid four-signal proof");
 
   const maximumPersonInput = {
     ...personInput,
     selfSuiteId: MAX_UINT32.toString(),
     submitter: MAX_UINT160.toString(),
-    contentDigestLo: MAX_UINT128.toString(),
-    contentDigestHi: MAX_UINT128.toString(),
   };
   const maximumPerson = await calculateWitnessIsolated(maximumPersonInput);
   const expectedPacked = MAX_UINT160 + (MAX_UINT32 << 160n);
   if (maximumPerson.publicSignals[3] !== expectedPacked.toString()) {
     throw new Error("PersonRelation maximum uint160/uint32 packed signal changed");
   }
-  console.log("PASS: PersonRelation accepts exact uint160/uint32/uint128 maxima");
+  console.log("PASS: PersonRelation accepts exact uint160/uint32 maxima");
 
   // All three roles instantiate IdentityCommitmentCore. Present parents ensure
   // rejection comes from its month constraint, not the canonical null mask.
@@ -101,12 +98,6 @@ async function runPersonConstraintTests() {
   );
   await expectRejected("PersonRelation rejects selfSuiteId == 0", () =>
     calculateWitnessIsolated({ ...personInput, selfSuiteId: 0 }),
-  );
-  await expectRejected("PersonRelation rejects a 129-bit low digest limb", () =>
-    calculateWitnessIsolated({ ...personInput, contentDigestLo: (1n << 128n).toString() }),
-  );
-  await expectRejected("PersonRelation rejects a 129-bit high digest limb", () =>
-    calculateWitnessIsolated({ ...personInput, contentDigestHi: (1n << 128n).toString() }),
   );
   await expectRejected("PersonRelation rejects a 161-bit submitter", () =>
     calculateWitnessIsolated({ ...personInput, submitter: (1n << 160n).toString() }),

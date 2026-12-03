@@ -73,8 +73,8 @@ const fakeDeploymentArtifactInspector = ({ deployments }) => {
 };
 
 const baseManifest = () => ({
-  protocol: "deepfamily/onchain-biography-unified-passphrase-v1",
-  protocolGeneration: "df-onchain-biography-v1",
+  protocol: "deepfamily/relationship-versions-v1",
+  protocolGeneration: "df-relationship-versions-v1",
   proofRoutes: PROOF_ROUTES.map((route) => ({ ...route })),
 });
 

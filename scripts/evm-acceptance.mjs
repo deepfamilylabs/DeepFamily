@@ -22,7 +22,6 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { Contract, id as solidityId, Interface, JsonRpcProvider, keccak256 } from "ethers";
-import { readAndDecryptPersonVersion } from "@deepfamily/protocol-core";
 
 import hre from "hardhat";
 
@@ -230,7 +229,7 @@ const readTerminalProtocolDeploymentEvidence = async ({
     readerDeepFamily,
     readerArchive,
   ] = await Promise.all([
-    terminalRead("terminal DeepFamily metadata archive", () => deepFamily.archive()),
+    terminalRead("terminal DeepFamily Story archive", () => deepFamily.archive()),
     terminalRead("terminal adapter person verifier", () => groth16VerifierAdapter.personVerifier()),
     terminalRead("terminal adapter disclosure verifier", () =>
       groth16VerifierAdapter.disclosureBindingVerifier(),
@@ -245,7 +244,7 @@ const readTerminalProtocolDeploymentEvidence = async ({
       sameAddress(ethers, archiveDeepFamily, addresses.deepFamily) &&
       sameAddress(ethers, readerDeepFamily, addresses.deepFamily) &&
       sameAddress(ethers, readerArchive, addresses.archive),
-    "Terminal metadata archive bindings do not match the deployed protocol",
+    "Terminal Story archive bindings do not match the deployed protocol",
   );
   assertCondition(
     sameAddress(ethers, adapterPersonVerifier, addresses.personCommitmentVerifier) &&
@@ -2370,24 +2369,16 @@ export const main = async (chainProfile) => {
         motherData: mother,
         fatherVersion: 0,
         motherVersion: 0,
-        versionContent: {
-          tag: `${CHAIN_PROFILE.id}-e2e-v1`,
-          biography: `DeepFamily automated ${CHAIN_PROFILE.displayName} acceptance identity`,
-        },
         proofArtifacts: personProofArtifactPaths,
       }),
       PROOF_TIMEOUT_MS,
-      "Person relation proof, DFM1 encryption, and submission",
+      "Person relation proof and submission",
     );
     const personProofArtifacts = await hashProofArtifacts(ethers, addResult.proofArtifacts);
     assertProofArtifactsUnchanged(
       personProofArtifactsBefore,
       personProofArtifacts,
       "Person relation proof artifact",
-    );
-    assertCondition(
-      addResult.metadata.parents.father && addResult.metadata.parents.mother,
-      "Complete parent commitments missing",
     );
     await recordReceipt("zk-add-person", addResult.receipt);
     const personHash = addResult.personHash;
@@ -2397,41 +2388,23 @@ export const main = async (chainProfile) => {
     );
     const versionDetails = await deepFamilyReader.getVersionDetails(personHash, 1);
     const storedVersion = versionDetails.version ?? versionDetails[0];
-    const metadataRef = versionDetails.metadata ?? versionDetails[1];
+    const expectedFatherHash = await seedHelpers.computePersonHash({ personData: father });
+    const expectedMotherHash = await seedHelpers.computePersonHash({ personData: mother });
+    const addTx = deepFamily.interface.parseTransaction({ data: addResult.tx.data });
+    assertCondition(addTx?.name === "addPersonVersion" && addTx.args.length === 4,
+      "Relationship submission calldata does not have four arguments");
     assertCondition(
-      storedVersion.versionCommitment === addResult.versionCommitment,
-      "Reader versionCommitment does not match the submitted metadata",
+      storedVersion.personHash === personHash &&
+        storedVersion.fatherHash === expectedFatherHash &&
+        storedVersion.motherHash === expectedMotherHash &&
+        storedVersion.fatherVersionIndex === 0n &&
+        storedVersion.motherVersionIndex === 0n &&
+        (await deepFamily.versionExists(personHash, addResult.versionHash)),
+      "Reader relationship or version hash does not match the submission",
     );
     assertCondition(
-      metadataRef.payloadHash.toLowerCase() === addResult.payloadHash.toLowerCase(),
-      "Reader MetadataRef payloadHash does not match the submitted envelope",
-    );
-    assertCondition(
-      Number(metadataRef.payloadLength) === addResult.metadataEnvelope.length,
-      "Reader MetadataRef payloadLength does not match the submitted envelope",
-    );
-    const decodedMetadata = await readAndDecryptPersonVersion({
-      getCode: (address, blockTag) => provider.getCode(address, blockTag),
-      pointer: metadataRef.pointer,
-      segmentCount: metadataRef.segmentCount,
-      payloadLength: metadataRef.payloadLength,
-      payloadHash: metadataRef.payloadHash,
-      rawPassphrase: acceptancePassphrase,
-      context: {
-        chainId: network.chainId,
-        deepFamilyProxy: addresses.deepFamily,
-        personHash,
-        fatherHash: addResult.metadata.parents.father.personHash,
-        fatherVersionIndex: addResult.metadata.parents.father.versionIndex,
-        motherHash: addResult.metadata.parents.mother.personHash,
-        motherVersionIndex: addResult.metadata.parents.mother.versionIndex,
-        versionCommitment: addResult.versionCommitment,
-      },
-    });
-    assertCondition(
-      decodedMetadata.metadata.tag === addResult.metadata.tag &&
-        decodedMetadata.metadata.biography === addResult.metadata.biography,
-      "Archive runtime did not decrypt to the submitted tag and biography",
+      (await deployed.lineageIndex.versionParents(personHash, 1)).identitySuiteId === BigInt(addResult.identitySuiteId),
+      "Registered lineage identity suite does not match the proof",
     );
     const reward = await token.recentReward();
     const rewardBalanceAfter = await token.balanceOf(runDeployer.address);

@@ -93,10 +93,6 @@ const action = async (args, hre) => {
     motherData,
     fatherVersion: fatherData ? Number(args.fatherversion) : 0,
     motherVersion: motherData ? Number(args.motherversion) : 0,
-    versionContent: {
-      tag: args.tag,
-      biography: args.biography,
-    },
   });
 
   console.log(`Person version added: ${result.personHash}`);
@@ -242,18 +238,6 @@ export default task("add-person", "Add a person version using ZK proof")
     description: "Mother version index",
     type: ArgumentType.STRING,
     defaultValue: "0",
-  })
-  .addOption({
-    name: "tag",
-    description: "Encrypted version display label",
-    type: ArgumentType.STRING,
-    defaultValue: "",
-  })
-  .addOption({
-    name: "biography",
-    description: "Encrypted biography text",
-    type: ArgumentType.STRING,
-    defaultValue: "",
   })
   .setAction(() => Promise.resolve({ default: action }))
   .build();

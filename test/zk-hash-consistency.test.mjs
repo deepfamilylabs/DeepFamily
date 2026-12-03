@@ -11,7 +11,6 @@ import {
   computeDisclosureBinding,
   makeStubProof,
   makeAddPersonPublicSignals,
-  makeMetadataEnvelope,
 } from "./helpers/testHelper.mjs";
 
 const SNARK_FIELD = 21888242871839275222246405745257275088548364400416034343698204186575808495617n;
@@ -159,12 +158,11 @@ describe("Hash Consistency Tests", function () {
           publicSignals,
           0,
           0,
-          makeMetadataEnvelope(hre.ethers, 1, { tag: "test" }),
         );
       const receipt = await tx.wait();
 
       const iface = new hre.ethers.Interface([
-        "event PersonVersionAdded(bytes32 indexed personHash, uint256 indexed versionIndex, address indexed addedBy, uint256 timestamp, bytes32 fatherHash, uint256 fatherVersionIndex, bytes32 motherHash, uint256 motherVersionIndex, uint256 versionCommitment)",
+        "event PersonVersionAdded(bytes32 indexed personHash, uint256 indexed versionIndex, address indexed addedBy, uint256 timestamp, bytes32 fatherHash, uint256 fatherVersionIndex, bytes32 motherHash, uint256 motherVersionIndex)",
       ]);
       const deepAddr = (deepFamily.target || deepFamily.address).toLowerCase();
       let emittedPersonHash = null;

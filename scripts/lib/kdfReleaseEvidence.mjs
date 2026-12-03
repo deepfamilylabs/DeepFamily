@@ -122,26 +122,16 @@ const validateLatencyBudgets = (value, label) => {
     value,
     [
       "identitySingleDerivationP95Milliseconds",
-      "fileSingleDerivationP95Milliseconds",
       "completeAddVersionP95Milliseconds",
-      "serialUnlock",
     ],
     label,
   );
   for (const field of [
     "identitySingleDerivationP95Milliseconds",
-    "fileSingleDerivationP95Milliseconds",
     "completeAddVersionP95Milliseconds",
   ]) {
     assertPositiveNumber(value[field], `${label}.${field}`);
   }
-  assertExactKeys(value.serialUnlock, ["versionCount", "p95Milliseconds"], `${label}.serialUnlock`);
-  assertPositiveInteger(value.serialUnlock.versionCount, `${label}.serialUnlock.versionCount`);
-  assert(
-    value.serialUnlock.versionCount >= 2,
-    `${label}.serialUnlock.versionCount must cover multiple versions`,
-  );
-  assertPositiveNumber(value.serialUnlock.p95Milliseconds, `${label}.serialUnlock.p95Milliseconds`);
   return value;
 };
 
@@ -257,13 +247,7 @@ const validateCompleteAddVersion = (value, label) => {
       "p50Milliseconds",
       "p95Milliseconds",
       "identityKdfExecutions",
-      "fileKdfExecutions",
       "proofGenerationExecutions",
-      "gzipCompressionExecutions",
-      "gzipDecompressionExecutions",
-      "aesGcmEncryptions",
-      "aesGcmDecryptions",
-      "roundTripDecodeIncluded",
       "freshInputsPerSample",
       "reusedIntermediateValues",
       "componentP95Milliseconds",
@@ -279,28 +263,19 @@ const validateCompleteAddVersion = (value, label) => {
     label,
   );
   for (const [field, expected] of [
-    ["identityKdfExecutions", 4],
-    ["fileKdfExecutions", 2],
+    ["identityKdfExecutions", 3],
     ["proofGenerationExecutions", 1],
-    ["gzipCompressionExecutions", 1],
-    ["gzipDecompressionExecutions", 1],
-    ["aesGcmEncryptions", 2],
-    ["aesGcmDecryptions", 2],
   ]) {
     assert(value[field] === expected, `${label}.${field} must be ${expected}`);
   }
-  assert(
-    value.roundTripDecodeIncluded === true,
-    `${label} must include production decode round-trip`,
-  );
   assert(value.freshInputsPerSample === true, `${label} must use fresh inputs for every sample`);
   assert(
     value.reusedIntermediateValues === false,
-    `${label} must not reuse KDF outputs, KEKs, DEKs or derived secrets`,
+    `${label} must not reuse KDF outputs or derived secrets`,
   );
   assertExactKeys(
     value.componentP95Milliseconds,
-    ["identityKdf", "fileKdf", "proofGeneration", "gzip", "aesGcm"],
+    ["identityKdf", "proofGeneration"],
     `${label}.componentP95Milliseconds`,
   );
   for (const [component, duration] of Object.entries(value.componentP95Milliseconds)) {
@@ -308,65 +283,16 @@ const validateCompleteAddVersion = (value, label) => {
   }
 };
 
-const validateSerialUnlock = (value, budgets, label) => {
-  assertExactKeys(
-    value,
-    [
-      "versionCount",
-      "sampleCount",
-      "p50Milliseconds",
-      "p95Milliseconds",
-      "strictlySerial",
-      "identityKdfExecutionsPerVersion",
-      "fileKdfExecutionsPerVersion",
-      "freshInputsPerVersion",
-      "reusedIntermediateValues",
-    ],
-    label,
-  );
-  validateBasicLatency(
-    {
-      sampleCount: value.sampleCount,
-      p50Milliseconds: value.p50Milliseconds,
-      p95Milliseconds: value.p95Milliseconds,
-    },
-    label,
-  );
-  assert(
-    value.versionCount === budgets.serialUnlock.versionCount,
-    `${label}.versionCount does not match the manifest budget`,
-  );
-  assert(value.strictlySerial === true, `${label} must execute versions strictly serially`);
-  assert(
-    value.identityKdfExecutionsPerVersion === 1 && value.fileKdfExecutionsPerVersion === 1,
-    `${label} must execute one identity and one file KDF per version`,
-  );
-  assert(value.freshInputsPerVersion === true, `${label} must use fresh inputs per version`);
-  assert(
-    value.reusedIntermediateValues === false,
-    `${label} must not reuse KDF outputs or intermediate values`,
-  );
-};
-
-const validateMeasurements = (measurements, budgets, label) => {
-  assertExactKeys(
-    measurements,
-    ["identitySingleDerivation", "fileSingleDerivation", "completeAddVersion", "serialUnlock"],
-    label,
-  );
+const validateMeasurements = (measurements, label) => {
+  assertExactKeys(measurements, ["identitySingleDerivation", "completeAddVersion"], label);
   validateBasicLatency(measurements.identitySingleDerivation, `${label}.identitySingleDerivation`);
-  validateBasicLatency(measurements.fileSingleDerivation, `${label}.fileSingleDerivation`);
   validateCompleteAddVersion(measurements.completeAddVersion, `${label}.completeAddVersion`);
-  validateSerialUnlock(measurements.serialUnlock, budgets, `${label}.serialUnlock`);
 };
 
 const isWithinBudgets = (measurements, budgets) =>
   measurements.identitySingleDerivation.p95Milliseconds <=
     budgets.identitySingleDerivationP95Milliseconds &&
-  measurements.fileSingleDerivation.p95Milliseconds <=
-    budgets.fileSingleDerivationP95Milliseconds &&
-  measurements.completeAddVersion.p95Milliseconds <= budgets.completeAddVersionP95Milliseconds &&
-  measurements.serialUnlock.p95Milliseconds <= budgets.serialUnlock.p95Milliseconds;
+  measurements.completeAddVersion.p95Milliseconds <= budgets.completeAddVersionP95Milliseconds;
 
 const validateStress = ({ stress, requirements, kdf, status, label }) => {
   assertExactKeys(
@@ -414,7 +340,6 @@ export const validateKdfDeviceMatrixEvidence = ({
   manifest,
   manifestBinding,
   identitySuite,
-  fileSuite,
 }) => {
   const binding = validateDeviceManifestBinding(manifestBinding);
   assertExactKeys(
@@ -526,11 +451,7 @@ export const validateKdfDeviceMatrixEvidence = ({
           result.failureReason === null,
           `${resultLabel}.failureReason must be null when passed`,
         );
-        validateMeasurements(
-          result.measurements,
-          report.latencyBudgets,
-          `${resultLabel}.measurements`,
-        );
+        validateMeasurements(result.measurements, `${resultLabel}.measurements`);
         viable &&= isWithinBudgets(result.measurements, report.latencyBudgets);
       } else {
         assertNonemptyString(result.failureReason, `${resultLabel}.failureReason`);
@@ -576,7 +497,6 @@ export const validateKdfDeviceMatrixEvidence = ({
     "kdfDeviceMatrix did not select the highest-memory then highest-time reliable candidate within every environment budget",
   );
   assertKdfMatches(selected.kdf, identitySuite.kdf, "selected identity KDF candidate");
-  assertKdfMatches(selected.kdf, fileSuite.kdf, "selected file KDF candidate");
   assertExactKeys(
     report.selection,
     [
@@ -665,7 +585,6 @@ export const validateKdfAttackerStudyEvidence = ({
   manifest,
   manifestBinding,
   identitySuite,
-  fileSuite,
   selectedCandidate,
 }) => {
   validateAttackerManifestBinding(manifestBinding, selectedCandidate);
@@ -704,10 +623,9 @@ export const validateKdfAttackerStudyEvidence = ({
   );
   assertKdfMatches(report.selectedKdf, selectedCandidate.selectedKdf, "attacker selectedKdf");
   assert(
-    Array.isArray(report.profiles) && report.profiles.length === 2,
-    "attacker profiles must contain identity and file",
+    Array.isArray(report.profiles) && report.profiles.length === 1,
+    "attacker profiles must contain exactly one identity suite",
   );
-  const seenProfiles = new Set();
   for (const [profileIndex, profile] of report.profiles.entries()) {
     const label = `kdfAttackerCostStudy profiles[${profileIndex}]`;
     assertExactKeys(
@@ -715,16 +633,13 @@ export const validateKdfAttackerStudyEvidence = ({
       ["purpose", "suiteId", "candidateId", "kdf", "implementations"],
       label,
     );
-    assert(["identity", "file"].includes(profile.purpose), `${label}.purpose is invalid`);
+    assert(profile.purpose === "identity", `${label}.purpose is invalid`);
     assert(profile.suiteId === 1, `${label}.suiteId must be 1`);
-    assert(!seenProfiles.has(profile.purpose), "attacker study profiles must be unique");
-    seenProfiles.add(profile.purpose);
     assert(
       profile.candidateId === selectedCandidate.selectedCandidateId,
       `${label}.candidateId does not match the selected candidate`,
     );
-    const expectedKdf = profile.purpose === "identity" ? identitySuite.kdf : fileSuite.kdf;
-    assertKdfMatches(profile.kdf, expectedKdf, `${label}.kdf`);
+    assertKdfMatches(profile.kdf, identitySuite.kdf, `${label}.kdf`);
     assert(
       Array.isArray(profile.implementations) && profile.implementations.length > 0,
       `${label}.implementations must not be empty`,
@@ -826,10 +741,6 @@ export const validateKdfAttackerStudyEvidence = ({
       );
     }
   }
-  assert(
-    seenProfiles.has("identity") && seenProfiles.has("file"),
-    "attacker study is missing a suite profile",
-  );
   assertExactKeys(
     report.conclusion,
     [
@@ -917,17 +828,13 @@ export const buildKdfAttackerStudyTemplate = (manifest) => ({
   status: "incomplete",
   selectedCandidateId: manifest.releaseEvidence?.kdfAttackerCostStudy?.selectedCandidateId ?? null,
   selectedKdf: null,
-  profiles: ["identity", "file"].map((purpose) => ({
-    purpose,
+  profiles: [{
+    purpose: "identity",
     suiteId: 1,
     candidateId: null,
-    kdf: structuredClone(
-      purpose === "identity"
-        ? manifest.identitySuites?.["1"]?.kdf
-        : manifest.fileKdfSuites?.["1"]?.kdf,
-    ),
+    kdf: structuredClone(manifest.identitySuites?.["1"]?.kdf),
     implementations: [],
-  })),
+  }],
   conclusion: {
     legitimateAndAttackerCostsSeparated: null,
     doesNotClaimSecurityBits: null,

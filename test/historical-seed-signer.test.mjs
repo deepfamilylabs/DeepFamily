@@ -98,7 +98,6 @@ describe("Historical seed signer", function () {
       deepFamily: deepFamily.connect(signer),
       signer,
       personData,
-      versionContent: { tag: "seed", biography: "Created by the configured wallet" },
     });
     const [version] = await deepFamilyReader.getVersionDetails(added.personHash, 1);
     expect(version.addedBy).to.equal(TEST_ADDRESS);
