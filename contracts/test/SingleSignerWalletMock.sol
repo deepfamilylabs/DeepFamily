@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: MIT
-pragma solidity ^0.8.20;
+pragma solidity ^0.8.28;
 
-/// @dev Multisig inspection surface with an unsafe 1-of-1 policy, used only to prove the
-/// production deployment guard rejects contract wallets that are not actually multisig.
 contract SingleSignerWalletMock {
   // solhint-disable-next-line immutable-vars-naming
   address private immutable walletOwner;

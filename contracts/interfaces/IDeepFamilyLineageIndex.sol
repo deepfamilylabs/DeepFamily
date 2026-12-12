@@ -3,10 +3,6 @@ pragma solidity ^0.8.28;
 
 import {IERC165} from "@openzeppelin/contracts/utils/introspection/IERC165.sol";
 
-/**
- * @notice Poseidon LeanIMT mirror of DeepFamily's endorsement and trusted-endorser state, so a
- *         zero-knowledge proof can show membership in that state without naming the record.
- */
 interface IDeepFamilyLineageIndex is IERC165 {
   struct Checkpoint {
     uint256 endorsementRoot;
@@ -46,8 +42,7 @@ interface IDeepFamilyLineageIndex is IERC165 {
     uint256 trustedRoot,
     uint256 createdAt
   );
-  /// @notice The Poseidon identity commitments behind a version, which DeepFamily stores only
-  ///         keccak-wrapped. A claim needs both parents' commitments to open the parents digest.
+  /// @dev Claims need both parent commitments to open the parents digest.
   event VersionIndexed(
     bytes32 indexed personHash,
     uint256 indexed versionIndex,
@@ -80,8 +75,8 @@ interface IDeepFamilyLineageIndex is IERC165 {
   function root(uint8 treeId) external view returns (uint256);
   function size(uint8 treeId) external view returns (uint256);
   function depth(uint8 treeId) external view returns (uint256);
-  /** @notice Global pages use zero-based offsets and limits from 1 through 256.
-   *          Read all pages, sizes and roots at one block tag. start == count returns []. */
+  /// @notice Read all pages and roots at one block. Offsets start at zero and limits range
+  /// from 1 to 256. An offset equal to the count returns an empty page.
   function getLeafPage(
     uint8 treeId,
     uint256 start,
@@ -92,12 +87,12 @@ interface IDeepFamilyLineageIndex is IERC165 {
     uint256 start,
     uint256 limit
   ) external view returns (VersionSnapshot[] memory);
-  /** @notice Entries retain their physical endorsement slot after cancellation. */
+  /// @notice Cancelled endorsements keep their slots.
   function getEndorsementPage(
     uint256 start,
     uint256 limit
   ) external view returns (EndorsementSnapshot[] memory);
-  /** @notice Entries retain their physical trusted slot after removal. */
+  /// @notice Removed accounts keep their slots.
   function getTrustedPage(
     uint256 start,
     uint256 limit
@@ -110,7 +105,6 @@ interface IDeepFamilyLineageIndex is IERC165 {
     external
     view
     returns (uint256 endorsementRoot, uint256 trustedRoot, uint256 createdAt, uint256 retiredAt);
-  /// @notice Checks a root pair that coexisted, its proof time, and its retirement deadline.
   /// @dev A retired checkpoint requires asOf <= retiredAt and expires strictly at its deadline.
   function isKnownCheckpoint(
     uint256 checkpointId,
@@ -139,7 +133,7 @@ interface IDeepFamilyLineageIndex is IERC165 {
     bytes32 personHash,
     address endorser
   ) external view returns (bool exists, uint256 leafIndex);
-  /** @notice Current endorsement opening; cancellation returns version/time zero. */
+  /// @notice Cancellation clears both the version and timestamp.
   function getEndorsementMetadata(
     bytes32 personHash,
     address endorser
@@ -150,8 +144,7 @@ interface IDeepFamilyLineageIndex is IERC165 {
     address account
   ) external view returns (bool exists, uint256 leafIndex);
 
-  /// @notice The current LeanIMT proof for an allocated leaf slot.
-  /// @dev Missing right siblings are omitted; proofIndex packs directions for returned siblings.
+  /// @dev proofIndex packs directions only for present siblings.
   function getMerkleProof(
     uint8 treeId,
     uint256 leafIndex

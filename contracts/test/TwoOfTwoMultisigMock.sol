@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: MIT
-pragma solidity ^0.8.20;
+pragma solidity ^0.8.28;
 
-/// @dev Minimal test-only 2-of-2 wallet used to exercise governance calls from a contract
-/// address. It intentionally implements only the behavior needed by the integration tests.
 contract TwoOfTwoMultisigMock {
   error NotOwner();
   error AlreadyApproved();
@@ -61,18 +59,15 @@ contract TwoOfTwoMultisigMock {
     return transactions.length;
   }
 
-  /// @dev Multisig inspection surface used by production deployment validation tests.
   function getThreshold() external pure returns (uint256) {
     return 2;
   }
 
-  /// @dev Multisig inspection surface used by production deployment validation tests.
   function getOwners() external view returns (address[] memory) {
     return owners;
   }
 
-  /// @dev Deliberately mimics the TimelockController getter so tests prove that interface probing
-  ///      alone cannot make a multisig eligible to own the upgradeable protocol.
+  // Mimic a timelock getter to test that this wallet still fails the ownership check.
   function getMinDelay() external pure returns (uint256) {
     return 3600;
   }

@@ -11,7 +11,6 @@ interface IArchiveDeepFamily {
   function ownerOf(uint256 tokenId) external view returns (address);
 }
 
-/** @notice Immutable archive. Each logical blob and all its pages are created atomically. */
 contract DeepFamilyArchive is IDeepFamilyArchive, ERC165, BlobArchive {
   error InvalidDeepFamilyAddress();
   error UnauthorizedCaller();

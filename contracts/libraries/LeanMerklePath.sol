@@ -13,7 +13,6 @@ library LeanMerklePath {
   ) internal view returns (uint256 proofIndex, uint256 proofDepth, uint256[] memory siblings) {
     uint256 levelSize = size;
     uint256 index = leafIndex;
-    // Count only existing siblings so the returned path has zk-kit LeanIMT's compact shape.
     for (uint256 level = 0; level < treeDepth; ++level) {
       if ((index & 1) == 1 || index + 1 < levelSize) ++proofDepth;
       index >>= 1;

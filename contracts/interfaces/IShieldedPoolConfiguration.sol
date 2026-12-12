@@ -6,7 +6,6 @@ import {IIdentityAuthorizationState} from "./IIdentityAuthorizationState.sol";
 import {IReceivePresentationVerifier} from "./IReceivePresentationVerifier.sol";
 import {IShieldedPoolVerifierAdapter} from "./IShieldedPoolVerifierAdapter.sol";
 
-/** @notice Immutable pool configuration used when registering and discovering assets. */
 interface IShieldedPoolConfiguration {
   function assetKind() external pure returns (uint8);
 

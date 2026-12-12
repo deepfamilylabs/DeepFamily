@@ -2,16 +2,16 @@
   "version": 1,
   "slitherVersion": "0.11.6",
   "sourceSha256": {
-    "contracts/adapters/Groth16VerifierAdapter.sol": "65122270d056d6e0be5bdf181c2fd987cba9b099fe7c390b0bb24ca655079444",
-    "contracts/family/AdultAgeGate.sol": "5bf06089e8be949f735553218a277d330076d3c4ac6aa55c65b87bea3141e6a6",
-    "contracts/family/DeepFamily.sol": "82f1a97073cf59a06ae3e00fcc05ec868d20910fc3a265093b5ca0e5965bf4f1",
-    "contracts/family/DeepFamilyLineageIndex.sol": "f221f99d851c0c034f7a607d58a7e3a7b28e9b4d5cc9c4c4a6c5a0e33383a520",
-    "contracts/family/DeepFamilyReader.sol": "cfcda433a5d26163edfabc36c9827c02b4041ab067f5f5391b4d7fe4b1237d14",
-    "contracts/family/DeepFamilyToken.sol": "6e5ac701240222518504edebceed3b3f147c0b875bfeb09e5d0cd4a04da5f19f",
-    "contracts/libraries/LeanMerklePath.sol": "540edc4624b120e107bb73c174d17db143ff0759a4c1e7bdedd051edf553a054",
-    "contracts/receive/IdentityAuthorizationState.sol": "e78f17d7984d4b948a219ba07f04e75d74b196903605d70b10d868a68d06a774",
-    "contracts/shielded/ShieldedNativePool.sol": "639f4b328cf0d1c3050e4a3c88ab9dfca0f4138b9be899fbe7b086786dcf77a6",
-    "contracts/shielded/ShieldedPoolCore.sol": "dfc1f684ef6a3bfcc41e3862feb5cc279aef491b21f25b34bcabeb667628fddc",
+    "contracts/adapters/Groth16VerifierAdapter.sol": "f3052a2738f2ba98cb855cc6cf603a81b1f91999602ce24fd54414e31e3a7019",
+    "contracts/family/AdultAgeGate.sol": "5232bc24aa78d2afe5cced1601904068a04660148d0203a3d09e3190ae7b5e87",
+    "contracts/family/DeepFamily.sol": "32d3260a04861e2b18ec7585a9630659e7f88ba19bbeef694c7b20bbdad89654",
+    "contracts/family/DeepFamilyLineageIndex.sol": "9f406337447d5f11101db895e42a3ee486f61c3478b8fd65cafde5baa66f79e1",
+    "contracts/family/DeepFamilyReader.sol": "4c00fae00a6cdad36d301bfadbaed940592057d1d04b0531053cd21712dba2c9",
+    "contracts/family/DeepFamilyToken.sol": "1ffcc1668d6e33fb0efcdb97e6cd8073e875f914f85ab0b6d2adb4163933b4a0",
+    "contracts/libraries/LeanMerklePath.sol": "54240f60dd1985570eb272bcb135fe7fdc192ace494381c7f2bb53a50f6302b8",
+    "contracts/receive/IdentityAuthorizationState.sol": "896cdd4082bdd464255e30031f43f2a715f486438a7e3c3e371dec73e21836cf",
+    "contracts/shielded/ShieldedNativePool.sol": "605f8d52603585d5485ec8e1ad54e02bf1bdc787ebca2ab22cde6fe6d6a8a3bd",
+    "contracts/shielded/ShieldedPoolCore.sol": "232a325f40afa7611f61a2b3e004a6c1446807fef3a3771264964bc82dc378e6",
     "contracts/verifiers/DisclosureBindingVerifier.sol": "7559a48162334d077c4b3ced4b3dd25a0e83615e273001874069379c0093cc46",
     "contracts/verifiers/PersonCommitmentVerifier.sol": "5e0a65a45070f2476985b75a9fe31448c4df6d5cdd51a73dd2a988b6cd7db2b3",
     "contracts/verifiers/ShieldedClaim32Verifier.sol": "db2d32d485ed2d700d65e0f4b332845d8997ab115fd557f9eb9597b8dce92494",
@@ -29,10 +29,10 @@
   },
   "findings": [
     {
-      "id": "2fa4c643625d05feebcdaf82c8c422cc946dd9f0f6196edb544b3c8909bca03f",
+      "id": "88f16a20893c6d3c38d1c74c3d9e8d035ecd0e584b5d90c989bd01d583de17f4",
       "check": "arbitrary-send-eth",
       "impact": "High",
-      "subject": "ShieldedNativePool._pay(address,uint256) (contracts/shielded/ShieldedNativePool.sol#39-42) sends eth to arbitrary user",
+      "subject": "ShieldedNativePool._pay(address,uint256) (contracts/shielded/ShieldedNativePool.sol#38-41) sends eth to arbitrary user",
       "reason": "This is the native pool's intended withdrawal payment. unshield binds this exact recipient and amount in its verified public inputs, rejects zero/self recipients, spends nullifiers and reduces totalShielded before calling _pay, and protects the whole entry point with nonReentrant. An arbitrary caller cannot choose another proof's destination.",
       "sources": ["contracts/shielded/ShieldedNativePool.sol"]
     },
@@ -88,7 +88,7 @@
       "id": "0fc1b0b77e100e0cf92f20fdda565973698ab4eb2db5ce13d9a9bcbeee878806",
       "check": "incorrect-return",
       "impact": "High",
-      "subject": "ShieldedPoolCore.unshield(address,uint256,ShieldedPoolCore.ActionData,bytes) (contracts/shielded/ShieldedPoolCore.sol#189-203) calls ShieldedPoolCore._appendOutputs(ShieldedPoolCore.Action,ShieldedPoolCore.ActionData) (contracts/shielded/ShieldedPoolCore.sol#559-574) which halt the execution return(uint256,uint256)(0,0x20) (node_modules/poseidon-solidity/PoseidonT3.sol#388)",
+      "subject": "ShieldedPoolCore.unshield(address,uint256,ShieldedPoolCore.ActionData,bytes) (contracts/shielded/ShieldedPoolCore.sol#173-187) calls ShieldedPoolCore._appendOutputs(ShieldedPoolCore.Action,ShieldedPoolCore.ActionData) (contracts/shielded/ShieldedPoolCore.sol#540-554) which halt the execution return(uint256,uint256)(0,0x20) (node_modules/poseidon-solidity/PoseidonT3.sol#388)",
       "reason": "The reported RETURN belongs to a public linked Poseidon library function, which executes in its own DELEGATECALL frame. Returning the hash exits that library call and resumes this caller; it does not skip the caller's subsequent state updates or guards.",
       "sources": [
         "contracts/shielded/ShieldedPoolCore.sol",
@@ -140,7 +140,7 @@
       "id": "257f8ae487ba89ae573b9c9c153c7fb53853ffae386bec16c9b76e2d7c851aad",
       "check": "incorrect-return",
       "impact": "High",
-      "subject": "IdentityAuthorizationState.incrementCounter(uint256,uint256,uint64,uint64,bytes) (contracts/receive/IdentityAuthorizationState.sol#135-186) calls IdentityAuthorizationState._writeCounter(uint256,uint64) (contracts/receive/IdentityAuthorizationState.sol#205-247) which halt the execution return(uint256,uint256)(0,0x20) (node_modules/poseidon-solidity/PoseidonT3.sol#388)",
+      "subject": "IdentityAuthorizationState.incrementCounter(uint256,uint256,uint64,uint64,bytes) (contracts/receive/IdentityAuthorizationState.sol#121-172) calls IdentityAuthorizationState._writeCounter(uint256,uint64) (contracts/receive/IdentityAuthorizationState.sol#190-232) which halt the execution return(uint256,uint256)(0,0x20) (node_modules/poseidon-solidity/PoseidonT3.sol#388)",
       "reason": "The reported RETURN belongs to a public linked Poseidon library function, which executes in its own DELEGATECALL frame. Returning the hash exits that library call and resumes this caller; it does not skip the caller's subsequent state updates or guards.",
       "sources": [
         "contracts/receive/IdentityAuthorizationState.sol",
@@ -175,7 +175,7 @@
       "id": "3fd41b8ca50d3d47e2e28871eca1393e32a8c6351af317856aa72f33eed3e158",
       "check": "incorrect-return",
       "impact": "High",
-      "subject": "IdentityAuthorizationState._writeCounter(uint256,uint64) (contracts/receive/IdentityAuthorizationState.sol#205-247) calls IdentityAuthorizationState._newBranch(uint64,uint64) (contracts/receive/IdentityAuthorizationState.sol#196-202) which halt the execution return(uint256,uint256)(0,0x20) (node_modules/poseidon-solidity/PoseidonT3.sol#388)",
+      "subject": "IdentityAuthorizationState._writeCounter(uint256,uint64) (contracts/receive/IdentityAuthorizationState.sol#190-232) calls IdentityAuthorizationState._newBranch(uint64,uint64) (contracts/receive/IdentityAuthorizationState.sol#182-188) which halt the execution return(uint256,uint256)(0,0x20) (node_modules/poseidon-solidity/PoseidonT3.sol#388)",
       "reason": "The reported RETURN belongs to a public linked Poseidon library function, which executes in its own DELEGATECALL frame. Returning the hash exits that library call and resumes this caller; it does not skip the caller's subsequent state updates or guards.",
       "sources": [
         "contracts/receive/IdentityAuthorizationState.sol",
@@ -194,7 +194,7 @@
       "id": "46b5db298db3bfc2fc86aa6600f349e6a1351f7fb21a9bfd49d3fc546663cf25",
       "check": "incorrect-return",
       "impact": "High",
-      "subject": "DeepFamilyLineageIndex.onEndorsementSet(bytes32,address,uint256) (contracts/family/DeepFamilyLineageIndex.sol#179-204) calls DeepFamilyLineageIndex._write(uint8,uint256,uint256) (contracts/family/DeepFamilyLineageIndex.sol#474-483) which halt the execution return(uint256,uint256)(0,0x20) (node_modules/poseidon-solidity/PoseidonT3.sol#388)",
+      "subject": "DeepFamilyLineageIndex.onEndorsementSet(bytes32,address,uint256) (contracts/family/DeepFamilyLineageIndex.sol#161-186) calls DeepFamilyLineageIndex._write(uint8,uint256,uint256) (contracts/family/DeepFamilyLineageIndex.sol#451-460) which halt the execution return(uint256,uint256)(0,0x20) (node_modules/poseidon-solidity/PoseidonT3.sol#388)",
       "reason": "The reported RETURN belongs to a public linked Poseidon library function, which executes in its own DELEGATECALL frame. Returning the hash exits that library call and resumes this caller; it does not skip the caller's subsequent state updates or guards.",
       "sources": [
         "contracts/family/DeepFamilyLineageIndex.sol",
@@ -214,7 +214,7 @@
       "id": "56c25a935bcb244b090b13b5ffbefe557bda1248813c4ea0f6514f49b58838b8",
       "check": "incorrect-return",
       "impact": "High",
-      "subject": "IdentityAuthorizationState._writeCounter(uint256,uint64) (contracts/receive/IdentityAuthorizationState.sol#205-247) calls IdentityAuthorizationState._newLeaf(uint256,uint64) (contracts/receive/IdentityAuthorizationState.sol#188-194) which halt the execution return(uint256,uint256)(0,0x20) (node_modules/poseidon-solidity/PoseidonT4.sol#564)",
+      "subject": "IdentityAuthorizationState._writeCounter(uint256,uint64) (contracts/receive/IdentityAuthorizationState.sol#190-232) calls IdentityAuthorizationState._newLeaf(uint256,uint64) (contracts/receive/IdentityAuthorizationState.sol#174-180) which halt the execution return(uint256,uint256)(0,0x20) (node_modules/poseidon-solidity/PoseidonT4.sol#564)",
       "reason": "The reported RETURN belongs to a public linked Poseidon library function, which executes in its own DELEGATECALL frame. Returning the hash exits that library call and resumes this caller; it does not skip the caller's subsequent state updates or guards.",
       "sources": [
         "contracts/receive/IdentityAuthorizationState.sol",
@@ -241,7 +241,7 @@
       "id": "6a3b42d3da310275dc803fa5bc3d6556825708b5b96cea9bbc010f33bc130732",
       "check": "incorrect-return",
       "impact": "High",
-      "subject": "DeepFamilyLineageIndex.onEndorsementSet(bytes32,address,uint256) (contracts/family/DeepFamilyLineageIndex.sol#179-204) calls DeepFamilyLineageIndex._append(uint8,uint256) (contracts/family/DeepFamilyLineageIndex.sol#453-472) which halt the execution return(uint256,uint256)(0,0x20) (node_modules/poseidon-solidity/PoseidonT3.sol#388)",
+      "subject": "DeepFamilyLineageIndex.onEndorsementSet(bytes32,address,uint256) (contracts/family/DeepFamilyLineageIndex.sol#161-186) calls DeepFamilyLineageIndex._append(uint8,uint256) (contracts/family/DeepFamilyLineageIndex.sol#431-449) which halt the execution return(uint256,uint256)(0,0x20) (node_modules/poseidon-solidity/PoseidonT3.sol#388)",
       "reason": "The reported RETURN belongs to a public linked Poseidon library function, which executes in its own DELEGATECALL frame. Returning the hash exits that library call and resumes this caller; it does not skip the caller's subsequent state updates or guards.",
       "sources": [
         "contracts/family/DeepFamilyLineageIndex.sol",
@@ -261,7 +261,7 @@
       "id": "72a3ad96ea665cbccf823a47b8829e55a603c2e0365aee1dc2224fa6d5a757c6",
       "check": "incorrect-return",
       "impact": "High",
-      "subject": "DeepFamilyLineageIndex.onTrustedEndorserSet(bytes32,uint256,address,bool) (contracts/family/DeepFamilyLineageIndex.sol#157-177) calls DeepFamilyLineageIndex._write(uint8,uint256,uint256) (contracts/family/DeepFamilyLineageIndex.sol#474-483) which halt the execution return(uint256,uint256)(0,0x20) (node_modules/poseidon-solidity/PoseidonT3.sol#388)",
+      "subject": "DeepFamilyLineageIndex.onTrustedEndorserSet(bytes32,uint256,address,bool) (contracts/family/DeepFamilyLineageIndex.sol#139-159) calls DeepFamilyLineageIndex._write(uint8,uint256,uint256) (contracts/family/DeepFamilyLineageIndex.sol#451-460) which halt the execution return(uint256,uint256)(0,0x20) (node_modules/poseidon-solidity/PoseidonT3.sol#388)",
       "reason": "The reported RETURN belongs to a public linked Poseidon library function, which executes in its own DELEGATECALL frame. Returning the hash exits that library call and resumes this caller; it does not skip the caller's subsequent state updates or guards.",
       "sources": [
         "contracts/family/DeepFamilyLineageIndex.sol",
@@ -305,7 +305,7 @@
       "id": "a00e664dd93cbef97faaf0495b7b294395f7a4a62aad03a6cf71d29fef483944",
       "check": "incorrect-return",
       "impact": "High",
-      "subject": "DeepFamily.mintPersonVersionNFT(DeepFamily.ProofEnvelope,DeepFamily.DisclosureBindingPublicSignals,uint256,string,DeepFamily.PersonCoreInfo,bytes,bytes32) (contracts/family/DeepFamily.sol#865-908) calls DeepFamily._validateMintBindings(DeepFamily.DisclosureBindingPublicSignals,DeepFamily.PersonCoreInfo) (contracts/family/DeepFamily.sol#392-408) which halt the execution return(uint256,uint256)(0,0x20) (node_modules/poseidon-solidity/PoseidonT5.sol#698)",
+      "subject": "DeepFamily.mintPersonVersionNFT(DeepFamily.ProofEnvelope,DeepFamily.DisclosureBindingPublicSignals,uint256,string,DeepFamily.PersonCoreInfo,bytes,bytes32) (contracts/family/DeepFamily.sol#863-906) calls DeepFamily._validateMintBindings(DeepFamily.DisclosureBindingPublicSignals,DeepFamily.PersonCoreInfo) (contracts/family/DeepFamily.sol#391-407) which halt the execution return(uint256,uint256)(0,0x20) (node_modules/poseidon-solidity/PoseidonT5.sol#698)",
       "reason": "The reported RETURN belongs to a public linked Poseidon library function, which executes in its own DELEGATECALL frame. Returning the hash exits that library call and resumes this caller; it does not skip the caller's subsequent state updates or guards.",
       "sources": [
         "contracts/family/DeepFamily.sol",
@@ -340,7 +340,7 @@
       "id": "ad0a6229436eb8e82be9646e3a1e2d2165d380b424811783014841dad4e400c6",
       "check": "incorrect-return",
       "impact": "High",
-      "subject": "DeepFamily._validateMintBindings(DeepFamily.DisclosureBindingPublicSignals,DeepFamily.PersonCoreInfo) (contracts/family/DeepFamily.sol#392-408) calls DeepFamily._computeDisclosureBinding(string,DeepFamily.PersonBasicInfo,uint256) (contracts/family/DeepFamily.sol#326-339) which halt the execution return(uint256,uint256)(0,0x20) (node_modules/poseidon-solidity/PoseidonT5.sol#698)",
+      "subject": "DeepFamily._validateMintBindings(DeepFamily.DisclosureBindingPublicSignals,DeepFamily.PersonCoreInfo) (contracts/family/DeepFamily.sol#391-407) calls DeepFamily._computeDisclosureBinding(string,DeepFamily.PersonBasicInfo,uint256) (contracts/family/DeepFamily.sol#325-338) which halt the execution return(uint256,uint256)(0,0x20) (node_modules/poseidon-solidity/PoseidonT5.sol#698)",
       "reason": "The reported RETURN belongs to a public linked Poseidon library function, which executes in its own DELEGATECALL frame. Returning the hash exits that library call and resumes this caller; it does not skip the caller's subsequent state updates or guards.",
       "sources": [
         "contracts/family/DeepFamily.sol",
@@ -351,7 +351,7 @@
       "id": "ad1deb8efc8a90d34fcff8cc764a961cbe043e183b6450cbdcd950007ecc3195",
       "check": "incorrect-return",
       "impact": "High",
-      "subject": "DeepFamilyLineageIndex.onEndorsementCleared(bytes32,address) (contracts/family/DeepFamilyLineageIndex.sol#206-214) calls DeepFamilyLineageIndex._write(uint8,uint256,uint256) (contracts/family/DeepFamilyLineageIndex.sol#474-483) which halt the execution return(uint256,uint256)(0,0x20) (node_modules/poseidon-solidity/PoseidonT3.sol#388)",
+      "subject": "DeepFamilyLineageIndex.onEndorsementCleared(bytes32,address) (contracts/family/DeepFamilyLineageIndex.sol#188-196) calls DeepFamilyLineageIndex._write(uint8,uint256,uint256) (contracts/family/DeepFamilyLineageIndex.sol#451-460) which halt the execution return(uint256,uint256)(0,0x20) (node_modules/poseidon-solidity/PoseidonT3.sol#388)",
       "reason": "The reported RETURN belongs to a public linked Poseidon library function, which executes in its own DELEGATECALL frame. Returning the hash exits that library call and resumes this caller; it does not skip the caller's subsequent state updates or guards.",
       "sources": [
         "contracts/family/DeepFamilyLineageIndex.sol",
@@ -411,7 +411,7 @@
       "id": "dbaac564ec08b01c62334135239631b15508f3eafa747c9f84ebf670bc477c7b",
       "check": "incorrect-return",
       "impact": "High",
-      "subject": "DeepFamilyLineageIndex.onTrustedEndorserSet(bytes32,uint256,address,bool) (contracts/family/DeepFamilyLineageIndex.sol#157-177) calls DeepFamilyLineageIndex._append(uint8,uint256) (contracts/family/DeepFamilyLineageIndex.sol#453-472) which halt the execution return(uint256,uint256)(0,0x20) (node_modules/poseidon-solidity/PoseidonT3.sol#388)",
+      "subject": "DeepFamilyLineageIndex.onTrustedEndorserSet(bytes32,uint256,address,bool) (contracts/family/DeepFamilyLineageIndex.sol#139-159) calls DeepFamilyLineageIndex._append(uint8,uint256) (contracts/family/DeepFamilyLineageIndex.sol#431-449) which halt the execution return(uint256,uint256)(0,0x20) (node_modules/poseidon-solidity/PoseidonT3.sol#388)",
       "reason": "The reported RETURN belongs to a public linked Poseidon library function, which executes in its own DELEGATECALL frame. Returning the hash exits that library call and resumes this caller; it does not skip the caller's subsequent state updates or guards.",
       "sources": [
         "contracts/family/DeepFamilyLineageIndex.sol",
@@ -455,7 +455,7 @@
       "id": "f4361682e5950e9629610bc7444666866812a4001eca4c5f8663893136e82b49",
       "check": "incorrect-return",
       "impact": "High",
-      "subject": "ShieldedPoolCore._appendOutputs(ShieldedPoolCore.Action,ShieldedPoolCore.ActionData) (contracts/shielded/ShieldedPoolCore.sol#559-574) calls ShieldedPoolCore._append(uint256,bytes) (contracts/shielded/ShieldedPoolCore.sol#576-601) which halt the execution return(uint256,uint256)(0,0x20) (node_modules/poseidon-solidity/PoseidonT3.sol#388)",
+      "subject": "ShieldedPoolCore._appendOutputs(ShieldedPoolCore.Action,ShieldedPoolCore.ActionData) (contracts/shielded/ShieldedPoolCore.sol#540-554) calls ShieldedPoolCore._append(uint256,bytes) (contracts/shielded/ShieldedPoolCore.sol#556-581) which halt the execution return(uint256,uint256)(0,0x20) (node_modules/poseidon-solidity/PoseidonT3.sol#388)",
       "reason": "The reported RETURN belongs to a public linked Poseidon library function, which executes in its own DELEGATECALL frame. Returning the hash exits that library call and resumes this caller; it does not skip the caller's subsequent state updates or guards.",
       "sources": [
         "contracts/shielded/ShieldedPoolCore.sol",
@@ -472,18 +472,18 @@
       "sources": ["contracts/verifiers/ShieldedUnshieldVerifier.sol"]
     },
     {
-      "id": "1e6d094c039a130e65d578cbf9835335c047314eabd34f09bfc0e40bc52e8618",
+      "id": "d07e50732b90211880a19ebc2c0f818a616bfa024c1078df2f94a717d2e6a6b1",
       "check": "incorrect-equality",
       "impact": "Medium",
-      "subject": "IdentityAuthorizationState.incrementCounter(uint256,uint256,uint64,uint64,bytes) (contracts/receive/IdentityAuthorizationState.sol#135-186) uses a dangerous strict equality:",
+      "subject": "IdentityAuthorizationState.incrementCounter(uint256,uint256,uint64,uint64,bytes) (contracts/receive/IdentityAuthorizationState.sol#121-172) uses a dangerous strict equality:",
       "reason": "The comparison checks whether a deterministic Merkle update left the root unchanged and rejects that impossible/no-op transition. It does not compare an externally movable currency balance or timestamp; unrelated transfers cannot alter either locally computed root.",
       "sources": ["contracts/receive/IdentityAuthorizationState.sol"]
     },
     {
-      "id": "f470a6cba2946d31de5b312e4a238afda4aac86382bb89e6c737738a2f3f3bad",
+      "id": "948fe21f5b0af4891b17cbbfc7326cb6fc3b63a0c8669b55d53931d99b2cabc1",
       "check": "incorrect-equality",
       "impact": "Medium",
-      "subject": "IdentityAuthorizationState.getCounterProof(uint256) (contracts/receive/IdentityAuthorizationState.sol#103-126) uses a dangerous strict equality:",
+      "subject": "IdentityAuthorizationState.getCounterProof(uint256) (contracts/receive/IdentityAuthorizationState.sol#95-118) uses a dangerous strict equality:",
       "reason": "Counter zero is the dictionary's intentional absence sentinel. Stored authorization counters start at one and increment exactly; checking equality with zero produces the canonical non-membership flag. This value is not an attacker-inflatable currency balance.",
       "sources": ["contracts/receive/IdentityAuthorizationState.sol"]
     },
@@ -491,7 +491,7 @@
       "id": "0528af8c7eb3029d69b7ca7496065daadbf5aeafa41c4381e5cce981edb5b8ad",
       "check": "uninitialized-local",
       "impact": "Medium",
-      "subject": "Groth16VerifierAdapter._verifyShieldedAction(address,uint256[2],uint256[2][2],uint256[2],uint256[]).signals7 (contracts/adapters/Groth16VerifierAdapter.sol#243) is a local variable never initialized",
+      "subject": "Groth16VerifierAdapter._verifyShieldedAction(address,uint256[2],uint256[2][2],uint256[2],uint256[]).signals7 (contracts/adapters/Groth16VerifierAdapter.sol#224) is a local variable never initialized",
       "reason": "This is a fixed-size memory uint256 array. Solidity allocates and zero-initializes it, and the following bounded loop writes every element before the external verifier reads it. Length checks run before this branch. It is not an uninitialized dynamic memory or storage reference.",
       "sources": ["contracts/adapters/Groth16VerifierAdapter.sol"]
     },
@@ -499,7 +499,7 @@
       "id": "1341ef26003edf0d05b0b60b9be232b60ac2d573b88b0924635227e6e4c0ce21",
       "check": "uninitialized-local",
       "impact": "Medium",
-      "subject": "Groth16VerifierAdapter.verifyProof(uint8,uint8,bytes,uint256[]).personSignals (contracts/adapters/Groth16VerifierAdapter.sol#208) is a local variable never initialized",
+      "subject": "Groth16VerifierAdapter.verifyProof(uint8,uint8,bytes,uint256[]).personSignals (contracts/adapters/Groth16VerifierAdapter.sol#190) is a local variable never initialized",
       "reason": "This is a fixed-size memory uint256 array. Solidity allocates and zero-initializes it, and the following bounded loop writes every element before the external verifier reads it. Length checks run before this branch. It is not an uninitialized dynamic memory or storage reference.",
       "sources": ["contracts/adapters/Groth16VerifierAdapter.sol"]
     },
@@ -507,7 +507,7 @@
       "id": "2b74adcfbdc827dc3566d4750ee04ac25d288f4ba324fd1fd53177aaace698b1",
       "check": "uninitialized-local",
       "impact": "Medium",
-      "subject": "Groth16VerifierAdapter._verifyShieldedAction(address,uint256[2],uint256[2][2],uint256[2],uint256[]).signals14 (contracts/adapters/Groth16VerifierAdapter.sol#262) is a local variable never initialized",
+      "subject": "Groth16VerifierAdapter._verifyShieldedAction(address,uint256[2],uint256[2][2],uint256[2],uint256[]).signals14 (contracts/adapters/Groth16VerifierAdapter.sol#243) is a local variable never initialized",
       "reason": "This is a fixed-size memory uint256 array. Solidity allocates and zero-initializes it, and the following bounded loop writes every element before the external verifier reads it. Length checks run before this branch. It is not an uninitialized dynamic memory or storage reference.",
       "sources": ["contracts/adapters/Groth16VerifierAdapter.sol"]
     },
@@ -515,7 +515,7 @@
       "id": "5e14ed52527f11ae915b73c6764a72b5ecff6dcdcfb3c115fae60e146cd44afc",
       "check": "uninitialized-local",
       "impact": "Medium",
-      "subject": "ShieldedPoolCore._publicSignals(ShieldedPoolCore.Action,ShieldedPoolCore.ActionData,uint256,address,bytes32[2]).n (contracts/shielded/ShieldedPoolCore.sol#455) is a local variable never initialized",
+      "subject": "ShieldedPoolCore._publicSignals(ShieldedPoolCore.Action,ShieldedPoolCore.ActionData,uint256,address,bytes32[2]).n (contracts/shielded/ShieldedPoolCore.sol#437) is a local variable never initialized",
       "reason": "The unsigned signal cursor intentionally starts at Solidity's default zero. It increments while writing the already allocated public-input array in schema order; zero is the required first index, and this local value never refers to an uninitialized storage pointer.",
       "sources": ["contracts/shielded/ShieldedPoolCore.sol"]
     },
@@ -523,7 +523,7 @@
       "id": "328787bb65c525db3a0ad0b4fe69c07c8e157580ba5dfbe9148a77d10ccd6dc7",
       "check": "uninitialized-local",
       "impact": "Medium",
-      "subject": "ShieldedPoolCore._publicBudgetFields(bytes).value (contracts/shielded/ShieldedPoolCore.sol#508) is a local variable never initialized",
+      "subject": "ShieldedPoolCore._publicBudgetFields(bytes).value (contracts/shielded/ShieldedPoolCore.sol#490) is a local variable never initialized",
       "reason": "The unsigned accumulator intentionally starts at Solidity's default zero, then shifts and incorporates each byte while decoding a fixed-width public-budget field. A zero initial accumulator is required for canonical big-endian decoding.",
       "sources": ["contracts/shielded/ShieldedPoolCore.sol"]
     },
@@ -531,7 +531,7 @@
       "id": "3c8df2b29df8f44b4fef3edf8df258a9024f527749575bf99e6f1be77d308709",
       "check": "uninitialized-local",
       "impact": "Medium",
-      "subject": "ShieldedPoolCore._verifyReceiveAuthorizations(ShieldedPoolCore.Action,ShieldedPoolCore.ActionData).actionHash (contracts/shielded/ShieldedPoolCore.sol#381) is a local variable never initialized",
+      "subject": "ShieldedPoolCore._verifyReceiveAuthorizations(ShieldedPoolCore.Action,ShieldedPoolCore.ActionData).actionHash (contracts/shielded/ShieldedPoolCore.sol#367) is a local variable never initialized",
       "reason": "bytes32 actionHash intentionally starts at Solidity's zero default as a lazy-computation sentinel. It is computed from action data before use by an active receipt, while empty authorization slots skip it entirely.",
       "sources": ["contracts/shielded/ShieldedPoolCore.sol"]
     },
@@ -547,7 +547,7 @@
       "id": "46126c94a5c16d2fa655b9a7a8bb7a9d5f19ced5abb3892312e877a071b2712d",
       "check": "uninitialized-local",
       "impact": "Medium",
-      "subject": "IdentityAuthorizationState._writeCounter(uint256,uint64).depth (contracts/receive/IdentityAuthorizationState.sol#207) is a local variable never initialized",
+      "subject": "IdentityAuthorizationState._writeCounter(uint256,uint64).depth (contracts/receive/IdentityAuthorizationState.sol#192) is a local variable never initialized",
       "reason": "The unsigned traversal depth intentionally starts at Solidity's default zero at the dictionary root. The loop increments it only when descending a branch and uses bounded assigned ancestor entries; zero is a valid empty/root-only path depth.",
       "sources": ["contracts/receive/IdentityAuthorizationState.sol"]
     },
@@ -555,7 +555,7 @@
       "id": "53d9cb1064c60aee1ca7dd8c0edfd9bae9aea6921a94c6bd9d53f1985215ee4f",
       "check": "uninitialized-local",
       "impact": "Medium",
-      "subject": "DeepFamilyToken.initialize(address).configuredToken (contracts/family/DeepFamilyToken.sol#88) is a local variable never initialized",
+      "subject": "DeepFamilyToken.initialize(address).configuredToken (contracts/family/DeepFamilyToken.sol#48) is a local variable never initialized",
       "reason": "The local address is assigned from the successful external getter before every subsequent read. The catch branch always reverts, so no control-flow path reaches its use without assignment; the returned address is then validated against the required binding.",
       "sources": ["contracts/family/DeepFamilyToken.sol"]
     },
@@ -563,7 +563,7 @@
       "id": "5d019a985faade9f0d6de61da24bd4e45d66aaa2b8c5ca38cd662656c410bdbb",
       "check": "uninitialized-local",
       "impact": "Medium",
-      "subject": "IdentityAuthorizationState._writeCounter(uint256,uint64).ancestors (contracts/receive/IdentityAuthorizationState.sol#206) is a local variable never initialized",
+      "subject": "IdentityAuthorizationState._writeCounter(uint256,uint64).ancestors (contracts/receive/IdentityAuthorizationState.sol#191) is a local variable never initialized",
       "reason": "The fixed-size uint64 memory array is zero-initialized by Solidity. Every ancestor entry below depth is assigned while descending the tree before the reverse traversal reads that same entry; unused entries are never read.",
       "sources": ["contracts/receive/IdentityAuthorizationState.sol"]
     },
@@ -571,7 +571,7 @@
       "id": "5ea96892bc2d15e8fb932125a88bfec7ddeb5d724d176a9b0232bb18440a574f",
       "check": "uninitialized-local",
       "impact": "Medium",
-      "subject": "Groth16VerifierAdapter._verifyShieldedAction(address,uint256[2],uint256[2][2],uint256[2],uint256[]).signals10 (contracts/adapters/Groth16VerifierAdapter.sol#248) is a local variable never initialized",
+      "subject": "Groth16VerifierAdapter._verifyShieldedAction(address,uint256[2],uint256[2][2],uint256[2],uint256[]).signals10 (contracts/adapters/Groth16VerifierAdapter.sol#229) is a local variable never initialized",
       "reason": "This is a fixed-size memory uint256 array. Solidity allocates and zero-initializes it, and the following bounded loop writes every element before the external verifier reads it. Length checks run before this branch. It is not an uninitialized dynamic memory or storage reference.",
       "sources": ["contracts/adapters/Groth16VerifierAdapter.sol"]
     },
@@ -579,7 +579,7 @@
       "id": "795d46f0613a971532b7b297f5a578922d3a51d7fa686f781d06d9cf69d96c7b",
       "check": "uninitialized-local",
       "impact": "Medium",
-      "subject": "Groth16VerifierAdapter.verifyProof(uint8,uint8,bytes,uint256[]).disclosureSignals (contracts/adapters/Groth16VerifierAdapter.sol#216) is a local variable never initialized",
+      "subject": "Groth16VerifierAdapter.verifyProof(uint8,uint8,bytes,uint256[]).disclosureSignals (contracts/adapters/Groth16VerifierAdapter.sol#198) is a local variable never initialized",
       "reason": "This is a fixed-size memory uint256 array. Solidity allocates and zero-initializes it, and the following bounded loop writes every element before the external verifier reads it. Length checks run before this branch. It is not an uninitialized dynamic memory or storage reference.",
       "sources": ["contracts/adapters/Groth16VerifierAdapter.sol"]
     },
@@ -587,7 +587,7 @@
       "id": "a15d1cb6fd6c78c5ecf3c92211c60a881ec8fa36b8599eb23b48868737545491",
       "check": "uninitialized-local",
       "impact": "Medium",
-      "subject": "Groth16VerifierAdapter._verifyShieldedAction(address,uint256[2],uint256[2][2],uint256[2],uint256[]).signals16 (contracts/adapters/Groth16VerifierAdapter.sol#258) is a local variable never initialized",
+      "subject": "Groth16VerifierAdapter._verifyShieldedAction(address,uint256[2],uint256[2][2],uint256[2],uint256[]).signals16 (contracts/adapters/Groth16VerifierAdapter.sol#239) is a local variable never initialized",
       "reason": "This is a fixed-size memory uint256 array. Solidity allocates and zero-initializes it, and the following bounded loop writes every element before the external verifier reads it. Length checks run before this branch. It is not an uninitialized dynamic memory or storage reference.",
       "sources": ["contracts/adapters/Groth16VerifierAdapter.sol"]
     },
@@ -595,7 +595,7 @@
       "id": "b59eb0aa8df3748e6d647f628c2c5efd109bb65674a56f8320db0d8629c01c7e",
       "check": "uninitialized-local",
       "impact": "Medium",
-      "subject": "Groth16VerifierAdapter.verifyProof(uint8,uint8,bytes,uint256[]).signals14 (contracts/adapters/Groth16VerifierAdapter.sol#224) is a local variable never initialized",
+      "subject": "Groth16VerifierAdapter.verifyProof(uint8,uint8,bytes,uint256[]).signals14 (contracts/adapters/Groth16VerifierAdapter.sol#206) is a local variable never initialized",
       "reason": "This is a fixed-size memory uint256 array. Solidity allocates and zero-initializes it, and the following bounded loop writes every element before the external verifier reads it. Length checks run before this branch. It is not an uninitialized dynamic memory or storage reference.",
       "sources": ["contracts/adapters/Groth16VerifierAdapter.sol"]
     },
@@ -603,7 +603,7 @@
       "id": "8a4a913d0569677923c74807771fc052a6115c8b4b492ced74b5f31fb560ead8",
       "check": "uninitialized-local",
       "impact": "Medium",
-      "subject": "Groth16VerifierAdapter._verifyShieldedAction(address,uint256[2],uint256[2][2],uint256[2],uint256[]).signals26 (contracts/adapters/Groth16VerifierAdapter.sol#253) is a local variable never initialized",
+      "subject": "Groth16VerifierAdapter._verifyShieldedAction(address,uint256[2],uint256[2][2],uint256[2],uint256[]).signals26 (contracts/adapters/Groth16VerifierAdapter.sol#234) is a local variable never initialized",
       "reason": "This is a fixed-size memory uint256 array. Solidity allocates and zero-initializes it, and the following bounded loop writes every element before the external verifier reads it. Length checks run before this branch. It is not an uninitialized dynamic memory or storage reference.",
       "sources": ["contracts/adapters/Groth16VerifierAdapter.sol"]
     },
@@ -611,7 +611,7 @@
       "id": "f08a3e852de05457f5d7fe37199811d4c90a91ea5ff547c732f9acb7ad9d9f66",
       "check": "uninitialized-local",
       "impact": "Medium",
-      "subject": "DeepFamilyLineageIndex.onTrustedEndorserSet(bytes32,uint256,address,bool).leaf (contracts/family/DeepFamilyLineageIndex.sol#163) is a local variable never initialized",
+      "subject": "DeepFamilyLineageIndex.onTrustedEndorserSet(bytes32,uint256,address,bool).leaf (contracts/family/DeepFamilyLineageIndex.sol#145) is a local variable never initialized",
       "reason": "A false trusted flag intentionally writes Solidity's default-zero leaf to remove trust. A true flag assigns the Poseidon leaf before insertion/update. Zero is the documented revocation value, not an accidentally missing assignment.",
       "sources": ["contracts/family/DeepFamilyLineageIndex.sol"]
     },

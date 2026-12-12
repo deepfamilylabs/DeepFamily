@@ -31,7 +31,7 @@
     "clean": "hardhat --config hardhat.config.mjs clean",
     "size": "node scripts/check-contract-size.mjs",
     "storage:check": "node scripts/check-storage-layout.mjs",
-    "lint": "solhint \"contracts/**/*.sol\"",
+    "lint": "node scripts/lint-solidity.mjs",
     "lint:fix": "solhint \"contracts/**/*.sol\" --fix",
     "contracts:check": "npm run lint && npm run build && npm run size && npm run storage:check && npm test -- --no-compile",
     "contracts:security:setup": "node scripts/setup-slither.mjs",

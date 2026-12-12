@@ -5,7 +5,7 @@ import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import {ShieldedPoolCore} from "./ShieldedPoolCore.sol";
 
-/** @notice An immutable pool for one ERC-20, with exact transfers at both asset boundaries. */
+/// @notice Deposits and withdrawals require exact transfers on both sides.
 contract ShieldedErc20Pool is ShieldedPoolCore {
   using SafeERC20 for IERC20;
 

@@ -6,7 +6,7 @@ import {ShieldedErc20Pool} from "./ShieldedErc20Pool.sol";
 import {IShieldedPoolConfiguration} from "../interfaces/IShieldedPoolConfiguration.sol";
 import {ICanonicalLetterPoolFactory} from "../interfaces/ICanonicalLetterPoolFactory.sol";
 
-/** @notice Permissionless, immutable registration of one standard pool per asset on this chain. */
+/// @notice Anyone can register a pool. Each asset's first registration is permanent.
 contract ShieldedPoolFactory is ReentrancyGuardTransient, ICanonicalLetterPoolFactory {
   error InvalidConstructorAddress();
   error InvalidToken();

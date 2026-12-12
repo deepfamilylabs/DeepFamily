@@ -10,17 +10,8 @@ import {ProofConstants} from "../libraries/ProofConstants.sol";
 import {IIdentityAuthorizationState} from "../interfaces/IIdentityAuthorizationState.sol";
 import {IReceivePresentationVerifier} from "../interfaces/IReceivePresentationVerifier.sol";
 
-/**
- * @title ShieldedPoolCore
- * @notice Append-only, sharded Poseidon note tree and one-time nullifier registry for one asset.
- *         Private note actions keep inheritance identifiers and policy balances hidden.
- *         Public funding publishes its identity-bound budget opening in the same note tree.
- * @dev One immutable shared adapter selects the matching circuit for each action. The circuits
- *      enforce input ownership, value conservation, permitted note transitions and binding of
- *      notes to ciphertext hashes. On-chain asset conservation at shield/unshield boundaries
- *      relies on those private constraints for all internal transitions. Recipients share
- *      self-authenticating receive codes off-chain; the pool keeps no key registry.
- */
+/// @dev The circuits enforce note ownership, value conservation and ciphertext binding
+/// for private transitions. The pool checks asset transfers at deposit and withdrawal.
 abstract contract ShieldedPoolCore is ReentrancyGuardTransient, IShieldedPoolConfiguration {
   error InvalidConstructorAddress();
   error InvalidPoolVerifier();
@@ -53,18 +44,14 @@ abstract contract ShieldedPoolCore is ReentrancyGuardTransient, IShieldedPoolCon
   struct ReceiveAuthorization {
     uint256 checkpointId;
     uint64 asOf;
-    // asOf plus the proof's fixed 15-minute lifetime. The code's own expiry stays private.
+    // The 15-minute proof deadline is distinct from the private receive code expiry.
     uint64 deadline;
     uint256 recipientBinding;
     bytes proof;
   }
 
-  /**
-   * @notice All actions use two output slots. PrivateTransfer and Unshield use one or four
-   *         input slots, with proved placeholders for unused slots in four-input proofs.
-   *         Shield uses two zero-filled input slots and consumes no notes. Fund uses two
-   *         input slots; Claim uses one budget input. Initial Fund repeats the first shard and root.
-   */
+  /// @dev Shield uses two zero-filled inputs. Initial Fund repeats the first shard and root.
+  /// Four-input proofs use verified placeholders for unused slots.
   struct ActionData {
     uint256[] inputShardIds;
     uint256[] inputRoots;
@@ -72,15 +59,14 @@ abstract contract ShieldedPoolCore is ReentrancyGuardTransient, IShieldedPoolCon
     uint256[3] periodNullifiers;
     uint256[2] outputCommitments;
     bytes[2] outputCiphertexts;
-    // Fund/Claim: endorsement/trusted roots from one accepted checkpoint.
+    // Fund and Claim use the endorsement and trusted roots from one checkpoint.
     uint256 relation0;
     uint256 relation1;
     uint256 asOf;
-    // Index metadata, checked against the roots and asOf already bound by the ZK proof.
     uint256 lineageCheckpointId;
-    // Fund only: 0 starts an enrollment; 1 continues a historical enrollment.
+    // Fund uses 0 for initial enrollment and 1 for continuation.
     uint256 fundMode;
-    // Fund only: 0 owner-bound encrypted budget; 1 identity-bound public budget.
+    // Fund uses 0 for encrypted owner budgets and 1 for public identity budgets.
     uint256 budgetKind;
     ReceiveAuthorization[2] receiveAuthorizations;
   }
@@ -115,7 +101,7 @@ abstract contract ShieldedPoolCore is ReentrancyGuardTransient, IShieldedPoolCon
   mapping(uint256 nullifier => bool spent) public nullifierSpent;
   mapping(uint256 commitment => bool exists) public commitmentExists;
 
-  /// @notice Fixed-size encrypted notes or a canonical public identity-budget funding envelope.
+  /// @dev Public funding stores a budget opening in the ciphertext field.
   event NoteAppended(
     uint256 indexed shardId,
     uint256 indexed leafIndex,
@@ -124,11 +110,8 @@ abstract contract ShieldedPoolCore is ReentrancyGuardTransient, IShieldedPoolCon
     bytes ciphertext
   );
   event NullifierSpent(uint256 nullifier);
-  /// @notice Public action boundary for direct calls and contract-batched calls alike.
   event ActionExecuted(uint8 action, uint256 inputShardId0, uint256 inputShardId1);
-  /**
-   * @param verifier The proof adapter configured with all pool routes, including circuit variants.
-   */
+
   constructor(
     address lineageIndex,
     address verifier,
@@ -178,12 +161,7 @@ abstract contract ShieldedPoolCore is ReentrancyGuardTransient, IShieldedPoolCon
     _privateAction(Action.Fund, data, proof);
   }
 
-  /**
-   * @notice Produces shielded output notes only; no ordinary wallet receives the asset here.
-   * @dev The Claim circuit uses complete policy-bound day periods from each heir's eligibility start.
-   *      The start is a private witness but is derivable from the initial fund's public asOf.
-   *      The one-time initial enrollment tag prevents competing starts for a policy and heir.
-   */
+  /// @notice Claims create shielded notes for full days since the heir became eligible.
   function claim(ActionData calldata data, bytes calldata proof) external nonReentrant {
     _privateAction(Action.Claim, data, proof);
   }
@@ -192,7 +170,6 @@ abstract contract ShieldedPoolCore is ReentrancyGuardTransient, IShieldedPoolCon
     _privateAction(Action.PrivateTransfer, data, proof);
   }
 
-  /** @notice Burn a private value note and pay an ordinary, publicly visible recipient. */
   function unshield(
     address recipient,
     uint256 amount,
@@ -216,15 +193,11 @@ abstract contract ShieldedPoolCore is ReentrancyGuardTransient, IShieldedPoolCon
     return (shard.size, shard.depth, shard.root);
   }
 
-  /// @notice Known roots follow complete actions; an action's first-output root is never known.
   function isKnownNoteRoot(uint256 shardId, uint256 candidate) external view returns (bool) {
     return candidate != 0 && _shards[shardId].knownRoots[candidate];
   }
 
-  /**
-   * @notice Compact LeanIMT path. Calling this for an identifiable leaf at a third-party RPC can
-   *         reveal interest in that leaf; clients should normally reconstruct from all events.
-   */
+  /// @notice Querying a remote RPC reveals the leaf of interest. Rebuild locally for privacy.
   function getNoteMerkleProof(
     uint256 shardId,
     uint256 leafIndex
@@ -304,8 +277,7 @@ abstract contract ShieldedPoolCore is ReentrancyGuardTransient, IShieldedPoolCon
     if (data.outputCommitments[0] == data.outputCommitments[1]) {
       revert DuplicateCommitment();
     }
-    // Chain-only recovery opens each note from its own envelope. The circuits bind each
-    // output to its envelope hash but cannot see both, so a shared envelope is refused here.
+    // Chain recovery requires a distinct envelope for each output.
     bytes32[2] memory ciphertextHashes = [
       keccak256(data.outputCiphertexts[0]),
       keccak256(data.outputCiphertexts[1])
@@ -337,9 +309,8 @@ abstract contract ShieldedPoolCore is ReentrancyGuardTransient, IShieldedPoolCon
       if (data.asOf > block.timestamp || block.timestamp - data.asOf >= ACTION_PROOF_LIFETIME) {
         revert InvalidClaimTime();
       }
-      // The ID need not be a circuit input: the proof binds both roots and asOf. The index
-      // requires createdAt <= asOf, preventing rebinding to a checkpoint created after
-      // the proof's timestamp when the same roots recur. Each retired ID has one fixed deadline.
+      // The proof binds the roots and asOf. Checking createdAt <= asOf prevents reuse
+      // with a later checkpoint that happens to have the same roots.
       if (
         !LINEAGE_INDEX.isKnownCheckpoint(
           data.lineageCheckpointId,
@@ -369,7 +340,7 @@ abstract contract ShieldedPoolCore is ReentrancyGuardTransient, IShieldedPoolCon
     ) revert InvalidZKProof();
   }
 
-  /** @notice Canonical receipt hash; excludes authorizations and all proofs. */
+  /// @notice The receipt hash excludes authorizations and proofs.
   function receiveActionHash(ActionData calldata data) public pure returns (bytes32) {
     return
       keccak256(
@@ -503,11 +474,7 @@ abstract contract ShieldedPoolCore is ReentrancyGuardTransient, IShieldedPoolCon
   }
   // END GENERATED SHIELDED PUBLIC SIGNALS
 
-  /**
-   * @dev Public funding publishes only this compact identity-bound opening. Every parsed
-   *      field is a fund public signal and is proved to match the new budget commitment.
-   *      Reject non-canonical padding so private rule openings cannot be smuggled into it.
-   */
+  // Zero padding prevents private rule data from leaking through the public envelope.
   function _publicBudgetFields(
     bytes calldata envelope
   ) private pure returns (uint256[10] memory fields) {
@@ -542,7 +509,6 @@ abstract contract ShieldedPoolCore is ReentrancyGuardTransient, IShieldedPoolCon
     ) revert InvalidFieldElement();
   }
 
-  /** @dev VALUE actions use one or four slots; Fund uses two and Claim uses one. */
   function _inputCount(Action action, uint256 valueInputCount) private pure returns (uint256) {
     if (action == Action.Shield) return 0;
     if (action == Action.Claim) return 1;
@@ -581,9 +547,8 @@ abstract contract ShieldedPoolCore is ReentrancyGuardTransient, IShieldedPoolCon
     _append(data.outputCommitments[0], data.outputCiphertexts[0]);
     commitmentExists[data.outputCommitments[1]] = true;
     _append(data.outputCommitments[1], data.outputCiphertexts[1]);
-    // Both outputs land in one shard: shards start empty, every action appends two leaves and
-    // MAX_SHARD_LEAVES is even. Accepting only this completed root keeps a new shard's one-leaf
-    // root, which equals its first commitment, from revealing the note a proof spends.
+    // Even shard capacity keeps each pair together. Publishing the intermediate root
+    // as spendable would expose the first commitment in a new shard.
     Shard storage shard = _shards[currentShardId];
     shard.knownRoots[shard.root] = true;
   }

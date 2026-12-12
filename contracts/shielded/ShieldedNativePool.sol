@@ -3,7 +3,6 @@ pragma solidity ^0.8.28;
 
 import {ShieldedPoolCore} from "./ShieldedPoolCore.sol";
 
-/** @notice Direct native-asset deposits and withdrawals using the common shielded protocol. */
 contract ShieldedNativePool is ShieldedPoolCore {
   error UnexpectedNativeValue();
   error NativeTransferFailed();

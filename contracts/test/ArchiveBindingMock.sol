@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: MIT
-pragma solidity ^0.8.24;
+pragma solidity ^0.8.28;
 
 import {IDeepFamilyArchive} from "../interfaces/IDeepFamilyArchive.sol";
 import {IERC165} from "@openzeppelin/contracts/utils/introspection/IERC165.sol";
 
-/** @dev Independently malformed capability claims for one-time binding tests. */
 contract ArchiveBindingMock {
   address public immutable DEEP_FAMILY;
   bytes32 public immutable archiveKind;

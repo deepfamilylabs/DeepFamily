@@ -4,7 +4,6 @@ pragma solidity ^0.8.28;
 import {IDeepFamilyArchive} from "../interfaces/IDeepFamilyArchive.sol";
 import {ArchiveData} from "./ArchiveData.sol";
 
-/** @dev Shared creation of immutable archive segments and manifest pages. */
 abstract contract BlobArchive {
   error InvalidPayloadLength();
 

@@ -1,16 +1,11 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.28;
 
-// Referenced by the verifyProof NatSpec.
 // solhint-disable-next-line no-unused-import
 import {IProofVerifierAdapter} from "../interfaces/IProofVerifierAdapter.sol";
 import {IShieldedPoolVerifierAdapter} from "../interfaces/IShieldedPoolVerifierAdapter.sol";
 import {ProofConstants} from "../libraries/ProofConstants.sol";
 
-/**
- * @dev Minimal Groth16/BN254 verifier interface for the person-relation circuit
- *      (5 public signals).
- */
 interface IGroth16PersonRelationVerifier {
   function verifyProof(
     uint256[2] calldata a,
@@ -20,10 +15,6 @@ interface IGroth16PersonRelationVerifier {
   ) external view returns (bool);
 }
 
-/**
- * @dev Minimal Groth16/BN254 verifier interface for the disclosure-binding circuit
- *      (4 public signals).
- */
 interface IGroth16DisclosureBindingVerifier {
   function verifyProof(
     uint256[2] calldata a,
@@ -33,7 +24,6 @@ interface IGroth16DisclosureBindingVerifier {
   ) external view returns (bool);
 }
 
-/** @dev Generated verifier interface for the seven-signal shield circuit. */
 interface IGroth16Verifier7 {
   function verifyProof(
     uint256[2] calldata a,
@@ -43,7 +33,6 @@ interface IGroth16Verifier7 {
   ) external view returns (bool);
 }
 
-/** @dev Generated verifier interface for the single-input VALUE circuits. */
 interface IGroth16Verifier10 {
   function verifyProof(
     uint256[2] calldata a,
@@ -53,7 +42,6 @@ interface IGroth16Verifier10 {
   ) external view returns (bool);
 }
 
-/** @dev Generated verifier interface for the fourteen-signal claim circuit. */
 interface IGroth16Verifier14 {
   function verifyProof(
     uint256[2] calldata a,
@@ -81,14 +69,6 @@ interface IGroth16Verifier16 {
   ) external view returns (bool);
 }
 
-/**
- * @title Groth16VerifierAdapter
- * @notice Shared Groth16 proof transport for identity, disclosure and five shielded pool
- *         actions. Each route has an immutable verifier address.
- *
- *         Business contracts select a purpose and construct its public signals. This adapter
- *         validates their encoding and length without interpreting their business meaning.
- */
 contract Groth16VerifierAdapter is IShieldedPoolVerifierAdapter {
   error UnsupportedProofEncoding();
   error MalformedProofData();
@@ -96,10 +76,8 @@ contract Groth16VerifierAdapter is IShieldedPoolVerifierAdapter {
   error InvalidVerifier();
   error VerifierNotConfigured(uint8 purpose);
 
-  // 256 bytes = 32 * (2 + 4 + 2) for abi.encode(uint256[2], uint256[2][2], uint256[2]).
   uint256 internal constant GROTH16_ABC_PAYLOAD_LENGTH = 256;
 
-  // Preserve the public verifier getters used by deployment tooling.
   // solhint-disable immutable-vars-naming
   address public immutable personVerifier;
   address public immutable disclosureBindingVerifier;
@@ -113,11 +91,8 @@ contract Groth16VerifierAdapter is IShieldedPoolVerifierAdapter {
   address public immutable unshield4Verifier;
   // solhint-enable immutable-vars-naming
 
-  /**
-   * @param shieldedVerifiers Five default pool actions in enum order, followed by Claim32,
-   *                          PrivateTransfer4 and Unshield4. A zero
-   *                          address explicitly disables a route.
-   */
+  /// @param shieldedVerifiers Five actions in enum order, then Claim32, PrivateTransfer4
+  /// and Unshield4. A zero address disables the route.
   constructor(
     address _personVerifier,
     address _disclosureBindingVerifier,
@@ -176,18 +151,7 @@ contract Groth16VerifierAdapter is IShieldedPoolVerifierAdapter {
       unshield4Verifier != address(0);
   }
 
-  /**
-   * @inheritdoc IProofVerifierAdapter
-   *
-   * @dev Transport-layer contract:
-   *      - `UnsupportedProofEncoding` — `proofEncodingId` is not
-   *        `PROOF_ENCODING_ID_ABI_GROTH16_ABC`.
-   *      - `MalformedProofData` — `proofData` is not exactly 256 bytes, or
-   *        `publicSignals.length` does not match the purpose-specific constant.
-   *      - `UnsupportedPurpose` — `purpose` does not identify one of the seven on-chain routes.
-   *      - `VerifierNotConfigured` — the selected route was explicitly disabled at deployment.
-   *      - `false` — proof cryptographically rejected by the underlying Groth16 verifier.
-   */
+  /// @inheritdoc IProofVerifierAdapter
   function verifyProof(
     uint8 purpose,
     uint8 proofEncodingId,
@@ -248,7 +212,6 @@ contract Groth16VerifierAdapter is IShieldedPoolVerifierAdapter {
     return _verifyShieldedAction(verifier, a, b, c, publicSignals);
   }
 
-  /** @dev The purpose already fixed the length, which selects the generated verifier ABI. */
   function _verifyShieldedAction(
     address verifier,
     uint256[2] memory a,

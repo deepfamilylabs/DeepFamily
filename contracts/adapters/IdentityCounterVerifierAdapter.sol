@@ -12,7 +12,6 @@ interface IIdentityCounterGroth16Verifier {
   ) external view returns (bool);
 }
 
-/** @notice Adapts the fixed six-signal Circom counter authorization to shared state transport. */
 contract IdentityCounterVerifierAdapter is IIdentityCounterUpdateVerifier {
   error InvalidVerifier();
   IIdentityCounterGroth16Verifier public immutable VERIFIER;

@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: MIT
-pragma solidity ^0.8.24;
+pragma solidity ^0.8.28;
 
 import {IERC721Receiver} from "@openzeppelin/contracts/token/ERC721/IERC721Receiver.sol";
 import {IDeepFamilyArchive} from "../interfaces/IDeepFamilyArchive.sol";
 
-/** @dev Exercises initialization visibility and rollback at the safe-mint callback. */
 contract MintBiographyReceiver is IERC721Receiver {
   IDeepFamilyArchive private immutable _archive;
   bool public rejectReceipt;

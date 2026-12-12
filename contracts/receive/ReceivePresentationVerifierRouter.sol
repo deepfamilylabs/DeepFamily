@@ -3,7 +3,6 @@ pragma solidity ^0.8.28;
 
 import {IReceivePresentationVerifier} from "../interfaces/IReceivePresentationVerifier.sol";
 
-/** @notice Fixed statement routing for the two shielded money receive purposes. */
 contract ReceivePresentationVerifierRouter is IReceivePresentationVerifier {
   error InvalidVerifier();
   error InvalidReceiveAction();

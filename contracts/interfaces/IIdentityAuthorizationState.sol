@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.28;
 
-/** @notice Shared counter dictionary for private receipts and letter delivery on this chain. */
 interface IIdentityAuthorizationState {
   struct Checkpoint {
     uint256 root;
@@ -9,7 +8,7 @@ interface IIdentityAuthorizationState {
     uint64 retiredAt;
   }
 
-  /** @notice Current compressed dictionary opening; siblings follow low-bit-first paths. */
+  /// @dev Siblings follow the key bits from least to most significant.
   struct CounterProof {
     uint64 authorizationCounter;
     uint256 stateRoot;
@@ -44,12 +43,12 @@ interface IIdentityAuthorizationState {
   function getCounterProof(uint256 aliasR) external view returns (CounterProof memory);
   /** @notice Read the header and every page at the same block tag, then verify the root. */
   function getStateSnapshotHeader() external view returns (StateSnapshotHeader memory);
-  /** @notice Node IDs start at one; startId == nodeCount + 1 returns an empty page. */
+  /// @notice Node IDs start at one. A page starting at nodeCount + 1 is empty.
   function getNodePage(
     uint256 startId,
     uint256 limit
   ) external view returns (NodeSnapshot[] memory);
 
-  /** @dev Reverts for unknown, mistimed or expired checkpoints; zero is the empty root. */
+  /// @dev Zero is a valid empty root. Invalid checkpoints revert.
   function validateCheckpoint(uint256 checkpointId, uint64 asOf) external view returns (uint256);
 }

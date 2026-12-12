@@ -1,10 +1,6 @@
 // SPDX-License-Identifier: MIT
-pragma solidity ^0.8.24;
+pragma solidity ^0.8.28;
 
-/**
- * @dev Test only. Implements the generated verifier ABI for every pool action size and accepts
- *      only a configured final public signal, so a proof forwarded to another route fails.
- */
 contract ShieldedGroth16VerifierMock {
   bool public accept = true;
   uint256 public expectedLastSignal;

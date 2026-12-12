@@ -6,13 +6,7 @@ import {IIdentityCounterUpdateVerifier} from "../interfaces/IIdentityCounterUpda
 import {PoseidonT3} from "poseidon-solidity/PoseidonT3.sol";
 import {PoseidonT4} from "poseidon-solidity/PoseidonT4.sol";
 
-/**
- * @notice Immutable, proof-authorized counter state shared by every canonical pool and letter
- *         archive. Updates publish R and counters, but never publish the identity behind R.
- * @dev There is no owner, initializer, root setter, or verifier replacement entry point.
- *      Current dictionary nodes are retained for direct proof queries. Their stable IDs
- *      are reused by counter updates; only new aliases allocate leaves and branches.
- */
+/// @notice Updates expose the alias and counters while keeping the identity private.
 contract IdentityAuthorizationState is IIdentityAuthorizationState {
   error InvalidVerifier();
   error InvalidFieldElement();
@@ -38,9 +32,8 @@ contract IdentityAuthorizationState is IIdentityAuthorizationState {
   mapping(uint256 authorizationNullifier => bool used) public authorizationUsed;
   mapping(uint256 aliasR => uint64 counter) public override authorizationCounter;
 
-  // Zero ID is the empty subtree. Positive-counter nodes are leaves; zero-counter
-  // nodes are branches. Child IDs/counter share one slot; hashes and full alias keys
-  // each need one slot. Nodes are mutable current state, not historical hash objects.
+  // ID zero marks an empty subtree. A zero counter marks a branch.
+  // Counter updates reuse node IDs, so each node represents current state only.
   struct Node {
     uint256 hash;
     uint256 key;
@@ -67,7 +60,6 @@ contract IdentityAuthorizationState is IIdentityAuthorizationState {
     if (verifier.code.length == 0) revert InvalidVerifier();
     VERIFIER = IIdentityCounterUpdateVerifier(verifier);
     creationBlock = block.number;
-    // Canonical circomlib sparse dictionary: an empty dictionary has root zero.
     _checkpoints[1] = Checkpoint(0, uint64(block.timestamp), 0);
   }
 
@@ -99,7 +91,7 @@ contract IdentityAuthorizationState is IIdentityAuthorizationState {
     }
   }
 
-  /** @notice Fetch at one block tag alongside the checkpoint; no history replay is needed. */
+  /// @notice Read this proof and its checkpoint at the same block.
   function getCounterProof(
     uint256 aliasR
   ) external view override returns (CounterProof memory result) {
@@ -125,13 +117,7 @@ contract IdentityAuthorizationState is IIdentityAuthorizationState {
     result.absent = result.authorizationCounter == 0;
   }
 
-  /**
-   * @notice Increment exactly one identity counter with its owner's ZK authorization.
-   * @dev The verifier, rather than a caller-selected wallet, authenticates the identity secret.
-   *      The owner proof authenticates the alias, scope and exact counter increment.
-   *      The live counter is checked here and the root is computed from stored nodes;
-   *      proofs do not depend on global tree paths or unrelated identity updates.
-   */
+  /// @dev Anyone may relay the identity owner's proof. Other aliases can change independently.
   function incrementCounter(
     uint256 authorizationNullifier,
     uint256 aliasR,
@@ -201,7 +187,6 @@ contract IdentityAuthorizationState is IIdentityAuthorizationState {
     node.hash = PoseidonT3.hash([_nodes[left].hash, _nodes[right].hash]);
   }
 
-  /** @dev Iterative low-bit-first insertion/update, identical to the Circom dictionary. */
   function _writeCounter(uint256 key, uint64 counter) private {
     uint64[64] memory ancestors;
     uint256 depth;
@@ -254,8 +239,7 @@ contract IdentityAuthorizationState is IIdentityAuthorizationState {
     Checkpoint storage checkpoint = _checkpoints[checkpointId];
     if (asOf < checkpoint.createdAt || asOf > block.timestamp) revert InvalidStateTime();
     root = checkpoint.root;
-    // A root's FIRST retirement governs all its IDs, including any later reappearance.
-    // No unrelated update can evict it early or extend the original retirement window.
+    // Reusing a root never resets its first retirement deadline.
     uint64 retiredAt = firstRetiredAtByRoot[root];
     if (retiredAt != 0) {
       if (asOf > retiredAt) revert InvalidStateTime();

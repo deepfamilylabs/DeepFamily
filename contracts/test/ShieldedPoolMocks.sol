@@ -1,16 +1,12 @@
 // SPDX-License-Identifier: MIT
-pragma solidity ^0.8.24;
+pragma solidity ^0.8.28;
 
 import {ERC20} from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
 import {IShieldedPoolVerifierAdapter} from "../interfaces/IShieldedPoolVerifierAdapter.sol";
 import {IDeepFamilyLineageIndex} from "../interfaces/IDeepFamilyLineageIndex.sol";
 import {ShieldedErc20Pool} from "../shielded/ShieldedErc20Pool.sol";
 
-/**
- * @dev Test only. This is deliberately not a ZK verifier and must never secure real funds.
- *      A "proof" is abi.encode(purpose, publicSignals), so it matches only the exact route and
- *      public signals that the pool builds.
- */
+// Accepts abi.encode(purpose, publicSignals) without cryptographic verification.
 contract ShieldedPoolVerifierMock is IShieldedPoolVerifierAdapter {
   function supportsPurpose(uint8 purpose) external pure returns (bool) {
     return purpose >= 2 && purpose <= 6;
@@ -118,7 +114,6 @@ contract ShieldedPoolTokenMock is ERC20 {
   }
 }
 
-/** @dev Test only: recipients receive one token less than the requested transfer. */
 contract ShieldedPoolFeeTokenMock is ERC20 {
   constructor() ERC20("Fee DEEP", "FDEEP") {}
 
@@ -136,7 +131,6 @@ contract ShieldedPoolFeeTokenMock is ERC20 {
   }
 }
 
-/** @dev Test only: models transfer fees, reverse balance changes and collateral loss. */
 contract ShieldedPoolBehaviorTokenMock is ERC20 {
   error TokenCallbackFailed();
   uint8 private immutable _precision;
@@ -200,7 +194,6 @@ contract ShieldedPoolBehaviorTokenMock is ERC20 {
   }
 }
 
-/** @dev Test only: rejects payment, forwards it, or propagates a blocked reentrant call. */
 contract ShieldedNativeReceiverMock {
   error ReceiverRejected();
   uint8 private _mode;
@@ -225,7 +218,6 @@ contract ShieldedNativeReceiverMock {
   }
 }
 
-/** @dev Test only: force a native surplus without calling the pool's shield entry. */
 contract ShieldedForcedNativeMock {
   constructor() payable {}
 
@@ -234,7 +226,6 @@ contract ShieldedForcedNativeMock {
   }
 }
 
-/** @dev Test only: initializes an otherwise impossible 2^32-leaf boundary state. */
 contract ShieldedPoolRolloverHarness is ShieldedErc20Pool {
   constructor(
     address token,
@@ -252,18 +243,12 @@ contract ShieldedPoolRolloverHarness is ShieldedErc20Pool {
     shard.knownRoots[1] = true;
   }
 
-  /** @dev Exercise root-routing checks independently of constructing a second full shard. */
   function seedKnownRoot(uint256 shardId, uint256 noteRoot) external {
     _shards[shardId].knownRoots[noteRoot] = true;
   }
 }
 
-/**
- * @dev Test only: represents the root of a synthetic, full 2^31-leaf left subtree.
- *      The next two appends exercise the actual 32-level pool write path without
- *      allocating billions of storage slots. It does not establish that a witness
- *      belongs to the synthetic subtree; tests must use a real verifier for that.
- */
+// The synthetic subtree exercises depth-32 writes without proving leaf membership.
 contract ShieldedPoolDepthHarness is ShieldedErc20Pool {
   constructor(
     address token,

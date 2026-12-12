@@ -192,7 +192,6 @@ contract DeepFamily is
   mapping(bytes32 => bool) public rewardClaimedByPerson;
   address public lineageIndex;
 
-  /// @notice A viewer's display preference for this version. Zero follows the latest mint.
   mapping(bytes32 personHash => mapping(uint256 versionIndex => mapping(address account => uint256 tokenId)))
     public pinnedTokenIdOf;
 
@@ -439,7 +438,6 @@ contract DeepFamily is
     _disableInitializers();
   }
 
-  /// @param initialOwner Controls proxy upgrades and protocol configuration.
   function initialize(address _deepFamilyTokenContract, address initialOwner) public initializer {
     if (_deepFamilyTokenContract == address(0) || _deepFamilyTokenContract.code.length == 0)
       revert TokenContractNotSet();
@@ -951,7 +949,7 @@ contract DeepFamily is
     return arrayIndex < versions.length ? versions[arrayIndex].endorsementCount : 0;
   }
 
-  /// @notice NFT origin and cumulative endorsements, including reselections.
+  /// @notice Cumulative endorsements include repeat selections.
   function tokenRecord(
     uint256 tokenId
   )
@@ -963,7 +961,6 @@ contract DeepFamily is
     return (record.personHash, record.versionIndex, record.cumulativeEndorsementCount);
   }
 
-  /// @notice Latest NFT and total minted for a version. Both are zero for an empty version.
   function versionTokenSummary(
     bytes32 personHash,
     uint256 versionIndex
@@ -973,7 +970,7 @@ contract DeepFamily is
     if (tokenCount != 0) latestTokenId = tokenIds[tokenCount - 1];
   }
 
-  /// @notice NFT at a zero-based mint index with its current owner and lifetime endorsements.
+  /// @param index Zero-based mint order within this version.
   function versionTokenAt(
     bytes32 personHash,
     uint256 versionIndex,

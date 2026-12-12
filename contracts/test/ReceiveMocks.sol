@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
-pragma solidity ^0.8.24;
+pragma solidity ^0.8.28;
 
 import {IIdentityCounterUpdateVerifier} from "../interfaces/IIdentityCounterUpdateVerifier.sol";
 import {IReceivePresentationVerifier} from "../interfaces/IReceivePresentationVerifier.sol";
 
-/** @dev TEST ONLY. Exact-public-input transport checks; no cryptographic authentication. */
+// These verifier mocks compare encoded inputs without authenticating proofs.
 contract IdentityCounterVerifierMock is IIdentityCounterUpdateVerifier {
   function verifyProof(
     bytes calldata proof,
@@ -14,7 +14,6 @@ contract IdentityCounterVerifierMock is IIdentityCounterUpdateVerifier {
   }
 }
 
-/** @dev TEST ONLY. A fabricated proof cannot authenticate any receipt. */
 contract ReceivePresentationVerifierMock is IReceivePresentationVerifier {
   error InvalidZKProof();
 
@@ -23,7 +22,6 @@ contract ReceivePresentationVerifierMock is IReceivePresentationVerifier {
   }
 }
 
-/** @dev TEST ONLY. Production uses the immutable canonical ShieldedPoolFactory. */
 contract PrivateLetterPoolFactoryMock {
   address public immutable AUTHORIZATION_STATE;
 

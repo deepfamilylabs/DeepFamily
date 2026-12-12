@@ -4,7 +4,7 @@
 
 ![DeepFamily Logo](https://img.shields.io/badge/DeepFamily-v1.0.0-blue?style=for-the-badge)
 [![License](https://img.shields.io/badge/License-MIT-green?style=for-the-badge)](LICENSE)
-[![Solidity](https://img.shields.io/badge/Solidity-^0.8.20-red?style=for-the-badge&logo=solidity)](https://soliditylang.org/)
+[![Solidity](https://img.shields.io/badge/Solidity-^0.8.28-red?style=for-the-badge&logo=solidity)](https://soliditylang.org/)
 [![React](https://img.shields.io/badge/React-18-61DAFB?style=for-the-badge&logo=react)](https://reactjs.org/)
 [![Node](https://img.shields.io/badge/Node.js-22.18+-green?style=for-the-badge&logo=node.js)](https://nodejs.org/)
 
@@ -63,7 +63,7 @@ DeepFamily creates the decentralized family tree infrastructure, using zero-know
 
 ## Technology Stack
 
-- **Smart Contracts**: Solidity ^0.8.20, OpenZeppelin v5, Poseidon hashing
+- **Smart Contracts**: Solidity ^0.8.28, OpenZeppelin v5, Poseidon hashing
 - **Zero-Knowledge**: Groth16 proofs, circom circuits, snarkjs integration
 - **Frontend**: React 18, TypeScript, Vite, TailwindCSS, D3.js family tree visualization
 - **Development**: Hardhat, Ethers v6, comprehensive testing suite

@@ -9,17 +9,6 @@ import {PoseidonT5} from "poseidon-solidity/PoseidonT5.sol";
 import {PoseidonT6} from "poseidon-solidity/PoseidonT6.sol";
 import {IDeepFamilyLineageIndex} from "../interfaces/IDeepFamilyLineageIndex.sol";
 
-/**
- * @title DeepFamilyLineageIndex
- * @notice Immutable companion of the DeepFamily proxy. DeepFamily reports every version,
- *         endorsement and trusted-endorser change; the index keeps two Poseidon LeanIMTs whose
- *         roots let an inheritance claim prove "my version is endorsed by a trusted endorser of
- *         that root" in zero knowledge. Both trees mirror public DeepFamily state in full, so being
- *         indexed reveals nothing that DeepFamily does not already publish.
- * @dev Trees follow zk-kit LeanIMT semantics: a node without a right sibling rises unchanged.
- *      Every node stays in storage so an update recomputes its path without caller-supplied
- *      siblings, and concurrent writes never invalidate each other.
- */
 contract DeepFamilyLineageIndex is ERC165, IDeepFamilyLineageIndex {
   error InvalidDeepFamilyAddress();
   error UnauthorizedCaller();
@@ -35,7 +24,6 @@ contract DeepFamilyLineageIndex is ERC165, IDeepFamilyLineageIndex {
 
   uint8 public constant ENDORSEMENT_TREE = 0;
   uint8 public constant TRUSTED_TREE = 1;
-  /// @notice Qualification changes take effect for all proofs within this retirement window.
   uint256 public constant override CHECKPOINT_RETIREMENT_WINDOW = 15 minutes;
   uint256 public constant MAX_SNAPSHOT_PAGE_SIZE = 256;
 
@@ -117,8 +105,6 @@ contract DeepFamilyLineageIndex is ERC165, IDeepFamilyLineageIndex {
       super.supportsInterface(interfaceId);
   }
 
-  // ========== DeepFamily hooks ==========
-
   function onVersionAdded(
     bytes32 personHash,
     uint256 versionIndex,
@@ -180,7 +166,7 @@ contract DeepFamilyLineageIndex is ERC165, IDeepFamilyLineageIndex {
     uint256 digest = _parentsDigests[personHash][versionIndex];
     if (digest == 0) revert UnknownVersion();
     if (block.timestamp > type(uint64).max) revert EndorsementTimeOverflow();
-    // Bits 0..159 hold the endorser and bits 160..223 the write time; both fit one field element.
+    // The circuit packs the endorser in bits 0..159 and the timestamp in bits 160..223.
     uint256 endorserAndTime = (block.timestamp << 160) | uint256(uint160(endorser));
     uint256 leaf = PoseidonT6.hash(
       [DOMAIN_ENDORSEMENT_LEAF, _identityOf(personHash), digest, versionIndex, endorserAndTime]
@@ -208,8 +194,6 @@ contract DeepFamilyLineageIndex is ERC165, IDeepFamilyLineageIndex {
     _write(ENDORSEMENT_TREE, slot - 1, 0);
     delete _endorsementMetadata[personHash][endorser];
   }
-
-  // ========== Views ==========
 
   function root(uint8 treeId) external view override returns (uint256) {
     return _tree(treeId).root;
@@ -424,8 +408,6 @@ contract DeepFamilyLineageIndex is ERC165, IDeepFamilyLineageIndex {
     );
   }
 
-  // ========== Tree internals ==========
-
   function _pageLength(
     uint256 count,
     uint256 start,
@@ -452,7 +434,6 @@ contract DeepFamilyLineageIndex is ERC165, IDeepFamilyLineageIndex {
     uint256 newSize = leafIndex + 1;
     if (newSize > MAX_LEAF_COUNT) revert TreeCapacityExceeded();
     uint256 treeDepth = tree.depth;
-    // The depth is ceil(log2(size)); one more leaf raises it by at most one level.
     if ((uint256(1) << treeDepth) < newSize) {
       treeDepth += 1;
       tree.depth = treeDepth;
@@ -495,8 +476,7 @@ contract DeepFamilyLineageIndex is ERC165, IDeepFamilyLineageIndex {
 
   function _recordCheckpoint() private {
     uint256 previousId = currentCheckpointId;
-    // An ID is retired only when it stops being current. Repeated root values get new IDs,
-    // so unrelated writes and later root restoration cannot extend an old ID's deadline.
+    // A recurring root pair gets a new ID so it cannot extend an earlier deadline.
     if (previousId != 0) _checkpoints[previousId].retiredAt = block.timestamp;
     uint256 checkpointId = previousId + 1;
     currentCheckpointId = checkpointId;

@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.28;
 
-/// @dev LinkG16 from zk-creds, IEEE S&P 2023, Appendix C/D. Two ordinary
-/// Groth16 proofs are rerandomized and verified against blinded inputs. The
-/// EqWire proof authenticates identical hidden inputs under both fixed keys.
-/// No pairing arithmetic is executed inside either proving circuit.
+/// @dev LinkG16 (zk-creds, IEEE S&P 2023, App. C/D). EqWire binds both proofs
+/// to the same hidden inputs under the two fixed verification keys.
 abstract contract LinkedGroth16Verifier {
     error InvalidProof();
     error PublicInputNotInField();
@@ -124,9 +122,8 @@ abstract contract LinkedGroth16Verifier {
         uint256[2] memory preparedInput,
         uint256 offset
     ) private view {
-        // EIP-197 validates all proof points, including the G2 subgroup. Keep
-        // each relation's pairing check separate: multiplying two unchecked
-        // equations together would permit malicious cancellation.
+        // Verify each pairing separately so invalid equations cannot cancel each other.
+        // EIP-197 checks point validity and G2 subgroup membership.
         if (
             (words[offset] == 0 && words[offset + 1] == 0) ||
             (words[offset + 6] == 0 && words[offset + 7] == 0) ||

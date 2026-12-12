@@ -7,12 +7,6 @@ import {IIdentityAuthorizationState} from "../interfaces/IIdentityAuthorizationS
 import {IReceivePresentationVerifier} from "../interfaces/IReceivePresentationVerifier.sol";
 import {ICanonicalLetterPoolFactory} from "../interfaces/ICanonicalLetterPoolFactory.sol";
 
-/**
- * @notice Authenticated private letters, stored as immutable encrypted archive blobs.
- * @dev Letter registration has no personHash/NFT and needs no recipient permission list.
- *      Registration verifies its fixed circuit before creating a blob and scopes message
- *      uniqueness to the proved recipient binding.
- */
 contract PrivateLetterArchive is BlobArchive {
   error InvalidDeepFamilyAddress();
   error InvalidLetterConfiguration();
@@ -25,7 +19,7 @@ contract PrivateLetterArchive is BlobArchive {
     uint128 messageId;
     uint256 checkpointId;
     uint64 asOf;
-    // asOf plus the proof's fixed 15-minute lifetime. The code's own expiry stays private.
+    // The 15-minute proof deadline is distinct from the private receive code expiry.
     uint64 deadline;
     uint256 recipientBinding;
   }
@@ -143,7 +137,6 @@ contract PrivateLetterArchive is BlobArchive {
     bytes calldata ciphertext,
     bytes32 ciphertextHash
   ) private {
-    // All external verification calls above use STATICCALL. No unverified archive entry exists.
     IDeepFamilyArchive.BlobRef memory blob = _storeBlob(ciphertext, ciphertextHash);
     uint64 timestamp = uint64(block.timestamp);
     ++letterCount;
