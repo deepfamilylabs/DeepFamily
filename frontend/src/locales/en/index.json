@@ -1006,6 +1006,7 @@
     "noStoryData": "No story data available",
     "basicStory": "Biography",
     "noStory": "No story content",
+    "biographyUnavailable": "The biography could not be loaded.",
     "biographyTitle": "Biography"
   },
   "actions": {
@@ -1207,6 +1208,9 @@
     "versionNone": "This hash carries no on-chain version.",
     "versionLookupFailed": "Version lookup failed. Re-enter the hash to retry.",
     "invalidPersonHashFormat": "Person hash must be 0x-prefixed 32-byte hex (64 hex chars).",
+    "quoteLoading": "Loading the endorsement fee…",
+    "quoteFailed": "Could not load the endorsement fee or your balance.",
+    "retryQuote": "Reload fee",
     "deepTokenFee": "Endorsement fee",
     "chooseNft": "Endorsement fee recipient",
     "payContributor": "Version contributor",
@@ -1406,7 +1410,8 @@
       "OUT_OF_GAS": "Transaction ran out of gas during execution.",
       "INSUFFICIENT_FUNDS": "Insufficient balance to cover gas fees.",
       "INSUFFICIENT_DEEP_BALANCE": "Insufficient DEEP token balance for endorsement.",
-      "ENDORSEMENT_FEE_CHANGED": "The endorsement fee changed while this dialog was open. The updated fee is shown above; endorse again to pay it.",
+      "ENDORSEMENT_FEE_UNAVAILABLE": "Load the endorsement fee before endorsing.",
+      "ENDORSEMENT_FEE_CHANGED": "The endorsement fee changed. Review the updated fee before endorsing again.",
       "ERC20InsufficientAllowance": "Allowance insufficient. Please re-approve the token allowance.",
       "ERC20InsufficientBalance": "Insufficient token balance for this transaction.",
       "NETWORK_ERROR": "Network error. Please check your connection.",

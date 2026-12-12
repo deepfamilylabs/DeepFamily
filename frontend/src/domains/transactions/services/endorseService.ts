@@ -6,7 +6,7 @@ import {
   createDeepTokenContract,
 } from "../../../shared/clients/contractFactory";
 import { ensureAllowance, type AllowanceTransactionResponse } from "../api/erc20Gateway";
-import { estimateGasWithFallback, parseReceiptEvents } from "../api/txGateway";
+import { estimateGasLimit, parseReceiptEvents } from "../api/txGateway";
 
 export type EndorseServiceStage = "checking" | "approving" | "submitting";
 
@@ -36,7 +36,7 @@ export type EndorseVersionFn = (
   versionIndex: number,
   tokenId: bigint,
   expectedFee: bigint,
-  overrides?: Record<string, unknown>,
+  overrides: { gasLimit: bigint },
 ) => Promise<ContractReceipt>;
 
 export type ExecuteEndorseFlowParams = {
@@ -49,9 +49,8 @@ export type ExecuteEndorseFlowParams = {
   tokenId?: bigint;
   endorseVersion: EndorseVersionFn;
   deepTokenAddress?: string;
-  fallbackGas?: bigint;
   /** The fee the user was shown. A drift from the chain aborts before spending. */
-  quotedFee?: bigint;
+  quotedFee: bigint;
   onStageChange?: (stage: EndorseServiceStage) => void;
   onFeeQuoteChange?: (quote: EndorseFeeQuote) => void;
   assertActive?: () => void;
@@ -62,6 +61,7 @@ export type ExecuteEndorseFlowParams = {
 export type ExecuteEndorseFlowResult =
   | {
       alreadyEndorsed: true;
+      endorsedTokenId: string;
     }
   | {
       alreadyEndorsed: false;
@@ -108,7 +108,6 @@ export async function executeEndorseFlow({
   tokenId = 0n,
   endorseVersion,
   deepTokenAddress,
-  fallbackGas = 400_000n,
   quotedFee,
   onStageChange,
   onFeeQuoteChange,
@@ -116,12 +115,18 @@ export async function executeEndorseFlow({
   onSubmitted,
   onApprovalConfirmed,
 }: ExecuteEndorseFlowParams): Promise<ExecuteEndorseFlowResult> {
+  if (typeof quotedFee !== "bigint" || quotedFee < 0n) {
+    throw attachErrorCode(
+      new Error("Missing or invalid endorsement fee quote"),
+      "ENDORSEMENT_FEE_UNAVAILABLE",
+    );
+  }
   const assertWalletScope = () => assertChainWalletScope({ signer, chainId, account: address, assertActive });
   await assertWalletScope();
-  const { versionIndex: endorsedIdx } = await contract.endorsementOf(personHash, address);
+  const active = await contract.endorsementOf(personHash, address);
   assertActive?.();
-  if (Number(endorsedIdx) === Number(versionIndex)) {
-    return { alreadyEndorsed: true };
+  if (Number(active.versionIndex) === versionIndex) {
+    return { alreadyEndorsed: true, endorsedTokenId: active.tokenId.toString() };
   }
 
   onStageChange?.("checking");
@@ -157,7 +162,7 @@ export async function executeEndorseFlow({
   const feeFormatted = ethers.formatUnits(fee, decimals);
   assertActive?.();
   onFeeQuoteChange?.({ fee, feeFormatted, decimals, symbol });
-  if (quotedFee !== undefined && fee !== quotedFee) {
+  if (fee !== quotedFee) {
     throw attachErrorCode(
       new Error(
         `Endorsement fee changed from ${ethers.formatUnits(quotedFee, decimals)} to ${feeFormatted} ${symbol}`,
@@ -195,21 +200,17 @@ export async function executeEndorseFlow({
   }
 
   onStageChange?.("submitting");
-  const gasLimit = await estimateGasWithFallback({
-    contractMethod: contract.endorseVersion,
-    args: [personHash, versionIndex, tokenId, fee] as const,
-    decodeContract: contract,
-    fallbackGas,
-    label: "endorseVersion",
-  });
+  const gasLimit = await estimateGasLimit(() =>
+    contract.endorseVersion.estimateGas(personHash, versionIndex, tokenId, quotedFee),
+  );
 
   await assertWalletScope();
   const receipt = await endorseVersion(
     personHash,
     versionIndex,
     tokenId,
-    fee,
-    gasLimit ? { gasLimit } : undefined,
+    quotedFee,
+    { gasLimit },
   );
 
   const contractAddress = spender;

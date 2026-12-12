@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ethers } from "ethers";
 import { createDeepTokenContract } from "../../../../../shared/clients/contractFactory";
 import type { EndorseFeeQuote, ExecuteEndorseFlowResult } from "../model/endorseTypes";
@@ -10,43 +10,31 @@ interface UseEndorseFeeQuoteArgs {
 }
 
 const defaultFeeQuote = {
-  // Until the chain answers there is no quote to hold the submission to.
   loaded: false,
-  deepTokenFee: "0",
+  failed: false,
+  deepTokenFee: "—",
   deepTokenFeeRaw: 0n,
-  userDeepBalance: "0",
+  userDeepBalance: "—",
   userDeepBalanceRaw: 0n,
   deepTokenAddress: "",
   deepTokenDecimals: 18,
   deepTokenSymbol: "DEEP",
-  protocolFeeBps: 500,
+  protocolFeeBps: 0,
 };
 
 export function useEndorseFeeQuote({ isOpen, address, contract }: UseEndorseFeeQuoteArgs) {
-  const [quote, setQuote] = useState(defaultFeeQuote);
-  const scopeRef = useRef({ address, contract, isOpen });
-  scopeRef.current = { address, contract, isOpen };
-  const quoteScopeRef = useRef(scopeRef.current);
-  const isCurrentScope = useCallback(
-    () =>
-      scopeRef.current.address === address &&
-      scopeRef.current.contract === contract &&
-      scopeRef.current.isOpen === isOpen,
-    [address, contract, isOpen],
+  const [attempt, setAttempt] = useState(0);
+  const reload = useCallback(() => setAttempt((n) => n + 1), []);
+  const scope = useMemo(
+    () => ({ address, contract, isOpen, attempt }),
+    [address, contract, isOpen, attempt],
   );
-  // Hide an old wallet's balance in the render before the loading effect runs.
-  const visibleQuote =
-    isOpen &&
-    quoteScopeRef.current.address === address &&
-    quoteScopeRef.current.contract === contract &&
-    quoteScopeRef.current.isOpen === isOpen
-      ? quote
-      : defaultFeeQuote;
+  const [quote, setQuote] = useState({ ...defaultFeeQuote, scope });
+  const visibleQuote = quote.scope === scope ? quote : defaultFeeQuote;
 
   useEffect(() => {
-    quoteScopeRef.current = { address, contract, isOpen };
-    setQuote(defaultFeeQuote);
-    if (!isOpen || !address || !contract || !contract.runner) return;
+    const { address, contract, isOpen } = scope;
+    if (!isOpen || !address || !contract?.runner) return;
     let cancelled = false;
 
     const loadFeeQuote = async () => {
@@ -54,37 +42,31 @@ export function useEndorseFeeQuote({ isOpen, address, contract }: UseEndorseFeeQ
         const deepTokenAddress = await contract.DEEP_FAMILY_TOKEN_CONTRACT();
         const tokenContract = createDeepTokenContract(deepTokenAddress, contract.runner);
 
-        const fee = await tokenContract.recentReward();
-        const decimals = Number(await tokenContract.decimals());
-        const balance = await tokenContract.balanceOf(address);
-
-        let symbol = "DEEP";
-        try {
-          const nextSymbol = await tokenContract.symbol();
-          if (nextSymbol) symbol = nextSymbol;
-        } catch {}
-
-        let protocolFeeBps = defaultFeeQuote.protocolFeeBps;
-        try {
-          protocolFeeBps = Number(await contract.protocolEndorsementFeeBps());
-        } catch {}
+        const [fee, decimalsRaw, balance, protocolFeeBps, symbol] = await Promise.all([
+          tokenContract.recentReward(),
+          tokenContract.decimals(),
+          tokenContract.balanceOf(address),
+          contract.protocolEndorsementFeeBps(),
+          tokenContract.symbol().catch(() => "DEEP"),
+        ]);
+        const decimals = Number(decimalsRaw);
 
         if (cancelled) return;
         setQuote({
+          scope,
           loaded: true,
+          failed: false,
           deepTokenFee: ethers.formatUnits(fee, decimals),
           deepTokenFeeRaw: BigInt(fee),
           userDeepBalance: ethers.formatUnits(balance, decimals),
           userDeepBalanceRaw: BigInt(balance),
           deepTokenAddress,
           deepTokenDecimals: decimals,
-          deepTokenSymbol: symbol,
-          protocolFeeBps,
+          deepTokenSymbol: symbol || "DEEP",
+          protocolFeeBps: Number(protocolFeeBps),
         });
-      } catch (error) {
-        if (!cancelled) {
-          console.error("Failed to load endorsement fee quote:", error);
-        }
+      } catch {
+        if (!cancelled) setQuote({ ...defaultFeeQuote, scope, failed: true });
       }
     };
 
@@ -92,28 +74,29 @@ export function useEndorseFeeQuote({ isOpen, address, contract }: UseEndorseFeeQ
     return () => {
       cancelled = true;
     };
-  }, [address, contract, isOpen]);
+  }, [scope]);
 
   /** The fee the submission actually read, so the panel stops showing a stale one. */
   const applyFeeQuote = useCallback(
     (next: EndorseFeeQuote) => {
-      if (!isCurrentScope()) return;
-      setQuote((current) => ({
-        ...current,
-        loaded: true,
-        deepTokenFee: next.feeFormatted,
-        deepTokenFeeRaw: next.fee,
-        deepTokenDecimals: next.decimals,
-        deepTokenSymbol: next.symbol,
-      }));
+      setQuote((current) => {
+        if (current.scope !== scope || !current.loaded) return current;
+        return {
+          ...current,
+          deepTokenFee: next.feeFormatted,
+          deepTokenFeeRaw: next.fee,
+          deepTokenDecimals: next.decimals,
+          deepTokenSymbol: next.symbol,
+        };
+      });
     },
-    [isCurrentScope],
+    [scope],
   );
 
   const applySuccessResult = useCallback(
     (result: Extract<ExecuteEndorseFlowResult, { alreadyEndorsed: false }>) => {
-      if (!isCurrentScope()) return;
       setQuote((current) => {
+        if (current.scope !== scope || !current.loaded) return current;
         const recipientShare = address && result.event?.recipient?.toLowerCase() === address.toLowerCase()
           ? BigInt(result.event.recipientShare ?? 0)
           : 0n;
@@ -135,16 +118,19 @@ export function useEndorseFeeQuote({ isOpen, address, contract }: UseEndorseFeeQ
         };
       });
     },
-    [address, isCurrentScope],
+    [address, scope],
   );
 
   return useMemo(
     () => ({
       ...visibleQuote,
-      canAffordEndorsement: visibleQuote.userDeepBalanceRaw >= visibleQuote.deepTokenFeeRaw,
+      canAffordEndorsement:
+        visibleQuote.loaded && visibleQuote.userDeepBalanceRaw >= visibleQuote.deepTokenFeeRaw,
+      connected: Boolean(address && contract?.runner),
+      reload,
       applyFeeQuote,
       applySuccessResult,
     }),
-    [applyFeeQuote, applySuccessResult, visibleQuote],
+    [address, contract, applyFeeQuote, applySuccessResult, reload, visibleQuote],
   );
 }

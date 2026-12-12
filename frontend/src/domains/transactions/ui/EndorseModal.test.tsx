@@ -284,7 +284,7 @@ describe("EndorseModal", () => {
       totalCount: 1, hasMore: false, nextOffset: 1,
     });
     mocks.endorseRun.mockImplementation(() => {
-      mocks.flowState.result = { alreadyEndorsed: true };
+      mocks.flowState.result = { alreadyEndorsed: true, endorsedTokenId: "44" };
     });
     renderEndorseModal();
     await screen.findByRole("option", { name: "NFT #44" });

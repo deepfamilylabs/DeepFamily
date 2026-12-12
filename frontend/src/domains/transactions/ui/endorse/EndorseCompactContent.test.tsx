@@ -10,6 +10,12 @@ const personHash = `0x${"ab".repeat(32)}`;
 const mocks = vi.hoisted(() => ({
   address: null as string | null,
   getVersionDetails: vi.fn(),
+  contract: {
+    runner: {},
+    DEEP_FAMILY_TOKEN_CONTRACT: async () => "0xtoken",
+    protocolEndorsementFeeBps: async () => 500n,
+    endorsementOf: async () => ({ versionIndex: 0n, tokenId: 0n }),
+  },
   resetEndorseFlow: vi.fn(),
   runEndorseFlow: vi.fn(),
 }));
@@ -36,7 +42,17 @@ vi.mock("../../../person", () => ({
 
 vi.mock("../../hooks/useContractClient", () => ({
   useContractClient: () => ({
+    contract: mocks.contract,
     getVersionDetails: mocks.getVersionDetails,
+  }),
+}));
+
+vi.mock("../../../../shared/clients/contractFactory", () => ({
+  createDeepTokenContract: () => ({
+    recentReward: async () => 0n,
+    balanceOf: async () => 0n,
+    decimals: async () => 18,
+    symbol: async () => "DEEP",
   }),
 }));
 
@@ -72,7 +88,7 @@ describe("EndorseCompactModal", () => {
     mocks.address = null;
     mocks.getVersionDetails.mockReset();
     mocks.resetEndorseFlow.mockReset();
-    mocks.runEndorseFlow.mockReset().mockResolvedValue({ alreadyEndorsed: true });
+    mocks.runEndorseFlow.mockReset().mockResolvedValue({ alreadyEndorsed: true, endorsedTokenId: "5" });
     mocks.getVersionDetails.mockResolvedValue(null);
     vi.spyOn(window, "requestAnimationFrame").mockImplementation(
       (callback: FrameRequestCallback) => {
@@ -149,6 +165,6 @@ describe("EndorseCompactModal", () => {
     expect(screen.getByText("0xholder")).toBeTruthy();
     expect(mocks.runEndorseFlow).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: /^Endorse$/ }));
-    expect(mocks.runEndorseFlow).toHaveBeenCalledWith(expect.objectContaining({ tokenId: 5n }));
+    expect(mocks.runEndorseFlow).toHaveBeenCalledWith(expect.objectContaining({ tokenId: 5n, quotedFee: 0n }));
   });
 });

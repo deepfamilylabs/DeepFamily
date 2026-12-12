@@ -1,3 +1,4 @@
+import type { CoreInfoFields } from "../../../shared/model/personDetailParsers";
 import {
   AlertCircle,
   Calculator,
@@ -254,22 +255,7 @@ export function NftIdentityCard({
 }: {
   t: T;
   tokenId: number;
-  core?: {
-    fullName?: string;
-    gender?: number;
-    birthYear?: number;
-    birthMonth?: number;
-    birthDay?: number;
-    isBirthBC?: boolean;
-    birthPlace?: string;
-    deathYear?: number;
-    deathMonth?: number;
-    deathDay?: number;
-    isDeathBC?: boolean;
-    deathPlace?: string;
-    nftPublicStory?: string;
-    nftPublicStoryTitle?: string;
-  };
+  core?: CoreInfoFields;
   personHash?: string;
   versionIndex?: number;
   onCopy: (text: string) => void;
@@ -343,7 +329,11 @@ export function NftIdentityCard({
         {action}
       </div>
 
-      {core?.nftPublicStory?.trim() ? (
+      {core?.biographyUnavailable ? (
+        <p className="text-xs text-ink-muted">
+          {t("storyRecordsModal.biographyUnavailable", "The biography could not be loaded.")}
+        </p>
+      ) : core?.nftPublicStory?.trim() ? (
         <div className="mt-4 border-t border-hairline pt-4">
           <div className="mb-1.5 text-xs font-medium text-ink-subtle">
             {t("familyTree.nodeDetail.nftPublicStory", "Public NFT Biography")}

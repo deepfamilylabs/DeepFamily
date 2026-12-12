@@ -671,7 +671,11 @@ function PersonNftsPanel({ unified }: { unified: UnifiedSearch }) {
               </div>
             ) : null}
 
-            {core?.nftPublicStory?.trim() ? (
+            {core?.biographyUnavailable ? (
+              <p className="text-xs text-ink-muted">
+                {t("storyRecordsModal.biographyUnavailable", "The biography could not be loaded.")}
+              </p>
+            ) : core?.nftPublicStory?.trim() ? (
               <div className="rounded-lg bg-surface-alt px-3 py-2 text-xs leading-relaxed text-ink-muted">
                 <h4 className="mb-1.5 break-words font-semibold text-ink">
                   {core.nftPublicStoryTitle?.trim()

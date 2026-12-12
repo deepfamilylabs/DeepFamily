@@ -26,9 +26,26 @@ describe("endorseService executeEndorseFlow", () => {
     createDeepTokenContractMock.mockReset();
   });
 
+  it("rejects a missing quote before checking allowance or sending", async () => {
+    const endorseVersion = vi.fn();
+    await expect(executeEndorseFlow({
+      contract: {} as any,
+      signer: scopeSigner("0x00000000000000000000000000000000000000aa"),
+      chainId: 31337,
+      address: "0x00000000000000000000000000000000000000aa",
+      personHash: "0x" + "ab".repeat(32),
+      versionIndex: 1,
+      // @ts-expect-error Exercise an untyped caller without a quote.
+      quotedFee: undefined,
+      endorseVersion,
+    })).rejects.toMatchObject({ code: "ENDORSEMENT_FEE_UNAVAILABLE" });
+    expect(createDeepTokenContractMock).not.toHaveBeenCalled();
+    expect(endorseVersion).not.toHaveBeenCalled();
+  });
+
   it("short-circuits when the version was already endorsed", async () => {
     const contract = {
-      endorsementOf: vi.fn(async () => ({ versionIndex: 3n, tokenId: 0n })),
+      endorsementOf: vi.fn(async () => ({ versionIndex: 3n, tokenId: 17n })),
       DEEP_FAMILY_TOKEN_CONTRACT: vi.fn(),
     } as any;
 
@@ -39,10 +56,11 @@ describe("endorseService executeEndorseFlow", () => {
       address: "0x00000000000000000000000000000000000000aa",
       personHash: "0x00000000000000000000000000000000000000000000000000000000000000bb",
       versionIndex: 3,
+      quotedFee: 10n,
       endorseVersion: vi.fn(),
     });
 
-    expect(result).toEqual({ alreadyEndorsed: true });
+    expect(result).toEqual({ alreadyEndorsed: true, endorsedTokenId: "17" });
     expect(contract.DEEP_FAMILY_TOKEN_CONTRACT).not.toHaveBeenCalled();
   });
 
@@ -121,6 +139,7 @@ describe("endorseService executeEndorseFlow", () => {
       personHash: "0x00000000000000000000000000000000000000000000000000000000000000aa",
       versionIndex: 2,
       tokenId: 17n,
+      quotedFee: 10n,
       endorseVersion,
       onApprovalConfirmed,
     });
@@ -230,6 +249,7 @@ describe("endorseService executeEndorseFlow", () => {
         address: "0x00000000000000000000000000000000000000bb",
         personHash: "0x00000000000000000000000000000000000000000000000000000000000000aa",
         versionIndex: 2,
+        quotedFee: 10n,
         endorseVersion,
       }),
     ).rejects.toBe(approvalError);

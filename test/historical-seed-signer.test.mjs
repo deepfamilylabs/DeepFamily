@@ -2,6 +2,7 @@ import "../hardhat-test-setup.mjs";
 import { expect } from "chai";
 import hre from "hardhat";
 import { Wallet } from "ethers";
+import { readHistoricalVersionReceipt, requireHistoricalVersion } from "../scripts/lib/seedVersion.mjs";
 import { resolveHistoricalSeedSigner } from "../scripts/lib/seedSigner.mjs";
 import seedHelpers from "../lib/seedHelpers.js";
 import { appendDfsStoryRecord } from "../lib/archiveOperations.js";
@@ -72,6 +73,26 @@ describe("Historical seed signer", function () {
     ).to.be.rejectedWith("Fund this address with the network's native currency before seeding.");
   });
 
+  it("rejects a concurrent second version recorded in the confirmed transaction", async function () {
+    const { ethers } = hre;
+    const { deepFamily } = await hre.networkHelpers.loadFixture(deployIntegratedFixture);
+    const expected = {
+      personHash: ethers.id("person"),
+      fatherHash: ethers.id("father"),
+      fatherVersionIndex: 1n,
+      motherHash: ethers.ZeroHash,
+      motherVersionIndex: 0n,
+    };
+    const event = deepFamily.interface.encodeEventLog("PersonVersionAdded", [
+      expected.personHash, 2n, TEST_ADDRESS, 123n, expected.fatherHash, 1n, ethers.ZeroHash, 0n,
+    ]);
+    const hash = ethers.id("added");
+    const receipt = { hash, status: 1, logs: [{ ...event, address: deepFamily.target }] };
+    const result = { transactionHash: hash, receipt };
+    expect(() => readHistoricalVersionReceipt(deepFamily, result, { address: TEST_ADDRESS }, expected))
+      .to.throw("got version 2");
+  });
+
   it("creates, endorses, mints and appends as the env wallet instead of the deployer", async function () {
     const { ethers } = hre;
     const { deepFamily, deepFamilyReader, archive, token } =
@@ -101,6 +122,13 @@ describe("Historical seed signer", function () {
     });
     const [version] = await deepFamilyReader.getVersionDetails(added.personHash, 1);
     expect(version.addedBy).to.equal(TEST_ADDRESS);
+    expect(readHistoricalVersionReceipt(deepFamily, added, signer, version).version).to.equal(1);
+    expect(requireHistoricalVersion(await deepFamily.personVersionAt(added.personHash, 0), version)).to.equal(1);
+    expect(() => readHistoricalVersionReceipt(deepFamily, added, deployer, version))
+      .to.throw("PersonVersionAdded");
+    expect(() => readHistoricalVersionReceipt(
+      deepFamily, { ...added, receipt: { hash: added.transactionHash, status: 1, logs: [] } }, signer, version,
+    )).to.throw("PersonVersionAdded");
 
     await seedHelpers.endorseVersion({
       deepFamily,

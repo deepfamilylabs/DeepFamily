@@ -433,14 +433,12 @@ export function useUnifiedSearch() {
     }
     if (versionsLoading || rows.length === 0) return;
 
-    // The controller stores the NEXT offset, so the current window starts here.
-    const start = Math.max(0, versionsOffset - rows.length);
     let cancelled = false;
     void (async () => {
       try {
         const out = await personGateway.listVersionEndorsements(
           submitted.personHash,
-          start,
+          versionsOffset,
           rows.length,
         );
         if (cancelled) return;

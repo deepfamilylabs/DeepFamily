@@ -38,6 +38,7 @@ import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import seedHelpers from "../lib/seedHelpers.js";
 import { ensureIntegratedSystem } from "../hardhat/integratedDeployment.mjs";
+import { readHistoricalVersionReceipt, requireHistoricalVersion } from "./lib/seedVersion.mjs";
 import { resolveHistoricalSeedSigner } from "./lib/seedSigner.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -494,30 +495,6 @@ async function seedSingleLanguage(dataFile, deepFamily, deepFamilyReader, archiv
     console.log(`  >Checking on-chain existence for hash ${personHash}...`);
     const progress = await getPersonProgress({ deepFamily, deepFamilyReader, personHash, nftOwner: signer.address });
 
-    if (progress.exists) {
-      console.log(
-        `  -Already exists on-chain (versions: ${progress.totalVersions}, tokenId: ${progress.tokenId || 0}) — skip addPersonVersion`,
-      );
-      console.log(
-        `  -> Existence result: exists=true, version=${progress.versionIndex || 1}, tokenId=${progress.tokenId || 0}`,
-      );
-      const savedPerson = {
-        ...personInfo,
-        hash: personHash,
-        version: progress.versionIndex || 1,
-        personData: personDataWithPassphrase,
-        tokenId: progress.tokenId || 0,
-        storyState: progress.storyState,
-        owner: progress.owner,
-        isExisting: true,
-      };
-      addedPersons.push(savedPerson);
-      existingPersons++;
-      continue;
-    }
-    console.log("  -Not found on-chain, will add new version");
-    console.log("  -> Existence result: exists=false, version will be 1, tokenId=0");
-
     // Find parent data
     let fatherData = null;
     let fatherVersion = 0;
@@ -547,6 +524,34 @@ async function seedSingleLanguage(dataFile, deepFamily, deepFamilyReader, archiv
       }
     }
 
+    const expectedVersion = {
+      personHash,
+      fatherHash: fatherRecord?.hash ?? ethers.ZeroHash,
+      fatherVersionIndex: fatherVersion,
+      motherHash: motherRecord?.hash ?? ethers.ZeroHash,
+      motherVersionIndex: motherVersion,
+    };
+    if (progress.exists) {
+      const stored = await deepFamily.personVersionAt(personHash, 0);
+      const version = requireHistoricalVersion(stored, expectedVersion);
+      console.log(
+        `  -Resuming version ${version} (versions: ${progress.totalVersions}, tokenId: ${progress.tokenId || 0})`,
+      );
+      const savedPerson = {
+        ...personInfo,
+        hash: personHash,
+        version,
+        personData: personDataWithPassphrase,
+        tokenId: progress.tokenId || 0,
+        owner: progress.owner,
+        isExisting: true,
+      };
+      addedPersons.push(savedPerson);
+      existingPersons++;
+      continue;
+    }
+    console.log("  -Not found on-chain, will add new version");
+
     // Add person (using ZK proof)
     console.log("  >Generating ZK proof...");
     console.log("  >Starting addPersonVersion (proof + transaction)...");
@@ -568,7 +573,6 @@ async function seedSingleLanguage(dataFile, deepFamily, deepFamilyReader, archiv
     if (proofMs !== null) {
       console.log(`  [ok]ZK proof generated in ${proofMs}ms`);
     }
-    console.log("  >addPersonVersion transaction submitted, waiting for confirmation...");
     console.log(
       `  [ok]addPersonVersion confirmed (tx: ${txHash || "unknown"}) — proof ${
         proofMs !== null ? `${proofMs}ms` : "n/a"
@@ -576,23 +580,9 @@ async function seedSingleLanguage(dataFile, deepFamily, deepFamilyReader, archiv
         txBlock ? `, block ${txBlock}` : ""
       }`,
     );
-    let rewardAmount = null;
-    try {
-      const rewardIface = new ethers.Interface([
-        "event TokenRewardDistributed(address indexed miner, bytes32 indexed personHash, uint256 indexed versionIndex, uint256 reward)",
-      ]);
-      const deepAddr = (deepFamily.target || deepFamily.address).toLowerCase();
-      for (const log of addResult?.receipt?.logs || []) {
-        if ((log.address || "").toLowerCase() !== deepAddr) continue;
-        try {
-          const parsed = rewardIface.parseLog(log);
-          if (parsed && parsed.name === "TokenRewardDistributed") {
-            rewardAmount = parsed.args.reward;
-            break;
-          }
-        } catch (_) {}
-      }
-    } catch (_) {}
+    const { version, rewardAmount } = readHistoricalVersionReceipt(
+      deepFamily, addResult, signer, expectedVersion,
+    );
     if (rewardAmount !== null) {
       const formattedReward = ethers.formatUnits(rewardAmount, 18);
       console.log(
@@ -607,10 +597,9 @@ async function seedSingleLanguage(dataFile, deepFamily, deepFamilyReader, archiv
     const savedPerson = {
       ...personInfo,
       hash: personHash,
-      version: 1, // Newly added version index is 1
+      version,
       personData: personDataWithPassphrase,
       tokenId: 0,
-      storyState: null,
       owner: signer.address,
       isExisting: false,
     };
@@ -619,7 +608,7 @@ async function seedSingleLanguage(dataFile, deepFamily, deepFamilyReader, archiv
 
     console.log(`Added ${personInfo.fullName}`);
     console.log(`  Hash: ${personHash}`);
-    console.log(`  Version: 1`);
+    console.log(`  Version: ${version}`);
   }
 
   console.log(`\nFamily tree complete: ${addedPersons.length} persons added\n`);
@@ -633,6 +622,7 @@ async function seedSingleLanguage(dataFile, deepFamily, deepFamilyReader, archiv
     `Targets — persons to process: ${addedPersons.length}, mintable: ${addedPersons.filter((p) => p.mintNFT !== false).length}`,
   );
 
+  const failures = [];
   let nftCount = 0;
   let skippedCount = 0;
   let totalRecords = 0;
@@ -656,7 +646,9 @@ async function seedSingleLanguage(dataFile, deepFamily, deepFamilyReader, archiv
     );
 
     let tokenId = Number(person.tokenId || 0);
-    let storyState = person.storyState || null;
+    const availableRecords = buildHistoricalStoryRecords(person);
+    const targetRecordCount = availableRecords.length;
+    expectedRecords += targetRecordCount;
     console.log(
       `  Info: Version info — hash: ${person.hash.slice(0, 10)}..., version: ${person.version}, tokenId: ${tokenId}`,
     );
@@ -664,11 +656,10 @@ async function seedSingleLanguage(dataFile, deepFamily, deepFamilyReader, archiv
     if (tokenId > 0) {
       console.log(`  -Resuming signer-owned NFT #${tokenId}`);
     } else {
+      let step = "Endorsement";
       try {
         // Endorse (skip if already endorsed)
         console.log("  >Endorsing version...");
-        let alreadyEndorsed = false;
-        let endorsementFee = null;
         try {
           const endorseStart = Date.now();
           const { transactionHash, fee } = await endorseVersion({
@@ -680,32 +671,16 @@ async function seedSingleLanguage(dataFile, deepFamily, deepFamilyReader, archiv
             tokenId: 0n,
             autoApprove: true,
           });
-          endorsementFee = fee;
           const endorseElapsed = Date.now() - endorseStart;
           const feeStr =
-            endorsementFee !== null ? `, fee: ${ethers.formatUnits(endorsementFee, 18)} DEEP` : "";
+            fee !== null ? `, fee: ${ethers.formatUnits(fee, 18)} DEEP` : "";
           console.log(`  [ok]Endorsed (tx: ${transactionHash}, ${endorseElapsed}ms${feeStr})`);
         } catch (endorseErr) {
-          const reason = decodeEthersError(endorseErr, deepFamily);
-          if (reason === "AlreadyEndorsed") {
-            alreadyEndorsed = true;
-            console.log("  -Already endorsed by this signer, skip endorsement step");
-          } else {
-            const txHash =
-              endorseErr?.transactionHash ||
-              endorseErr?.receipt?.transactionHash ||
-              endorseErr?.tx?.hash;
-            const revertData = extractRevertData(endorseErr);
-            console.error(`  Endorsement failed for ${person.fullName} (hash: ${person.hash})`);
-            console.error(`     Reason: ${reason}`);
-            if (txHash) console.error(`     Tx: ${txHash}`);
-            if (revertData) console.error(`     Revert data: ${revertData}`);
-            // Skip minting/story processing for this person, continue with next
-            continue;
-          }
+          if (decodeEthersError(endorseErr, deepFamily) !== "AlreadyEndorsed") throw endorseErr;
+          console.log("  -Already endorsed by this signer, skip endorsement step");
         }
 
-        // Mint NFT
+        step = "Mint";
         console.log("  >Minting NFT (generate proof + submit tx)...");
         const mintStart = Date.now();
         const supplementInfo = createSupplementInfo(person);
@@ -722,6 +697,7 @@ async function seedSingleLanguage(dataFile, deepFamily, deepFamilyReader, archiv
         });
 
         tokenId = Number(mintResult.tokenId);
+        if (!Number.isSafeInteger(tokenId) || tokenId <= 0) throw new Error("Invalid minted token ID");
         const mintElapsed = Date.now() - mintStart;
         const mintTxHash = mintResult?.transactionHash || mintResult?.receipt?.hash;
         console.log(
@@ -732,7 +708,8 @@ async function seedSingleLanguage(dataFile, deepFamily, deepFamilyReader, archiv
         const reason = decodeEthersError(error, deepFamily);
         const txHash = error?.transactionHash || error?.receipt?.transactionHash || error?.tx?.hash;
         const revertData = extractRevertData(error);
-        console.error(`  Mint failed for ${person.fullName} (hash: ${person.hash})`);
+        failures.push(`${person.fullName} (${step}): ${reason}`);
+        console.error(`  ${step} failed for ${person.fullName} (hash: ${person.hash})`);
         console.error(`     Reason: ${reason}`);
         if (txHash) {
           console.error(`     Tx: ${txHash}`);
@@ -740,33 +717,15 @@ async function seedSingleLanguage(dataFile, deepFamily, deepFamilyReader, archiv
         if (revertData) {
           console.error(`     Revert data: ${revertData}`);
         }
-        // Skip story record processing for this person, continue with next
         continue;
-      }
-
-      try {
-        storyState = await deepFamilyReader.getStoryState(tokenId);
-      } catch (e) {
-        storyState = null;
       }
 
       person.tokenId = tokenId;
       person.owner = signer.address;
     }
 
-    mintedOnChain += tokenId > 0 ? 1 : 0;
-
-    if (tokenId === 0) {
-      console.log("  ⊘ No tokenId available, skip story records");
-      continue;
-    }
-
-    // The mint story and categorized storyData are independent sources.
-    // Archive record 0 may store the biography; only storyData supplies ordinary records.
-    const availableRecords = buildHistoricalStoryRecords(person);
-    const targetRecordCount = availableRecords.length;
-    expectedRecords += targetRecordCount;
-    storyState = await archive.storyState(tokenId);
+    mintedOnChain++;
+    const storyState = await archive.storyState(tokenId);
     let biographyRecordCount = 0;
     let initialRef;
     if (storyState.totalRecords > 0n) {
@@ -802,6 +761,9 @@ async function seedSingleLanguage(dataFile, deepFamily, deepFamilyReader, archiv
     }
 
     if (owner && owner.toLowerCase() !== signer.address.toLowerCase()) {
+      if (existingRecords < targetRecordCount) {
+        failures.push(`${person.fullName} (Story): signer no longer owns NFT #${tokenId}`);
+      }
       console.log(
         `  ⊘ Current signer not holder (${owner}), skip story records (JSON: ${targetRecordCount}, on-chain: ${existingRecords})`,
       );
@@ -810,6 +772,9 @@ async function seedSingleLanguage(dataFile, deepFamily, deepFamilyReader, archiv
     }
 
     if (storyState?.isSealed) {
+      if (existingRecords < targetRecordCount) {
+        failures.push(`${person.fullName} (Story): NFT #${tokenId} was sealed before all records were imported`);
+      }
       console.log(
         `  ⊘ Story sealed on-chain, records (JSON vs on-chain): ${targetRecordCount} vs ${existingRecords}`,
       );
@@ -885,7 +850,7 @@ async function seedSingleLanguage(dataFile, deepFamily, deepFamilyReader, archiv
   }
 
   console.log("\n" + "=".repeat(60));
-  console.log("Seed Complete!");
+  console.log(failures.length ? "Seed finished with failures" : "Seed complete");
   console.log("=".repeat(60));
   const existingMinted = Math.max(mintedOnChain - nftCount, 0);
   const existingRecordsOnChain = Math.max(onChainRecords - totalRecords, 0);
@@ -900,7 +865,7 @@ async function seedSingleLanguage(dataFile, deepFamily, deepFamilyReader, archiv
   );
   if (remainingRecords > 0) {
     console.log(`Remaining JSON records not on-chain (estimate): ${remainingRecords}`);
-  } else if (expectedRecords > 0) {
+  } else if (expectedRecords > 0 && failures.length === 0) {
     console.log(`All JSON records are already on-chain.`);
   }
   console.log(
@@ -918,6 +883,7 @@ async function seedSingleLanguage(dataFile, deepFamily, deepFamilyReader, archiv
   }
 
   return {
+    failures,
     familyName: familyData.familyName,
     personsAdded: addedPersons.length,
     nftsMinted: nftCount,
@@ -975,12 +941,13 @@ async function main() {
         tokenWithSigner,
         signer,
       );
-      results.push({ file, success: true, ...result });
-      console.log(`${file} completed successfully`);
+      const success = result.failures.length === 0;
+      results.push({ file, success, ...result });
+      if (success) console.log(`${file} completed successfully`);
     } catch (error) {
       console.error(`\nFailed to seed ${file}:`);
       console.error(error.message);
-      results.push({ file, success: false, error: error.message });
+      results.push({ file, success: false, failures: [error.message] });
     }
   }
 
@@ -998,7 +965,7 @@ async function main() {
     const status = result.success ? "ok" : "FAIL";
     console.log(`\n[${status}] ${result.file}`);
 
-    if (result.success) {
+    if (result.familyName) {
       console.log(`    Family: ${result.familyName}`);
       console.log(`    Persons: ${result.personsAdded}`);
       console.log(`    NFTs: ${result.nftsMinted}`);
@@ -1006,10 +973,9 @@ async function main() {
       totalPersons += result.personsAdded;
       totalNFTs += result.nftsMinted;
       totalRecords += result.storyRecords;
-      successCount++;
-    } else {
-      console.log(`    Error: ${result.error}`);
     }
+    if (result.success) successCount++;
+    for (const failure of result.failures) console.log(`    Error: ${failure}`);
   }
 
   console.log("\n" + "─".repeat(70));
@@ -1028,11 +994,11 @@ async function main() {
     console.log("  No files processed");
   } else {
     for (const result of results) {
-      if (!result.success) {
+      if (!result.rootHashes) {
         console.log(`  ${result.file}: failed, no root hash`);
         continue;
       }
-      if (result.rootHashes && result.rootHashes.length > 0) {
+      if (result.rootHashes.length > 0) {
         console.log(`  ${result.file}:`);
         result.rootHashes.forEach((entry) => {
           console.log(`    ${entry.name}: ${entry.hash}`);

@@ -78,8 +78,8 @@ export function formatNumericError(message: unknown, fallback: string) {
   return /expected number/i.test(text) || /required/i.test(text) ? fallback : text;
 }
 
-export function getPreviousPageOffset(offset: number, pageSize: number): number {
-  return Math.max(0, offset - pageSize * 2);
+export function getPreviousPageOffset(currentOffset: number, pageSize: number): number {
+  return Math.max(0, currentOffset - pageSize);
 }
 
 export function getWatchedNumber(value: unknown): number | undefined {

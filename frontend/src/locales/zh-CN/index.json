@@ -1006,6 +1006,7 @@
     "noStoryData": "暂无档案数据",
     "basicStory": "传记",
     "noStory": "暂无档案内容",
+    "biographyUnavailable": "暂时无法加载传记。",
     "biographyTitle": "人物传记"
   },
   "actions": {
@@ -1207,6 +1208,9 @@
     "versionNone": "该哈希在链上没有任何版本。",
     "versionLookupFailed": "版本查询失败，请重新输入哈希重试。",
     "invalidPersonHashFormat": "人物哈希格式错误，应为 0x 开头的 32 字节十六进制（64 个十六进制字符）。",
+    "quoteLoading": "正在加载背书费用…",
+    "quoteFailed": "无法加载背书费用或账户余额。",
+    "retryQuote": "重新加载费用",
     "deepTokenFee": "背书所需费用",
     "chooseNft": "背书费收款方",
     "payContributor": "版本登记者",
@@ -1406,7 +1410,8 @@
       "OUT_OF_GAS": "执行过程中耗尽 Gas，请提高 Gas 限制后重试。",
       "INSUFFICIENT_FUNDS": "余额不足以支付 Gas 费用。",
       "INSUFFICIENT_DEEP_BALANCE": "DEEP 代币余额不足，无法背书。",
-      "ENDORSEMENT_FEE_CHANGED": "背书费用在本弹窗打开期间发生了变化。上方显示的是更新后的费用，确认后请重新背书。",
+      "ENDORSEMENT_FEE_UNAVAILABLE": "请先加载背书费用。",
+      "ENDORSEMENT_FEE_CHANGED": "背书费用已变化。请查看新报价后重新确认。",
       "ERC20InsufficientAllowance": "授权额度不足，请重新授权代币额度。",
       "ERC20InsufficientBalance": "代币余额不足，无法完成这笔交易。",
       "NETWORK_ERROR": "网络异常，请检查连接。",

@@ -1,15 +1,13 @@
 import { AlertCircle } from "lucide-react";
 import { MODAL_CARD } from "../../../../../shared/ui";
 import type { EndorseT } from "../model/endorseTypes";
+import type { useEndorseFeeQuote } from "../hooks/useEndorseFeeQuote";
 
 export interface EndorseFeePanelProps {
   t: EndorseT;
-  deepTokenFee: string;
-  userDeepBalance: string;
-  canAffordEndorsement: boolean;
+  quote: ReturnType<typeof useEndorseFeeQuote>;
   hasEndorsed: boolean;
   paysNftHolder: boolean;
-  protocolFeeBps: number;
 }
 
 /** Group a plain integer string; leaves anything else (already formatted, "—") alone. */
@@ -20,13 +18,26 @@ function group(value: string) {
 
 export function EndorseFeePanel({
   t,
-  deepTokenFee,
-  userDeepBalance,
-  canAffordEndorsement,
+  quote,
   hasEndorsed,
   paysNftHolder,
-  protocolFeeBps,
 }: EndorseFeePanelProps) {
+  if (!quote.connected) return <p>{t("wallet.notConnected", "Please connect your wallet")}</p>;
+  if (quote.failed) {
+    return (
+      <div role="alert" className="space-y-2 text-sm">
+        <p>{t("endorse.quoteFailed", "Could not load the endorsement fee or your balance.")}</p>
+        <button type="button" className="text-primary underline" onClick={quote.reload}>
+          {t("endorse.retryQuote", "Reload fee")}
+        </button>
+      </div>
+    );
+  }
+  if (!quote.loaded) {
+    return <p role="status">{t("endorse.quoteLoading", "Loading the endorsement fee…")}</p>;
+  }
+
+  const { deepTokenFee, userDeepBalance, canAffordEndorsement, protocolFeeBps } = quote;
   const recipientPercent = (10000 - protocolFeeBps) / 100;
   const protocolPercent = protocolFeeBps / 100;
 

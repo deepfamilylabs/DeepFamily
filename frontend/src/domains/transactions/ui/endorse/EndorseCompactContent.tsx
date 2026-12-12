@@ -89,7 +89,7 @@ export default function EndorseCompactModal({
     if (!result || handled.current === result) return;
     handled.current = result;
     if (result.alreadyEndorsed) {
-      markEndorsed();
+      markEndorsed({ tokenId: result.endorsedTokenId });
       return;
     }
     markEndorsed({ increment: true, tokenId: result.event?.tokenId });
@@ -98,7 +98,7 @@ export default function EndorseCompactModal({
   }, [result, markEndorsed, applySuccessResult, onSuccess]);
 
   const submit = () => {
-    if (!address || !target.isTargetValidOnChain || target.hasEndorsed || busy) return;
+    if (!address || !target.isTargetValidOnChain || target.hasEndorsed || !quote.canAffordEndorsement || busy) return;
     runScope.current = scope;
     const settle = captureSettlement({ newEntry: true });
     const run = flow.runOrThrow({
@@ -106,7 +106,7 @@ export default function EndorseCompactModal({
       versionIndex,
       tokenId: BigInt(target.selectedToken?.tokenId ?? 0),
       deepTokenAddress: quote.deepTokenAddress || undefined,
-      quotedFee: quote.loaded ? quote.deepTokenFeeRaw : undefined,
+      quotedFee: quote.deepTokenFeeRaw,
       onFeeQuoteChange: quote.applyFeeQuote,
     });
     void settleEndorsement(run, settle, t);
@@ -168,15 +168,12 @@ export default function EndorseCompactModal({
                 }}
               />
             ) : null}
-            {quote.loaded && !target.hasEndorsed ? (
+            {!target.hasEndorsed ? (
               <EndorseFeePanel
                 t={t}
-                deepTokenFee={quote.deepTokenFee}
-                userDeepBalance={quote.userDeepBalance}
-                canAffordEndorsement={quote.canAffordEndorsement}
+                quote={quote}
                 hasEndorsed={target.hasEndorsed}
                 paysNftHolder={Boolean(target.selectedToken)}
-                protocolFeeBps={quote.protocolFeeBps}
               />
             ) : null}
             {error ? (

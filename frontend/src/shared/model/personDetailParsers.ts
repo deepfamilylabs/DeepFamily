@@ -33,6 +33,7 @@ export interface CoreInfoFields {
   isDeathBC?: boolean;
   nftPublicStory?: string;
   nftPublicStoryTitle?: string;
+  biographyUnavailable?: boolean;
 }
 
 export interface ParsedVersionDetails {

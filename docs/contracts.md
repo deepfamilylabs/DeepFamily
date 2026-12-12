@@ -10,7 +10,7 @@
 
 | Constant               | Value | Purpose and impact                                        |
 | ---------------------- | ----- | --------------------------------------------------------- |
-| `MAX_LONG_TEXT_LENGTH` | 256   | Maximum bytes for NFT names, places, story, and token URI |
+| `MAX_LONG_TEXT_LENGTH` | 256   | Maximum bytes per full name, birth or death place, or URI |
 | `PROTOCOL_FEE_BPS_MAX` | 2000  | Maximum protocol endorsement fee (20%)                    |
 | `FEE_BPS_DENOMINATOR`  | 10000 | Basis-point denominator                                   |
 
@@ -47,15 +47,17 @@ struct PersonVersion {
   bytes32 personHash; // keccak256(bytes32(identityCommitment))
   bytes32 fatherHash; // Father's person hash
   bytes32 motherHash; // Mother's person hash
-  uint256 versionIndex; // Version index (starts from 1)
-  uint256 fatherVersionIndex; // Father's version reference (0=unspecified)
-  uint256 motherVersionIndex; // Mother's version reference (0=unspecified)
+  uint64 versionIndex; // One-based version number
+  uint64 fatherVersionIndex; // Zero when unspecified
+  uint64 motherVersionIndex; // Zero when unspecified
+  uint64 endorsementCount; // Active endorsements for this version
   address addedBy; // Contributor address (packed with timestamp)
   uint96 timestamp; // Addition timestamp (packed with addedBy)
 }
 ```
 
-Each version stores relationship references, the submitter address and the registration timestamp.
+Each version stores the parent references, active endorsement count, contributor and registration time.
+Function arguments and event fields for version numbers use `uint256`.
 The lineage index stores the identity suite for the registered version.
 
 #### Proof Transport and Public Signals
@@ -182,7 +184,7 @@ function cancelEndorsement(
 - Each successful endorsement that selects an NFT increments its cumulative endorsement count. The total includes zero-fee endorsements, repeat endorsements and endorsements from the NFT holder. Cancelling clears the active choice and retains the cumulative total.
 - Every endorsement, switch, and cancellation, and every trusted-endorser (recommended source)
   addition or removal, is mirrored into `DeepFamilyLineageIndex` in the same transaction. Each such
-  write recomputes one Merkle path there, one Poseidon hash and one storage write per tree level
+  write recomputes the corresponding Merkle path.
 
 Only the version contributor (`addedBy`) can add or remove its recommended sources. Each budget
 continues to use the parent version selected at funding. If its last qualifying recommendation or
@@ -241,6 +243,7 @@ client addresses and ABIs. Existing accounts start with zero pins. No initialize
 | DeepFamily call | Result |
 | --- | --- |
 | `personVersionAt(personHash, arrayIndex)` | The full `PersonVersion` at a zero-based array index. Its `versionIndex` is one-based. |
+| `versionEndorsementCount(personHash, arrayIndex)` | Active endorsements at a zero-based array index. Returns zero for an out-of-range index. |
 | `endorsementOf(personHash, endorser)` | The active `(versionIndex, tokenId)`. A zero version means no endorsement. A nonzero version with token ID zero selects the contributor. |
 | `tokenRecord(tokenId)` | The NFT's `(personHash, versionIndex, cumulativeEndorsementCount)`. An unknown ID returns zero for all three fields. |
 | `versionTokenSummary(personHash, versionIndex)` | The latest minted NFT and the number of NFTs as `(latestTokenId, tokenCount)`. Both are zero before the first mint. |
@@ -287,10 +290,21 @@ checks titles alongside content, classification and attachment.
 `dev:seed` and `seed:net` require `PRIVATE_KEY` and sign all person creation, endorsement, NFT
 minting and story append transactions with that wallet, including on localhost. A missing or
 invalid key, or a wallet with no native balance, stops the script before seeding. Run `dev:fund`
-first on localhost (already included in `dev:all`). On resume, the script searches version 1
-from newest to oldest for an NFT that the signer owns. A failed progress read or incomplete
-page stops the affected file and causes a nonzero exit after the file summary. Retry the import
-once the reads succeed. Changing `PRIVATE_KEY` leaves existing NFT ownership and creators intact.
+first on localhost (already included in `dev:all`).
+
+Historical files target version 1. The importer checks the proxy's `PersonVersionAdded` event
+in the confirmed receipt against the signer, person and parent references. If a concurrent
+addition assigned a different version number, the file stops before dependent writes.
+On resume, it checks the relationships returned by `personVersionAt(personHash, 0)` and
+searches version 1 from newest to oldest for an NFT owned by the signer. A failed progress
+read, incomplete page or relationship mismatch stops that file.
+
+The importer reports endorsement and mint failures by person and step. It also reports pending
+records that cannot be appended after a transfer or seal. In these cases, it continues with
+the remaining people and files and preserves the counts of completed writes. If any file
+failed, the command exits with a nonzero status. An existing endorsement for this version and
+an explicit `mintNFT: false` are valid. Changing `PRIVATE_KEY` leaves existing NFT ownership and
+creators intact.
 
 ## DeepFamilyReader.sol - Aggregated Read Contract
 
@@ -314,6 +328,9 @@ hash-bound BlobRef and StoryRecordRef tuples. The shared archive reader fetches 
 those payloads through `eth_getCode`.
 
 ### Query Functions (Paginated)
+
+Offsets are zero-based and the Reader caps the page size at 200. `nextOffset` is the end
+of the returned window. Keep the current request offset to navigate back from a short final page.
 
 #### Version Queries
 
@@ -387,6 +404,17 @@ event EndorsementCancelled(
   uint256 timestamp
 );
 
+event PinnedTokenChanged(
+  bytes32 indexed personHash,
+  uint256 indexed versionIndex,
+  address indexed account,
+  uint256 tokenId
+);
+
+event TrustedEndorserAdded(bytes32 indexed personHash, uint256 indexed versionIndex, address indexed account);
+
+event TrustedEndorserRemoved(bytes32 indexed personHash, uint256 indexed versionIndex, address indexed account);
+
 event PersonNFTMinted(
   bytes32 indexed personHash,
   uint256 indexed tokenId,
@@ -430,6 +458,8 @@ mapping(bytes32 => mapping(uint256 => uint256[])) private _versionTokens;      /
 mapping(uint8 => mapping(uint32 => address)) public verifierRegistry;         // purpose => circuitId => adapter
 address public archive; // One-time protocol binding
 address public lineageIndex; // One-time lineage index binding, appended after rewardClaimedByPerson
+mapping(bytes32 personHash => mapping(uint256 versionIndex => mapping(address account => uint256 tokenId)))
+  public pinnedTokenIdOf;
 ```
 
 `PersonVersion` packs its three `uint64` version indices and active endorsement count into one slot.
@@ -445,7 +475,7 @@ Story references and state live in the private `_storyRecords` and `_storyStates
 #### Permission Model
 
 - **Open Submission**: Anyone can add person versions with valid ZK proofs
-- **Endorsement Gating**: Requires DEEP utility point (ERC20) balance and allowance
+- Paid endorsements require sufficient DEEP balance and allowance. A zero fee requires neither.
 - **NFT Holder Rights**: Exclusive story management and tokenURI updates
 - **Immutability**: Sealed public stories cannot be modified
 

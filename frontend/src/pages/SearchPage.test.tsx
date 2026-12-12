@@ -204,6 +204,32 @@ describe("SearchPage", () => {
     expect((queryBox() as HTMLInputElement).value).toBe(walletAddress);
   });
 
+  it("returns from a short last page to the correct version and endorsement window", async () => {
+    const list = mocks.treeGateway.listPersonVersionsPage;
+    list.mockImplementation(async (_hash, offset, limit) => {
+      const end = Math.min(250, offset + limit);
+      return {
+        versions: Array.from({ length: end - offset }, (_, i) => ({
+          ...versionsPage1.versions[0], versionIndex: offset + i + 1,
+        })),
+        totalCount: 250, hasMore: end < 250, nextOffset: end,
+      };
+    });
+    mocks.personGateway.listVersionEndorsements.mockResolvedValue({ versionIndices: [] });
+    renderPage();
+    submitQuery(personHashA);
+    const button = (name: string) => screen.getByRole("button", { name }) as HTMLButtonElement;
+    for (const [offset, action] of [[0, "search.next"], [100, "search.next"], [200, "search.prev"]] as const) {
+      await waitFor(() => expect(mocks.personGateway.listVersionEndorsements).toHaveBeenLastCalledWith(
+        personHashA, offset, Math.min(100, 250 - offset),
+      ));
+      expect(button("search.prev").disabled).toBe(offset === 0);
+      fireEvent.click(button(action));
+    }
+    await waitFor(() => expect(mocks.personGateway.listVersionEndorsements).toHaveBeenLastCalledWith(personHashA, 100, 100));
+    expect(list.mock.calls.map((call) => call[1])).toEqual([0, 100, 200, 100]);
+  });
+
   it("resolves a person hash from the single query box and paginates its versions", async () => {
     mocks.treeGateway.listPersonVersionsPage
       .mockResolvedValueOnce(versionsPage1)

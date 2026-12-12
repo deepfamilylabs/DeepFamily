@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
+import { MemoryRouter } from "react-router-dom";
+import EndorseContent from "../EndorseContent";
+import EndorseCompactContent from "../EndorseCompactContent";
 import React, { useState } from "react";
-import { act, cleanup, render, renderHook, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useEndorseModalController } from "./useEndorseModalController";
 import {
@@ -30,7 +33,11 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock("../../../../wallet", () => ({ useWallet: () => mocks.wallet, getWalletConnectionGeneration: () => 0 }));
 vi.mock("../../../../config", () => ({ useConfig: () => mocks.config }));
-vi.mock("../../../../person", () => ({ usePersonGateway: () => mocks.gateway }));
+vi.mock("../../../../person", () => ({
+  usePersonGateway: () => mocks.gateway,
+  useVersionTokens: () => ({ offset: 0, page: { rows: [], hasMore: false } }),
+  VersionTokenPagination: () => null,
+}));
 vi.mock("../../../../tree", () => ({
   useTreeMutations: () => mocks.tree,
   useTreeNodeAccess: () => mocks.tree,
@@ -138,6 +145,99 @@ describe("endorsement cancellation and public receipt settlement", () => {
     cleanup();
     vi.restoreAllMocks();
   });
+
+  function renderDialog(type: string) {
+    render(
+      <MemoryRouter>
+        <TransactionCenterProvider>
+          {type === "full" ? (
+            <EndorseContent isOpen initialPersonHash={hash} initialVersionIndex={2} onClose={vi.fn()} />
+          ) : (
+            <EndorseCompactContent isOpen personHash={hash} versionIndex={2} onClose={vi.fn()} />
+          )}
+        </TransactionCenterProvider>
+      </MemoryRouter>,
+    );
+  }
+
+  const submit = () => screen.getByRole("button", { name: "Endorse" }) as HTMLButtonElement;
+
+  it.each(["full", "compact"])("blocks %s submission until a failed fee read is retried", async (type) => {
+    const f = fixture();
+    const pending = defer<bigint>();
+    f.token.recentReward
+      .mockRejectedValueOnce(new Error("RPC unavailable"))
+      .mockReturnValueOnce(pending.promise)
+      .mockResolvedValue(0n);
+    renderDialog(type);
+    const reload = await screen.findByRole("button", { name: "Reload fee" });
+    expect(submit().disabled).toBe(true);
+    fireEvent.click(submit());
+    fireEvent.click(reload);
+    expect(submit().disabled).toBe(true);
+    expect(f.send).not.toHaveBeenCalled();
+    expect(f.token.approve).not.toHaveBeenCalled();
+    await act(async () => pending.resolve(0n));
+    await vi.waitFor(() => expect(submit().disabled).toBe(false));
+    fireEvent.click(submit());
+    await vi.waitFor(() => expect(f.send).toHaveBeenCalledWith(hash, 2, 0n, 0n, { gasLimit: 120n }));
+  });
+
+  it("requires a fresh confirmation when a zero quote becomes a paid endorsement", async () => {
+    const f = fixture();
+    f.token.decimals.mockResolvedValue(0);
+    f.token.recentReward.mockResolvedValueOnce(0n).mockResolvedValue(10n);
+    renderDialog("full");
+    await vi.waitFor(() => expect(submit().disabled).toBe(false));
+    fireEvent.click(submit());
+    const back = await screen.findByRole("button", { name: /Back to edit/i });
+    expect(screen.queryByRole("button", { name: "Retry Transaction" })).toBeNull();
+    expect(f.token.approve).not.toHaveBeenCalled();
+    expect(f.send).not.toHaveBeenCalled();
+    fireEvent.click(back);
+    expect(screen.getByText("10")).toBeTruthy();
+    fireEvent.click(submit());
+    await vi.waitFor(() => expect(f.send).toHaveBeenCalledWith(hash, 2, 0n, 10n, { gasLimit: 120n }));
+  });
+
+  it.each(["full", "compact"])("shows the actual target if another device endorsed after opening %s", async (type) => {
+    const f = fixture();
+    renderDialog(type);
+    await vi.waitFor(() => expect(submit().disabled).toBe(false));
+    f.contract.endorsementOf.mockResolvedValue({ versionIndex: 2n, tokenId: 17n });
+    fireEvent.click(submit());
+    const nft = await screen.findByRole("link", { name: "NFT #17" });
+    expect(nft.getAttribute("href")).toBe("/person/17");
+    expect(f.send).not.toHaveBeenCalled();
+    expect(f.token.approve).not.toHaveBeenCalled();
+  });
+
+  it("discards a failed attempt when switching wallets before retrying", async () => {
+    const f = fixture();
+    f.send.estimateGas.mockRejectedValue(Object.assign(new Error("RPC unavailable"), { code: "NETWORK_ERROR" }));
+    const h = renderHook(useController, { wrapper });
+    await vi.waitFor(() => expect(h.result.current.footer.canAffordEndorsement).toBe(true));
+    act(() => h.result.current.footer.onEndorse());
+    await vi.waitFor(() => expect(h.result.current.statusPanel.phase).toBe("failed"));
+    f.token.recentReward.mockResolvedValue(20n);
+    mocks.wallet.address = "0x00000000000000000000000000000000000000bb";
+    h.rerender();
+    await vi.waitFor(() => expect(h.result.current.statusPanel.phase).toBe("form"));
+    await vi.waitFor(() => expect(h.result.current.feePanel.quote.deepTokenFeeRaw).toBe(20n));
+    expect(f.send).not.toHaveBeenCalled();
+  });
+
+  it("never sends an endorsement when gas estimation fails", async () => {
+    const f = fixture();
+    f.send.estimateGas.mockRejectedValue(new Error("estimate failed"));
+    Object.assign(f.send, { staticCall: vi.fn(async () => undefined) });
+    const h = renderHook(useController, { wrapper });
+    await vi.waitFor(() => expect(h.result.current.footer.isTargetValidOnChain).toBe(true));
+    act(() => h.result.current.footer.onEndorse());
+    await vi.waitFor(() => expect(h.result.current.centre?.records[0]?.phase).toBe("failed"));
+    expect(f.send).not.toHaveBeenCalled();
+  });
+
   it("cancels a pending gas estimate before requesting endorsement", async () => {
     const f = fixture();
     const gate = defer<bigint>();

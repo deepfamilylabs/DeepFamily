@@ -6,7 +6,7 @@ import { createDeepFamilyContract } from "../../../../../shared/clients/contract
 import { getFriendlyError, type FriendlyError } from "../../../../../shared/lib/errors";
 import { useTxFlow, type TxFlowRunner } from "../../../hooks/useTxFlow";
 import { assertChainWalletScope, executeChainTransaction } from "@deepfamily/chain-client";
-import { executeEndorseFlow } from "../../../services/endorseService";
+import { executeEndorseFlow, type EndorseVersionFn } from "../../../services/endorseService";
 import type {
   EndorseFeeQuote,
   EndorseFlowArgs,
@@ -48,20 +48,18 @@ export function useEndorseFlow() {
       const assertWalletScope = () => assertChainWalletScope({ signer, chainId, account: address, assertActive });
       await assertWalletScope();
 
-      const endorseVersion = async (
-        personHash: string,
-        versionIndex: number,
-        tokenId: bigint,
-        expectedFee: bigint,
-        overrides?: Record<string, unknown>,
+      const endorseVersion: EndorseVersionFn = async (
+        personHash,
+        versionIndex,
+        tokenId,
+        expectedFee,
+        overrides,
       ) => {
         const { receipt } = await executeChainTransaction({
           provider: signer.provider,
           assertActive,
           beforeSend: assertWalletScope,
-          send: () => overrides && Object.keys(overrides).length > 0
-            ? contract.endorseVersion(personHash, versionIndex, tokenId, expectedFee, overrides)
-            : contract.endorseVersion(personHash, versionIndex, tokenId, expectedFee),
+          send: () => contract.endorseVersion(personHash, versionIndex, tokenId, expectedFee, overrides),
           onSubmitted: (hash) => {
             update.submitted(hash);
             if (update.isCurrent()) update("confirming", t("transaction.submitted", "Transaction submitted..."));

@@ -185,8 +185,8 @@ export function useEndorseModalController({
     handledResultRef.current = result;
 
     if (result.alreadyEndorsed) {
-      targetStatus.markEndorsed();
-      onSuccess?.({ alreadyEndorsed: true });
+      targetStatus.markEndorsed({ tokenId: result.endorsedTokenId });
+      onSuccess?.(result);
       return;
     }
 
@@ -233,12 +233,16 @@ export function useEndorseModalController({
 
   useEffect(() => {
     if (!isOpen || activeRunTargetRef.current !== currentTargetKey) return;
+    if (endorseFlow.status !== "error" || !endorseFlow.error) return;
     if (
       activeRunScopeRef.current?.address !== address ||
       activeRunScopeRef.current?.contract !== contract
-    )
+    ) {
+      // A new wallet needs to see its own quote before it can submit.
+      setErrorResult(null);
+      cancelCurrentAttempt();
       return;
-    if (endorseFlow.status !== "error" || !endorseFlow.error) return;
+    }
     const friendly = endorseFlow.error;
     console.error("Endorse failed:", friendly);
     setErrorResult({
@@ -247,7 +251,7 @@ export function useEndorseModalController({
       details: friendly.details,
       retryable: friendly.retryable,
     });
-  }, [address, contract, currentTargetKey, endorseFlow.error, endorseFlow.status, isOpen]);
+  }, [address, contract, currentTargetKey, endorseFlow.error, endorseFlow.status, isOpen, cancelCurrentAttempt]);
 
   useEffect(() => {
     applyVersionDecision(reconcileEndorseVersionSelection(versionLookup, getDecidedVersionHash()));
@@ -288,7 +292,8 @@ export function useEndorseModalController({
       return;
     }
 
-    if (feeQuote.userDeepBalanceRaw < feeQuote.deepTokenFeeRaw) {
+    if (!feeQuote.loaded || !targetStatus.isTargetValidOnChain || targetStatus.hasEndorsed) return;
+    if (!feeQuote.canAffordEndorsement) {
       activeRunTargetRef.current = null;
       setErrorResult(
         toEndorseErrorResult(
@@ -313,9 +318,7 @@ export function useEndorseModalController({
       versionIndex: Number(targetVersionIndex),
       tokenId: BigInt(targetStatus.selectedToken?.tokenId ?? 0),
       deepTokenAddress: feeQuote.deepTokenAddress || undefined,
-      // Hold the submission to the fee actually on screen. A quote that never
-      // loaded is not a promise to the user, so it constrains nothing.
-      quotedFee: feeQuote.loaded ? feeQuote.deepTokenFeeRaw : undefined,
+      quotedFee: feeQuote.deepTokenFeeRaw,
       onFeeQuoteChange: (quote) => {
         if (isCurrentAttempt()) feeQuote.applyFeeQuote(quote);
       },
@@ -331,6 +334,8 @@ export function useEndorseModalController({
     targetPersonHash,
     targetVersionIndex,
     targetStatus.selectedToken,
+    targetStatus.hasEndorsed,
+    targetStatus.isTargetValidOnChain,
     captureSettlement,
     contract,
   ]);
@@ -372,12 +377,9 @@ export function useEndorseModalController({
       disabled: isSubmitting,
     } : null,
     feePanel: {
-      deepTokenFee: feeQuote.deepTokenFee,
-      userDeepBalance: feeQuote.userDeepBalance,
-      canAffordEndorsement: feeQuote.canAffordEndorsement,
+      quote: feeQuote,
       hasEndorsed: targetStatus.hasEndorsed,
       paysNftHolder: Boolean(targetStatus.selectedToken),
-      protocolFeeBps: feeQuote.protocolFeeBps,
     },
     statusPanel: {
       phase,

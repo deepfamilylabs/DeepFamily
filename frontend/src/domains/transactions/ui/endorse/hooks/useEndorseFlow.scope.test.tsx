@@ -26,7 +26,7 @@ vi.mock("../../../../../shared/clients/contractFactory", async (original) => ({
 
 const account = "0x00000000000000000000000000000000000000aa";
 const nextAccount = "0x00000000000000000000000000000000000000bb";
-const args = { personHash: `0x${"11".repeat(32)}`, versionIndex: 1 };
+const args = { personHash: `0x${"11".repeat(32)}`, versionIndex: 1, quotedFee: 10n };
 
 function fixture() {
   let actualChain = 31337n;

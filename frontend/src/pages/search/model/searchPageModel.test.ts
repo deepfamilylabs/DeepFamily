@@ -19,9 +19,9 @@ describe("searchPageModel", () => {
     expect(formatNumericError(undefined, "Range error")).toBeUndefined();
   });
 
-  it("calculates previous page offsets from the next offset and page size", () => {
-    expect(getPreviousPageOffset(200, 100)).toBe(0);
-    expect(getPreviousPageOffset(250, 100)).toBe(50);
+  it("calculates previous page offsets from the current offset and page size", () => {
+    expect(getPreviousPageOffset(200, 100)).toBe(100);
+    expect(getPreviousPageOffset(100, 100)).toBe(0);
     expect(getPreviousPageOffset(50, 100)).toBe(0);
   });
 

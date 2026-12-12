@@ -33,6 +33,19 @@ import {
   type TrustedEndorsersPageData,
 } from "../model/searchPageModel";
 
+const firstPage = { offset: 0, nextOffset: 0 };
+
+function pageActions(
+  page: typeof firstPage,
+  pageSize: number,
+  query: (offset: number) => Promise<void>,
+) {
+  return {
+    next: () => query(page.nextOffset),
+    prev: () => query(getPreviousPageOffset(page.offset, pageSize)),
+  };
+}
+
 export function useSearchPageController() {
   const { t } = useTranslation();
   const toast = useToast();
@@ -184,7 +197,7 @@ export function useSearchPageController() {
     [copyText, t, toast],
   );
 
-  const [endorsementOffset, setEndorsementOffset] = useState<number>(0);
+  const [endorsementPage, setEndorsementPage] = useState(firstPage);
   const [endorsementLoading, setEndorsementLoading] = useState<boolean>(false);
   const [endorsementError, setEndorsementError] = useState<string | null>(null);
   const [endorsementData, setEndorsementData] =
@@ -193,7 +206,7 @@ export function useSearchPageController() {
   const [endorsementHasMore, setEndorsementHasMore] = useState<boolean>(false);
   const [endorsementQueried, setEndorsementQueried] = useState<boolean>(false);
 
-  const [uriOffset, setUriOffset] = useState<number>(0);
+  const [uriPage, setUriPage] = useState(firstPage);
   const [uriLoading, setUriLoading] = useState<boolean>(false);
   const [uriError, setUriError] = useState<string | null>(null);
   const [uriData, setUriData] = useState<string[]>([]);
@@ -201,7 +214,7 @@ export function useSearchPageController() {
   const [uriHasMore, setUriHasMore] = useState<boolean>(false);
   const [uriQueried, setUriQueried] = useState<boolean>(false);
 
-  const [versionsOffset, setVersionsOffset] = useState<number>(0);
+  const [versionsPage, setVersionsPage] = useState(firstPage);
   const [versionsLoading, setVersionsLoading] = useState<boolean>(false);
   const [versionsError, setVersionsError] = useState<string | null>(null);
   const [versionsData, setVersionsData] = useState<any[]>([]);
@@ -209,7 +222,7 @@ export function useSearchPageController() {
   const [versionsHasMore, setVersionsHasMore] = useState<boolean>(false);
   const [versionsQueried, setVersionsQueried] = useState<boolean>(false);
 
-  const [trustedEndorsersOffset, setTrustedEndorsersOffset] = useState<number>(0);
+  const [trustedEndorsersPage, setTrustedEndorsersPage] = useState(firstPage);
   const [trustedEndorsersLoading, setTrustedEndorsersLoading] = useState<boolean>(false);
   const [trustedEndorsersError, setTrustedEndorsersError] = useState<string | null>(null);
   const [trustedEndorsersData, setTrustedEndorsersData] = useState<TrustedEndorsersPageData>(
@@ -219,8 +232,7 @@ export function useSearchPageController() {
   const [trustedEndorsersHasMore, setTrustedEndorsersHasMore] = useState<boolean>(false);
   const [trustedEndorsersQueried, setTrustedEndorsersQueried] = useState<boolean>(false);
 
-  const [storyRecordsOffset, setStoryRecordsOffset] = useState<number>(0);
-  const [storyRecordsPageStart, setStoryRecordsPageStart] = useState<number>(0);
+  const [storyRecordsPage, setStoryRecordsPage] = useState(firstPage);
   const [storyRecordsLoading, setStoryRecordsLoading] = useState<boolean>(false);
   const [storyRecordsError, setStoryRecordsError] = useState<string | null>(null);
   const [storyRecordsData, setStoryRecordsData] = useState<StoryRecord[]>([]);
@@ -228,7 +240,7 @@ export function useSearchPageController() {
   const [storyRecordsHasMore, setStoryRecordsHasMore] = useState<boolean>(false);
   const [storyRecordsQueried, setStoryRecordsQueried] = useState<boolean>(false);
 
-  const [childrenOffset, setChildrenOffset] = useState<number>(0);
+  const [childrenPage, setChildrenPage] = useState(firstPage);
   const [childrenLoading, setChildrenLoading] = useState<boolean>(false);
   const [childrenError, setChildrenError] = useState<string | null>(null);
   const [childrenData, setChildrenData] = useState<ChildrenPageData>(emptyChildrenPageData);
@@ -302,15 +314,15 @@ export function useSearchPageController() {
     offset: number;
   } | null>(null);
   const onQueryEndorsementStats = useCallback(
-    async (data: EndorsementStatsForm, startOffset?: number) => {
-      const request = { gateway: personGateway, data, offset: startOffset ?? endorsementOffset };
+    async (data: EndorsementStatsForm, offset = 0) => {
+      const request = { gateway: personGateway, data, offset };
       endorsementRequest.current = request;
       setEndorsementQueried(true);
-      if ((startOffset ?? 0) === 0) {
+      if (offset === 0) {
         setEndorsementData(emptyEndorsementStatsData);
         setEndorsementTotal(0);
         setEndorsementHasMore(false);
-        setEndorsementOffset(0);
+        setEndorsementPage(firstPage);
       }
       setEndorsementLoading(true);
       setEndorsementError(null);
@@ -327,14 +339,14 @@ export function useSearchPageController() {
         setEndorsementData({ versionIndices, endorsementCounts, displayTokenIds });
         setEndorsementTotal(totalVersions);
         setEndorsementHasMore(hasMore);
-        setEndorsementOffset(nextOffset);
+        setEndorsementPage({ offset, nextOffset });
       } catch (error: any) {
         if (endorsementRequest.current === request) setEndorsementError(getQueryErrorMessage(error));
       } finally {
         if (endorsementRequest.current === request) setEndorsementLoading(false);
       }
     },
-    [endorsementOffset, getQueryErrorMessage, personGateway, t],
+    [getQueryErrorMessage, personGateway, t],
   );
 
   const onResetEndorsementQuery = useCallback(() => {
@@ -343,7 +355,7 @@ export function useSearchPageController() {
     setEndorsementData(emptyEndorsementStatsData);
     setEndorsementTotal(0);
     setEndorsementHasMore(false);
-    setEndorsementOffset(0);
+    setEndorsementPage(firstPage);
     setEndorsementError(null);
     setEndorsementQueried(false);
   }, []);
@@ -356,37 +368,28 @@ export function useSearchPageController() {
     void onQueryEndorsementStats(last.data, last.offset);
   }, [personGateway, onQueryEndorsementStats, onResetEndorsementQuery]);
 
-  const onEndorsementNext = useCallback(async () => {
-    await onQueryEndorsementStats({
-      personHash: endorsementForm.watch("personHash") || "",
-      pageSize: endorsementPageSize,
-    });
-  }, [endorsementForm, endorsementPageSize, onQueryEndorsementStats]);
-
-  const onEndorsementPrev = useCallback(async () => {
-    const prev = getPreviousPageOffset(endorsementOffset, endorsementPageSize);
+  const endorsementActions = pageActions(endorsementPage, endorsementPageSize, async (offset) => {
     await onQueryEndorsementStats(
       { personHash: endorsementForm.watch("personHash") || "", pageSize: endorsementPageSize },
-      prev,
+      offset,
     );
-  }, [endorsementForm, endorsementOffset, endorsementPageSize, onQueryEndorsementStats]);
+  });
 
   const uriRequest = useRef(0);
   const onQueryTokenURIHistory = useCallback(
-    async (data: TokenURIHistoryForm, startOffset?: number) => {
+    async (data: TokenURIHistoryForm, offset = 0) => {
       const request = ++uriRequest.current;
       setUriQueried(true);
-      if ((startOffset ?? 0) === 0) {
+      if (offset === 0) {
         setUriData([]);
         setUriTotal(0);
         setUriHasMore(false);
-        setUriOffset(0);
+        setUriPage(firstPage);
       }
       setUriLoading(true);
       setUriError(null);
       try {
         if (!personGateway) throw new Error(t("search.queryFailed"));
-        const offset = startOffset !== undefined ? startOffset : uriOffset;
         if (data.tokenId === undefined || !Number.isFinite(data.tokenId)) {
           throw new Error(t("search.validation.tokenIdRequired"));
         }
@@ -396,14 +399,14 @@ export function useSearchPageController() {
         setUriData(uris);
         setUriTotal(totalCount);
         setUriHasMore(hasMore);
-        setUriOffset(nextOffset);
+        setUriPage({ offset, nextOffset });
       } catch (error: any) {
         if (request === uriRequest.current) setUriError(getQueryErrorMessage(error));
       } finally {
         if (request === uriRequest.current) setUriLoading(false);
       }
     },
-    [getQueryErrorMessage, personGateway, t, uriOffset],
+    [getQueryErrorMessage, personGateway, t],
   );
 
   const onResetUriQuery = useCallback(() => {
@@ -412,44 +415,33 @@ export function useSearchPageController() {
     setUriData([]);
     setUriTotal(0);
     setUriHasMore(false);
-    setUriOffset(0);
+    setUriPage(firstPage);
     setUriError(null);
     setUriQueried(false);
   }, []);
 
-  const onUriNext = useCallback(async () => {
+  const uriActions = pageActions(uriPage, uriPageSize, async (offset) => {
     const tokenId = getWatchedNumber(uriForm.watch("tokenId"));
     if (tokenId === undefined) {
       setUriError(t("search.validation.tokenIdRequired"));
       return;
     }
-    await onQueryTokenURIHistory({ tokenId, pageSize: uriPageSize });
-  }, [onQueryTokenURIHistory, t, uriForm, uriPageSize]);
-
-  const onUriPrev = useCallback(async () => {
-    const prev = getPreviousPageOffset(uriOffset, uriPageSize);
-    const tokenId = getWatchedNumber(uriForm.watch("tokenId"));
-    if (tokenId === undefined) {
-      setUriError(t("search.validation.tokenIdRequired"));
-      return;
-    }
-    await onQueryTokenURIHistory({ tokenId, pageSize: uriPageSize }, prev);
-  }, [onQueryTokenURIHistory, t, uriForm, uriOffset, uriPageSize]);
+    await onQueryTokenURIHistory({ tokenId, pageSize: uriPageSize }, offset);
+  });
 
   const onQueryPersonVersions = useCallback(
-    async (data: PersonVersionsForm, startOffset?: number) => {
+    async (data: PersonVersionsForm, offset = 0) => {
       setVersionsQueried(true);
-      if ((startOffset ?? 0) === 0) {
+      if (offset === 0) {
         setVersionsData([]);
         setVersionsTotal(0);
         setVersionsHasMore(false);
-        setVersionsOffset(0);
+        setVersionsPage(firstPage);
       }
       setVersionsLoading(true);
       setVersionsError(null);
       try {
         if (!treeGateway) throw new Error(t("search.queryFailed"));
-        const offset = startOffset !== undefined ? startOffset : versionsOffset;
         const out = await treeGateway.listPersonVersionsPage(
           data.personHash,
           offset,
@@ -459,54 +451,45 @@ export function useSearchPageController() {
         setVersionsData(versions);
         setVersionsTotal(totalCount);
         setVersionsHasMore(hasMore);
-        setVersionsOffset(nextOffset);
+        setVersionsPage({ offset, nextOffset });
       } catch (error: any) {
         setVersionsError(getQueryErrorMessage(error));
       } finally {
         setVersionsLoading(false);
       }
     },
-    [getQueryErrorMessage, t, treeGateway, versionsOffset],
+    [getQueryErrorMessage, t, treeGateway],
   );
 
   const onResetVersionsQuery = useCallback(() => {
     setVersionsData([]);
     setVersionsTotal(0);
     setVersionsHasMore(false);
-    setVersionsOffset(0);
+    setVersionsPage(firstPage);
     setVersionsError(null);
     setVersionsQueried(false);
   }, []);
 
-  const onVersionsNext = useCallback(async () => {
-    await onQueryPersonVersions({
-      personHash: versionsForm.watch("personHash") || "",
-      pageSize: versionsPageSize,
-    });
-  }, [onQueryPersonVersions, versionsForm, versionsPageSize]);
-
-  const onVersionsPrev = useCallback(async () => {
-    const prev = getPreviousPageOffset(versionsOffset, versionsPageSize);
+  const versionsActions = pageActions(versionsPage, versionsPageSize, async (offset) => {
     await onQueryPersonVersions(
       { personHash: versionsForm.watch("personHash") || "", pageSize: versionsPageSize },
-      prev,
+      offset,
     );
-  }, [onQueryPersonVersions, versionsForm, versionsOffset, versionsPageSize]);
+  });
 
   const onQueryTrustedEndorsers = useCallback(
-    async (data: TrustedEndorsersForm, startOffset?: number) => {
+    async (data: TrustedEndorsersForm, offset = 0) => {
       setTrustedEndorsersQueried(true);
-      if ((startOffset ?? 0) === 0) {
+      if (offset === 0) {
         setTrustedEndorsersData(emptyTrustedEndorsersPageData);
         setTrustedEndorsersTotal(0);
         setTrustedEndorsersHasMore(false);
-        setTrustedEndorsersOffset(0);
+        setTrustedEndorsersPage(firstPage);
       }
       setTrustedEndorsersLoading(true);
       setTrustedEndorsersError(null);
       try {
         if (!treeGateway) throw new Error(t("search.queryFailed"));
-        const offset = startOffset !== undefined ? startOffset : trustedEndorsersOffset;
         const versionIndex = Number(data.versionIndex);
         if (!Number.isFinite(versionIndex) || versionIndex < 1) {
           throw new Error(t("search.validation.versionIndexRequiredOne"));
@@ -521,40 +504,26 @@ export function useSearchPageController() {
         setTrustedEndorsersData({ accounts });
         setTrustedEndorsersTotal(totalCount);
         setTrustedEndorsersHasMore(hasMore);
-        setTrustedEndorsersOffset(nextOffset);
+        setTrustedEndorsersPage({ offset, nextOffset });
       } catch (error: any) {
         setTrustedEndorsersError(getQueryErrorMessage(error));
       } finally {
         setTrustedEndorsersLoading(false);
       }
     },
-    [getQueryErrorMessage, t, treeGateway, trustedEndorsersOffset],
+    [getQueryErrorMessage, t, treeGateway],
   );
 
   const onResetTrustedEndorsersQuery = useCallback(() => {
     setTrustedEndorsersData(emptyTrustedEndorsersPageData);
     setTrustedEndorsersTotal(0);
     setTrustedEndorsersHasMore(false);
-    setTrustedEndorsersOffset(0);
+    setTrustedEndorsersPage(firstPage);
     setTrustedEndorsersError(null);
     setTrustedEndorsersQueried(false);
   }, []);
 
-  const onTrustedEndorsersNext = useCallback(async () => {
-    const versionIndex = getWatchedNumber(trustedEndorsersForm.watch("versionIndex"));
-    if (versionIndex === undefined || versionIndex < 1) {
-      setTrustedEndorsersError(t("search.validation.versionIndexRequiredOne"));
-      return;
-    }
-    await onQueryTrustedEndorsers({
-      personHash: trustedEndorsersForm.watch("personHash") || "",
-      versionIndex,
-      pageSize: trustedEndorsersPageSize,
-    });
-  }, [onQueryTrustedEndorsers, t, trustedEndorsersForm, trustedEndorsersPageSize]);
-
-  const onTrustedEndorsersPrev = useCallback(async () => {
-    const prev = getPreviousPageOffset(trustedEndorsersOffset, trustedEndorsersPageSize);
+  const trustedEndorsersActions = pageActions(trustedEndorsersPage, trustedEndorsersPageSize, async (offset) => {
     const versionIndex = getWatchedNumber(trustedEndorsersForm.watch("versionIndex"));
     if (versionIndex === undefined || versionIndex < 1) {
       setTrustedEndorsersError(t("search.validation.versionIndexRequiredOne"));
@@ -566,32 +535,25 @@ export function useSearchPageController() {
         versionIndex,
         pageSize: trustedEndorsersPageSize,
       },
-      prev,
+      offset,
     );
-  }, [
-    onQueryTrustedEndorsers,
-    t,
-    trustedEndorsersForm,
-    trustedEndorsersOffset,
-    trustedEndorsersPageSize,
-  ]);
+  });
 
   const storyRecordsRequest = useRef(0);
   const onQueryStoryRecords = useCallback(
-    async (data: StoryRecordsForm, startOffset?: number) => {
+    async (data: StoryRecordsForm, offset = 0) => {
       const request = ++storyRecordsRequest.current;
       setStoryRecordsQueried(true);
-      if ((startOffset ?? 0) === 0) {
+      if (offset === 0) {
         setStoryRecordsData([]);
         setStoryRecordsTotal(0);
         setStoryRecordsHasMore(false);
-        setStoryRecordsOffset(0);
+        setStoryRecordsPage(firstPage);
       }
       setStoryRecordsLoading(true);
       setStoryRecordsError(null);
       try {
         if (!personGateway) throw new Error(t("search.queryFailed"));
-        const offset = startOffset !== undefined ? startOffset : storyRecordsOffset;
         if (data.tokenId === undefined || !Number.isFinite(data.tokenId)) {
           throw new Error(t("search.validation.tokenIdRequired"));
         }
@@ -611,15 +573,14 @@ export function useSearchPageController() {
         setStoryRecordsData(story.records);
         setStoryRecordsTotal(story.totalRecords);
         setStoryRecordsHasMore(out.hasMore);
-        setStoryRecordsOffset(Math.max(0, out.nextOffset - biographyOffset));
-        setStoryRecordsPageStart(offset);
+        setStoryRecordsPage({ offset, nextOffset: Math.max(0, out.nextOffset - biographyOffset) });
       } catch (error: any) {
         if (request === storyRecordsRequest.current) setStoryRecordsError(getQueryErrorMessage(error));
       } finally {
         if (request === storyRecordsRequest.current) setStoryRecordsLoading(false);
       }
     },
-    [getQueryErrorMessage, personGateway, storyRecordsOffset, t],
+    [getQueryErrorMessage, personGateway, t],
   );
 
   const onResetStoryRecordsQuery = useCallback(() => {
@@ -628,45 +589,33 @@ export function useSearchPageController() {
     setStoryRecordsData([]);
     setStoryRecordsTotal(0);
     setStoryRecordsHasMore(false);
-    setStoryRecordsOffset(0);
-    setStoryRecordsPageStart(0);
+    setStoryRecordsPage(firstPage);
     setStoryRecordsError(null);
     setStoryRecordsQueried(false);
   }, []);
 
-  const onStoryRecordsNext = useCallback(async () => {
+  const storyRecordsActions = pageActions(storyRecordsPage, storyRecordsPageSize, async (offset) => {
     const tokenId = getWatchedNumber(storyRecordsForm.watch("tokenId"));
     if (tokenId === undefined) {
       setStoryRecordsError(t("search.validation.tokenIdRequired"));
       return;
     }
-    await onQueryStoryRecords({ tokenId, pageSize: storyRecordsPageSize });
-  }, [onQueryStoryRecords, storyRecordsForm, storyRecordsPageSize, t]);
-
-  const onStoryRecordsPrev = useCallback(async () => {
-    const prev = Math.max(0, storyRecordsPageStart - storyRecordsPageSize);
-    const tokenId = getWatchedNumber(storyRecordsForm.watch("tokenId"));
-    if (tokenId === undefined) {
-      setStoryRecordsError(t("search.validation.tokenIdRequired"));
-      return;
-    }
-    await onQueryStoryRecords({ tokenId, pageSize: storyRecordsPageSize }, prev);
-  }, [onQueryStoryRecords, storyRecordsForm, storyRecordsPageStart, storyRecordsPageSize, t]);
+    await onQueryStoryRecords({ tokenId, pageSize: storyRecordsPageSize }, offset);
+  });
 
   const onQueryChildren = useCallback(
-    async (data: ChildrenForm, startOffset?: number) => {
+    async (data: ChildrenForm, offset = 0) => {
       setChildrenQueried(true);
-      if ((startOffset ?? 0) === 0) {
+      if (offset === 0) {
         setChildrenData(emptyChildrenPageData);
         setChildrenTotal(0);
         setChildrenHasMore(false);
-        setChildrenOffset(0);
+        setChildrenPage(firstPage);
       }
       setChildrenLoading(true);
       setChildrenError(null);
       try {
         if (!treeGateway) throw new Error(t("search.queryFailed"));
-        const offset = startOffset !== undefined ? startOffset : childrenOffset;
         const parentVersionIndex = Number(data.parentVersionIndex);
         if (!Number.isFinite(parentVersionIndex)) {
           throw new Error("Invalid parent version index");
@@ -681,40 +630,26 @@ export function useSearchPageController() {
         setChildrenData({ childHashes, childVersions });
         setChildrenTotal(totalChildren);
         setChildrenHasMore(hasMore);
-        setChildrenOffset(nextOffset);
+        setChildrenPage({ offset, nextOffset });
       } catch (error: any) {
         setChildrenError(getQueryErrorMessage(error));
       } finally {
         setChildrenLoading(false);
       }
     },
-    [childrenOffset, getQueryErrorMessage, t, treeGateway],
+    [getQueryErrorMessage, t, treeGateway],
   );
 
   const onResetChildrenQuery = useCallback(() => {
     setChildrenData(emptyChildrenPageData);
     setChildrenTotal(0);
     setChildrenHasMore(false);
-    setChildrenOffset(0);
+    setChildrenPage(firstPage);
     setChildrenError(null);
     setChildrenQueried(false);
   }, []);
 
-  const onChildrenNext = useCallback(async () => {
-    const parentVersionIndex = getWatchedNumber(childrenForm.watch("parentVersionIndex"));
-    if (parentVersionIndex === undefined) {
-      setChildrenError(t("search.validation.versionIndexRequired"));
-      return;
-    }
-    await onQueryChildren({
-      parentHash: childrenForm.watch("parentHash") || "",
-      parentVersionIndex,
-      pageSize: childrenPageSize,
-    });
-  }, [childrenForm, childrenPageSize, onQueryChildren, t]);
-
-  const onChildrenPrev = useCallback(async () => {
-    const prev = getPreviousPageOffset(childrenOffset, childrenPageSize);
+  const childrenActions = pageActions(childrenPage, childrenPageSize, async (offset) => {
     const parentVersionIndex = getWatchedNumber(childrenForm.watch("parentVersionIndex"));
     if (parentVersionIndex === undefined) {
       setChildrenError(t("search.validation.versionIndexRequired"));
@@ -726,9 +661,9 @@ export function useSearchPageController() {
         parentVersionIndex,
         pageSize: childrenPageSize,
       },
-      prev,
+      offset,
     );
-  }, [childrenForm, childrenOffset, childrenPageSize, onQueryChildren, t]);
+  });
 
   return {
     t,
@@ -754,7 +689,7 @@ export function useSearchPageController() {
       state: {
         data: versionsData,
         total: versionsTotal,
-        offset: versionsOffset,
+        offset: versionsPage.offset,
         loading: versionsLoading,
         error: versionsError,
         queried: versionsQueried,
@@ -763,8 +698,7 @@ export function useSearchPageController() {
       actions: {
         query: onQueryPersonVersions,
         reset: onResetVersionsQuery,
-        next: onVersionsNext,
-        prev: onVersionsPrev,
+        ...versionsActions,
       },
     },
     endorsement: {
@@ -772,7 +706,7 @@ export function useSearchPageController() {
       state: {
         data: endorsementData,
         total: endorsementTotal,
-        offset: endorsementOffset,
+        offset: endorsementPage.offset,
         loading: endorsementLoading,
         error: endorsementError,
         queried: endorsementQueried,
@@ -781,8 +715,7 @@ export function useSearchPageController() {
       actions: {
         query: onQueryEndorsementStats,
         reset: onResetEndorsementQuery,
-        next: onEndorsementNext,
-        prev: onEndorsementPrev,
+        ...endorsementActions,
       },
     },
     trustedEndorsers: {
@@ -790,7 +723,7 @@ export function useSearchPageController() {
       state: {
         data: trustedEndorsersData,
         total: trustedEndorsersTotal,
-        offset: trustedEndorsersOffset,
+        offset: trustedEndorsersPage.offset,
         loading: trustedEndorsersLoading,
         error: trustedEndorsersError,
         queried: trustedEndorsersQueried,
@@ -799,8 +732,7 @@ export function useSearchPageController() {
       actions: {
         query: onQueryTrustedEndorsers,
         reset: onResetTrustedEndorsersQuery,
-        next: onTrustedEndorsersNext,
-        prev: onTrustedEndorsersPrev,
+        ...trustedEndorsersActions,
       },
     },
     children: {
@@ -808,7 +740,7 @@ export function useSearchPageController() {
       state: {
         data: childrenData,
         total: childrenTotal,
-        offset: childrenOffset,
+        offset: childrenPage.offset,
         loading: childrenLoading,
         error: childrenError,
         queried: childrenQueried,
@@ -817,8 +749,7 @@ export function useSearchPageController() {
       actions: {
         query: onQueryChildren,
         reset: onResetChildrenQuery,
-        next: onChildrenNext,
-        prev: onChildrenPrev,
+        ...childrenActions,
       },
     },
     storyRecords: {
@@ -826,7 +757,7 @@ export function useSearchPageController() {
       state: {
         data: storyRecordsData,
         total: storyRecordsTotal,
-        offset: storyRecordsOffset,
+        offset: storyRecordsPage.offset,
         loading: storyRecordsLoading,
         error: storyRecordsError,
         queried: storyRecordsQueried,
@@ -835,8 +766,7 @@ export function useSearchPageController() {
       actions: {
         query: onQueryStoryRecords,
         reset: onResetStoryRecordsQuery,
-        next: onStoryRecordsNext,
-        prev: onStoryRecordsPrev,
+        ...storyRecordsActions,
       },
     },
     uri: {
@@ -844,7 +774,7 @@ export function useSearchPageController() {
       state: {
         data: uriData,
         total: uriTotal,
-        offset: uriOffset,
+        offset: uriPage.offset,
         loading: uriLoading,
         error: uriError,
         queried: uriQueried,
@@ -853,8 +783,7 @@ export function useSearchPageController() {
       actions: {
         query: onQueryTokenURIHistory,
         reset: onResetUriQuery,
-        next: onUriNext,
-        prev: onUriPrev,
+        ...uriActions,
       },
     },
   };

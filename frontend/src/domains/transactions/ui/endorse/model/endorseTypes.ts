@@ -13,7 +13,7 @@ export interface EndorseFlowArgs {
   versionIndex: number;
   tokenId?: bigint;
   deepTokenAddress?: string;
-  quotedFee?: bigint;
+  quotedFee: bigint;
   onStageChange?: (stage: EndorseServiceStage) => void;
   onFeeQuoteChange?: (quote: EndorseFeeQuote) => void;
 }

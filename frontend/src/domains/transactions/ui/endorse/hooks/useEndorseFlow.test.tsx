@@ -50,6 +50,7 @@ vi.mock("../../../services/endorseService", () => ({
 const flowArgs = {
   personHash: "0xperson",
   versionIndex: 2,
+  quotedFee: 10n,
   deepTokenAddress: "0xtoken",
 };
 
@@ -79,13 +80,15 @@ describe("useEndorseFlow", () => {
     mocks.createDeepFamilyContract.mockReturnValue({ ...mocks.contract, interface: eventInterface });
     mocks.contract.endorseVersion.mockResolvedValue(tracked.transaction);
     mocks.executeEndorseFlow.mockImplementation(async (params) => {
-      const receipt = await params.endorseVersion(personHash, 2, 0n, 10n);
+      const receipt = await params.endorseVersion(personHash, 2, 0n, 10n, { gasLimit: 123n });
       return { alreadyEndorsed: false, receipt, transactionHash: tracked.transactionHash };
     });
     const { result } = renderHook(() => useEndorseFlow());
     await act(async () => { await result.current.runOrThrow({ ...flowArgs, personHash }); });
     expect(tracked.wasScanned()).toBe(true);
-    expect(mocks.contract.endorseVersion).toHaveBeenCalledExactlyOnceWith(personHash, 2, 0n, 10n);
+    expect(mocks.contract.endorseVersion).toHaveBeenCalledExactlyOnceWith(
+      personHash, 2, 0n, 10n, { gasLimit: 123n },
+    );
     expect(result.current.tracking).toMatchObject({
       state: "confirmed", transactionHash: tracked.transactionHash,
     });
@@ -156,21 +159,14 @@ describe("useEndorseFlow", () => {
     expect(result.current.result).toEqual(serviceResult);
   });
 
-  it("calls endorseVersion without overrides when no gas overrides are provided", async () => {
-    mocks.executeEndorseFlow.mockImplementation(async (params) => {
-      await params.endorseVersion(flowArgs.personHash, flowArgs.versionIndex, 0n, 10n);
-      return { alreadyEndorsed: true };
-    });
-
+  it("returns the active NFT without requesting another transaction", async () => {
+    const existing = { alreadyEndorsed: true, endorsedTokenId: "17" };
+    mocks.executeEndorseFlow.mockResolvedValue(existing);
     const { result } = renderHook(() => useEndorseFlow());
-
-    await act(async () => {
-      await result.current.runOrThrow(flowArgs);
-    });
-
-    expect(mocks.contract.endorseVersion).toHaveBeenCalledWith(flowArgs.personHash, 2, 0n, 10n);
+    await act(async () => { await result.current.runOrThrow(flowArgs); });
+    expect(mocks.contract.endorseVersion).not.toHaveBeenCalled();
     expect(result.current.status).toBe("success");
-    expect(result.current.result).toEqual({ alreadyEndorsed: true });
+    expect(result.current.result).toEqual(existing);
   });
 
   it("fails before contract creation when wallet, address, or contract config is missing", async () => {
@@ -220,7 +216,7 @@ describe("useEndorseFlow", () => {
     mocks.executeEndorseFlow.mockImplementation(async (params) => {
       params.onStageChange("submitting");
       await estimate;
-      return params.endorseVersion(flowArgs.personHash, flowArgs.versionIndex, 0n, 10n);
+      return params.endorseVersion(flowArgs.personHash, flowArgs.versionIndex, 0n, 10n, { gasLimit: 123n });
     });
     const hook = renderHook(() => useEndorseFlow());
     let pending!: Promise<any>;
@@ -245,7 +241,7 @@ describe("useEndorseFlow", () => {
     );
     const confirmed = { alreadyEndorsed: false, transactionHash: "0xendorse" };
     mocks.executeEndorseFlow.mockImplementation(async (params) => {
-      await params.endorseVersion(flowArgs.personHash, flowArgs.versionIndex, 0n, 10n);
+      await params.endorseVersion(flowArgs.personHash, flowArgs.versionIndex, 0n, 10n, { gasLimit: 123n });
       return confirmed;
     });
     const hook = renderHook(() => useEndorseFlow());

@@ -303,12 +303,23 @@ and reload NFT details by token ID when the displayed submission changes. Person
 the per-version `tokenCounts` from `listVersionEndorsements` to page across all submissions
 in version order, then mint order within each version.
 
-Both endorsement dialogs allow users to pick the fee recipient before submitting. The default pays
+The frontend caches NFT details separately from the optional biography. It reads the first
+Archive payload only for the biography schema. If the reference or payload cannot be verified,
+search keeps the NFT details visible and reports that the biography is unavailable. A later
+request can retry the archive read even while the NFT details are cached.
+
+Both endorsement dialogs require a loaded fee and balance before enabling submission.
+A successful quote of zero is valid. If the fee changes, review the refreshed quote and
+confirm again. After any required approval, the frontend estimates the exact endorsement
+call and adds a 20% gas margin, rounding up. An estimation failure stops the endorsement.
+An approval that already confirmed remains on-chain.
+
+Both dialogs allow users to pick the fee recipient before submitting. The default pays
 the version contributor, and choosing an NFT pays its owner at execution. The confirmed result shows
-the actual recipient and share. Already-endorsed versions show the active choice and a cancellation
-action. The signed cancellation binds the displayed version and NFT choice. Cancelling may
-temporarily interrupt claims that rely on that endorsement. A separate endorsement can be
-submitted after the cancellation confirms.
+the actual recipient and share. If another device already endorsed this version, the dialog
+reads the active target from `endorsementOf` and offers cancellation. The signed cancellation
+binds the displayed version and NFT choice. Cancelling may temporarily interrupt claims that
+rely on that endorsement. A separate endorsement can be submitted after cancellation confirms.
 
 ### Trusted-source filtering
 

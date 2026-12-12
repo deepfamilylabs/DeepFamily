@@ -158,35 +158,39 @@ export function createPersonReadGateway(
   ): Promise<ParsedNftDetails> => {
     const key = nftKey(tokenId);
     const ttlMs = options?.ttlMs ?? 0;
-    // Fire cache hooks before delegating to fetchQuery
     if (ttlMs > 0) {
-      const cached = queryCache.get<ParsedNftDetails>(key, ttlMs);
-      if (cached) {
-        options?.onCacheHit?.();
-        return cached;
-      }
-      options?.onCacheMiss?.();
+      if (queryCache.get<ParsedNftDetails>(key, ttlMs)) options?.onCacheHit?.();
+      else options?.onCacheMiss?.();
     }
 
-    return queryCache.fetchQuery(
+    const details = await queryCache.fetchQuery(
       key,
       async () => {
-        const ret = await contract.getNFTDetails(tokenId);
-        const parsed = parseNftDetailsResult(ret);
-        const initial = (await getStoryRecords(tokenId, 0, 1))[0];
-        parsed.core.nftPublicStory =
-          initial?.schemaId === STORY_BIOGRAPHY_SCHEMA_ID && !initial.unsupportedSchema
-            ? initial.content
-            : undefined;
-        parsed.core.nftPublicStoryTitle =
-          initial?.schemaId === STORY_BIOGRAPHY_SCHEMA_ID && !initial.unsupportedSchema
-            ? initial.title
-            : undefined;
+        const parsed = parseNftDetailsResult(await contract.getNFTDetails(tokenId));
         options?.onFetched?.();
         return parsed;
       },
       ttlMs,
     );
+
+    // Cache verified biographies separately so an archive failure can be retried on a core cache hit.
+    try {
+      const biography = await queryCache.fetchQuery(
+        key + ":biography",
+        async () => {
+          const { records } = await contract.listStoryRecords(tokenId, 0, 1);
+          const initial = records[0];
+          if (initial?.schemaId !== STORY_BIOGRAPHY_SCHEMA_ID) return null;
+          const [record] = await hydrateStoryRecords(tokenId, 0, [initial]);
+          if (record.unsupportedSchema) return { biographyUnavailable: true };
+          return { nftPublicStory: record.content, nftPublicStoryTitle: record.title };
+        },
+        ttlMs,
+      );
+      return biography ? { ...details, core: { ...details.core, ...biography } } : details;
+    } catch {
+      return { ...details, core: { ...details.core, biographyUnavailable: true } };
+    }
   };
 
   const getStoryMetadata = async (

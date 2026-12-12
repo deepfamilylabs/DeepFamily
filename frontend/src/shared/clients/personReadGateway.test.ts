@@ -190,6 +190,66 @@ describe("personReadGateway", () => {
     });
   });
 
+  it("keeps NFT details available and retries a failed biography independently of the core cache", async () => {
+    const bytes = encodeStoryRecord({ title: "Life", content: "Verified", recordType: 0, attachmentURI: "" });
+    const pointer = "0x0000000000000000000000000000000000000011";
+    const ref = {
+      blob: { pointer, payloadHash: ethers.keccak256(bytes), payloadLength: bytes.length, segmentCount: 1 },
+      schemaId: STORY_BIOGRAPHY_SCHEMA_ID,
+      author: "0x0000000000000000000000000000000000000033",
+      timestamp: 12n,
+    };
+    const contract = {
+      getNFTDetails: vi.fn().mockResolvedValue([
+        { personHash: "0xabc", versionIndex: 2n, endorsementCount: 9n },
+        { basicInfo: {}, supplementInfo: { fullName: "Alice" } },
+        "ipfs://token", 14n,
+      ]),
+      runner: {
+        getNetwork: async () => ({ chainId: 31337n }),
+        getCode: vi.fn().mockResolvedValue("0x00ff"),
+      },
+      ARCHIVE: async () => "0x0000000000000000000000000000000000000022",
+      listStoryRecords: vi.fn().mockRejectedValueOnce(new Error("archive unavailable")).mockResolvedValue({ records: [ref] }),
+    };
+    const gateway = createPersonReadGateway(contract, new QueryCache());
+    const read = () => gateway.getNFTDetails("42", { ttlMs: 60_000 });
+    for (const _failure of ["RPC", "corrupt payload"]) {
+      const partial = await read();
+      expect(partial).toMatchObject({
+        core: { fullName: "Alice", biographyUnavailable: true },
+        versionIndex: 2, endorsementCount: 9, nftTokenURI: "ipfs://token", cumulativeEndorsementCount: 14n,
+      });
+      expect(partial.core.nftPublicStory).toBeUndefined();
+    }
+    await expect(gateway.getStoryRecords("42", 0, 1)).rejects.toThrow();
+    contract.runner.getCode.mockResolvedValue(ethers.concat(["0x00", bytes]));
+    const recovered = await read();
+    expect(recovered.core).toMatchObject({ fullName: "Alice", nftPublicStory: "Verified", nftPublicStoryTitle: "Life" });
+    expect(recovered.core.biographyUnavailable).toBeUndefined();
+    expect(await read()).toEqual(recovered);
+    expect(contract.runner.getCode).toHaveBeenCalledTimes(3);
+    expect(contract.getNFTDetails).toHaveBeenCalledTimes(1);
+  });
+
+  it("skips ordinary story payloads and propagates core read failures", async () => {
+    const contract = {
+      getNFTDetails: vi.fn().mockRejectedValueOnce(new Error("NFT missing")).mockResolvedValue([
+        { personHash: "0xabc", versionIndex: 1n }, { basicInfo: {}, supplementInfo: { fullName: "Alice" } },
+      ]),
+      listStoryRecords: vi.fn().mockResolvedValue({ records: [{ schemaId: STORY_ENVELOPE_SCHEMA_ID }] }),
+      ARCHIVE: vi.fn(),
+      runner: { getNetwork: vi.fn() },
+    };
+    const gateway = createPersonReadGateway(contract, new QueryCache());
+    await expect(gateway.getNFTDetails("42")).rejects.toThrow("NFT missing");
+    expect(contract.listStoryRecords).not.toHaveBeenCalled();
+    const details = await gateway.getNFTDetails("42");
+    expect(details.core.fullName).toBe("Alice");
+    expect(details.core.biographyUnavailable).toBeUndefined();
+    expect(contract.ARCHIVE).not.toHaveBeenCalled();
+  });
+
   it("caches StoryState and verifies canonical records from bytecode", async () => {
     const bytes = encodeStoryRecord({
       title: "First journey 😀",
