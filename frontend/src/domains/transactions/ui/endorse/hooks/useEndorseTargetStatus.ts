@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { VersionTokenRow } from "../../../../../shared/clients/personReadGateway";
-import { parseVersionStruct } from "../../../../../shared/model/personDetailParsers";
+import { parseVersionDetailsResult } from "../../../../../shared/model/personDetailParsers";
 
 interface UseEndorseTargetStatusArgs {
   isOpen: boolean;
@@ -60,27 +60,23 @@ export function useEndorseTargetStatus({
     let active = true;
 
     const loadStatus = async () => {
-      const [details, endorsedIndex] = await Promise.all([
+      const [details, endorsement] = await Promise.all([
         getVersionDetails(targetPersonHash, targetVersionIndex),
-        address && contract ? contract.endorsedVersionIndex(targetPersonHash, address) : 0n,
+        address && contract ? contract.endorsementOf(targetPersonHash, address) : null,
       ]);
       if (!active || !details) return;
-      const hasEndorsed = Number(endorsedIndex) === targetVersionIndex;
-      const endorsedTokenId = hasEndorsed
-        ? String((await contract.endorsedTokenId?.(targetPersonHash, address)) ?? 0)
-        : "0";
-      if (active) {
-        setLoaded({
-          target,
-          status: {
-            currentEndorsementCount: Number(details.endorsementCount ?? details[1] ?? 0),
-            hasEndorsed,
-            endorsedTokenId,
-            addedBy: parseVersionStruct(details.version ?? details[0]).addedBy ?? "",
-            isTargetValidOnChain: true,
-          },
-        });
-      }
+      const { version, endorsementCount } = parseVersionDetailsResult(details);
+      const hasEndorsed = Number(endorsement?.versionIndex) === targetVersionIndex;
+      setLoaded({
+        target,
+        status: {
+          currentEndorsementCount: endorsementCount,
+          hasEndorsed,
+          endorsedTokenId: hasEndorsed ? String(endorsement.tokenId) : "0",
+          addedBy: version.addedBy ?? "",
+          isTargetValidOnChain: true,
+        },
+      });
     };
     void loadStatus().catch(() => {
       if (active) setLoaded({ target, status: emptyStatus });

@@ -17,7 +17,7 @@ describe("treeSessionPreflight", () => {
 
   it("checks root existence through version details", async () => {
     const api = {
-      getVersionDetails: vi.fn(async () => ({ version: {}, endorsementCount: 0, tokenId: "0" })),
+      getVersionDetails: vi.fn(async () => ({ version: {}, endorsementCount: 0, latestTokenId: "0", pinnedTokenId: "0", displayTokenId: "0" })),
     };
 
     await ensureTreeRootExists({

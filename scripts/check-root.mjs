@@ -28,8 +28,11 @@ async function checkPerson(deepFamily, reader, personData, versionIndex = 1) {
   console.log(`Person exists (total versions: ${existsResult.totalVersions})`);
 
   // Get version details
+  let latestTokenId;
   try {
-    const { version: versionDetails, tokenCount } = await reader.getVersionDetails(personHash, versionIndex);
+    const details = await reader.getVersionDetails(personHash, versionIndex);
+    const { version: versionDetails, tokenCount } = details;
+    latestTokenId = details.latestTokenId;
     console.log(`\nVersion ${versionIndex} details:`);
     console.log(`  Added at: ${new Date(Number(versionDetails.timestamp) * 1000).toISOString()}`);
     console.log(`  Added by: ${versionDetails.addedBy}`);
@@ -71,13 +74,13 @@ async function checkPerson(deepFamily, reader, personData, versionIndex = 1) {
 
   // Check NFT
   try {
-    const nftId = await deepFamily.versionToTokenId(personHash, versionIndex);
+    const nftId = latestTokenId ?? (await deepFamily.versionTokenSummary(personHash, versionIndex)).latestTokenId;
     if (nftId && Number(nftId) !== 0) {
       console.log(`\nLatest NFT submission`);
       console.log(`  TokenID: ${nftId.toString()}`);
       const owner = await deepFamily.ownerOf(nftId);
       console.log(`  Owner: ${owner}`);
-      console.log(`  Cumulative endorsements: ${await deepFamily.tokenCumulativeEndorsementCount(nftId)}`);
+      console.log(`  Cumulative endorsements: ${(await deepFamily.tokenRecord(nftId)).cumulativeEndorsementCount}`);
       try {
         const tokenURI = await deepFamily.tokenURI(nftId);
         console.log(`  TokenURI: ${tokenURI}`);
@@ -219,7 +222,7 @@ async function main() {
     for (const item of summary) {
       if (item.exists) {
         try {
-          const nftId = await deepFamily.versionToTokenId(item.hash, 1);
+          const nftId = (await deepFamily.versionTokenSummary(item.hash, 1)).latestTokenId;
           const isMinted = nftId && Number(nftId) !== 0;
           const mintStatus = isMinted ? `Latest NFT #${nftId}` : "Not minted";
           console.log(`[${item.lang}] ${item.name.padEnd(25)} ${mintStatus}`);

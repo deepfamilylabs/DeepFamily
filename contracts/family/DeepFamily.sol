@@ -15,9 +15,6 @@ import {AdultAgeGate} from "./AdultAgeGate.sol";
 import {ProofConstants} from "../libraries/ProofConstants.sol";
 import {ReentrancyGuardTransient} from "@openzeppelin/contracts/utils/ReentrancyGuardTransient.sol";
 
-/**
- * @dev DeepFamily Token Contract Interface
- */
 interface IDeepFamilyToken {
   function mint(address to) external returns (uint256 reward);
   function recentReward() external view returns (uint256);
@@ -25,14 +22,6 @@ interface IDeepFamilyToken {
   function burnFrom(address account, uint256 amount) external;
 }
 
-/**
- * @title DeepFamily — Zero-Knowledge Decentralized Family Tree Protocol
- * @notice Verifiable global family lineages through ZK proofs, multi-version management, community endorsement, and NFT assets
- * @dev Architecture:
- *      - Privacy Layer: Groth16 proofs + Poseidon/keccak256 dual-hash for private submissions
- *      - Incentive Layer: DEEP token mining for complete families, endorsement fees route to NFT holders/contributors
- *      - Asset Layer: Endorsed versions mint to NFTs with on-chain biography data and append-only public story records
- */
 contract DeepFamily is
   Initializable,
   ERC721EnumerableUpgradeable,
@@ -42,9 +31,6 @@ contract DeepFamily is
 {
   using SafeCast for uint256;
 
-  // ========== Custom Errors (Unified Error Handling) ==========
-
-  // Input validation errors
   error InvalidPersonHash();
   error InvalidFatherVersionIndex();
   error InvalidMotherVersionIndex();
@@ -66,7 +52,6 @@ contract DeepFamily is
   error UnsupportedProofEncoding();
   error MalformedProofData();
 
-  // Business logic errors
   error DuplicateVersion();
   error MustEndorseVersionFirst();
   error BasicInfoMismatch();
@@ -81,29 +66,22 @@ contract DeepFamily is
   error LineageIndexNotSet();
   error InvalidIdentitySuite();
 
-  // Token-related errors
   error TokenContractNotSet();
   error EndorsementFeeTransferFailed();
   error EndorsementFeeChanged(uint256 expectedFee, uint256 currentFee);
   error ProtocolFeeTooHigh();
   error AlreadyEndorsed();
   error NotEndorsed();
+  error EndorsementTargetChanged();
   error InvalidEndorsementToken();
+  error InvalidPinnedToken();
   error InvalidTrustedEndorser();
   error TrustedEndorserAlreadyAdded();
   error TrustedEndorserNotFound();
   error MustBeTrustedEndorserManager();
-
-  // Query-related errors
-  error PageSizeExceedsLimit();
   error DirectNativeCurrencyNotAccepted();
-
   error MustBeNFTHolder();
 
-  /**
-   * @dev Basic identity information structure.
-   * `identityCommitment` stores the bytes32 representation of IdentityCommitment.
-   */
   struct PersonBasicInfo {
     bytes32 identityCommitment;
     bool isBirthBC;
@@ -182,14 +160,10 @@ contract DeepFamily is
     uint256 childVersionIndex;
   }
 
-  // ========== Core Storage Mappings ==========
-
-  mapping(bytes32 => PersonVersion[]) public personVersions;
+  mapping(bytes32 => PersonVersion[]) private personVersions;
   uint256 public totalPersonsCount;
   mapping(bytes32 => mapping(bytes32 => bool)) public versionExists;
   mapping(bytes32 personHash => mapping(address endorser => Endorsement)) private _endorsements;
-
-  // ========== NFT Related ==========
 
   uint256 public tokenCounter;
   mapping(uint256 tokenId => TokenRecord) private _tokens;
@@ -198,16 +172,11 @@ contract DeepFamily is
   mapping(uint256 => string[]) public tokenURIHistory;
   mapping(bytes32 personHash => mapping(uint256 versionIndex => uint256[])) private _versionTokens;
 
-  // ========== Statistics Mappings ==========
-
   uint256 public protocolEndorsementFeeBps;
   mapping(bytes32 => mapping(uint256 => ChildRef[])) public childrenOf;
   mapping(address => bytes32[]) private userEndorsedPersons;
 
-  // ========== System Constants ==========
-
   uint256 public constant MAX_LONG_TEXT_LENGTH = 256;
-  uint256 public constant MAX_QUERY_PAGE_SIZE = 200;
   uint256 public constant PROTOCOL_FEE_BPS_MAX = 2000;
   uint256 public constant FEE_BPS_DENOMINATOR = 10_000;
   uint256 private constant DOMAIN_DISCLOSURE = 1003;
@@ -223,12 +192,11 @@ contract DeepFamily is
   mapping(bytes32 => bool) public rewardClaimedByPerson;
   address public lineageIndex;
 
-  // NOTE: No storage gap. This is the most-derived (leaf) upgradeable contract and every
-  // inherited base uses ERC-7201 namespaced storage, so a new implementation adds state simply
-  // by declaring variables AFTER the ones above (append-only). scripts/check-storage-layout.mjs
-  // enforces that each new layout is an append-only extension of the committed baseline.
+  /// @notice A viewer's display preference for this version. Zero follows the latest mint.
+  mapping(bytes32 personHash => mapping(uint256 versionIndex => mapping(address account => uint256 tokenId)))
+    public pinnedTokenIdOf;
 
-  // ========== Event Definitions ==========
+  // Append new proxy storage here. Existing slots must stay in place.
 
   event PersonVersionAdded(
     bytes32 indexed personHash,
@@ -259,6 +227,13 @@ contract DeepFamily is
     address indexed user,
     uint256 versionIndex,
     uint256 timestamp
+  );
+
+  event PinnedTokenChanged(
+    bytes32 indexed personHash,
+    uint256 indexed versionIndex,
+    address indexed account,
+    uint256 tokenId
   );
 
   event PersonHashZKVerified(bytes32 indexed personHash, address indexed prover);
@@ -308,25 +283,12 @@ contract DeepFamily is
     address indexed account
   );
 
-  // ========== Function Modifiers ==========
-
   modifier validPersonAndVersion(bytes32 personHash, uint256 versionIndex) {
     if (personHash == bytes32(0)) revert InvalidPersonHash();
     if (versionIndex == 0 || versionIndex > personVersions[personHash].length) {
       revert InvalidVersionIndex();
     }
     _;
-  }
-
-  // ========== Internal Functions ==========
-
-  /**
-   * @dev Wrap raw Poseidon digest with keccak256 for domain separation and collision resistance.
-   * Returns zero if input is zero (preserves semantics for non-existent parent hashes).
-   */
-  function _wrapPoseidonHash(bytes32 poseidonDigest) internal pure returns (bytes32) {
-    if (poseidonDigest == bytes32(0)) return bytes32(0);
-    return keccak256(abi.encodePacked(poseidonDigest));
   }
 
   function _getVerifier(uint32 circuitId, ProofPurpose purpose) internal view returns (address) {
@@ -336,10 +298,12 @@ contract DeepFamily is
     return verifier;
   }
 
+  /// @dev Zero denotes an absent parent.
   function _wrapIdentityCommitmentAsPersonHash(
     uint256 identityCommitment
   ) internal pure returns (bytes32) {
-    return _wrapPoseidonHash(bytes32(identityCommitment));
+    if (identityCommitment == 0) return bytes32(0);
+    return keccak256(abi.encodePacked(bytes32(identityCommitment)));
   }
 
   function _packBirthGenderField(
@@ -424,12 +388,7 @@ contract DeepFamily is
     }
   }
 
-  /**
-   * @dev Validate mint proof-to-calldata binding consistency.
-   * @notice String comparison is byte-exact; callers MUST submit the exact
-   * canonicalized `coreInfo.supplementInfo.fullName` that was used to build the proof.
-   * The contract does NOT perform Unicode normalization.
-   */
+  // The full name must match the proof byte for byte. Unicode normalization happens off-chain.
   function _validateMintBindings(
     DisclosureBindingPublicSignals calldata publicSignals,
     PersonCoreInfo calldata coreInfo
@@ -463,7 +422,7 @@ contract DeepFamily is
     _tokens[newTokenId] = TokenRecord(personHash, versionIndex.toUint64(), 0);
     _versionTokens[personHash][versionIndex].push(newTokenId);
     nftCoreInfo[newTokenId] = coreInfo;
-    _setTokenURI(newTokenId, _tokenURI);
+    _tokenURIs[newTokenId] = _tokenURI;
 
     if (archive == address(0)) revert ArchiveNotSet();
     IDeepFamilyArchive(archive).initializeStory(
@@ -475,24 +434,12 @@ contract DeepFamily is
     _safeMint(msg.sender, newTokenId);
   }
 
-  function _setTokenURI(uint256 tokenId, string memory _tokenURI) internal {
-    _tokenURIs[tokenId] = _tokenURI;
-  }
-
-  // ========== Constructor / Initializer ==========
-
   /// @custom:oz-upgrades-unsafe-allow constructor
   constructor() {
     _disableInitializers();
   }
 
-  /**
-   * @dev Initializer (replaces the constructor for the upgradeable proxy pattern).
-   *      Sets up ERC721 metadata, ownership, and the immutable-by-convention wiring
-   *      to the token contract.
-   * @param _deepFamilyTokenContract DeepFamily token contract address
-   * @param initialOwner Initial owner of the proxy, expected to become timelock/multisig governance.
-   */
+  /// @param initialOwner Controls proxy upgrades and protocol configuration.
   function initialize(address _deepFamilyTokenContract, address initialOwner) public initializer {
     if (_deepFamilyTokenContract == address(0) || _deepFamilyTokenContract.code.length == 0)
       revert TokenContractNotSet();
@@ -500,23 +447,15 @@ contract DeepFamily is
     __ERC721_init("DeepFamily", "Family");
     __ERC721Enumerable_init();
     __Ownable_init(initialOwner);
-    // ReentrancyGuardTransient keeps its state in transient storage (EIP-1153), which resets to
-    // the unentered value at the start of every transaction, so it needs no initializer.
 
     DEEP_FAMILY_TOKEN_CONTRACT = _deepFamilyTokenContract;
     protocolEndorsementFeeBps = 500;
   }
 
-  /// @dev UUPS upgrade authorization. Restricted to the owner (intended: timelock + multisig).
   // solhint-disable-next-line no-empty-blocks
   function _authorizeUpgrade(address newImplementation) internal override onlyOwner {}
 
-  // ========== Public Functions ==========
-
-  /**
-   * @notice Permanently register one verifier-adapter route.
-   * @dev Existing routes cannot be replaced or cleared.
-   */
+  /// @notice Verifier routes cannot be replaced or cleared once registered.
   function setCircuitVerifier(
     ProofPurpose purpose,
     uint32 circuitId,
@@ -540,7 +479,7 @@ contract DeepFamily is
     }
   }
 
-  /** @notice Permanently bind the immutable public story archive. */
+  /// @notice The story archive can only be set once.
   function setArchive(address candidate) external onlyProxy onlyOwner {
     if (archive != address(0)) revert ArchiveAlreadySet();
     if (candidate == address(0) || candidate.code.length == 0) revert InvalidArchive();
@@ -562,7 +501,7 @@ contract DeepFamily is
     emit ArchiveSet(candidate);
   }
 
-  /** @notice Permanently bind the immutable lineage index that mirrors legitimacy state. */
+  /// @notice The lineage index can only be set once.
   function setLineageIndex(address candidate) external onlyProxy onlyOwner {
     if (lineageIndex != address(0)) revert LineageIndexAlreadySet();
     if (candidate == address(0) || candidate.code.length == 0) revert InvalidLineageIndex();
@@ -616,32 +555,6 @@ contract DeepFamily is
     emit TrustedEndorserAdded(personHash, versionIndex, account);
   }
 
-  function _removeTrustedEndorserInternal(
-    bytes32 personHash,
-    uint256 versionIndex,
-    address account
-  ) internal {
-    if (account == address(0)) revert InvalidTrustedEndorser();
-    uint256 index = trustedEndorserIndex[personHash][versionIndex][account];
-    if (index == 0) revert TrustedEndorserNotFound();
-
-    uint256 arrayIdx = index - 1;
-    uint256 lastIdx = trustedEndorsers[personHash][versionIndex].length - 1;
-
-    if (arrayIdx != lastIdx) {
-      address lastAccount = trustedEndorsers[personHash][versionIndex][lastIdx];
-      trustedEndorsers[personHash][versionIndex][arrayIdx] = lastAccount;
-      trustedEndorserIndex[personHash][versionIndex][lastAccount] = index;
-    }
-
-    trustedEndorsers[personHash][versionIndex].pop();
-    delete trustedEndorserIndex[personHash][versionIndex][account];
-    delete trustedEndorserOf[personHash][versionIndex][account];
-    _lineage().onTrustedEndorserSet(personHash, versionIndex, account, false);
-
-    emit TrustedEndorserRemoved(personHash, versionIndex, account);
-  }
-
   function _addPersonInternal(
     bytes32 personHash,
     bytes32 fatherHash,
@@ -654,8 +567,6 @@ contract DeepFamily is
     if (personHash == bytes32(0)) revert InvalidPersonHash();
     if (fatherHash == personHash || motherHash == personHash) revert InvalidParentHash();
     if (fatherHash != bytes32(0) && fatherHash == motherHash) revert InvalidParentHash();
-    if (fatherHash == bytes32(0) && fatherVersionIndex != 0) revert InvalidFatherVersionIndex();
-    if (motherHash == bytes32(0) && motherVersionIndex != 0) revert InvalidMotherVersionIndex();
     if (fatherVersionIndex > personVersions[fatherHash].length) revert InvalidFatherVersionIndex();
     if (motherVersionIndex > personVersions[motherHash].length) revert InvalidMotherVersionIndex();
     bytes32 versionHash = keccak256(
@@ -719,8 +630,7 @@ contract DeepFamily is
       motherHash,
       motherVersionIndex
     );
-    // Reward the first complete-parent claim for a person. Parent versions may remain unspecified
-    // (index 0) and the parent records do not need to exist on-chain yet.
+    // Parent hashes qualify even if the parents have no on-chain versions yet.
     if (
       !rewardClaimedByPerson[personHash] && fatherHash != bytes32(0) && motherHash != bytes32(0)
     ) {
@@ -732,11 +642,6 @@ contract DeepFamily is
     }
   }
 
-  /**
-   * @notice Register a distinct person and parent reference tuple via a ZK relation proof.
-   * @dev Public signals order: identityCommitment, fatherIdentityCommitment,
-   *      motherIdentityCommitment, submitterAndSelfSuiteId.
-   */
   function addPersonVersion(
     ProofEnvelope calldata proof,
     PersonProofPublicSignals calldata publicSignals,
@@ -768,20 +673,16 @@ contract DeepFamily is
     }
 
     bytes32 personHash_ = _wrapIdentityCommitmentAsPersonHash(publicSignals.identityCommitment);
-    bytes32 fatherHash_ = publicSignals.fatherIdentityCommitment == 0
-      ? bytes32(0)
-      : _wrapIdentityCommitmentAsPersonHash(publicSignals.fatherIdentityCommitment);
-    bytes32 motherHash_ = publicSignals.motherIdentityCommitment == 0
-      ? bytes32(0)
-      : _wrapIdentityCommitmentAsPersonHash(publicSignals.motherIdentityCommitment);
-
-    if (publicSignals.fatherIdentityCommitment == 0) {
-      if (fatherVersionIndex != 0) revert InvalidParentHash();
-    }
-
-    if (publicSignals.motherIdentityCommitment == 0) {
-      if (motherVersionIndex != 0) revert InvalidParentHash();
-    }
+    bytes32 fatherHash_ = _wrapIdentityCommitmentAsPersonHash(
+      publicSignals.fatherIdentityCommitment
+    );
+    bytes32 motherHash_ = _wrapIdentityCommitmentAsPersonHash(
+      publicSignals.motherIdentityCommitment
+    );
+    if (
+      (fatherHash_ == bytes32(0) && fatherVersionIndex != 0) ||
+      (motherHash_ == bytes32(0) && motherVersionIndex != 0)
+    ) revert InvalidParentHash();
 
     emit PersonHashZKVerified(personHash_, msg.sender);
 
@@ -796,32 +697,14 @@ contract DeepFamily is
     );
   }
 
+  /// @notice The fee must match the signed quote, including zero.
   function endorseVersion(
     bytes32 personHash,
     uint256 versionIndex,
-    uint256 tokenId
-  ) external nonReentrant {
-    _endorseVersion(personHash, versionIndex, tokenId, false, 0);
-  }
-
-  /** @notice Endorse only at the fee accepted by the signer, including a quote of zero. */
-  function endorseVersionAtFee(
-    bytes32 personHash,
-    uint256 versionIndex,
     uint256 tokenId,
     uint256 expectedFee
-  ) external nonReentrant {
-    _endorseVersion(personHash, versionIndex, tokenId, true, expectedFee);
-  }
-
-  function _endorseVersion(
-    bytes32 personHash,
-    uint256 versionIndex,
-    uint256 tokenId,
-    bool checkFee,
-    uint256 expectedFee
-  ) private validPersonAndVersion(personHash, versionIndex) {
-    Endorsement memory previous = _endorsements[personHash][msg.sender];
+  ) external nonReentrant validPersonAndVersion(personHash, versionIndex) {
+    Endorsement storage previous = _endorsements[personHash][msg.sender];
     if (previous.versionIndex == versionIndex) revert AlreadyEndorsed();
     TokenRecord storage selected = _tokens[tokenId];
     if (
@@ -832,7 +715,7 @@ contract DeepFamily is
 
     IDeepFamilyToken tokenContract = IDeepFamilyToken(DEEP_FAMILY_TOKEN_CONTRACT);
     uint256 fee = tokenContract.recentReward();
-    if (checkFee && fee != expectedFee) revert EndorsementFeeChanged(expectedFee, fee);
+    if (fee != expectedFee) revert EndorsementFeeChanged(expectedFee, fee);
 
     PersonVersion[] storage versions = personVersions[personHash];
     PersonVersion storage version = versions[versionIndex - 1];
@@ -897,12 +780,19 @@ contract DeepFamily is
     );
   }
 
-  function cancelEndorsement(bytes32 personHash) external nonReentrant {
+  function cancelEndorsement(
+    bytes32 personHash,
+    uint256 expectedVersionIndex,
+    uint256 expectedTokenId
+  ) external nonReentrant {
     if (personHash == bytes32(0)) revert InvalidPersonHash();
 
-    Endorsement memory endorsement = _endorsements[personHash][msg.sender];
+    Endorsement storage endorsement = _endorsements[personHash][msg.sender];
     uint256 versionIndex = endorsement.versionIndex;
     if (versionIndex == 0) revert NotEndorsed();
+    if (versionIndex != expectedVersionIndex || endorsement.tokenId != expectedTokenId) {
+      revert EndorsementTargetChanged();
+    }
 
     personVersions[personHash][versionIndex - 1].endorsementCount--;
     bytes32[] storage endorsedPersons = userEndorsedPersons[msg.sender];
@@ -920,6 +810,22 @@ contract DeepFamily is
     emit EndorsementCancelled(personHash, msg.sender, versionIndex, block.timestamp);
   }
 
+  /// @notice Pin a version's NFT for your own display, or pass zero to follow new mints.
+  function setPinnedTokenId(
+    bytes32 personHash,
+    uint256 versionIndex,
+    uint256 tokenId
+  ) external validPersonAndVersion(personHash, versionIndex) {
+    if (tokenId != 0) {
+      TokenRecord storage record = _tokens[tokenId];
+      if (record.personHash != personHash || record.versionIndex != versionIndex) {
+        revert InvalidPinnedToken();
+      }
+    }
+    pinnedTokenIdOf[personHash][versionIndex][msg.sender] = tokenId;
+    emit PinnedTokenChanged(personHash, versionIndex, msg.sender, tokenId);
+  }
+
   function addTrustedEndorser(
     bytes32 personHash,
     uint256 versionIndex,
@@ -935,12 +841,27 @@ contract DeepFamily is
     address account
   ) external validPersonAndVersion(personHash, versionIndex) {
     _requireTrustedEndorserManager(personHash, versionIndex);
-    _removeTrustedEndorserInternal(personHash, versionIndex, account);
+    if (account == address(0)) revert InvalidTrustedEndorser();
+    uint256 index = trustedEndorserIndex[personHash][versionIndex][account];
+    if (index == 0) revert TrustedEndorserNotFound();
+
+    uint256 arrayIdx = index - 1;
+    uint256 lastIdx = trustedEndorsers[personHash][versionIndex].length - 1;
+
+    if (arrayIdx != lastIdx) {
+      address lastAccount = trustedEndorsers[personHash][versionIndex][lastIdx];
+      trustedEndorsers[personHash][versionIndex][arrayIdx] = lastAccount;
+      trustedEndorserIndex[personHash][versionIndex][lastAccount] = index;
+    }
+
+    trustedEndorsers[personHash][versionIndex].pop();
+    delete trustedEndorserIndex[personHash][versionIndex][account];
+    delete trustedEndorserOf[personHash][versionIndex][account];
+    _lineage().onTrustedEndorserSet(personHash, versionIndex, account, false);
+
+    emit TrustedEndorserRemoved(personHash, versionIndex, account);
   }
 
-  /**
-   * @notice Mint family tree NFT for a specific person version with a ZK binding proof.
-   */
   function mintPersonVersionNFT(
     ProofEnvelope calldata proof,
     DisclosureBindingPublicSignals calldata publicSignals,
@@ -999,7 +920,7 @@ contract DeepFamily is
     if (bytes(oldURI).length > 0) {
       tokenURIHistory[tokenId].push(oldURI);
     }
-    _setTokenURI(tokenId, newURI);
+    _tokenURIs[tokenId] = newURI;
     emit TokenURIUpdated(tokenId, msg.sender, oldURI, newURI);
   }
 
@@ -1013,17 +934,13 @@ contract DeepFamily is
     emit EndorsementFeeUpdated(previous, newBps);
   }
 
-  // ========== Reader Primitive Getters ==========
-
-  function endorsedVersionIndex(
+  /// @notice Active endorsement target. Version zero means none, token zero selects the contributor.
+  function endorsementOf(
     bytes32 personHash,
     address endorser
-  ) external view returns (uint256) {
-    return _endorsements[personHash][endorser].versionIndex;
-  }
-
-  function endorsedTokenId(bytes32 personHash, address endorser) external view returns (uint256) {
-    return _endorsements[personHash][endorser].tokenId;
+  ) external view returns (uint256 versionIndex, uint256 tokenId) {
+    Endorsement storage endorsement = _endorsements[personHash][endorser];
+    return (endorsement.versionIndex, endorsement.tokenId);
   }
 
   function versionEndorsementCount(
@@ -1034,41 +951,41 @@ contract DeepFamily is
     return arrayIndex < versions.length ? versions[arrayIndex].endorsementCount : 0;
   }
 
-  function tokenIdToPerson(uint256 tokenId) external view returns (bytes32) {
-    return _tokens[tokenId].personHash;
+  /// @notice NFT origin and cumulative endorsements, including reselections.
+  function tokenRecord(
+    uint256 tokenId
+  )
+    external
+    view
+    returns (bytes32 personHash, uint256 versionIndex, uint256 cumulativeEndorsementCount)
+  {
+    TokenRecord storage record = _tokens[tokenId];
+    return (record.personHash, record.versionIndex, record.cumulativeEndorsementCount);
   }
 
-  function tokenIdToVersionIndex(uint256 tokenId) external view returns (uint256) {
-    return _tokens[tokenId].versionIndex;
-  }
-
-  /** @notice Counts successful endorsements that selected this NFT, including reselections. */
-  function tokenCumulativeEndorsementCount(uint256 tokenId) external view returns (uint256) {
-    return _tokens[tokenId].cumulativeEndorsementCount;
-  }
-
-  /** @notice Most recently minted NFT for this version, or zero for an empty version. */
-  function versionToTokenId(
+  /// @notice Latest NFT and total minted for a version. Both are zero for an empty version.
+  function versionTokenSummary(
     bytes32 personHash,
     uint256 versionIndex
-  ) external view returns (uint256) {
+  ) external view returns (uint256 latestTokenId, uint256 tokenCount) {
     uint256[] storage tokenIds = _versionTokens[personHash][versionIndex];
-    return tokenIds.length == 0 ? 0 : tokenIds[tokenIds.length - 1];
+    tokenCount = tokenIds.length;
+    if (tokenCount != 0) latestTokenId = tokenIds[tokenCount - 1];
   }
 
-  function versionTokenCount(
-    bytes32 personHash,
-    uint256 versionIndex
-  ) external view returns (uint256) {
-    return _versionTokens[personHash][versionIndex].length;
-  }
-
+  /// @notice NFT at a zero-based mint index with its current owner and lifetime endorsements.
   function versionTokenAt(
     bytes32 personHash,
     uint256 versionIndex,
     uint256 index
-  ) external view returns (uint256) {
-    return _versionTokens[personHash][versionIndex][index];
+  )
+    external
+    view
+    returns (uint256 tokenId, address tokenOwner, uint256 cumulativeEndorsementCount)
+  {
+    tokenId = _versionTokens[personHash][versionIndex][index];
+    tokenOwner = ownerOf(tokenId);
+    cumulativeEndorsementCount = _tokens[tokenId].cumulativeEndorsementCount;
   }
 
   function personVersionsCount(bytes32 personHash) external view returns (uint256) {
@@ -1117,7 +1034,6 @@ contract DeepFamily is
     return trustedEndorsers[personHash][versionIndex][index];
   }
 
-  // ===== Native Currency Reception Protection: Reject Direct Transfers =====
   receive() external payable {
     revert DirectNativeCurrencyNotAccepted();
   }

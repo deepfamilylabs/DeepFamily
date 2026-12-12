@@ -264,7 +264,7 @@ describe("tree plaintext IndexedDB scope", () => {
       getVersionDetails: vi.fn(async () => ({
         version: { fatherHash: snapshotNode.fatherHash },
         endorsementCount: 2,
-        tokenId: "42",
+        latestTokenId: "42", pinnedTokenId: "0", displayTokenId: "42",
       })),
       getNFTDetails: vi.fn(
         () =>

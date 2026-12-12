@@ -2,6 +2,7 @@ import { QueryCache } from "../cache/QueryCache";
 import { nftKey, storyKey, vdKey } from "../cache/queryKeys";
 import {
   parseVersionDetailsResult,
+  resolveDisplayTokenId,
   parseNftDetailsResult,
   type ParsedVersionDetails,
   type ParsedNftDetails,
@@ -52,7 +53,9 @@ export interface PersonReadGateway {
   ) => Promise<{
     versionIndices: number[];
     endorsementCounts: number[];
-    tokenIds: number[];
+    latestTokenIds: number[];
+    displayTokenIds: number[];
+    tokenCounts: number[];
     totalVersions: number;
     hasMore: boolean;
     nextOffset: number;
@@ -95,7 +98,12 @@ export interface PersonReadGateway {
  * Provides person-scoped readonly operations for version details,
  * NFT details, and story reads behind a domain interface.
  */
-export function createPersonReadGateway(contract: any, queryCache: QueryCache): PersonReadGateway {
+export function createPersonReadGateway(
+  contract: any,
+  queryCache: QueryCache,
+  viewer?: string | null,
+): PersonReadGateway {
+  const overrides = { from: viewer || ethers.ZeroAddress };
   const listVersionTokens = async (
     personHash: string,
     versionIndex: number,
@@ -120,7 +128,7 @@ export function createPersonReadGateway(contract: any, queryCache: QueryCache): 
     versionIndex: number,
     options?: DetailQueryOptions,
   ): Promise<ParsedVersionDetails> => {
-    const key = vdKey(personHash, versionIndex);
+    const key = vdKey(personHash, versionIndex, viewer);
     const ttlMs = options?.ttlMs ?? 0;
     // Fire cache hooks before delegating to fetchQuery
     if (ttlMs > 0) {
@@ -135,7 +143,7 @@ export function createPersonReadGateway(contract: any, queryCache: QueryCache): 
     return queryCache.fetchQuery(
       key,
       async () => {
-        const ret = await contract.getVersionDetails(personHash, Number(versionIndex));
+        const ret = await contract.getVersionDetails(personHash, Number(versionIndex), overrides);
         const parsed = parseVersionDetailsResult(ret);
         options?.onFetched?.();
         return parsed;
@@ -286,11 +294,15 @@ export function createPersonReadGateway(contract: any, queryCache: QueryCache): 
   };
 
   const listVersionEndorsements = async (personHash: string, offset: number, limit: number) => {
-    const out = await contract.listVersionEndorsements(personHash, offset, limit);
+    const out = await contract.listVersionEndorsements(personHash, offset, limit, overrides);
+    const latest = Array.from(out.latestTokenIds ?? out[2], String);
+    const pins = out.pinnedTokenIds ?? out[7];
     return {
       versionIndices: Array.from(out?.[0] || []).map(Number),
       endorsementCounts: Array.from(out?.[1] || []).map(Number),
-      tokenIds: Array.from(out?.[2] || []).map(Number),
+      latestTokenIds: latest.map(Number),
+      displayTokenIds: latest.map((id, i) => Number(resolveDisplayTokenId(id, String(pins?.[i] ?? 0)))),
+      tokenCounts: Array.from(out[6]).map(Number),
       totalVersions: Number(out?.[3] || 0),
       hasMore: Boolean(out?.[4]),
       nextOffset: Number(out?.[5] || 0),

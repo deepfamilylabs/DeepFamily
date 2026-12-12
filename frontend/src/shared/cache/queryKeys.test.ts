@@ -17,6 +17,8 @@ describe("queryKeys", () => {
 
   it("parses vd keys", () => {
     expect(parseVdKey("vd:0xabc:2")).toEqual({ hashLower: "0xabc", versionIndex: 2 });
+    expect(vdKey("0xAbC", 2, "0xDeF")).toBe("vd:0xabc:2:0xdef");
+    expect(parseVdKey("vd:0xabc:2:0xdef")).toEqual({ hashLower: "0xabc", versionIndex: 2 });
     expect(parseVdKey("tv:0xabc")).toBeNull();
     expect(parseVdKey("vd:0xabc:-1")).toBeNull();
   });

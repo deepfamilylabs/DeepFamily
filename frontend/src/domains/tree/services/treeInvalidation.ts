@@ -37,6 +37,7 @@ export interface TreeTxInvalidationInput {
   events?: {
     PersonVersionAdded?: PersonVersionAddedEvent | null;
     PersonVersionEndorsed?: PersonVersionEndorsedEvent | null;
+    EndorsementCancelled?: ParsedTreeTxEvents["EndorsementCancelled"][number] | null;
     PersonNFTMinted?: PersonNFTMintedEvent | null;
   };
   hints?: {
@@ -184,6 +185,9 @@ export function buildTreeTxInvalidation(
   }
   if (input?.events?.PersonVersionEndorsed) {
     parsedEvents.PersonVersionEndorsed.push(input.events.PersonVersionEndorsed);
+  }
+  if (input?.events?.EndorsementCancelled) {
+    parsedEvents.EndorsementCancelled.push(input.events.EndorsementCancelled);
   }
   if (input?.events?.PersonNFTMinted) {
     parsedEvents.PersonNFTMinted.push(input.events.PersonNFTMinted);

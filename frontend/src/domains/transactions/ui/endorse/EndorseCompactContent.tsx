@@ -11,6 +11,7 @@ import { useEndorseTargetStatus } from "./hooks/useEndorseTargetStatus";
 import { EndorseTokenPicker } from "./sections/EndorseTokenPicker";
 import { EndorseFeePanel } from "./sections/EndorseFeePanel";
 import { EndorseSuccessResult } from "./EndorseSuccessResult";
+import { settleEndorsement } from "./model/endorseSettlement";
 import { buildEndorseSuccessResultView } from "./model/endorseResultView";
 import { ModalShell } from "../../../../shared/ui/ModalShell";
 import { OVERLAY_Z_INDEX } from "../../../../shared/ui/overlayLayers";
@@ -76,7 +77,7 @@ export default function EndorseCompactModal({
     status === "approving" ||
     status === "submitting" ||
     status === "confirming";
-  useTransactionCenterEntry({
+  const { captureSettlement } = useTransactionCenterEntry({
     kind: "endorse",
     label: t("endorse.quickTitle", "Endorse Version"),
     phase: resolveTransactionPhase({ successResult: success, errorResult: error, isBusy: busy }),
@@ -99,7 +100,8 @@ export default function EndorseCompactModal({
   const submit = () => {
     if (!address || !target.isTargetValidOnChain || target.hasEndorsed || busy) return;
     runScope.current = scope;
-    void flow.run({
+    const settle = captureSettlement({ newEntry: true });
+    const run = flow.runOrThrow({
       personHash,
       versionIndex,
       tokenId: BigInt(target.selectedToken?.tokenId ?? 0),
@@ -107,6 +109,7 @@ export default function EndorseCompactModal({
       quotedFee: quote.loaded ? quote.deepTokenFeeRaw : undefined,
       onFeeQuoteChange: quote.applyFeeQuote,
     });
+    void settleEndorsement(run, settle, t);
   };
 
   return (

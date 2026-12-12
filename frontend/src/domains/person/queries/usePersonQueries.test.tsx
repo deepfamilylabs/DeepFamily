@@ -92,14 +92,18 @@ describe("person query hooks", () => {
       deferred.resolve({
         version: { fatherHash: "0xfather" },
         endorsementCount: 7,
-        tokenId: "42",
+        latestTokenId: "43",
+        pinnedTokenId: "42",
+        displayTokenId: "42",
       });
     });
 
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.data).toMatchObject({
       endorsementCount: 7,
-      tokenId: "42",
+      latestTokenId: "43",
+      pinnedTokenId: "42",
+      displayTokenId: "42",
       version: { fatherHash: "0xfather" },
     });
     expect(result.current.error).toBeNull();

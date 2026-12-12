@@ -5,11 +5,39 @@ import {
   STORY_ENVELOPE_SCHEMA_ID,
 } from "@deepfamily/protocol-core";
 import { describe, expect, it, vi } from "vitest";
+import DeepFamilyReader from "../../abi/DeepFamilyReader.json";
 import { QueryCache } from "../cache/QueryCache";
 import { vdKey } from "../cache/queryKeys";
 import { createPersonReadGateway } from "./personReadGateway";
 
 describe("personReadGateway", () => {
+  it("decodes both detail queries with the Reader ABI and keeps active and lifetime counts distinct", async () => {
+    const abi = new ethers.Interface(DeepFamilyReader.abi);
+    const decode = (name: string, fields: unknown[]) =>
+      abi.decodeFunctionResult(name, abi.encodeFunctionResult(name, fields));
+    const hash = ethers.id("person");
+    const version = [
+      hash, ethers.ZeroHash, ethers.ZeroHash, 2n, 0n, 0n, 7n, ethers.ZeroAddress, 123n,
+    ];
+    const core = [
+      [ethers.id("identity"), false, 1980, 1, 2, 0],
+      ["Alice", "HK", false, 0, 0, 0, ""],
+    ];
+    const gateway = createPersonReadGateway({
+      getVersionDetails: async () => decode("getVersionDetails", [version, 42n, 3n, 41n]),
+      getNFTDetails: async () => decode("getNFTDetails", [version, core, "ipfs://earlier", 19n]),
+      listStoryRecords: async () => ({ records: [] }),
+    }, new QueryCache());
+
+    await expect(gateway.getVersionDetails(hash, 2)).resolves.toMatchObject({
+      endorsementCount: 7, latestTokenId: "42", pinnedTokenId: "41", displayTokenId: "41", tokenCount: 3,
+    });
+    await expect(gateway.getNFTDetails("41")).resolves.toMatchObject({
+      personHash: hash, versionIndex: 2, endorsementCount: 7, cumulativeEndorsementCount: 19n,
+      core: { fullName: "Alice" }, nftTokenURI: "ipfs://earlier",
+    });
+  });
+
   it("caches version details and triggers cache hooks", async () => {
     const contract = {
       getVersionDetails: vi.fn(async () => [
@@ -22,8 +50,8 @@ describe("personReadGateway", () => {
           motherVersionIndex: 2,
           addedBy: "0xadder",
           timestamp: 123,
+          endorsementCount: 7n,
         },
-        7,
         42n,
         2n,
       ]),
@@ -60,7 +88,9 @@ describe("personReadGateway", () => {
         timestamp: 123,
       },
       endorsementCount: 7,
-      tokenId: "42",
+      latestTokenId: "42",
+      pinnedTokenId: "0",
+      displayTokenId: "42",
       tokenCount: 2,
     });
     expect(second).toEqual(first);
@@ -71,9 +101,9 @@ describe("personReadGateway", () => {
   });
 
   it("keeps the refreshed representative when a request from before mint resolves later", async () => {
-    const version = { personHash: "0xabc", versionIndex: 2n };
-    const olderResult = [version, 7n, 41n, 1n] as const;
-    const freshResult = [version, 7n, 42n, 2n] as const;
+    const version = { personHash: "0xabc", versionIndex: 2n, endorsementCount: 7n };
+    const olderResult = [version, 41n, 1n] as const;
+    const freshResult = [version, 42n, 2n] as const;
     let resolveOlder!: (value: typeof olderResult) => void;
     const beforeMint = new Promise<typeof olderResult>((resolve) => {
       resolveOlder = resolve;
@@ -88,13 +118,17 @@ describe("personReadGateway", () => {
     const olderRequest = gateway.getVersionDetails("0xabc", 2, options);
     cache.clear(vdKey("0xabc", 2));
     await expect(gateway.getVersionDetails("0xabc", 2, options)).resolves.toMatchObject({
-      tokenId: "42",
+      latestTokenId: "42",
+      pinnedTokenId: "0",
+      displayTokenId: "42",
       tokenCount: 2,
     });
     resolveOlder(olderResult);
-    await expect(olderRequest).resolves.toMatchObject({ tokenId: "41" });
+    await expect(olderRequest).resolves.toMatchObject({ displayTokenId: "41" });
     await expect(gateway.getVersionDetails("0xabc", 2, options)).resolves.toMatchObject({
-      tokenId: "42",
+      latestTokenId: "42",
+      pinnedTokenId: "0",
+      displayTokenId: "42",
       tokenCount: 2,
     });
     expect(contract.getVersionDetails).toHaveBeenCalledTimes(2);
@@ -119,16 +153,16 @@ describe("personReadGateway", () => {
     expect(contract.getNFTDetails).toHaveBeenCalledTimes(1);
 
     resolveRequest?.([
-      "0xabc",
-      2,
       {
+        personHash: "0xabc",
+        versionIndex: 2n,
         fatherHash: "0xfather",
+        endorsementCount: 9n,
       },
       {
         basicInfo: { gender: 2, birthYear: 1990, birthMonth: 5, birthDay: 10, isBirthBC: false },
         supplementInfo: { fullName: "Alice", birthPlace: "HK", story: "hello" },
       },
-      9,
       "ipfs://token",
       14n,
     ]);
@@ -268,7 +302,7 @@ describe("personReadGateway", () => {
     const contract = {
       runner: { getNetwork: async () => ({ chainId: 31337n }), getCode: async () => "0x001234" },
       ARCHIVE: async () => "0x0000000000000000000000000000000000000022",
-      listVersionEndorsements: vi.fn(async () => [[1n, 2n], [3n, 5n], [10n, 11n], 7n, true, 2n]),
+      listVersionEndorsements: vi.fn(async () => [[1n, 2n], [3n, 5n], [10n, 11n], 7n, true, 2n, [2n, 1n], [9n, 0n]]),
       listTokenURIHistory: vi.fn(async () => [["ipfs://a", "ipfs://b"], 4n, true, 2n]),
       listStoryRecords: vi.fn(async () => ({
         records: [ref],
@@ -281,7 +315,9 @@ describe("personReadGateway", () => {
     await expect(gateway.listVersionEndorsements("0xabc", 0, 2)).resolves.toEqual({
       versionIndices: [1, 2],
       endorsementCounts: [3, 5],
-      tokenIds: [10, 11],
+      latestTokenIds: [10, 11],
+      displayTokenIds: [9, 11],
+      tokenCounts: [2, 1],
       totalVersions: 7,
       hasMore: true,
       nextOffset: 2,

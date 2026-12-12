@@ -1,3 +1,4 @@
+import { parseVdKey } from "../../../shared/cache/queryKeys";
 import { makeNodeId, parseNodeId, type NodeData, type NodeId } from "../../../shared/model";
 import type { EdgeStoreStrict, EdgeStoreUnion } from "../model/treeStore";
 
@@ -98,12 +99,8 @@ export function zeroVersionDetailFetchTimes(
   if (versionDetailKeys.length === 0) return nodesData;
   const staleIds = versionDetailKeys
     .map((key) => {
-      const parts = String(key || "").split(":");
-      if (parts.length !== 3 || parts[0] !== "vd") return null;
-      const hashLower = String(parts[1] || "").toLowerCase();
-      const versionIndex = Number(parts[2]);
-      if (!hashLower || !Number.isFinite(versionIndex) || versionIndex <= 0) return null;
-      return makeNodeId(hashLower, versionIndex);
+      const version = parseVdKey(key);
+      return version ? makeNodeId(version.hashLower, version.versionIndex) : null;
     })
     .filter(Boolean) as string[];
 
@@ -112,7 +109,7 @@ export function zeroVersionDetailFetchTimes(
   let changed = false;
   for (const id of staleIds) {
     const current = next[id];
-    if (!current?.versionDetailsFetchedAt) continue;
+    if (!current || current.versionDetailsFetchedAt === 0) continue;
     next[id] = { ...current, versionDetailsFetchedAt: 0 };
     changed = true;
   }

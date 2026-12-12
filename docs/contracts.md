@@ -161,23 +161,24 @@ keccak256(abi.encode(VERSION_HASH_DOMAIN, personHash, fatherHash, fatherVersionI
 function endorseVersion(
     bytes32 personHash,
     uint256 versionIndex,
-    uint256 tokenId
-) external
-
-function endorseVersionAtFee(
-    bytes32 personHash,
-    uint256 versionIndex,
     uint256 tokenId,
     uint256 expectedFee
+) external
+
+function cancelEndorsement(
+    bytes32 personHash,
+    uint256 expectedVersionIndex,
+    uint256 expectedTokenId
 ) external
 ```
 
 **Endorsement Mechanics**:
 
-- The wallet submits `endorseVersionAtFee`. The contract compares `expectedFee` with `recentReward` before changing state or collecting DEEP. The receipt event supplies the selected token and actual settlement.
+- Every call to `endorseVersion` must include the fee the signer accepted, including zero. If `recentReward` differs from `expectedFee` at execution, the call reverts with `EndorsementFeeChanged` before changing state or collecting DEEP. The receipt event supplies the selected token and actual settlement.
 - `recentReward` starts at `0` and tracks the latest reward returned by `mint`, including zero-reward calls.
 - `tokenId = 0` directs the recipient share to the version's `addedBy`. A nonzero `tokenId` must belong to the target version and directs that share to its owner at execution. The default protocol share is 5%, capped at 20%. It goes to the contract owner, or is burned after ownership is renounced.
 - Each account endorses one version per person. Switching updates both versions' active counts and the account's selected NFT. Changing the choice on the same version requires cancelling and endorsing again at the current fee.
+- Cancellation checks the signed version and token ID at execution. A stale request reverts with `EndorsementTargetChanged` if the account now endorses another target. The contributor choice uses token ID zero.
 - Each successful endorsement that selects an NFT increments its cumulative endorsement count. The total includes zero-fee endorsements, repeat endorsements and endorsements from the NFT holder. Cancelling clears the active choice and retains the cumulative total.
 - Every endorsement, switch, and cancellation, and every trusted-endorser (recommended source)
   addition or removal, is mirrored into `DeepFamilyLineageIndex` in the same transaction. Each such
@@ -223,6 +224,32 @@ An eligible account can mint repeatedly for a version. Every successful mint get
 ID, core info, URI history and Story. Version queries use the most recent mint as the default
 display, and the mint receipt identifies the NFT created by that particular transaction.
 
+#### Personal display preferences
+
+`setPinnedTokenId(personHash, versionIndex, tokenId)` records a public preference for
+`msg.sender`. A nonzero token must have been minted for that exact person and version.
+Anyone can pin it, including a viewer who has never endorsed the version. A pin survives
+later mints, transfers, and changes to endorsements. Pass zero to follow the latest mint again.
+Each successful write emits `PinnedTokenChanged(personHash, versionIndex, account, tokenId)`.
+The first three event fields are indexed.
+
+Upgrade the DeepFamily proxy implementation before deploying the matching Reader and updating
+client addresses and ABIs. Existing accounts start with zero pins. No initializer is required.
+
+#### Version, endorsement and NFT queries
+
+| DeepFamily call | Result |
+| --- | --- |
+| `personVersionAt(personHash, arrayIndex)` | The full `PersonVersion` at a zero-based array index. Its `versionIndex` is one-based. |
+| `endorsementOf(personHash, endorser)` | The active `(versionIndex, tokenId)`. A zero version means no endorsement. A nonzero version with token ID zero selects the contributor. |
+| `tokenRecord(tokenId)` | The NFT's `(personHash, versionIndex, cumulativeEndorsementCount)`. An unknown ID returns zero for all three fields. |
+| `versionTokenSummary(personHash, versionIndex)` | The latest minted NFT and the number of NFTs as `(latestTokenId, tokenCount)`. Both are zero before the first mint. |
+| `pinnedTokenIdOf(personHash, versionIndex, account)` | The wallet’s pinned NFT, or zero to follow the latest mint. |
+| `versionTokenAt(personHash, versionIndex, index)` | The NFT at a zero-based mint index. The result now includes `(tokenId, tokenOwner, cumulativeEndorsementCount)`, with the current owner after any transfers. |
+
+Use the active target from `endorsementOf` when cancelling. Minting a newer NFT leaves an existing
+endorsement's selected token unchanged.
+
 #### Atomic Story Archive
 
 NFT owners append or seal records using the expected index or count and head. The Archive splits
@@ -260,8 +287,10 @@ checks titles alongside content, classification and attachment.
 `dev:seed` and `seed:net` require `PRIVATE_KEY` and sign all person creation, endorsement, NFT
 minting and story append transactions with that wallet, including on localhost. A missing or
 invalid key, or a wallet with no native balance, stops the script before seeding. Run `dev:fund`
-first on localhost (already included in `dev:all`). Resuming a seed preserves existing NFT
-ownership; changing `PRIVATE_KEY` does not transfer previously minted NFTs or change their creator.
+first on localhost (already included in `dev:all`). On resume, the script searches version 1
+from newest to oldest for an NFT that the signer owns. A failed progress read or incomplete
+page stops the affected file and causes a nonzero exit after the file summary. Retry the import
+once the reads succeed. Changing `PRIVATE_KEY` leaves existing NFT ownership and creators intact.
 
 ## DeepFamilyReader.sol - Aggregated Read Contract
 
@@ -270,9 +299,16 @@ Phase 3 moves expensive detail and paginated read aggregation out of `DeepFamily
 validates the proxy's configured Archive and the Archive's reverse `DEEP_FAMILY` binding, then
 stores both as immutables. Write calls continue to target `DeepFamily`.
 
-Version details return the relationship, endorsement count, latest token ID and total NFT count.
-`listUserEndorsements` returns parallel `tokenIds` and `selectedTokenIds` arrays for the latest
-submission and the user's current choice. A selected ID of zero denotes the version contributor.
+Both detail queries return the relationship in `version`. Read `version.personHash`,
+`version.versionIndex` and `version.endorsementCount` from that struct. Deploy a Reader that
+matches the proxy implementation and update both client ABIs together. The detail queries keep
+their input signatures but the return tuple positions have changed.
+Both `getVersionDetails` and `listVersionEndorsements` read the pin for the caller.
+For a wallet-specific view, set `from` to that wallet in `eth_call`. A zero sender returns zero
+pins. The display ID is the pinned ID when nonzero and the latest ID otherwise. Clients can
+sum `tokenCounts` and fetch the relevant slices with `listVersionTokens`.
+`listUserEndorsements` returns parallel `latestTokenIds` and `endorsedTokenIds` arrays for the
+latest submission and the user's active endorsement. A zero endorsed ID selects the contributor.
 Story queries return
 hash-bound BlobRef and StoryRecordRef tuples. The shared archive reader fetches and verifies
 those payloads through `eth_getCode`.
@@ -283,8 +319,10 @@ those payloads through `eth_getCode`.
 
 ```solidity
 function getVersionDetails(bytes32 personHash, uint256 versionIndex)
-  external view returns (PersonVersion memory version, uint256 endorsementCount, uint256 tokenId, uint256 tokenCount)
+  external view returns (PersonVersion memory version, uint256 latestTokenId, uint256 tokenCount, uint256 pinnedTokenId)
 function listPersonVersions(bytes32 personHash, uint256 offset, uint256 limit) external view returns (PersonVersion[] memory, uint256, bool, uint256)
+function listVersionEndorsements(bytes32 personHash, uint256 offset, uint256 limit)
+  external view returns (uint256[] memory versionIndices, uint256[] memory endorsementCounts, uint256[] memory latestTokenIds, uint256 totalVersions, bool hasMore, uint256 nextOffset, uint256[] memory tokenCounts, uint256[] memory pinnedTokenIds)
 ```
 
 #### Family Tree Queries
@@ -297,14 +335,13 @@ function listChildren(bytes32 parentHash, uint256 parentVersionIndex, uint256 of
 
 ```solidity
 function getNFTDetails(uint256 tokenId)
-  external view returns (bytes32, uint256, PersonVersion memory, PersonCoreInfo memory, uint256, string memory, uint256 cumulativeEndorsementCount)
+  external view returns (PersonVersion memory version, PersonCoreInfo memory coreInfo, string memory nftTokenURI, uint256 cumulativeEndorsementCount)
 function listVersionTokens(bytes32 personHash, uint256 versionIndex, uint256 offset, uint256 limit)
   external view returns (uint256[] memory tokenIds, address[] memory owners, uint256[] memory cumulativeEndorsementCounts, uint256 totalCount, bool hasMore, uint256 nextOffset)
 ```
 
-`getNFTDetails` returns the version's active `endorsementCount` and the NFT's
-`cumulativeEndorsementCount`. `DeepFamily.tokenCumulativeEndorsementCount(tokenId)` returns the
-per-NFT total directly.
+The version's active count can decrease on cancellation. The NFT's `cumulativeEndorsementCount`
+keeps all successful selections of that NFT and is also available through `DeepFamily.tokenRecord`.
 
 #### Story Queries
 
@@ -383,7 +420,7 @@ event LineageIndexSet(address indexed lineageIndex);
 ### Key Storage Mappings
 
 ```solidity
-mapping(bytes32 => PersonVersion[]) public personVersions;                    // Person hash => versions array
+mapping(bytes32 => PersonVersion[]) private personVersions;                   // Person hash => versions array
 mapping(bytes32 => mapping(bytes32 => bool)) public versionExists;            // Duplicate prevention
 mapping(bytes32 => mapping(address => Endorsement)) private _endorsements;     // Active version, chosen NFT and list position
 mapping(bytes32 => mapping(uint256 => ChildRef[])) public childrenOf;         // Parent-child relationships

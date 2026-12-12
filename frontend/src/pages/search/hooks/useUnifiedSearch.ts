@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useAccountGateway, usePersonGateway } from "../../../domains/person";
 import { identityKey, type MintedIdentity } from "../../../shared/clients/accountReadGateway";
 import type { ParsedNftDetails } from "../../../shared/clients/personReadGateway";
@@ -43,7 +43,8 @@ export function useUnifiedSearch() {
   const [submitted, setSubmitted] = useState<ResolvedSearchSubject | null>(null);
   const [activeFacet, setActiveFacet] = useState<SearchFacetKey>("versions");
   const [versionIndex, setVersionIndexState] = useState<number | undefined>(undefined);
-  const [tokenId, setTokenIdState] = useState<number | undefined>(undefined);
+  const [tokenChoice, setTokenChoice] = useState<{ id?: number; fromVersion?: boolean }>({});
+  const tokenId = tokenChoice.id;
   const [pageSize, setPageSize] = useState<number>(MAX_SEARCH_PAGE_SIZE);
   const [recent, setRecent] = useState<string[]>([]);
   const [calculatorOpen, setCalculatorOpen] = useState(false);
@@ -76,7 +77,7 @@ export function useUnifiedSearch() {
 
     const stats = search.endorsement.state.data;
     const pairs: { versionIndex: number; tokenId: number }[] = [];
-    (stats.tokenIds ?? []).forEach((raw, index) => {
+    (stats.displayTokenIds ?? []).forEach((raw, index) => {
       const id = Number(raw);
       if (Number.isFinite(id) && id > 0) {
         pairs.push({ versionIndex: Number(stats.versionIndices?.[index] ?? 0), tokenId: id });
@@ -85,7 +86,7 @@ export function useUnifiedSearch() {
     return pairs;
   }, [search.endorsement.state.data, versionStats]);
 
-  /** An NFT is minted from a version, so the version IS the token selector. */
+  /** Use the viewer's display choice only when no explicit token was selected. */
   const tokenForVersion = useCallback(
     (index: number | undefined) =>
       index === undefined
@@ -176,6 +177,28 @@ export function useUnifiedSearch() {
     [accountFacets, personNfts, search],
   );
 
+  const viewer = useRef(personGateway);
+  useLayoutEffect(() => {
+    if (viewer.current !== personGateway) {
+      viewer.current = personGateway;
+      setVersionStats({});
+      setRowIdentities({});
+      // A manual choice or a direct token query stays on that exact NFT.
+      if (tokenChoice.fromVersion) {
+        setTokenChoice({ fromVersion: true });
+        search.storyRecords.actions.reset();
+        search.uri.actions.reset();
+      }
+      return;
+    }
+    if (!tokenChoice.fromVersion || tokenId !== undefined || submitted?.kind !== "personHash") return;
+    if (activeFacet !== "storyRecords" && activeFacet !== "uri") return;
+    const id = tokenForVersion(versionIndex);
+    if (id === undefined) return;
+    setTokenChoice({ id, fromVersion: true });
+    void runFacet(activeFacet, { subject: submitted, versionIndex, tokenId: id, pageSize });
+  }, [personGateway, tokenChoice, tokenId, submitted, activeFacet, versionIndex, tokenForVersion, pageSize, runFacet, search]);
+
   const resetFacets = useCallback(() => {
     search.versions.actions.reset();
     search.endorsement.actions.reset();
@@ -200,7 +223,7 @@ export function useUnifiedSearch() {
     const nextVersion = undefined;
     const nextToken = resolved.kind === "tokenId" ? resolved.tokenId : undefined;
     setVersionIndexState(nextVersion);
-    setTokenIdState(nextToken);
+    setTokenChoice({ id: nextToken });
 
     const facet = getDefaultFacet(resolved);
     setActiveFacet(facet);
@@ -221,16 +244,15 @@ export function useUnifiedSearch() {
       let effectiveVersion = versionIndex;
       let effectiveToken = tokenId;
 
-      // Token facets inherit the version scope: show the NFT minted from the
-      // version already selected, falling back to the first minted version.
-      if (descriptor.scope === "token" && submitted.kind === "personHash") {
+      // Keep an explicitly chosen older NFT when switching between its story and URI.
+      if (descriptor.scope === "token" && submitted.kind === "personHash" && effectiveToken === undefined) {
         effectiveToken = tokenForVersion(effectiveVersion);
         if (effectiveToken === undefined && tokenOptions.length > 0) {
           effectiveVersion = tokenOptions[0].versionIndex;
           effectiveToken = tokenOptions[0].tokenId;
           setVersionIndexState(effectiveVersion);
         }
-        setTokenIdState(effectiveToken);
+        setTokenChoice({ id: effectiveToken, fromVersion: true });
       }
 
       if (!isFacetRunnable(descriptor, submitted, effectiveVersion, effectiveToken)) return;
@@ -250,10 +272,10 @@ export function useUnifiedSearch() {
       if (!submitted) return;
       const descriptor = getFacetDescriptor(activeFacet);
 
-      // One control drives both scopes: picking a version also picks its NFT.
+      // Changing the version resets an explicit NFT choice.
       if (descriptor.scope === "token") {
         const nextToken = tokenForVersion(next);
-        setTokenIdState(nextToken);
+        setTokenChoice({ id: nextToken, fromVersion: true });
         if (!isFacetRunnable(descriptor, submitted, next, nextToken)) return;
         await runFacet(activeFacet, {
           subject: submitted,
@@ -264,6 +286,7 @@ export function useUnifiedSearch() {
         return;
       }
 
+      if (submitted.kind === "personHash") setTokenChoice({});
       if (descriptor.scope !== "personVersion") return;
       if (!isFacetRunnable(descriptor, submitted, next, tokenId)) return;
       await runFacet(activeFacet, { subject: submitted, versionIndex: next, tokenId, pageSize });
@@ -273,7 +296,7 @@ export function useUnifiedSearch() {
 
   const setTokenId = useCallback(
     async (next: number | undefined) => {
-      setTokenIdState(next);
+      setTokenChoice({ id: next });
       if (!submitted) return;
       const descriptor = getFacetDescriptor(activeFacet);
       if (descriptor.scope !== "token") return;
@@ -288,6 +311,7 @@ export function useUnifiedSearch() {
     async (nextVersionIndex: number, key: SearchFacetKey) => {
       if (!submitted) return;
       setVersionIndexState(nextVersionIndex);
+      setTokenChoice({});
       setActiveFacet(key);
       const descriptor = getFacetDescriptor(key);
       if (!isFacetRunnable(descriptor, submitted, nextVersionIndex, tokenId)) return;
@@ -303,18 +327,19 @@ export function useUnifiedSearch() {
 
   /** Jump from a minted version into a token-scoped facet. */
   const focusToken = useCallback(
-    async (nextTokenId: number, key: SearchFacetKey) => {
+    async (nextTokenId: number, key: SearchFacetKey, nextVersionIndex: number) => {
       if (!submitted) return;
-      setTokenIdState(nextTokenId);
+      setVersionIndexState(nextVersionIndex);
+      setTokenChoice({ id: nextTokenId });
       setActiveFacet(key);
       await runFacet(key, {
         subject: submitted,
-        versionIndex,
+        versionIndex: nextVersionIndex,
         tokenId: nextTokenId,
         pageSize,
       });
     },
-    [pageSize, runFacet, submitted, versionIndex],
+    [pageSize, runFacet, submitted],
   );
 
   /** Continue searching from a result row (a child hash, a parent hash, ...). */
@@ -329,7 +354,7 @@ export function useUnifiedSearch() {
       setRecent((entries) => pushRecentQuery(entries, raw.trim()));
       const nextToken = resolved.kind === "tokenId" ? resolved.tokenId : undefined;
       setVersionIndexState(undefined);
-      setTokenIdState(nextToken);
+      setTokenChoice({ id: nextToken });
       const facet = getDefaultFacet(resolved);
       setActiveFacet(facet);
       await runFacet(facet, {
@@ -346,7 +371,7 @@ export function useUnifiedSearch() {
     setQueryInput("");
     setSubmitted(null);
     setVersionIndexState(undefined);
-    setTokenIdState(undefined);
+    setTokenChoice({});
     setActiveFacet("versions");
     resetFacets();
   }, [resetFacets]);
@@ -370,10 +395,13 @@ export function useUnifiedSearch() {
   /** Version indices discovered by the versions facet, for the scope selector. */
   const versionOptions = useMemo(() => {
     const rows = search.versions.state.data ?? [];
-    return rows
+    const options = rows
       .map((row: any) => Number(row?.versionIndex))
       .filter((value: number) => Number.isFinite(value));
-  }, [search.versions.state.data]);
+    // The NFT page can include versions outside the current versions page.
+    if (versionIndex !== undefined && !options.includes(versionIndex)) options.push(versionIndex);
+    return options;
+  }, [search.versions.state.data, versionIndex]);
 
   // Default the version scope to the first version the page has actually seen,
   // so version-scoped facets are one click away instead of one form fill away.
@@ -390,7 +418,7 @@ export function useUnifiedSearch() {
   }, [submitted]);
 
   // `listPersonVersions` carries no mint state, so a version row cannot tell you
-  // whether it became an NFT. `listVersionEndorsements` returns tokenIds and
+  // whether it became an NFT. `listVersionEndorsements` returns displayTokenIds and
   // endorsement counts for the same index window in a single call, so pull it
   // alongside every versions page rather than waiting for the stats tab.
   const versionsData = search.versions.state.data;
@@ -419,7 +447,7 @@ export function useUnifiedSearch() {
         const next: Record<number, { tokenId: number; endorsementCount: number }> = {};
         (out.versionIndices ?? []).forEach((versionIndex, index) => {
           next[Number(versionIndex)] = {
-            tokenId: Number(out.tokenIds?.[index] ?? 0),
+            tokenId: Number(out.displayTokenIds?.[index] ?? 0),
             endorsementCount: Number(out.endorsementCounts?.[index] ?? 0),
           };
         });

@@ -2,8 +2,11 @@
 import { act, renderHook } from "@testing-library/react";
 import type React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createDeepFamilyInterface } from "../../../shared/clients/contractFactory";
 import { QueryCache } from "../../../shared/cache/QueryCache";
 import {
+  nftKey,
+  vdKey,
   trustedEndorsementVisibilityKey,
   trustedEndorsersKey,
 } from "../../../shared/cache/queryKeys";
@@ -56,13 +59,13 @@ function createTreeCacheActionsHarness(
     reachableNodeIds = typeof updater === "function" ? updater(reachableNodeIds) : updater;
   });
 
-  const hook = renderHook(() =>
+  const family = createDeepFamilyInterface();
+  const hook = renderHook(({ cache, storageNS }) =>
     useTreeCacheActions({
       api: options.api ?? null,
-      contract: null,
       contractAddress: null,
-      eventInterfaceRef: { current: null },
-      queryCacheRef: { current: queryCache },
+      eventInterfaceRef: { current: family },
+      queryCacheRef: { current: cache },
       nodesDataRef,
       edgesStrictRef: { current: edgesStrict },
       reachableNodeIdsRef: { current: reachableNodeIds },
@@ -72,16 +75,18 @@ function createTreeCacheActionsHarness(
       setReachableNodeIds,
       setProgress: vi.fn(),
       refresh,
-      storageNS: options.storageNS ?? "test-tree",
+      storageNS,
       edgesUnionKey: "test-tree::edges.union.v1",
       edgesStrictKey: "test-tree::edges.strict.v1",
       useIndexedDbCache: options.useIndexedDbCache ?? false,
       childrenPageLimit: 200,
       totalVersionsTtlMs: 60_000,
     }),
+    { initialProps: { cache: queryCache, storageNS: options.storageNS ?? "test-tree" } },
   );
 
   return {
+    family,
     hook,
     queryCache,
     refresh,
@@ -115,13 +120,13 @@ describe("useTreeCacheActions", () => {
       id, personHash, versionIndex: 2, tokenId: "76", owner: "0xold", fullName: "Existing",
       nftPublicStory: "Old biography",
     } }, { api: {
-      getVersionDetails: vi.fn(async () => ({ version: {}, tokenId: "78", endorsementCount: 2 })),
+      getVersionDetails: vi.fn(async () => ({ version: {}, latestTokenId: "78", pinnedTokenId: "0", displayTokenId: "78", endorsementCount: 2 })),
       getNFTDetails: vi.fn(async () => ({ core: { fullName: "New" }, version: {}, nftTokenURI: "ipfs://latest" })),
       getStoryMetadata: vi.fn(async () => ({ totalRecords: 0 })),
     } });
 
     await act(async () => {
-      harness.hook.result.current.markVersionMinted({
+      await harness.hook.result.current.refreshVersionTokens({
         personHash,
         versionIndex: 2,
         tokenId: "77",
@@ -139,6 +144,95 @@ describe("useTreeCacheActions", () => {
     });
     expect(harness.nodesData[id]?.owner).toBeUndefined();
     expect(harness.nodesData[id]?.nftPublicStory).toBeUndefined();
+  });
+
+  it("switches biographies on pin and clear and keeps a pin when a newer mint arrives", async () => {
+    const personHash = `0x${"ab".repeat(32)}`;
+    const id = makeNodeId(personHash, 2);
+    const getVersionDetails = vi.fn()
+      .mockResolvedValueOnce({ version: {}, latestTokenId: "78", pinnedTokenId: "72", displayTokenId: "72" })
+      .mockResolvedValueOnce({ version: {}, latestTokenId: "79", pinnedTokenId: "72", displayTokenId: "72" })
+      .mockResolvedValueOnce({ version: {}, latestTokenId: "79", pinnedTokenId: "0", displayTokenId: "79" });
+    const getNFTDetails = vi.fn(async (tokenId) => ({ core: { fullName: "NFT " + tokenId }, version: {} }));
+    const harness = createTreeCacheActionsHarness({
+      [id]: { id, personHash, versionIndex: 2, tokenId: "78", owner: "0xold", fullName: "Existing" },
+    }, { api: { getVersionDetails, getNFTDetails, getStoryMetadata: async () => ({ totalRecords: 0 }) } });
+    const target = { personHash, versionIndex: 2 };
+    const account = "0xviewer";
+    await act(() => harness.hook.result.current.refreshVersionTokens({ ...target, account, pinnedTokenId: "72" }));
+    expect(harness.nodesData[id]).toMatchObject({ fullName: "NFT 72", tokenId: "72", latestTokenId: "78" });
+    expect(harness.nodesData[id].owner).toBeUndefined();
+    await act(() => harness.hook.result.current.refreshVersionTokens({ ...target, tokenId: "79" }));
+    expect(harness.nodesData[id]).toMatchObject({ tokenId: "72", pinnedTokenId: "72", latestTokenId: "79" });
+    expect(harness.refresh).not.toHaveBeenCalled();
+    await act(() => harness.hook.result.current.refreshVersionTokens({ ...target, account, pinnedTokenId: "0" }));
+    expect(harness.nodesData[id]).toMatchObject({ fullName: "NFT 79", tokenId: "79", pinnedTokenId: "0" });
+    expect(getNFTDetails.mock.calls.map(([id]) => id)).toEqual(["72", "79"]);
+  });
+
+  it.each(["0", "77"])("ignores delayed mint reads of token %s after a network round trip", async (tokenId) => {
+    const personHash = `0x${"ab".repeat(32)}`;
+    let resolve!: (value: unknown) => void;
+    const api = {
+      getVersionDetails: vi.fn(() => new Promise((done) => { resolve = done; })),
+      getNFTDetails: vi.fn(async () => ({ core: { fullName: "Old network" }, version: {} })),
+      getStoryMetadata: vi.fn(async () => ({ totalRecords: 0 })),
+    };
+    const harness = createTreeCacheActionsHarness({}, { api });
+    const { hook, queryCache, refresh } = harness;
+    const staleMint = hook.result.current.refreshVersionTokens;
+    const args = { personHash, versionIndex: 2, tokenId: "77" };
+    act(() => { void staleMint(args); });
+    hook.rerender({ cache: new QueryCache(), storageNS: "other-tree" });
+    hook.rerender({ cache: queryCache, storageNS: "test-tree" });
+    await act(async () => {
+      resolve({ version: {}, latestTokenId: tokenId, pinnedTokenId: "0", displayTokenId: tokenId, endorsementCount: 2 });
+    });
+    act(() => { void staleMint(args); });
+    expect(api.getVersionDetails).toHaveBeenCalledTimes(1);
+    expect(refresh).not.toHaveBeenCalled();
+    expect(harness.nodesData).toEqual({});
+  });
+
+  it("decodes a family endorsement receipt, drops both versions and rechecks visibility", () => {
+    const personHash = `0x${"ab".repeat(32)}`;
+    const user = `0x${"11".repeat(20)}`;
+    const id = makeNodeId(personHash, 1);
+    const harness = createTreeCacheActionsHarness({
+      [id]: { id, personHash, versionIndex: 1, versionDetailsFetchedAt: Date.now() },
+    });
+    const { queryCache, family, hook } = harness;
+    const keys = [
+      vdKey(personHash, 1), vdKey(personHash, 2), nftKey("77"),
+      trustedEndorsementVisibilityKey(personHash, 1, [user]),
+      trustedEndorsementVisibilityKey(personHash, 2, [user]),
+    ];
+    for (const key of keys) queryCache.set(key, true);
+    queryCache.set(nftKey("78"), true);
+    const log = family.encodeEventLog(family.getEvent("PersonVersionEndorsed")!, [
+      personHash, user, 2, 77, user, 0, user, 0, 0, 1,
+    ]);
+    act(() => hook.result.current.invalidateByTx({ receipt: { logs: [log] } }));
+    for (const key of keys) expect(queryCache.getEntry(key)).toBeUndefined();
+    expect(queryCache.get(nftKey("78"), 0)).toBe(true);
+    expect(harness.nodesData[id].versionDetailsFetchedAt).toBe(0);
+    expect(harness.refresh).toHaveBeenCalledOnce();
+  });
+
+  it("rechecks the visible tree after a cancellation and preserves other versions", () => {
+    const personHash = `0x${"ab".repeat(32)}`;
+    const user = `0x${"11".repeat(20)}`;
+    const { family, hook, queryCache, refresh } = createTreeCacheActionsHarness();
+    const key = trustedEndorsementVisibilityKey(personHash, 2, [user]);
+    queryCache.set(key, true);
+    queryCache.set(vdKey(personHash, 1), true);
+    const log = family.encodeEventLog(family.getEvent("EndorsementCancelled")!, [
+      personHash, user, 2, 1,
+    ]);
+    act(() => hook.result.current.invalidateByTx({ receipt: { logs: [log] } }));
+    expect(queryCache.getEntry(key)).toBeUndefined();
+    expect(queryCache.get(vdKey(personHash, 1), 0)).toBe(true);
+    expect(refresh).toHaveBeenCalledOnce();
   });
 
   it("clearAllCaches drops trusted-source list and visibility caches", () => {

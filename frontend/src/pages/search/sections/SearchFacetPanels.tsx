@@ -297,7 +297,7 @@ function EndorsementPanel({ unified }: { unified: UnifiedSearch }) {
   return (
     <div className="divide-y divide-hairline">
       {rows.map((versionIndex, index) => {
-        const tokenId = Number(stats.tokenIds?.[index] ?? 0);
+        const tokenId = Number(stats.displayTokenIds?.[index] ?? 0);
         return (
           <div key={index} className={`${ROW} flex flex-wrap items-center gap-x-8 gap-y-2 text-sm`}>
             <div className="flex items-center gap-2">
@@ -324,19 +324,19 @@ function EndorsementPanel({ unified }: { unified: UnifiedSearch }) {
                   #{tokenId}
                 </button>
               ) : (
-                <span className="font-mono text-ink-subtle">#{stats.tokenIds?.[index]}</span>
+                <span className="font-mono text-ink-subtle">#{stats.displayTokenIds?.[index]}</span>
               )}
             </div>
             {tokenId > 0 ? (
               <div className="flex flex-wrap items-center gap-1.5">
                 <RowAction
-                  onClick={() => unified.focusToken(tokenId, "storyRecords")}
+                  onClick={() => unified.focusToken(tokenId, "storyRecords", Number(versionIndex))}
                   icon={<FileText size={12} aria-hidden="true" />}
                 >
                   {t(FACET_LABELS.storyRecords.key, FACET_LABELS.storyRecords.fallback)}
                 </RowAction>
                 <RowAction
-                  onClick={() => unified.focusToken(tokenId, "uri")}
+                  onClick={() => unified.focusToken(tokenId, "uri", Number(versionIndex))}
                   icon={<Link2 size={12} aria-hidden="true" />}
                 >
                   {t(FACET_LABELS.uri.key, FACET_LABELS.uri.fallback)}
@@ -634,21 +634,24 @@ function PersonNftsPanel({ unified }: { unified: UnifiedSearch }) {
                 )}
               </span>
               <div className="flex-1" />
-              {row.endorsementCount > 0 ? (
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/15 px-2.5 py-1 text-xs font-semibold text-primary">
+              {row.cumulativeEndorsementCount > 0n ? (
+                <span
+                  title={t("familyTree.nodeDetail.cumulativeEndorsements", "Cumulative endorsements")}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-primary/15 px-2.5 py-1 text-xs font-semibold text-primary"
+                >
                   <Star size={12} aria-hidden="true" />
-                  {row.endorsementCount}
+                  {row.cumulativeEndorsementCount.toString()}
                 </span>
               ) : null}
               <div className="flex flex-wrap items-center gap-1.5">
                 <RowAction
-                  onClick={() => unified.focusToken(row.tokenId, "storyRecords")}
+                  onClick={() => unified.focusToken(row.tokenId, "storyRecords", row.versionIndex)}
                   icon={<FileText size={12} aria-hidden="true" />}
                 >
                   {t(FACET_LABELS.storyRecords.key, FACET_LABELS.storyRecords.fallback)}
                 </RowAction>
                 <RowAction
-                  onClick={() => unified.focusToken(row.tokenId, "uri")}
+                  onClick={() => unified.focusToken(row.tokenId, "uri", row.versionIndex)}
                   icon={<Link2 size={12} aria-hidden="true" />}
                 >
                   {t(FACET_LABELS.uri.key, FACET_LABELS.uri.fallback)}
@@ -806,21 +809,21 @@ function AccountEndorsementsPanel({ unified }: { unified: UnifiedSearch }) {
               {row.endorsementCount}
             </span>
           ) : null}
-          {row.tokenId ? (
+          {row.latestTokenId ? (
             <>
               <RowAction
                 tone="info"
-                onClick={() => unified.searchFor(String(row.tokenId))}
+                onClick={() => unified.searchFor(String(row.latestTokenId))}
                 icon={<ImageIcon size={12} aria-hidden="true" />}
               >
-                {t("familyTree.nodeDetail.latestSubmission", "Latest submission")} #{row.tokenId}
+                {t("familyTree.nodeDetail.latestSubmission", "Latest submission")} #{row.latestTokenId}
               </RowAction>
-              <EncyclopediaLink unified={unified} tokenId={row.tokenId} />
+              <EncyclopediaLink unified={unified} tokenId={row.latestTokenId} />
             </>
           ) : null}
-          {row.selectedTokenId && row.selectedTokenId !== "0" ? (
-            <a className="text-sm text-primary underline" href={`/person/${row.selectedTokenId}`} target="_blank" rel="noopener noreferrer">
-              {t("endorse.currentChoice", "Current NFT choice")} #{row.selectedTokenId}
+          {row.endorsedTokenId && row.endorsedTokenId !== "0" ? (
+            <a className="text-sm text-primary underline" href={`/person/${row.endorsedTokenId}`} target="_blank" rel="noopener noreferrer">
+              {t("endorse.currentChoice", "Current NFT choice")} #{row.endorsedTokenId}
             </a>
           ) : (
             <span className="text-xs text-ink-muted">{t("endorse.payContributor", "Version contributor")}</span>

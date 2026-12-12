@@ -128,7 +128,7 @@ export async function executeMintFlow({
         );
   const payloadHash = keccak256(payload);
   const frozenCoreInfo = structuredClone(coreInfo);
-  const endorsedIdx = await endorsementReader.endorsedVersionIndex(personHash, address);
+  const { versionIndex: endorsedIdx } = await endorsementReader.endorsementOf(personHash, address);
   if (Number(endorsedIdx) !== Number(versionIndex)) {
     return { requiresEndorsement: true };
   }

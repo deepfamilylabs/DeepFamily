@@ -2421,7 +2421,7 @@ export const main = async (chainProfile) => {
     const treasuryBefore = await token.balanceOf(timelockAddress);
     await recordTx(
       "endorse-person-version",
-      () => deepFamily.connect(runDeployer).endorseVersion(personHash, 1, 0),
+      () => deepFamily.connect(runDeployer).endorseVersion(personHash, 1, 0, reward),
     );
     const protocolShare = (reward * activeProtocolFee) / 10_000n;
     const treasuryAfter = await token.balanceOf(timelockAddress);
@@ -2492,7 +2492,7 @@ export const main = async (chainProfile) => {
     const versionTokens = await deepFamilyReader.listVersionTokens(personHash, 1, 0, 2);
     assertCondition(
       latestTokenId > tokenId &&
-        (await deepFamily.versionToTokenId(personHash, 1)) === latestTokenId &&
+        (await deepFamily.versionTokenSummary(personHash, 1)).latestTokenId === latestTokenId &&
         versionTokens.totalCount === 2n &&
         versionTokens.tokenIds[0] === tokenId && versionTokens.tokenIds[1] === latestTokenId &&
         (await archive.storyState(latestTokenId)).totalRecords === 0n,
@@ -2618,10 +2618,10 @@ export const main = async (chainProfile) => {
 
     await recordTx(
       "cancel-endorsement",
-      () => deepFamily.connect(runDeployer).cancelEndorsement(personHash),
+      () => deepFamily.connect(runDeployer).cancelEndorsement(personHash, 1, 0),
     );
     assertCondition(
-      (await deepFamily.endorsedVersionIndex(personHash, runDeployer.address)) === 0n,
+      (await deepFamily.endorsementOf(personHash, runDeployer.address)).versionIndex === 0n,
       "Endorsement cancellation did not clear the index",
     );
     report.business = {
@@ -2784,11 +2784,12 @@ export const main = async (chainProfile) => {
         (await deepFamilyV2.owner()) === timelockAddress,
         "Upgrade changed DeepFamily owner",
       );
+      const upgradedTokens = await deepFamilyV2.versionTokenSummary(personHash, 1);
       assertCondition(
         (await deepFamilyV2.personVersionsCount(personHash)) === 1n &&
-          (await deepFamilyV2.versionToTokenId(personHash, 1)) === latestTokenId &&
-          (await deepFamilyV2.versionTokenAt(personHash, 1, 0)) === tokenId &&
-          (await deepFamilyV2.versionTokenCount(personHash, 1)) === 2n,
+          upgradedTokens.latestTokenId === latestTokenId &&
+          (await deepFamilyV2.versionTokenAt(personHash, 1, 0)).tokenId === tokenId &&
+          upgradedTokens.tokenCount === 2n,
         "Upgrade did not preserve person/NFT state",
       );
       assertCondition(
@@ -2817,7 +2818,7 @@ export const main = async (chainProfile) => {
         "Upgrade changed the governed endorsement fee",
       );
       assertCondition(
-        (await deepFamilyV2.endorsedVersionIndex(personHash, runDeployer.address)) === 0n,
+        (await deepFamilyV2.endorsementOf(personHash, runDeployer.address)).versionIndex === 0n,
         "Upgrade changed the cancelled endorsement state",
       );
       const storyStateAfterUpgrade = await deepFamilyReader.getStoryState(tokenId);
@@ -3246,7 +3247,7 @@ export const main = async (chainProfile) => {
       );
       await recordTx(
         "migration-window-endorsement",
-        () => deepFamilyV2.connect(runDeployer).endorseVersion(personHash, 1, 0),
+        () => deepFamilyV2.connect(runDeployer).endorseVersion(personHash, 1, 0, reward),
       );
       const oldTreasuryBeforeOwnerMigration = await token.balanceOf(timelockAddress);
       assertCondition(
@@ -3255,7 +3256,7 @@ export const main = async (chainProfile) => {
       );
       await recordTx(
         "migration-window-cancel-endorsement",
-        () => deepFamilyV2.connect(runDeployer).cancelEndorsement(personHash),
+        () => deepFamilyV2.connect(runDeployer).cancelEndorsement(personHash, 1, 0),
       );
 
       await Promise.all([

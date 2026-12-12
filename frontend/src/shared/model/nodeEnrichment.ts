@@ -101,23 +101,23 @@ export async function fetchNodeEnrichmentBatch(options: {
       }),
     });
 
-    if (parsed.tokenId === "0") continue;
-    if (current?.tokenId === parsed.tokenId && current.fullName !== undefined) continue;
+    if (parsed.displayTokenId === "0") continue;
+    if (current?.tokenId === parsed.displayTokenId && current.fullName !== undefined) continue;
 
     try {
-      const nftRet = await options.api.getNFTDetails(parsed.tokenId, {
+      const nftRet = await options.api.getNFTDetails(parsed.displayTokenId, {
         ttlMs: options.nftDetailsTtlMs,
       });
       const storyMetadata = await readStoryMetadataOrDefault(
         options.readStoryMetadata,
-        parsed.tokenId,
+        parsed.displayTokenId,
       );
       patches.push({
         id,
-        forTokenId: parsed.tokenId,
+        forTokenId: parsed.displayTokenId,
         patch: buildNftDetailsPatch({
           current: options.getCurrentNode(id) ?? current,
-          tokenId: parsed.tokenId,
+          tokenId: parsed.displayTokenId,
           nftRet,
           storyMetadata,
         }),
@@ -136,7 +136,7 @@ export function hasVersionDetailFields(node?: NodeData): boolean {
 
 export function isVersionDetailsFresh(node: NodeData | undefined, ttlMs: number): boolean {
   if (!hasVersionDetailFields(node)) return false;
-  if (!Number.isFinite(node?.versionDetailsFetchedAt)) return false;
+  if (!node?.versionDetailsFetchedAt || !Number.isFinite(node.versionDetailsFetchedAt)) return false;
   if (ttlMs <= 0) return true;
   return Date.now() - Number(node?.versionDetailsFetchedAt) <= ttlMs;
 }
@@ -151,6 +151,8 @@ export function planNodeEnrichmentSlice(options: {
   const targets = options.slice.filter((pair) => {
     const id = makeNodeId(pair.h, pair.v);
     const fromMem = options.currentNodes[id];
+    // A receipt explicitly invalidated this version after the persisted snapshot was taken.
+    if (fromMem?.versionDetailsFetchedAt === 0) return true;
     const fromSnap = options.snapshot ? options.snapshot[id] : undefined;
     if (hasVersionDetailFields(fromMem) || hasVersionDetailFields(fromSnap)) {
       if (!hasVersionDetailFields(fromMem) && fromSnap) {
@@ -215,7 +217,9 @@ export function buildVersionDetailsPatch(options: {
     versionIndex: options.current?.versionIndex ?? options.original.v,
     id: options.id,
     endorsementCount: options.parsed.endorsementCount,
-    tokenId: options.parsed.tokenId,
+    tokenId: options.parsed.displayTokenId,
+    latestTokenId: options.parsed.latestTokenId,
+    pinnedTokenId: options.parsed.pinnedTokenId,
     fatherHash: versionFields.fatherHash,
     motherHash: versionFields.motherHash,
     fatherVersionIndex: versionFields.fatherVersionIndex,

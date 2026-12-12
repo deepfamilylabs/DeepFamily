@@ -1,4 +1,5 @@
-import { useCallback } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
+import type { Interface } from "ethers";
 import type React from "react";
 import { deleteBlob, isIndexedDBSupported } from "../../../shared/cache/persistence";
 import type { QueryCache } from "../../../shared/cache/QueryCache";
@@ -22,6 +23,7 @@ import {
   type NodeData,
   type NodeId,
   type NodeKeyMinimal,
+  type VersionTokenChange,
   type ParsedNftDetails,
   type ParsedVersionDetails,
   type StoryDataResult,
@@ -49,9 +51,8 @@ import type { TreeProgress } from "./types";
 
 interface UseTreeCacheActionsOptions {
   api: any;
-  contract: any;
   contractAddress?: string | null;
-  eventInterfaceRef: React.MutableRefObject<any>;
+  eventInterfaceRef: React.MutableRefObject<Interface>;
   queryCacheRef: { current: QueryCache };
   nodesDataRef: React.MutableRefObject<Record<string, NodeData>>;
   edgesStrictRef: React.MutableRefObject<EdgeStoreStrict>;
@@ -73,6 +74,20 @@ interface UseTreeCacheActionsOptions {
 export function useTreeCacheActions(options: UseTreeCacheActionsOptions) {
   const { setNodesData, setEdgesUnion, setEdgesStrict, setReachableNodeIds, setProgress, refresh } = options;
   const nodesStorageKey = `${options.storageNS}::nodesData`;
+  // Each visit gets a distinct identity, including a switch back to a previous network.
+  const queryCache = options.queryCacheRef.current;
+  const scope = useMemo(
+    () => ({ api: options.api, storageNS: options.storageNS, queryCache }),
+    [options.api, options.storageNS, queryCache],
+  );
+  const activeScope = useRef<typeof scope | null>(scope);
+  useLayoutEffect(() => {
+    activeScope.current = scope;
+    return () => {
+      activeScope.current = null;
+    };
+  }, [scope]);
+
   const clearTreeQueryCaches = useCallback(
     (includeNodeDetailKeys: boolean) => {
       options.queryCacheRef.current.clear("tv:");
@@ -226,7 +241,7 @@ export function useTreeCacheActions(options: UseTreeCacheActionsOptions) {
       if (!input) return;
 
       const invalidation = buildTreeTxInvalidation(input, {
-        eventInterface: options.contract?.interface || options.eventInterfaceRef.current,
+        eventInterface: options.eventInterfaceRef.current,
         contractAddress: options.contractAddress,
       });
       const versionDetailKeys = new Set(invalidation.versionDetailKeys);
@@ -271,6 +286,11 @@ export function useTreeCacheActions(options: UseTreeCacheActionsOptions) {
         );
       }
 
+      if (endorsedPeople.size || invalidation.parsedEvents.EndorsementCancelled.length) {
+        // Recompute reachability when a trusted source adds, moves or withdraws its vote.
+        refresh();
+      }
+
       if (invalidation.unionKeys.length > 0) {
         setEdgesUnion((prev) => removeUnionEdges(prev, invalidation.unionKeys));
       }
@@ -299,7 +319,6 @@ export function useTreeCacheActions(options: UseTreeCacheActionsOptions) {
       }
     },
     [
-      options.contract,
       options.contractAddress,
       options.eventInterfaceRef,
       options.nodesDataRef,
@@ -322,40 +341,46 @@ export function useTreeCacheActions(options: UseTreeCacheActionsOptions) {
     [setNodesData],
   );
 
-  const markVersionMinted = useCallback(
-    (params: {
-      personHash: string;
-      versionIndex: number;
-      tokenId: string;
-      receipt?: unknown;
-    }) => {
-      const { personHash, versionIndex, tokenId, receipt } = params;
-      if (!personHash || !Number.isFinite(Number(versionIndex)) || !tokenId) return;
-      invalidateByTx({
-        receipt,
-        hints: { personHash, versionIndex, tokenId },
-      } as TreeTxInvalidationInput);
-      if (!options.api) return;
-      const cache = options.queryCacheRef.current;
-      void fetchNodeEnrichmentBatch({
+  const refreshVersionTokens = useCallback(
+    async (change: VersionTokenChange) => {
+      const isCurrent = () => activeScope.current === scope;
+      const { personHash, versionIndex } = change;
+      const pin = "pinnedTokenId" in change;
+      const key = vdKey(personHash, versionIndex, pin ? change.account : null);
+      // A pending transaction can finish after the viewer or page has changed.
+      if (pin) scope.queryCache.clear(key);
+      if (!isCurrent()) return;
+      if (!pin) {
+        invalidateByTx({
+          receipt: change.receipt,
+          hints: { personHash, versionIndex, tokenId: change.tokenId },
+        } as TreeTxInvalidationInput);
+      }
+      if (!scope.api) return;
+      const { patches } = await fetchNodeEnrichmentBatch({
         targets: [{ h: personHash, v: versionIndex }],
-        api: options.api,
+        api: scope.api,
         versionDetailsTtlMs: 0,
         nftDetailsTtlMs: 0,
         getVersionDetailsFetchedAt: () => Date.now(),
-        getCurrentNode: (id) => options.nodesDataRef.current[id],
-        readStoryMetadata: (id) => options.api.getStoryMetadata(id),
-      }).then(({ patches }) => {
-        if (cache !== options.queryCacheRef.current) return;
-        const representative = patches.find((patch) => patch.forTokenId === undefined)?.patch.tokenId;
-        if (BigInt(representative ?? 0) < BigInt(tokenId)) {
-          refresh();
-          return;
-        }
-        setNodesData((prev) => applyNodeEnrichmentPatches(prev, patches));
+        getCurrentNode: (id) => (isCurrent() ? options.nodesDataRef.current[id] : undefined),
+        readStoryMetadata: (id) => scope.api.getStoryMetadata(id),
       });
+      if (!isCurrent()) return;
+      const version = patches.find((patch) => patch.forTokenId === undefined)?.patch;
+      // Only the latest mint is monotonic. A viewer may deliberately choose an older NFT.
+      const stale = pin
+        ? version?.pinnedTokenId !== change.pinnedTokenId
+        : BigInt(version?.latestTokenId ?? 0) < BigInt(change.tokenId);
+      if (stale) {
+        scope.queryCache.clear(key);
+        setNodesData((prev) => zeroVersionDetailFetchTimes(prev, [key]));
+        refresh();
+        return;
+      }
+      setNodesData((prev) => (isCurrent() ? applyNodeEnrichmentPatches(prev, patches) : prev));
     },
-    [setNodesData, invalidateByTx, options.api, options.nodesDataRef, options.queryCacheRef, refresh],
+    [setNodesData, invalidateByTx, scope, options.nodesDataRef, refresh],
   );
 
   const mergeNodeDetail = useCallback(
@@ -399,7 +424,7 @@ export function useTreeCacheActions(options: UseTreeCacheActionsOptions) {
     invalidateTreeRootCache,
     invalidateByTx,
     bumpEndorsementCount,
-    markVersionMinted,
+    refreshVersionTokens,
     mergeNodeDetail,
   };
 }

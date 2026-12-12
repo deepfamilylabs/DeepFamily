@@ -8,7 +8,7 @@
  * - Total versions: `tv:${hashLower}`
  * - Children strict: `cs:${hashLower}:${parentVersionIndex}`
  * - Children union: `cu:${hashLower}`
- * - Version details: `vd:${hashLower}:${versionIndex}`
+ * - Version details: `vd:${hashLower}:${versionIndex}[:viewer]`
  * - NFT details: `nft:${tokenId}`
  * - Story data: `story:${tokenId}`
  * - NFT owner: `owner:${tokenId}`
@@ -35,9 +35,10 @@ export function cuKey(parentHash: string): string {
   return `cu:${normalizeHashKey(parentHash)}`;
 }
 
-/** Version details cache key (per person hash + version index). */
-export function vdKey(personHash: string, versionIndex: number): string {
-  return `vd:${normalizeHashKey(personHash)}:${Number(versionIndex)}`;
+/** The base key is also the invalidation prefix for all viewers of this version. */
+export function vdKey(personHash: string, versionIndex: number, viewer?: string | null): string {
+  const key = `vd:${normalizeHashKey(personHash)}:${Number(versionIndex)}`;
+  return viewer ? `${key}:${viewer.toLowerCase()}` : key;
 }
 
 /** NFT details cache key (per tokenId). */
@@ -94,7 +95,7 @@ export function endorseFeeKey(): string {
  */
 export function parseVdKey(key: string): { hashLower: string; versionIndex: number } | null {
   const parts = String(key || "").split(":");
-  if (parts.length !== 3) return null;
+  if (parts.length !== 3 && parts.length !== 4) return null;
   if (parts[0] !== "vd") return null;
   const hashLower = String(parts[1] || "").toLowerCase();
   const versionIndex = Number(parts[2]);

@@ -60,8 +60,8 @@ export function useEndorseFlow() {
           assertActive,
           beforeSend: assertWalletScope,
           send: () => overrides && Object.keys(overrides).length > 0
-            ? contract.endorseVersionAtFee(personHash, versionIndex, tokenId, expectedFee, overrides)
-            : contract.endorseVersionAtFee(personHash, versionIndex, tokenId, expectedFee),
+            ? contract.endorseVersion(personHash, versionIndex, tokenId, expectedFee, overrides)
+            : contract.endorseVersion(personHash, versionIndex, tokenId, expectedFee),
           onSubmitted: (hash) => {
             update.submitted(hash);
             if (update.isCurrent()) update("confirming", t("transaction.submitted", "Transaction submitted..."));
@@ -71,7 +71,7 @@ export function useEndorseFlow() {
             chainId,
             from: address,
             to: contractAddress,
-            data: contract.interface?.encodeFunctionData("endorseVersionAtFee", [
+            data: contract.interface?.encodeFunctionData("endorseVersion", [
               personHash,
               versionIndex,
               tokenId,

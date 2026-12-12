@@ -39,7 +39,7 @@ export type ChildrenForm = {
 export type EndorsementStatsData = {
   versionIndices: number[];
   endorsementCounts: number[];
-  tokenIds: number[];
+  displayTokenIds: number[];
 };
 
 export type ChildrenPageData = {
@@ -54,7 +54,7 @@ export type TrustedEndorsersPageData = {
 export const emptyEndorsementStatsData: EndorsementStatsData = {
   versionIndices: [],
   endorsementCounts: [],
-  tokenIds: [],
+  displayTokenIds: [],
 };
 
 export const emptyChildrenPageData: ChildrenPageData = {

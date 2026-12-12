@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { TransactionCenterProvider, useTransactionCenter } from "../../context/TransactionCenterContext";
 import EndorseCompactModal from "./EndorseCompactContent";
 import { OVERLAY_Z_INDEX } from "../../../../shared/ui";
 
@@ -9,7 +10,6 @@ const personHash = `0x${"ab".repeat(32)}`;
 const mocks = vi.hoisted(() => ({
   address: null as string | null,
   getVersionDetails: vi.fn(),
-  transactionCenterEntry: vi.fn(),
   resetEndorseFlow: vi.fn(),
   runEndorseFlow: vi.fn(),
 }));
@@ -48,13 +48,19 @@ vi.mock("./hooks/useEndorseFlow", () => ({
     stepMessage: null,
     tracking: { state: "none" },
     reset: mocks.resetEndorseFlow,
-    run: mocks.runEndorseFlow,
+    runOrThrow: mocks.runEndorseFlow,
   }),
 }));
 
-vi.mock("../shared/useTransactionCenterEntry", () => ({
-  useTransactionCenterEntry: (entry: any) => mocks.transactionCenterEntry(entry),
-}));
+function TransactionStatus() {
+  const center = useTransactionCenter()!;
+  const [record] = center.records;
+  return (
+    <output data-testid="transaction">
+      {[center.pendingCount, center.records.length, record?.phase, record?.transactionHash].join("/")}
+    </output>
+  );
+}
 
 function zValue(className: string) {
   // Accept both the v3 arbitrary form (z-[10040]) and the v4 bare value (z-10040).
@@ -66,7 +72,7 @@ describe("EndorseCompactModal", () => {
     mocks.address = null;
     mocks.getVersionDetails.mockReset();
     mocks.resetEndorseFlow.mockReset();
-    mocks.runEndorseFlow.mockReset();
+    mocks.runEndorseFlow.mockReset().mockResolvedValue({ alreadyEndorsed: true });
     mocks.getVersionDetails.mockResolvedValue(null);
     vi.spyOn(window, "requestAnimationFrame").mockImplementation(
       (callback: FrameRequestCallback) => {
@@ -98,9 +104,42 @@ describe("EndorseCompactModal", () => {
     expect(zValue(OVERLAY_Z_INDEX.nestedModal)).toBeGreaterThan(zValue(OVERLAY_Z_INDEX.appModal));
   });
 
+  it.each(["done", "failed"])("settles the original entry as %s after closing", async (phase) => {
+    mocks.address = "0x0000000000000000000000000000000000000001";
+    mocks.getVersionDetails.mockResolvedValue({ version: { endorsementCount: 1 } });
+    let complete!: () => void;
+    const transactionHash = `0x${"11".repeat(32)}`;
+    mocks.runEndorseFlow.mockReturnValue(new Promise((resolve, reject) => {
+      complete = () => phase === "done"
+        ? resolve({ alreadyEndorsed: false, transactionHash })
+        : reject(new Error("Confirmation failed"));
+    }));
+    const onSuccess = vi.fn();
+    const app = (open: boolean) => (
+      <TransactionCenterProvider>
+        <TransactionStatus />
+        {open && (
+          <EndorseCompactModal
+            isOpen onClose={vi.fn()} onSuccess={onSuccess} personHash={personHash} versionIndex={1}
+          />
+        )}
+      </TransactionCenterProvider>
+    );
+    const { rerender } = render(app(true));
+    await screen.findByRole("combobox", { name: "Endorsement fee recipient" });
+    fireEvent.click(screen.getByRole("button", { name: /^Endorse$/ }));
+    rerender(app(false));
+    expect(screen.getByTestId("transaction").textContent).toBe("1/1/busy/");
+    await act(async () => complete());
+    expect(screen.getByTestId("transaction").textContent).toBe(
+      `0/1/${phase}/${phase === "done" ? transactionHash : ""}`,
+    );
+    expect(onSuccess).not.toHaveBeenCalled();
+  });
+
   it("waits for the user to choose and submit a quick endorsement", async () => {
     mocks.address = "0x0000000000000000000000000000000000000001";
-    mocks.getVersionDetails.mockResolvedValue({ version: { addedBy: "0xcontributor" }, endorsementCount: 7 });
+    mocks.getVersionDetails.mockResolvedValue({ version: { addedBy: "0xcontributor", endorsementCount: 7 } });
     render(<EndorseCompactModal isOpen onClose={vi.fn()} personHash={personHash} versionIndex={1} />);
 
     const picker = await screen.findByRole("combobox", { name: "Endorsement fee recipient" });

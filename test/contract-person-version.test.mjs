@@ -423,22 +423,15 @@ describe("Person Version (add-person) Tests", function () {
   });
 
   it("addPersonVersion rejects non-zero parent ref when corresponding commitment is zero", async () => {
-    const { deepFamily, reader, signer } = await baseSetup();
-    const commitment = 123456790n;
-    const signerAddr = await signer.getAddress();
-
-    const proof = makeStubProof();
-    const publicSignals = makeAddPersonPublicSignals(commitment, signerAddr);
-    await expect(
-      deepFamily
-        .connect(signer)
-        .addPersonVersion(
-          proof,
-          publicSignals,
-          1,
-          0,
+    const { deepFamily, signer } = await baseSetup();
+    const publicSignals = makeAddPersonPublicSignals(123456790n, await signer.getAddress());
+    for (const [fatherVersion, motherVersion] of [[1, 0], [0, 1]]) {
+      await expect(
+        deepFamily.connect(signer).addPersonVersion(
+          makeStubProof(), publicSignals, fatherVersion, motherVersion,
         ),
-    ).to.be.revertedWithCustomError(deepFamily, "InvalidParentHash");
+      ).to.be.revertedWithCustomError(deepFamily, "InvalidParentHash");
+    }
   });
 
   it("rejects father and mother version indices beyond their corresponding histories", async () => {

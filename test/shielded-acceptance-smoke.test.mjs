@@ -67,7 +67,7 @@ describe("integrated shielded acceptance smoke", function () {
     });
     const reward = await deployed.token.recentReward();
     await (await deployed.token.approve(await deployed.deepFamily.getAddress(), reward)).wait();
-    await (await deployed.deepFamily.endorseVersion(personResult.personHash, 1, 0)).wait();
+    await (await deployed.deepFamily.endorseVersion(personResult.personHash, 1, 0, reward)).wait();
 
     const result = await runShieldedAcceptanceSmoke({
       connection,

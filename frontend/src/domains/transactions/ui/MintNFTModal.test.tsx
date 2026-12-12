@@ -34,14 +34,14 @@ const mocks = vi.hoisted(() => ({
   address: "0x00000000000000000000000000000000000000aa",
   getVersionDetails: vi.fn(),
   getVersionIdentitySuite: vi.fn(),
-  endorsedVersionIndex: vi.fn(),
+  endorsementOf: vi.fn(),
   contract: {} as any,
   readDeepFamilyContract: null as any,
   personGateway: {
     listVersionEndorsements: vi.fn(async () => ({
       versionIndices: [] as number[],
       endorsementCounts: [] as number[],
-      tokenIds: [] as number[],
+      latestTokenIds: [] as number[],
       totalVersions: 0,
       hasMore: false,
       nextOffset: 0,
@@ -98,7 +98,7 @@ vi.mock("../hooks/useContractClient", () => ({
 
 vi.mock("../../tree", () => ({
   useTreeMutations: () => ({
-    markVersionMinted: mocks.markVersionMinted,
+    refreshVersionTokens: mocks.markVersionMinted,
   }),
   useTreeGraphData: () => ({ nodesData: mocks.nodesData }),
 }));
@@ -269,15 +269,15 @@ describe("MintNFTModal", () => {
     mocks.address = ownerAddress;
     mocks.getVersionDetails.mockReset();
     mocks.getVersionIdentitySuite.mockReset();
-    mocks.endorsedVersionIndex.mockReset();
+    mocks.endorsementOf.mockReset();
     mocks.personGateway.listVersionEndorsements.mockReset().mockResolvedValue({
-      versionIndices: [], endorsementCounts: [], tokenIds: [], totalVersions: 0, hasMore: false, nextOffset: 0,
+      versionIndices: [], endorsementCounts: [], latestTokenIds: [], totalVersions: 0, hasMore: false, nextOffset: 0,
     });
     mocks.personGateway.listPersonVersionsPage.mockReset().mockResolvedValue({
       versions: [], totalVersions: 0, hasMore: false, nextOffset: 0,
     });
     mocks.contract = {
-      endorsedVersionIndex: mocks.endorsedVersionIndex,
+      endorsementOf: mocks.endorsementOf,
     };
     mocks.readDeepFamilyContract = null;
     mocks.mintRunOrThrow.mockReset();
@@ -312,15 +312,15 @@ describe("MintNFTModal", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
 
     mocks.getVersionDetails.mockResolvedValue({
-      tokenId: "0",
-      endorsementCount: 1,
+      latestTokenId: "0", pinnedTokenId: 0,
       version: {
+        endorsementCount: 1,
         fatherHash: `0x${"34".repeat(32)}`,
         motherHash: `0x${"56".repeat(32)}`,
       },
     });
     mocks.getVersionIdentitySuite.mockResolvedValue(1);
-    mocks.endorsedVersionIndex.mockResolvedValue(2);
+    mocks.endorsementOf.mockResolvedValue({ versionIndex: 2n, tokenId: 0n });
     mocks.zkWorkerCall.mockImplementation((method: string) => {
       if (method === "generateDisclosureBindingProof") {
         return Promise.resolve({
@@ -564,14 +564,14 @@ describe("MintNFTModal", () => {
   });
 
   it("waits for the endorsed version before finishing automatic preselection", async () => {
-    const endorsement = deferred<number>();
-    mocks.endorsedVersionIndex.mockReturnValue(endorsement.promise);
-    mocks.personGateway.listVersionEndorsements.mockResolvedValue({ versionIndices: [1, 2], endorsementCounts: [2, 1], tokenIds: [0, 0], totalVersions: 2, hasMore: false, nextOffset: 0 });
+    const endorsement = deferred<{ versionIndex: bigint; tokenId: bigint }>();
+    mocks.endorsementOf.mockReturnValue(endorsement.promise);
+    mocks.personGateway.listVersionEndorsements.mockResolvedValue({ versionIndices: [1, 2], endorsementCounts: [2, 1], latestTokenIds: [0, 0], totalVersions: 2, hasMore: false, nextOffset: 0 });
     mocks.personGateway.listPersonVersionsPage.mockResolvedValue({ versions: [{ versionIndex: 1, addedBy: ownerAddress, timestamp: 1 }, { versionIndex: 2, addedBy: ownerAddress, timestamp: 2 }], totalVersions: 2, hasMore: false, nextOffset: 0 });
     renderMintModal({ initialVersionIndex: undefined });
     await waitFor(() => expect(mocks.personGateway.listVersionEndorsements).toHaveBeenCalled());
     expect(mocks.getVersionDetails).not.toHaveBeenCalled();
-    await act(async () => { endorsement.resolve(2); });
+    await act(async () => { endorsement.resolve({ versionIndex: 2n, tokenId: 0n }); });
     await waitForMintableTarget();
     expect(mocks.getVersionIdentitySuite).toHaveBeenCalledWith(personHash, 2);
   });
@@ -689,9 +689,9 @@ describe("MintNFTModal", () => {
   it("reads the endorsement from the app's RPC rather than the wallet's cached state", async () => {
     // Straight after endorsing, the wallet provider can still answer from the
     // block before it; the dedicated RPC reader already sees the endorsement.
-    mocks.endorsedVersionIndex.mockResolvedValue(0);
-    const readEndorsed = vi.fn().mockResolvedValue(2);
-    mocks.readDeepFamilyContract = { endorsedVersionIndex: readEndorsed };
+    mocks.endorsementOf.mockResolvedValue({ versionIndex: 0n, tokenId: 0n });
+    const readEndorsed = vi.fn().mockResolvedValue({ versionIndex: 2n, tokenId: 0n });
+    mocks.readDeepFamilyContract = { endorsementOf: readEndorsed };
 
     renderMintModal();
 
@@ -864,7 +864,7 @@ describe("MintNFTModal", () => {
   });
 
   it("opens the endorsement handoff when the target version is not endorsed", async () => {
-    mocks.endorsedVersionIndex.mockResolvedValue(1);
+    mocks.endorsementOf.mockResolvedValue({ versionIndex: 1n, tokenId: 0n });
 
     renderMintModal();
 

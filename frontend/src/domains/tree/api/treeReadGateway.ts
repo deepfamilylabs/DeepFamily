@@ -1,3 +1,5 @@
+import { ZeroAddress } from "ethers";
+import { resolveDisplayTokenId } from "../../../shared/model/personDetailParsers";
 import { makeNodeId, type NodeId } from "../../../shared/model";
 import { QueryCache } from "../../../shared/cache/QueryCache";
 import {
@@ -95,7 +97,11 @@ export interface TreeReadGateway {
   ) => Promise<boolean>;
 }
 
-export function createTreeReadGateway(contract: any, queryCache: QueryCache): TreeReadGateway {
+export function createTreeReadGateway(
+  contract: any,
+  queryCache: QueryCache,
+  viewer?: string | null,
+): TreeReadGateway {
   const normalizeAccounts = (accounts: string[]) =>
     Array.from(
       new Set(
@@ -253,7 +259,7 @@ export function createTreeReadGateway(contract: any, queryCache: QueryCache): Tr
     personHash: string,
     options: ListChildrenOptions,
   ): Promise<VersionEndorsement[]> => {
-    const inflightKey = `ve:${personHash.toLowerCase()}`;
+    const inflightKey = `ve:${personHash.toLowerCase()}:${viewer?.toLowerCase() ?? ""}`;
     const inflight = queryCache.getInflight<VersionEndorsement[]>(inflightKey);
     if (inflight) return inflight;
 
@@ -262,15 +268,18 @@ export function createTreeReadGateway(contract: any, queryCache: QueryCache): Tr
       let offset = 0;
       while (true) {
         options.checkAbort?.();
-        const resp = await contract.listVersionEndorsements(personHash, offset, options.pageLimit);
+        const resp = await contract.listVersionEndorsements(
+          personHash, offset, options.pageLimit, { from: viewer || ZeroAddress },
+        );
         const versionIndices = Array.from(resp?.[0] || []).map(Number);
         const endorsementCounts = Array.from(resp?.[1] || []).map(Number);
-        const tokenIds = Array.from(resp?.[2] || []).map((value: any) => String(value));
+        const latest = Array.from(resp.latestTokenIds ?? resp[2], String);
+        const pins = resp.pinnedTokenIds ?? resp[7];
         for (let i = 0; i < versionIndices.length; i++) {
           out.push({
             versionIndex: versionIndices[i],
             endorsementCount: endorsementCounts[i],
-            tokenId: tokenIds[i],
+            tokenId: resolveDisplayTokenId(latest[i], String(pins?.[i] ?? 0)),
           });
         }
         const hasMore = Boolean(resp?.[4]);

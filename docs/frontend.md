@@ -285,17 +285,30 @@ ViewModel  →  Layout  →  Viewport  →  Renderer
 
 ### Version NFTs and endorsements
 
-A version can carry several NFT submissions. Family tree node details label the most recent mint
-as the **Latest submission**. The NFT list pages through `listVersionTokens` in mint order and can
+A version can carry several NFT submissions. By default, the family tree, people list and
+version search show the most recent mint. Open a node and choose **Pin for display** beside
+any NFT, including the latest one, to keep showing it after future mints. **Use latest NFT**
+clears the pin. Both actions require a wallet transaction and gas. Each choice is public on
+chain and applies to that wallet, person and version across devices.
+
+The Reader uses the wallet address as the `eth_call` sender. Version caches and tree snapshots
+separate viewers. A nonzero `pinnedTokenId` supplies the `displayTokenId`. Otherwise the page uses
+`latestTokenId`. Direct `/person/:tokenId` URLs always show the requested NFT. A pin has no
+effect on endorsements, fees or ownership.
+
+The NFT list pages through `listVersionTokens` in mint order and can
 sort the current page by cumulative NFT endorsements. Each NFT links to its own biography. The mint result
 uses the `PersonNFTMinted` event in the confirmed receipt. Version views refresh through the Reader
-and reload NFT details by token ID when the displayed submission changes.
+and reload NFT details by token ID when the displayed submission changes. Person search uses
+the per-version `tokenCounts` from `listVersionEndorsements` to page across all submissions
+in version order, then mint order within each version.
 
 Both endorsement dialogs allow users to pick the fee recipient before submitting. The default pays
 the version contributor, and choosing an NFT pays its owner at execution. The confirmed result shows
 the actual recipient and share. Already-endorsed versions show the active choice and a cancellation
-action. Cancelling may temporarily interrupt claims that rely on that endorsement. A separate
-endorsement can be submitted after the cancellation confirms.
+action. The signed cancellation binds the displayed version and NFT choice. Cancelling may
+temporarily interrupt claims that rely on that endorsement. A separate endorsement can be
+submitted after the cancellation confirms.
 
 ### Trusted-source filtering
 
@@ -305,7 +318,7 @@ The version contributor manages recommended sources. Removing a source can pause
 claim until the selected parent version has a qualifying source again.
 
 - **Trusted sources** = the `trustedEndorsers` of the _root_ version (`DeepFamilyReader.listTrustedEndorsers`), not of each node.
-- **Visibility rule**: a node `(personHash, versionIndex)` is shown only if some trusted account has endorsed exactly that version — i.e. `endorsedVersionIndex(personHash, account) == versionIndex` for some account in the list (`isVersionEndorsedByAny`).
+- **Visibility rule** — `isVersionEndorsedByAny` shows a node when a trusted account's active version from `endorsementOf(personHash, account)` matches the node's version. Either the contributor or an NFT may be the selected recipient.
 - **Default**: on, so a fresh user already sees the filtered view.
 - **Edge cases**:
   - Root version has _no_ trusted endorsers → nothing to filter by, so the full tree is shown and the switch has no visible effect.

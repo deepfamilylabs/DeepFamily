@@ -70,10 +70,12 @@ describe("treeEdgeState", () => {
           id: "0xaaa-v-1",
           versionDetailsFetchedAt: 123,
         },
+        "0xaaa-v-2": { personHash: "0xaaa", versionIndex: 2, id: "0xaaa-v-2" },
       },
-      ["vd:0xaaa:1"],
+      ["vd:0xaaa:1", "vd:0xaaa:2"],
     );
 
     expect(out["0xaaa-v-1"]?.versionDetailsFetchedAt).toBe(0);
+    expect(out["0xaaa-v-2"]?.versionDetailsFetchedAt).toBe(0);
   });
 });

@@ -38,7 +38,9 @@ export interface CoreInfoFields {
 export interface ParsedVersionDetails {
   version: VersionStructFields;
   endorsementCount: number;
-  tokenId: string;
+  latestTokenId: string;
+  pinnedTokenId: string;
+  displayTokenId: string;
   tokenCount?: number;
 }
 
@@ -144,37 +146,35 @@ export function parseCoreInfo(coreInfo: any): CoreInfoFields {
   };
 }
 
+export function resolveDisplayTokenId(latestTokenId: string, pinnedTokenId: string): string {
+  return pinnedTokenId === "0" ? latestTokenId : pinnedTokenId;
+}
+
 export function parseVersionDetailsResult(ret: any): ParsedVersionDetails {
-  const versionStruct = ret?.[0];
-  const endorsementCount = Number(ret?.[1] ?? 0);
-  const tokenIdVal = ret?.[2];
-  const tokenId = tokenIdVal !== undefined && tokenIdVal !== null ? tokenIdVal.toString() : "0";
+  const latestTokenId = String(ret?.latestTokenId ?? ret?.[1] ?? 0);
+  const pinnedTokenId = String(ret?.pinnedTokenId ?? ret?.[3] ?? 0);
+  const version = ret?.version ?? ret?.[0];
   return {
-    version: parseVersionStruct(versionStruct),
-    endorsementCount,
-    tokenId,
-    tokenCount: Number(ret?.[3] ?? 0),
+    version: parseVersionStruct(version),
+    endorsementCount: Number(version?.endorsementCount ?? version?.[6] ?? 0),
+    latestTokenId,
+    pinnedTokenId,
+    displayTokenId: resolveDisplayTokenId(latestTokenId, pinnedTokenId),
+    tokenCount: Number(ret?.tokenCount ?? ret?.[2] ?? 0),
   };
 }
 
 export function parseNftDetailsResult(ret: any): ParsedNftDetails {
-  const personHash = ret?.[0];
-  const versionIndex = Number(ret?.[1] ?? 0);
-  const versionStruct = ret?.[2];
-  const coreInfo = ret?.[3];
-  const endorsementCountRaw = ret?.[4];
-  const nftTokenURI = ret?.[5];
-  const endorsementCount =
-    endorsementCountRaw !== undefined && endorsementCountRaw !== null
-      ? Number(endorsementCountRaw)
-      : undefined;
+  const rawVersion = ret?.version ?? ret?.[0];
+  const version = parseVersionStruct(rawVersion);
+  if (!version.personHash || !version.versionIndex) throw new Error("NFT version is missing");
   return {
-    personHash,
-    versionIndex,
-    version: parseVersionStruct(versionStruct),
-    core: parseCoreInfo(coreInfo),
-    endorsementCount,
-    nftTokenURI,
-    cumulativeEndorsementCount: BigInt(ret?.[6] ?? 0),
+    personHash: version.personHash,
+    versionIndex: Number(version.versionIndex),
+    version,
+    core: parseCoreInfo(ret?.coreInfo ?? ret?.[1]),
+    endorsementCount: Number(rawVersion.endorsementCount ?? rawVersion[6] ?? 0),
+    nftTokenURI: ret?.nftTokenURI ?? ret?.[2],
+    cumulativeEndorsementCount: BigInt(ret?.cumulativeEndorsementCount ?? ret?.[3] ?? 0),
   };
 }

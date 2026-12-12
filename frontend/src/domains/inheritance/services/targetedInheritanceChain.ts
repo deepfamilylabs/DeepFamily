@@ -394,10 +394,8 @@ export async function loadTargetedLineageSnapshot(
       Number.MAX_SAFE_INTEGER,
       "endorsed version",
     );
-    const familyVersion = BigInt(
-      await deepFamily.endorsedVersionIndex(personHash, account, overrides),
-    );
-    if (familyVersion !== BigInt(versionIndex))
+    const endorsement = await deepFamily.endorsementOf(personHash, account, overrides);
+    if (BigInt(endorsement.versionIndex) !== BigInt(versionIndex))
       fail("Family and index endorsement versions do not match");
     const timestamp = BigInt(metadata.writtenAt);
     if (timestamp < 0n || timestamp >= 1n << 64n || timestamp > BigInt(anchor.timestamp))

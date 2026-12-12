@@ -17,7 +17,7 @@ describe("mintService executeMintFlow", () => {
   const biographyPerson = `0x${"bb".repeat(32)}`;
   const initialBiographyInput = (story: string): ExecuteMintFlowParams => ({
     contract: {
-      endorsedVersionIndex: vi.fn(async () => 2),
+      endorsementOf: vi.fn(async () => ({ versionIndex: 2n, tokenId: 0n })),
       getAddress: vi.fn(async () => biographyContract),
     },
     address: biographyOwner,
@@ -92,12 +92,12 @@ describe("mintService executeMintFlow", () => {
       "Add biography content before setting a title",
     );
     expect(input.mintPersonVersionNFT).not.toHaveBeenCalled();
-    expect(input.contract.endorsedVersionIndex).not.toHaveBeenCalled();
+    expect(input.contract.endorsementOf).not.toHaveBeenCalled();
   });
 
   it("returns requiresEndorsement when the wallet has not endorsed the target version", async () => {
     const contract = {
-      endorsedVersionIndex: vi.fn(async () => 1),
+      endorsementOf: vi.fn(async () => ({ versionIndex: 1n, tokenId: 0n })),
     };
 
     const result = await executeMintFlow({
@@ -140,7 +140,7 @@ describe("mintService executeMintFlow", () => {
   });
 
   it("rejects a disclosure proof whose suite commitment differs from the registered suite", async () => {
-    const contract = { endorsedVersionIndex: vi.fn() };
+    const contract = { endorsementOf: vi.fn() };
     await expect(
       executeMintFlow({
         contract,
@@ -178,7 +178,7 @@ describe("mintService executeMintFlow", () => {
         mintPersonVersionNFT: vi.fn(),
       }),
     ).rejects.toThrow(/registered identity suite/i);
-    expect(contract.endorsedVersionIndex).not.toHaveBeenCalled();
+    expect(contract.endorsementOf).not.toHaveBeenCalled();
   });
 
   it("uses the NFT from the matching receipt event even when another mint appears first", async () => {
@@ -206,7 +206,7 @@ describe("mintService executeMintFlow", () => {
     ]);
 
     const contract = {
-      endorsedVersionIndex: vi.fn(async () => 2),
+      endorsementOf: vi.fn(async () => ({ versionIndex: 2n, tokenId: 0n })),
       getAddress: vi.fn(async () => contractAddress),
       runner: {
         provider: { getBlockNumber: async () => 12,

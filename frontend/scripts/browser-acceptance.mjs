@@ -130,6 +130,10 @@ async function openPage(label, url, address, rpcUrl, reader, rootHash, language 
     ...(process.env.BROWSER_ACCEPTANCE_VIDEO === "1" ? { recordVideo: { dir: output } } : {}),
   });
   await context.tracing.start({ screenshots: true, snapshots: true });
+  // Keep local contract checks independent of the availability of remote font stylesheets.
+  await context.route("https://fonts.googleapis.com/**", (route) =>
+    route.fulfill({ contentType: "text/css", body: "" }),
+  );
   const bridge = { account: address, chainId: "0x7a69", holdNext: false, pending: null };
   await context.route(rpcUrl, async (route) => {
     const handle = async ({ id, method, params = [] }) => {
@@ -603,8 +607,8 @@ async function checkMintSuiteUpgrade({
   const mintPath = "/create?tab=mint-nft";
   const tokenIds = [];
   for (const [suite, personHash, versionIndex] of [[2, upgradedHash, 1], [1, originalHash, 2]]) {
-    assert.equal(await family.versionToTokenId(personHash, versionIndex), 0n);
-    if (await family.endorsedVersionIndex(personHash, address) !== BigInt(versionIndex)) {
+    assert.equal((await family.versionTokenSummary(personHash, versionIndex)).latestTokenId, 0n);
+    if ((await family.endorsementOf(personHash, address)).versionIndex !== BigInt(versionIndex)) {
       await seedHelpers.endorseVersion({ deepFamily: family, token: deployed.token, signer, personHash, versionIndex });
     }
     // The old record opens from its version link. The new one starts in the standalone mint form.
@@ -638,15 +642,16 @@ async function checkMintSuiteUpgrade({
     assert.equal(wrapIdentityCommitmentAsPersonHash(call.args.publicSignals.identityCommitment), personHash);
     const tokenId = familyEvent(family, receipt, "PersonNFTMinted").tokenId;
     assert(tokenId > 0n);
-    assert.equal(await family.versionToTokenId(personHash, versionIndex), tokenId);
-    assert.equal(await family.tokenIdToPerson(tokenId), personHash);
-    assert.equal(await family.tokenIdToVersionIndex(tokenId), BigInt(versionIndex));
+    assert.equal((await family.versionTokenSummary(personHash, versionIndex)).latestTokenId, tokenId);
+    const record = await family.tokenRecord(tokenId);
+    assert.equal(record.personHash, personHash);
+    assert.equal(record.versionIndex, BigInt(versionIndex));
     assert.equal(await family.ownerOf(tokenId), address);
     tokenIds.push(tokenId);
   }
   assert.notEqual(tokenIds[0], tokenIds[1]);
-  assert.equal(await family.versionToTokenId(originalHash, 1), 0n);
-  assert.equal(await family.versionToTokenId(originalHash, 3), 0n);
+  assert.equal((await family.versionTokenSummary(originalHash, 1)).latestTokenId, 0n);
+  assert.equal((await family.versionTokenSummary(originalHash, 3)).latestTokenId, 0n);
 
   await checkConcurrentVersionMints({ baseUrl, rpcUrl, reader, rootHash, child, deployed, signer,
     personHash: originalHash, versionIndex: 2 });
@@ -731,7 +736,7 @@ async function checkConcurrentVersionMints({ baseUrl, rpcUrl, reader, rootHash, 
   assert.notEqual(minted[0].tokenId, minted[1].tokenId);
   const [older, latest] = minted.map(({ tokenId }) => tokenId).sort((a, b) => a < b ? -1 : 1);
   const details = await deployed.deepFamilyReader.getVersionDetails(personHash, versionIndex);
-  assert.equal(details.tokenId, latest);
+  assert.equal(details.latestTokenId, latest);
   assert.equal(details.tokenCount, 3n);
   report.checks.push({ label: "same-block-mints-link-to-their-own-receipts", status: "passed" });
 
@@ -742,7 +747,12 @@ async function checkConcurrentVersionMints({ baseUrl, rpcUrl, reader, rootHash, 
   const familyAddress = await family.getAddress();
   let before = report.transactions.length;
   await click(dialog.getByRole("button", { name: "Cancel endorsement", exact: true }));
-  await confirmed(page, "cancel-endorsement-before-changing-nft", before, familyAddress);
+  const cancelled = await confirmed(page, "cancel-endorsement-before-changing-nft", before, familyAddress);
+  const cancellation = await connection.ethers.provider.getTransaction(cancelled.hash);
+  const target = family.interface.decodeFunctionData("cancelEndorsement", cancellation.data);
+  assert.equal(target.personHash, personHash);
+  assert.equal(target.expectedVersionIndex, BigInt(versionIndex));
+  assert.equal(target.expectedTokenId, 0n);
   const picker = dialog.getByRole("combobox", { name: "Endorsement fee recipient" });
   await picker.getByRole("option", { name: `NFT #${older}`, exact: true }).waitFor({ state: "attached" });
   assert.equal(await picker.inputValue(), "0");
@@ -760,13 +770,75 @@ async function checkConcurrentVersionMints({ baseUrl, rpcUrl, reader, rootHash, 
   await click(dialog.getByRole("button", { name: "Endorse", exact: true }));
   const receipt = await confirmed(page, label, before, familyAddress);
   const settled = familyEvent(family, receipt, "PersonVersionEndorsed");
+  const endorsement = await connection.ethers.provider.getTransaction(receipt.hash);
+  const quote = family.interface.decodeFunctionData("endorseVersion", endorsement.data);
+  assert.equal(quote.personHash, personHash);
+  assert.equal(quote.versionIndex, BigInt(versionIndex));
+  assert.equal(quote.tokenId, older);
+  assert.equal(quote.expectedFee, settled.endorsementFee);
   assert.equal(settled.tokenId, older);
   assert.equal(settled.recipient, recipient.address);
   assert.equal(await deployed.token.balanceOf(recipient.address), recipientBefore + settled.recipientShare);
   await dialog.getByText(recipient.address, { exact: true }).waitFor();
-  assert.equal(await family.endorsedTokenId(personHash, other.address), older);
-  assert.equal(await family.tokenCumulativeEndorsementCount(older), 1n);
-  assert.equal(await family.tokenCumulativeEndorsementCount(latest), 0n);
+  assert.equal((await family.endorsementOf(personHash, other.address)).tokenId, older);
+  assert.equal((await family.tokenRecord(older)).cumulativeEndorsementCount, 1n);
+  assert.equal((await family.tokenRecord(latest)).cumulativeEndorsementCount, 0n);
+
+  await page.goto(`${baseUrl}/search`, { waitUntil: "domcontentloaded" });
+  const search = page.getByRole("textbox", { name: "Search the chain" });
+  await search.fill(personHash);
+  await search.press("Enter");
+  await click(page.getByRole("tab", { name: /NFTs/ }));
+  for (const tokenId of [older, latest]) {
+    await page.getByRole("button", { name: `#${tokenId}`, exact: true }).waitFor();
+  }
+  report.checks.push({ label: "search-includes-earlier-and-latest-mints", status: "passed" });
+
+  // Pick a third NFT so the displayed, latest and endorsed IDs are all distinct.
+  const { tokenId: first } = await family.versionTokenAt(personHash, versionIndex, 0);
+  assert.ok(first < older);
+  const openDetails = async (target) => {
+    const connected = target.getByText(`${other.address.slice(0, 6)}…${other.address.slice(-4)}`, { exact: true }).first();
+    await connected.waitFor({ timeout: 15_000 });
+    await target.evaluate(({ personHash, versionIndex }) => {
+      const config = JSON.parse(localStorage.getItem("ft:config"));
+      localStorage.setItem("ft:config", JSON.stringify({ ...config, rootHash: personHash, rootVersionIndex: versionIndex }));
+      localStorage.setItem("df:viewMode", "virtual");
+    }, { personHash, versionIndex });
+    await target.goto(`${baseUrl}/family`, { waitUntil: "domcontentloaded" });
+    await connected.waitFor({ timeout: 15_000 });
+    await target.locator(`div[title="${personHash}"]`).getByText("NFT", { exact: true }).first().click({ timeout: 20_000 });
+  };
+  await openDetails(page);
+  const followsLatest = `Showing the latest NFT #${latest}`;
+  const pinned = `Pinned for this wallet: NFT #${first}`;
+  await page.getByText(followsLatest, { exact: true }).waitFor({ timeout: 15_000 });
+  before = report.transactions.length;
+  await click(page.getByRole("button", { name: `Pin NFT #${first} for display`, exact: true }));
+  const pin = await confirmed(page, "pin-earlier-nft", before, familyAddress);
+  assert.equal(familyEvent(family, pin, "PinnedTokenChanged").tokenId, first);
+  await page.getByText(pinned, { exact: true }).waitFor({ timeout: 15_000 });
+  assert.equal(await family.pinnedTokenIdOf(personHash, versionIndex, other.address), first);
+  assert.equal(await family.pinnedTokenIdOf(personHash, versionIndex, signer.address), 0n);
+
+  const { page: fresh, bridge } = await openPage("pin-fresh-browser", `${baseUrl}/search`, other.address, rpcUrl, reader, rootHash);
+  await openDetails(fresh);
+  await fresh.getByText(pinned, { exact: true }).waitFor({ timeout: 15_000 });
+  await fresh.getByRole("link", { name: `NFT #${latest}`, exact: true }).scrollIntoViewIfNeeded();
+  await fresh.screenshot({ path: path.join(output, "pin-from-chain.png"), animations: "disabled" });
+  for (const [account, display] of [[signer.address, followsLatest], [other.address, pinned]]) {
+    bridge.account = account;
+    await fresh.evaluate((account) => window.__acceptanceWalletChange({ account }), account);
+    await fresh.getByText(display, { exact: true }).waitFor({ timeout: 15_000 });
+  }
+  before = report.transactions.length;
+  await click(fresh.getByRole("button", { name: "Use latest NFT", exact: true }));
+  const cleared = await confirmed(fresh, "clear-nft-pin", before, familyAddress);
+  assert.equal(familyEvent(family, cleared, "PinnedTokenChanged").tokenId, 0n);
+  await fresh.getByText(followsLatest, { exact: true }).waitFor({ timeout: 15_000 });
+  assert.equal(await family.pinnedTokenIdOf(personHash, versionIndex, other.address), 0n);
+  assert.equal((await family.endorsementOf(personHash, other.address)).tokenId, older);
+  report.checks.push({ label: "pin-survives-fresh-browser-and-does-not-change-endorsement", status: "passed" });
 }
 
 async function addVersion(page, label, family) {

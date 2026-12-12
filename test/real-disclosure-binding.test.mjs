@@ -34,7 +34,7 @@ describe("Real disclosure binding proof", function () {
       );
 
     const personHash = personProof.person.personHash;
-    await deepFamily.connect(signer).endorseVersion(personHash, 1, 0);
+    await deepFamily.connect(signer).endorseVersion(personHash, 1, 0, 0);
 
     const disclosureProof = await generateDisclosureBindingProof(person, signerAddress);
     expect(disclosureProof.person.identityCommitment).to.equal(
@@ -104,7 +104,7 @@ describe("Real disclosure binding proof", function () {
       .to.emit(deepFamily, "PersonNFTMinted")
       .withArgs(personHash, 1n, signerAddress, 1n, tokenURI, () => true);
 
-    expect(await deepFamily.versionToTokenId(personHash, 1)).to.equal(1n);
+    expect((await deepFamily.versionTokenSummary(personHash, 1)).latestTokenId).to.equal(1n);
     const stored = await deepFamily.nftCoreInfo(1);
     expect(stored.basicInfo.gender).to.equal(255n);
   });

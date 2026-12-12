@@ -67,7 +67,7 @@ export function useMintNftModalController({
   // provider can still answer from the block before it, and this modal reads
   // the target's status once — so a stale "not endorsed" would never go away.
   const endorsementReader = readDeepFamilyContract ?? contract;
-  const { markVersionMinted } = useTreeMutations();
+  const { refreshVersionTokens: markVersionMinted } = useTreeMutations();
   const mintNFTSchema = useMemo(() => createMintNFTSchema(t), [t]);
   const modalOpenRef = useRef(isOpen);
   modalOpenRef.current = isOpen;

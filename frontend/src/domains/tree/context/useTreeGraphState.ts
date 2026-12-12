@@ -52,6 +52,7 @@ interface UseTreeGraphStateOptions {
   api: any;
   queryCacheRef: { current: QueryCache };
   storageNS: string;
+  viewer?: string | null;
   edgesUnionKey: string;
   edgesStrictKey: string;
   refreshTick: number;
@@ -108,9 +109,10 @@ export function useTreeGraphState(options: UseTreeGraphStateOptions): TreeGraphS
       generation: storageScopeRef.current.generation + 1,
     };
   }
-  const [idbHydrated, setIdbHydrated] = useState(
-    () => !USE_INDEXEDDB_CACHE || !isIndexedDBSupported(),
-  );
+  // Hydration for the previous wallet must never start a new traversal.
+  const [hydratedScope, setHydratedScope] = useState<typeof storageScopeRef.current | null>(null);
+  const idbHydrated =
+    !USE_INDEXEDDB_CACHE || !isIndexedDBSupported() || hydratedScope === storageScopeRef.current;
   const [nodesData, setNodesData] = useState<Record<string, NodeData>>({});
   const nodesDataRef = useRef(nodesData);
   useEffect(() => {
@@ -184,7 +186,9 @@ export function useTreeGraphState(options: UseTreeGraphStateOptions): TreeGraphS
   );
 
   useEffect(() => {
+    fetchRunKeyRef.current = null;
     setSettled(false);
+    setReachableNodeIds([]);
     setNodesData({});
     setEdgesUnion({});
     setEdgesStrict({});
@@ -196,18 +200,10 @@ export function useTreeGraphState(options: UseTreeGraphStateOptions): TreeGraphS
   }, [options.storageNS]);
 
   useEffect(() => {
-    if (!USE_INDEXEDDB_CACHE || !isIndexedDBSupported()) {
-      setIdbHydrated(true);
-      return;
-    }
-    setIdbHydrated(false);
+    if (!USE_INDEXEDDB_CACHE || !isIndexedDBSupported()) return;
     let cancelled = false;
-    const hydrationScope = options.storageNS;
-    const hydrationGeneration = storageScopeRef.current.generation;
-    const isCurrentHydration = () =>
-      !cancelled &&
-      storageScopeRef.current.storageNS === hydrationScope &&
-      storageScopeRef.current.generation === hydrationGeneration;
+    const hydrationScope = storageScopeRef.current;
+    const isCurrentHydration = () => !cancelled && storageScopeRef.current === hydrationScope;
     (async () => {
       try {
         const [idbNodes, idbEdgesUnion, idbEdgesStrict] = await Promise.all([
@@ -223,7 +219,8 @@ export function useTreeGraphState(options: UseTreeGraphStateOptions): TreeGraphS
             const next = { ...prev };
             for (const [k, v] of Object.entries(idbNodes)) {
               if (!next[k]) {
-                next[k] = v;
+                // A pin may have changed on another device since this snapshot.
+                next[k] = options.viewer ? { ...v, versionDetailsFetchedAt: 0 } : v;
                 changed = true;
               }
             }
@@ -239,13 +236,13 @@ export function useTreeGraphState(options: UseTreeGraphStateOptions): TreeGraphS
       } catch {
         // Ignore IDB errors; keep in-memory state only.
       } finally {
-        if (isCurrentHydration()) setIdbHydrated(true);
+        if (isCurrentHydration()) setHydratedScope(hydrationScope);
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [options.edgesStrictKey, options.edgesUnionKey, options.storageNS]);
+  }, [options.edgesStrictKey, options.edgesUnionKey, options.storageNS, options.viewer]);
 
   useEffect(() => {
     if (!USE_INDEXEDDB_CACHE || !isIndexedDBSupported()) return;
@@ -369,26 +366,25 @@ export function useTreeGraphState(options: UseTreeGraphStateOptions): TreeGraphS
         versionDetailsTtlMs: options.versionDetailsTtlMs,
       });
 
+      if (cancelled) return;
       if (!startup.ok) {
-        if (!cancelled) {
-          if (startup.status === "rateLimited") {
-            setContractMessage(t("familyTree.status.rateLimited"));
-          } else if (startup.status === "rootNotFound") {
-            setContractMessage(t("familyTree.status.rootNotFound"));
-          } else if (startup.status === "networkError") {
-            setContractMessage(t("familyTree.status.networkError"));
-          } else {
-            setContractMessage(t("familyTree.status.contractModeRootNotFound"));
-          }
-          if (startup.isRootInvalid) setRootExists(false);
-          if (startup.stage === "root" && !stageLoggedRef.current.has("root_check")) {
-            stageLoggedRef.current.add("root_check");
-            push(startup.error as any, { stage: "root_check" });
-          }
-          setTrustedFilterActive(false);
+        if (startup.status === "rateLimited") {
+          setContractMessage(t("familyTree.status.rateLimited"));
+        } else if (startup.status === "rootNotFound") {
+          setContractMessage(t("familyTree.status.rootNotFound"));
+        } else if (startup.status === "networkError") {
+          setContractMessage(t("familyTree.status.networkError"));
+        } else {
+          setContractMessage(t("familyTree.status.contractModeRootNotFound"));
         }
+        if (startup.isRootInvalid) setRootExists(false);
+        if (startup.stage === "root" && !stageLoggedRef.current.has("root_check")) {
+          stageLoggedRef.current.add("root_check");
+          push(startup.error as any, { stage: "root_check" });
+        }
+        setTrustedFilterActive(false);
         setLoading(false);
-        if (!cancelled) setSettled(true);
+        setSettled(true);
         return;
       }
 
@@ -396,7 +392,7 @@ export function useTreeGraphState(options: UseTreeGraphStateOptions): TreeGraphS
       // lookup — so the build session's incremental commits stream in node-by-node again instead
       // of the whole tree only appearing after every node has loaded. A trusted filter that hides
       // the root revokes this below via setRootExists(false).
-      if (!cancelled) setRootExists(true);
+      setRootExists(true);
 
       const runtimeCfg = getRuntimeFamilyTreeConfig();
       const hardNodeLimit = runtimeCfg.DEFAULT_HARD_NODE_LIMIT;
@@ -407,9 +403,10 @@ export function useTreeGraphState(options: UseTreeGraphStateOptions): TreeGraphS
             { pageLimit: options.childrenPageLimit, checkAbort, ttlMs: options.edgeTtlMs },
           )
         : [];
+      if (cancelled) return;
       const hasTrustedFilter =
         options.trustedSourceFilterEnabled && trustedSourceAccounts.length > 0;
-      if (!cancelled) setTrustedFilterActive(hasTrustedFilter);
+      setTrustedFilterActive(hasTrustedFilter);
       const isNodeVisible = hasTrustedFilter
         ? async (nodeId: NodeId) => {
             const parsed = parseNodeId(nodeId);
@@ -422,21 +419,21 @@ export function useTreeGraphState(options: UseTreeGraphStateOptions): TreeGraphS
           }
         : undefined;
 
-      if (isNodeVisible && !(await isNodeVisible(options.rootId!))) {
-        if (!cancelled) {
-          setRootExists(false);
-          setReachableNodeIds([]);
-          setProgress({ created: 0, visited: 0, depth: 0 });
-          setContractMessage(
-            t(
-              "familyTree.status.rootNotTrustedEndorsed",
-              "The current root version is not endorsed by any recommended source.",
-            ),
-          );
-          fetchRunKeyRef.current = runKey;
-        }
+      const rootVisible = !isNodeVisible || (await isNodeVisible(options.rootId!));
+      if (cancelled) return;
+      if (!rootVisible) {
+        setRootExists(false);
+        setReachableNodeIds([]);
+        setProgress({ created: 0, visited: 0, depth: 0 });
+        setContractMessage(
+          t(
+            "familyTree.status.rootNotTrustedEndorsed",
+            "The current root version is not endorsed by any recommended source.",
+          ),
+        );
+        fetchRunKeyRef.current = runKey;
         setLoading(false);
-        if (!cancelled) setSettled(true);
+        setSettled(true);
         return;
       }
 
@@ -468,14 +465,17 @@ export function useTreeGraphState(options: UseTreeGraphStateOptions): TreeGraphS
         },
         onStrictStale: revalidateStrict,
         onUnionStale: revalidateUnion,
-        onProgress: setProgress,
+        onProgress: (progress) => { if (!cancelled) setProgress(progress); },
         onCommitNodes: (snapshot) => {
+          if (cancelled) return;
           setNodesData((prev) => applyTreeBuildNodeSnapshots(prev, snapshot));
         },
         onCommitEdgesUnion: (snapshot) => {
+          if (cancelled) return;
           setEdgesUnion((prev) => applyTreeBuildUnionSnapshots(prev, snapshot));
         },
         onCommitEdgesStrict: (snapshot) => {
+          if (cancelled) return;
           setEdgesStrict((prev) => applyTreeBuildStrictSnapshots(prev, snapshot));
         },
         // With a trusted-source filter active, the projection restricts rendering to
@@ -498,9 +498,9 @@ export function useTreeGraphState(options: UseTreeGraphStateOptions): TreeGraphS
         // (e.g. StrictMode dev double-mount) does not block a re-mount with
         // the same deps from restarting the build.
         fetchRunKeyRef.current = runKey;
+        setLoading(false);
+        setSettled(true);
       }
-      setLoading(false);
-      if (!cancelled) setSettled(true);
     })().catch((error: any) => {
       if (!cancelled && error?.name !== "AbortError") {
         push(error, { stage: "build_session" });
@@ -526,6 +526,7 @@ export function useTreeGraphState(options: UseTreeGraphStateOptions): TreeGraphS
     options.refreshTick,
     options.rootHash,
     options.rootId,
+    options.storageNS,
     options.rootVersionIndex,
     options.strictIncludeUnversionedChildren,
     t,
@@ -559,7 +560,7 @@ export function useTreeGraphState(options: UseTreeGraphStateOptions): TreeGraphS
       storageScopeRef.current.generation === effectGeneration;
     (async () => {
       let snapshot: Record<string, NodeData> | null = null;
-      if (USE_INDEXEDDB_CACHE && isIndexedDBSupported()) {
+      if (!options.viewer && USE_INDEXEDDB_CACHE && isIndexedDBSupported()) {
         try {
           snapshot = await readTreeNodesSnapshot(`${effectScope}::nodesData`);
         } catch {
@@ -615,7 +616,7 @@ export function useTreeGraphState(options: UseTreeGraphStateOptions): TreeGraphS
             versionDetailsTtlMs: options.versionDetailsTtlMs,
             nftDetailsTtlMs: options.nftDetailsTtlMs,
             getVersionDetailsFetchedAt: (pair) =>
-              options.queryCacheRef.current.getEntry(vdKey(pair.h, pair.v))?.fetchedAt ??
+              options.queryCacheRef.current.getEntry(vdKey(pair.h, pair.v, options.viewer))?.fetchedAt ??
               Date.now(),
             getCurrentNode: (id) => (isCurrentScope() ? nodesDataRef.current[id] : undefined),
             readStoryMetadata: async (tokenId) => {
@@ -670,6 +671,7 @@ export function useTreeGraphState(options: UseTreeGraphStateOptions): TreeGraphS
     push,
     options.queryCacheRef,
     options.storageNS,
+    options.viewer,
     options.versionDetailsTtlMs,
   ]);
 

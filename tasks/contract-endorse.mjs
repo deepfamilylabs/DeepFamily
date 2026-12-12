@@ -57,7 +57,7 @@ const action = async (args, hre) => {
 
   const { receipt, transactionHash } = await executeChainTransaction({
     provider: ethers.provider,
-    send: () => deepFamily.endorseVersionAtFee(args.person, versionIndex, tokenId, fee),
+    send: () => deepFamily.endorseVersion(args.person, versionIndex, tokenId, fee),
     label: "endorse-version",
   });
 

@@ -109,8 +109,10 @@ function fixture() {
         childVersionIndex: 1n,
       }),
     ),
-    endorsedVersionIndex: vi.fn(
-      async (_person?: string, _account?: string, _options?: unknown) => 1n,
+    endorsementOf: vi.fn(
+      async (_person?: string, _account?: string, _options?: unknown) => ({
+        versionIndex: 1n, tokenId: 0n,
+      }),
     ),
   };
   const index = {
@@ -245,7 +247,7 @@ describe("targeted on-chain lineage paths", () => {
       f.family.personVersionAt,
       f.family.trustedEndorsersCount,
       f.family.trustedEndorserAt,
-      f.family.endorsedVersionIndex,
+      f.family.endorsementOf,
       f.index.DEEP_FAMILY,
       f.index.root,
       f.index.size,
@@ -265,7 +267,7 @@ describe("targeted on-chain lineage paths", () => {
   });
   it("treats cancelled endorsements as ineligible without scanning former events", async () => {
     const f = fixture();
-    f.family.endorsedVersionIndex.mockResolvedValue(0n);
+    f.family.endorsementOf.mockResolvedValue({ versionIndex: 0n, tokenId: 0n });
     f.index.getEndorsementMetadata.mockResolvedValue({ versionIndex: 0n, writtenAt: 0n });
     f.trees[0].update(1n, 0n);
     const snapshot = await f.load();
@@ -292,7 +294,7 @@ describe("targeted on-chain lineage paths", () => {
       }),
     );
     f.family.personVersionsCount.mockResolvedValue(2n);
-    f.family.endorsedVersionIndex.mockResolvedValue(2n);
+    f.family.endorsementOf.mockResolvedValue({ versionIndex: 2n, tokenId: 0n });
     f.index.getEndorsementMetadata.mockResolvedValue({ versionIndex: 2n, writtenAt: 200n });
     f.logs.push(event(2, 200, 8));
     const snapshot = await f.load();
@@ -400,7 +402,7 @@ describe("targeted on-chain lineage paths", () => {
       if (attack === "future timestamp")
         f.index.getEndorsementMetadata.mockResolvedValue({ versionIndex: 1n, writtenAt: 1001n });
       if (attack === "uncleared timestamp") {
-        f.family.endorsedVersionIndex.mockResolvedValue(0n);
+        f.family.endorsementOf.mockResolvedValue({ versionIndex: 0n, tokenId: 0n });
         f.index.getEndorsementMetadata.mockResolvedValue({ versionIndex: 0n, writtenAt: 100n });
       }
       await expect(f.load()).rejects.toMatchObject({ code: "snapshotMismatch" });

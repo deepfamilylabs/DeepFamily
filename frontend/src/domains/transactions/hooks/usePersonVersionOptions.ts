@@ -86,7 +86,7 @@ export function usePersonVersionOptions(personHash: string | null): PersonVersio
             versions.push({
               versionIndex,
               endorsementCount: endorsements.endorsementCounts[index] ?? 0,
-              tokenId: endorsements.tokenIds[index] ?? 0,
+              tokenId: endorsements.latestTokenIds[index] ?? 0,
               addedBy: row?.addedBy ?? "",
               timestamp: row?.timestamp ?? 0,
             });

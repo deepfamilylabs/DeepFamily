@@ -158,7 +158,7 @@ describe("useMintNftFlow", () => {
     mocks.executeMintFlow.mockReset();
     mocks.mintBiographyTransaction.mockReset().mockResolvedValue(mocks.receipt);
     mocks.contract.mintPersonVersionNFT.mockResolvedValue(mocks.tx);
-    mocks.contract.getVersionDetails.mockResolvedValue({ tokenId: 17 });
+    mocks.contract.getVersionDetails.mockResolvedValue({ latestTokenId: 17, pinnedTokenId: 0 });
     mocks.createDeepFamilyContract.mockReturnValue(mocks.contract);
     mocks.createDeepFamilyReaderContract.mockReturnValue(mocks.contract);
     mocks.waitForTransactionReceipt.mockResolvedValue(mocks.receipt);

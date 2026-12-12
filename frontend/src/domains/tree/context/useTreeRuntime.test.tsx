@@ -10,9 +10,12 @@ const mocks = vi.hoisted(() => ({
     rpcUrl: "rpc-a", chainId: 1, contractAddress: "0xaaa", readerAddress: "reader-a",
     rootHash: "", rootVersionIndex: 1,
   },
+  viewer: null as string | null,
+  details: vi.fn(),
   readsA: vi.fn(),
   readsB: vi.fn(),
 }));
+vi.mock("../../wallet", () => ({ useWallet: () => ({ address: mocks.viewer }) }));
 vi.mock("../../config", () => ({ useConfig: () => mocks.config }));
 vi.mock("../../../shared/clients/providerRegistry", () => ({
   getReadonlyProvider: (rpc: string) => ({ rpc }),
@@ -21,6 +24,7 @@ vi.mock("../../../shared/clients/contractFactory", () => ({
   createDeepFamilyContract: () => ({}),
   createDeepFamilyInterface: () => ({}),
   createDeepFamilyReaderContract: (address: string) => ({
+    getVersionDetails: mocks.details,
     listPersonVersions: address === "reader-a" ? mocks.readsA : mocks.readsB,
   }),
 }));
@@ -33,6 +37,8 @@ const scopeB = { rpcUrl: "rpc-b", chainId: 2, contractAddress: "0xbbb", readerAd
 describe("tree runtime cache binding", () => {
   beforeEach(() => {
     queryClient.clear();
+    mocks.viewer = null;
+    mocks.details.mockReset();
     mocks.config = { ...scopeA, rootHash: "", rootVersionIndex: 1 };
     mocks.readsA.mockReset().mockResolvedValue({ totalVersions: 11 });
     mocks.readsB.mockReset().mockResolvedValue({ totalVersions: 22 });
@@ -50,6 +56,31 @@ describe("tree runtime cache binding", () => {
     expect(mocks.readsB).toHaveBeenCalledOnce();
     expect(originalCache.current.get(tvKey(personHash), 60_000)).toBe(11);
     expect(result.current.queryCacheRef.current.get(tvKey(personHash), 60_000)).toBe(22);
+  });
+
+  it("isolates pins by viewer in both the version cache and the persisted tree", async () => {
+    const alice = `0x${"ab".repeat(20)}`;
+    const bob = `0x${"cd".repeat(20)}`;
+    mocks.details.mockImplementation(async (_hash, _version, overrides) =>
+      [{ personHash, versionIndex: 1n }, 9n, 4n, overrides?.from === alice ? 6n : 0n]);
+    const { result, rerender } = renderHook(() => useTreeRuntime());
+    const read = () => result.current.api!.getVersionDetails(personHash, 1, options);
+    const guest = result.current.storageNS;
+    expect((await read()).displayTokenId).toBe("9");
+    mocks.viewer = alice;
+    act(() => rerender());
+    const aliceScope = result.current.storageNS;
+    expect(aliceScope).not.toBe(guest);
+    expect((await read()).displayTokenId).toBe("6");
+    mocks.viewer = bob;
+    act(() => rerender());
+    expect(result.current.storageNS).not.toBe(aliceScope);
+    expect((await read()).displayTokenId).toBe("9");
+    mocks.viewer = null;
+    act(() => rerender());
+    expect(result.current.storageNS).toBe(guest);
+    expect((await read()).displayTokenId).toBe("9");
+    expect(mocks.details).toHaveBeenCalledTimes(3);
   });
 
   it("keeps late reads and captured cache actions in their original scope", async () => {

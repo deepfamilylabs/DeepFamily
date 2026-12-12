@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createDeepFamilyInterface } from "../../../../../shared/clients/contractFactory";
+import { useCancelEndorsement } from "./useCancelEndorsement";
 import { useEndorseFlow } from "./useEndorseFlow";
 
 const mocks = vi.hoisted(() => ({
@@ -44,10 +46,10 @@ function fixture() {
   }));
   mocks.wallet.signer = signer;
   mocks.contract = {
-    endorsedVersionIndex: vi.fn(async () => 0),
+    endorsementOf: vi.fn(async () => ({ versionIndex: 0n, tokenId: 0n })),
     DEEP_FAMILY_TOKEN_CONTRACT: async () => "0x0000000000000000000000000000000000000def",
     getAddress: async () => mocks.config.contractAddress,
-    endorseVersionAtFee: endorse,
+    endorseVersion: endorse,
   };
   mocks.token = {
     recentReward: async () => 10n,
@@ -71,6 +73,42 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+describe("endorsement cancellation target", () => {
+  function setup(activeVersion: bigint, activeToken: bigint) {
+    const { provider, receipt } = fixture();
+    Object.assign(provider, {
+      send: async (method: string) => method === "eth_accounts" ? [account] : "0x7a69",
+    });
+    const cancel = vi.fn(async () => ({ hash: receipt.hash, wait: async () => receipt }));
+    mocks.contract = {
+      interface: createDeepFamilyInterface(),
+      endorsementOf: async () => ({ versionIndex: activeVersion, tokenId: activeToken }),
+      cancelEndorsement: cancel,
+    };
+    const onCancelled = vi.fn();
+    const hook = renderHook(() => useCancelEndorsement(args.personHash, 1, "77", onCancelled));
+    return { hook, cancel, onCancelled, receipt };
+  }
+
+  it.each([[2n, 0n], [1n, 0n], [1n, 78n]])(
+    "skips signing after the target changed to version %s, NFT %s",
+    async (version, token) => {
+      const { hook, cancel, onCancelled } = setup(version, token);
+      await act(async () => hook.result.current.cancel());
+      expect(cancel).not.toHaveBeenCalled();
+      expect(onCancelled).not.toHaveBeenCalled();
+      expect(hook.result.current.error).toBeTruthy();
+    },
+  );
+
+  it("binds both the displayed version and the selected NFT", async () => {
+    const { hook, cancel, onCancelled, receipt } = setup(1n, 77n);
+    await act(async () => hook.result.current.cancel());
+    expect(cancel).toHaveBeenCalledWith(args.personHash, 1, 77n);
+    expect(onCancelled).toHaveBeenCalledWith(receipt);
+  });
+});
+
 describe("endorsement actual wallet scope", () => {
   it("rejects a wallet already on the wrong chain before authorizing or endorsing", async () => {
     const f = fixture();
@@ -81,7 +119,7 @@ describe("endorsement actual wallet scope", () => {
     });
     expect(f.approve).not.toHaveBeenCalled();
     expect(f.endorse).not.toHaveBeenCalled();
-    expect(mocks.contract.endorsedVersionIndex).not.toHaveBeenCalled();
+    expect(mocks.contract.endorsementOf).not.toHaveBeenCalled();
   });
 
   it("validates the raw wallet chain instead of a cached provider network", async () => {

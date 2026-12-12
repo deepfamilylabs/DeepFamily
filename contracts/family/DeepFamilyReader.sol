@@ -25,8 +25,8 @@ contract DeepFamilyReader {
     bytes32 personHash;
     uint256 versionIndex;
     uint256 endorsementCount;
-    uint256 tokenId;
-    uint256 selectedTokenId;
+    uint256 latestTokenId;
+    uint256 endorsedTokenId;
   }
 
   uint256 public constant MAX_QUERY_PAGE_SIZE = 200;
@@ -68,6 +68,7 @@ contract DeepFamilyReader {
     ARCHIVE = boundArchive;
   }
 
+  /// @notice The pin belongs to the caller. Use the viewer's address as the eth_call sender.
   function getVersionDetails(
     bytes32 personHash,
     uint256 versionIndex
@@ -76,16 +77,15 @@ contract DeepFamilyReader {
     view
     returns (
       DeepFamily.PersonVersion memory version,
-      uint256 endorsementCount,
-      uint256 tokenId,
-      uint256 tokenCount
+      uint256 latestTokenId,
+      uint256 tokenCount,
+      uint256 pinnedTokenId
     )
   {
     _validateVersion(personHash, versionIndex);
-    version = _readPersonVersion(personHash, versionIndex - 1);
-    endorsementCount = version.endorsementCount;
-    tokenId = DEEP_FAMILY.versionToTokenId(personHash, versionIndex);
-    tokenCount = DEEP_FAMILY.versionTokenCount(personHash, versionIndex);
+    version = DEEP_FAMILY.personVersionAt(personHash, versionIndex - 1);
+    (latestTokenId, tokenCount) = DEEP_FAMILY.versionTokenSummary(personHash, versionIndex);
+    pinnedTokenId = _callerPin(personHash, versionIndex);
   }
 
   function listVersionTokens(
@@ -106,16 +106,17 @@ contract DeepFamilyReader {
     )
   {
     _validateVersion(personHash, versionIndex);
-    totalCount = DEEP_FAMILY.versionTokenCount(personHash, versionIndex);
+    (, totalCount) = DEEP_FAMILY.versionTokenSummary(personHash, versionIndex);
     PaginationResult memory page = _getPaginationParams(totalCount, offset, limit);
     tokenIds = new uint256[](page.resultLength);
     owners = new address[](page.resultLength);
     cumulativeEndorsementCounts = new uint256[](page.resultLength);
     for (uint256 i = 0; i < page.resultLength; i++) {
-      uint256 tokenId = DEEP_FAMILY.versionTokenAt(personHash, versionIndex, page.startIndex + i);
-      tokenIds[i] = tokenId;
-      owners[i] = DEEP_FAMILY.ownerOf(tokenId);
-      cumulativeEndorsementCounts[i] = DEEP_FAMILY.tokenCumulativeEndorsementCount(tokenId);
+      (tokenIds[i], owners[i], cumulativeEndorsementCounts[i]) = DEEP_FAMILY.versionTokenAt(
+        personHash,
+        versionIndex,
+        page.startIndex + i
+      );
     }
     return (
       tokenIds,
@@ -133,24 +134,19 @@ contract DeepFamilyReader {
     external
     view
     returns (
-      bytes32 personHash,
-      uint256 versionIndex,
       DeepFamily.PersonVersion memory version,
       DeepFamily.PersonCoreInfo memory coreInfo,
-      uint256 endorsementCount,
       string memory nftTokenURI,
       uint256 cumulativeEndorsementCount
     )
   {
     // tokenURI checks that the NFT exists before reading its version index.
     nftTokenURI = DEEP_FAMILY.tokenURI(tokenId);
-    personHash = DEEP_FAMILY.tokenIdToPerson(tokenId);
-    versionIndex = DEEP_FAMILY.tokenIdToVersionIndex(tokenId);
-    uint256 arrayIndex = versionIndex - 1;
-    version = _readPersonVersion(personHash, arrayIndex);
-    coreInfo = _readCoreInfo(tokenId);
-    endorsementCount = version.endorsementCount;
-    cumulativeEndorsementCount = DEEP_FAMILY.tokenCumulativeEndorsementCount(tokenId);
+    bytes32 personHash;
+    uint256 versionIndex;
+    (personHash, versionIndex, cumulativeEndorsementCount) = DEEP_FAMILY.tokenRecord(tokenId);
+    version = DEEP_FAMILY.personVersionAt(personHash, versionIndex - 1);
+    (coreInfo.basicInfo, coreInfo.supplementInfo) = DEEP_FAMILY.nftCoreInfo(tokenId);
   }
 
   function getStoryState(
@@ -227,7 +223,7 @@ contract DeepFamilyReader {
 
     versions = new DeepFamily.PersonVersion[](page.resultLength);
     for (uint256 i = 0; i < page.resultLength; i++) {
-      versions[i] = _readPersonVersion(personHash, page.startIndex + i);
+      versions[i] = DEEP_FAMILY.personVersionAt(personHash, page.startIndex + i);
     }
     return (versions, totalVersions, page.hasMore, page.nextOffset);
   }
@@ -242,10 +238,12 @@ contract DeepFamilyReader {
     returns (
       uint256[] memory versionIndices,
       uint256[] memory endorsementCounts,
-      uint256[] memory tokenIds,
+      uint256[] memory latestTokenIds,
       uint256 totalVersions,
       bool hasMore,
-      uint256 nextOffset
+      uint256 nextOffset,
+      uint256[] memory tokenCounts,
+      uint256[] memory pinnedTokenIds
     )
   {
     if (personHash == bytes32(0)) revert InvalidPersonHash();
@@ -254,20 +252,28 @@ contract DeepFamilyReader {
 
     versionIndices = new uint256[](page.resultLength);
     endorsementCounts = new uint256[](page.resultLength);
-    tokenIds = new uint256[](page.resultLength);
+    latestTokenIds = new uint256[](page.resultLength);
+    tokenCounts = new uint256[](page.resultLength);
+    pinnedTokenIds = new uint256[](page.resultLength);
     for (uint256 i = 0; i < page.resultLength; i++) {
       uint256 arrayIndex = page.startIndex + i;
       versionIndices[i] = arrayIndex + 1;
       endorsementCounts[i] = DEEP_FAMILY.versionEndorsementCount(personHash, arrayIndex);
-      tokenIds[i] = DEEP_FAMILY.versionToTokenId(personHash, arrayIndex + 1);
+      (latestTokenIds[i], tokenCounts[i]) = DEEP_FAMILY.versionTokenSummary(
+        personHash,
+        arrayIndex + 1
+      );
+      pinnedTokenIds[i] = _callerPin(personHash, arrayIndex + 1);
     }
     return (
       versionIndices,
       endorsementCounts,
-      tokenIds,
+      latestTokenIds,
       totalVersions,
       page.hasMore,
-      page.nextOffset
+      page.nextOffset,
+      tokenCounts,
+      pinnedTokenIds
     );
   }
 
@@ -282,8 +288,8 @@ contract DeepFamilyReader {
       bytes32[] memory personHashes,
       uint256[] memory versionIndices,
       uint256[] memory endorsementCounts,
-      uint256[] memory tokenIds,
-      uint256[] memory selectedTokenIds,
+      uint256[] memory latestTokenIds,
+      uint256[] memory endorsedTokenIds,
       uint256 totalCount,
       bool hasMore,
       uint256 nextOffset
@@ -295,22 +301,22 @@ contract DeepFamilyReader {
     personHashes = new bytes32[](page.resultLength);
     versionIndices = new uint256[](page.resultLength);
     endorsementCounts = new uint256[](page.resultLength);
-    tokenIds = new uint256[](page.resultLength);
-    selectedTokenIds = new uint256[](page.resultLength);
+    latestTokenIds = new uint256[](page.resultLength);
+    endorsedTokenIds = new uint256[](page.resultLength);
     for (uint256 i = 0; i < page.resultLength; i++) {
       UserEndorsementItem memory item = _readUserEndorsement(user, page.startIndex + i);
       personHashes[i] = item.personHash;
       versionIndices[i] = item.versionIndex;
       endorsementCounts[i] = item.endorsementCount;
-      tokenIds[i] = item.tokenId;
-      selectedTokenIds[i] = item.selectedTokenId;
+      latestTokenIds[i] = item.latestTokenId;
+      endorsedTokenIds[i] = item.endorsedTokenId;
     }
     return (
       personHashes,
       versionIndices,
       endorsementCounts,
-      tokenIds,
-      selectedTokenIds,
+      latestTokenIds,
+      endorsedTokenIds,
       totalCount,
       page.hasMore,
       page.nextOffset
@@ -345,9 +351,8 @@ contract DeepFamilyReader {
   ) external view returns (bool) {
     _validateVersion(personHash, versionIndex);
     for (uint256 i = 0; i < accounts.length; i++) {
-      if (DEEP_FAMILY.endorsedVersionIndex(personHash, accounts[i]) == versionIndex) {
-        return true;
-      }
+      (uint256 endorsedVersion, ) = DEEP_FAMILY.endorsementOf(personHash, accounts[i]);
+      if (endorsedVersion == versionIndex) return true;
     }
     return false;
   }
@@ -430,21 +435,15 @@ contract DeepFamilyReader {
     }
   }
 
+  function _callerPin(bytes32 personHash, uint256 versionIndex) private view returns (uint256) {
+    return
+      msg.sender == address(0)
+        ? 0
+        : DEEP_FAMILY.pinnedTokenIdOf(personHash, versionIndex, msg.sender);
+  }
+
   function _requireOwned(uint256 tokenId) internal view {
     DEEP_FAMILY.ownerOf(tokenId);
-  }
-
-  function _readPersonVersion(
-    bytes32 personHash,
-    uint256 arrayIndex
-  ) internal view returns (DeepFamily.PersonVersion memory version) {
-    return DEEP_FAMILY.personVersionAt(personHash, arrayIndex);
-  }
-
-  function _readCoreInfo(
-    uint256 tokenId
-  ) internal view returns (DeepFamily.PersonCoreInfo memory coreInfo) {
-    (coreInfo.basicInfo, coreInfo.supplementInfo) = DEEP_FAMILY.nftCoreInfo(tokenId);
   }
 
   function _readUserEndorsement(
@@ -452,14 +451,13 @@ contract DeepFamilyReader {
     uint256 index
   ) internal view returns (UserEndorsementItem memory item) {
     item.personHash = DEEP_FAMILY.userEndorsedPersonAt(user, index);
-    item.versionIndex = DEEP_FAMILY.endorsedVersionIndex(item.personHash, user);
+    (item.versionIndex, item.endorsedTokenId) = DEEP_FAMILY.endorsementOf(item.personHash, user);
     if (item.versionIndex > 0) {
       item.endorsementCount = DEEP_FAMILY.versionEndorsementCount(
         item.personHash,
         item.versionIndex - 1
       );
-      item.tokenId = DEEP_FAMILY.versionToTokenId(item.personHash, item.versionIndex);
-      item.selectedTokenId = DEEP_FAMILY.endorsedTokenId(item.personHash, user);
+      (item.latestTokenId, ) = DEEP_FAMILY.versionTokenSummary(item.personHash, item.versionIndex);
     }
   }
 }

@@ -19,6 +19,12 @@ describe("nodeState", () => {
     expect(next["0xabc-v-1"]).toMatchObject({ fullName: "Alice", owner: "0xowner" });
   });
 
+  it("keeps a withdrawal from making an unhydrated count negative", () => {
+    const first = bumpNodeEndorsementCount({}, "0xabc", 1, -1);
+    expect(first["0xabc-v-1"].endorsementCount).toBe(0);
+    expect(bumpNodeEndorsementCount(first, "0xabc", 1, -1)["0xabc-v-1"].endorsementCount).toBe(0);
+  });
+
   it("upserts nodes and bumps endorsement count", () => {
     const upserted = upsertNode(
       {},

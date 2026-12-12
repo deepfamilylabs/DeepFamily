@@ -7,9 +7,9 @@ import type {
   AccountPage,
   AccountVersionRow,
 } from "../../../shared/clients/accountReadGateway";
-import type { ParsedNftDetails } from "../../../shared/clients/personReadGateway";
+import type { ParsedNftDetails, PersonReadGateway } from "../../../shared/clients/personReadGateway";
 import { getFriendlyErrorMessage } from "../../../shared/lib/errors";
-import { getPreviousPageOffset } from "../model/searchPageModel";
+import { MAX_SEARCH_PAGE_SIZE } from "../model/searchPageModel";
 
 export type AccountFacetState<T> = {
   data: T[];
@@ -56,11 +56,12 @@ function useAccountFacet<T>(
   toMessage: (error: unknown) => string,
 ): AccountFacet<T> {
   const [state, setState] = useState<AccountFacetState<T>>(emptyState<T>);
-  const lastRef = useRef<{ account: string; pageSize: number }>({ account: "", pageSize: 0 });
+  const lastRef = useRef<{ account: string; pageSize: number; nextOffset: number } | null>(null);
 
   const query = useCallback(
     async (account: string, pageSize: number, startOffset = 0) => {
-      lastRef.current = { account, pageSize };
+      const request = { account, pageSize, nextOffset: startOffset };
+      lastRef.current = request;
       setState((prev) => ({
         ...(startOffset === 0 ? emptyState<T>() : prev),
         loading: true,
@@ -70,10 +71,12 @@ function useAccountFacet<T>(
       try {
         if (!load) throw new Error("gateway unavailable");
         const page = await load(account, startOffset, pageSize);
+        if (lastRef.current !== request) return;
+        request.nextOffset = page.nextOffset;
         setState({
           data: page.rows,
           total: page.totalCount,
-          offset: page.nextOffset,
+          offset: startOffset,
           loading: false,
           error: null,
           queried: true,
@@ -81,24 +84,28 @@ function useAccountFacet<T>(
           truncated: page.truncated,
         });
       } catch (error) {
+        if (lastRef.current !== request) return;
         setState((prev) => ({ ...prev, loading: false, error: toMessage(error) }));
       }
     },
     [load, toMessage],
   );
 
-  const reset = useCallback(() => setState(emptyState<T>()), []);
+  const reset = useCallback(() => {
+    lastRef.current = null;
+    setState(emptyState<T>());
+  }, []);
 
   const next = useCallback(async () => {
-    const { account, pageSize } = lastRef.current;
-    if (!account) return;
-    await query(account, pageSize, state.offset);
-  }, [query, state.offset]);
+    if (!lastRef.current || !state.hasMore) return;
+    const { account, pageSize, nextOffset } = lastRef.current;
+    await query(account, pageSize, nextOffset);
+  }, [query, state.hasMore]);
 
   const prev = useCallback(async () => {
+    if (!lastRef.current || state.offset === 0) return;
     const { account, pageSize } = lastRef.current;
-    if (!account) return;
-    await query(account, pageSize, getPreviousPageOffset(state.offset, pageSize));
+    await query(account, pageSize, Math.max(0, state.offset - pageSize));
   }, [query, state.offset]);
 
   return { state, actions: { query, reset, next, prev } };
@@ -131,18 +138,64 @@ export type AccountFacets = ReturnType<typeof useAccountFacets>;
 export type PersonNftRow = {
   tokenId: number;
   versionIndex: number;
-  endorsementCount: number;
+  cumulativeEndorsementCount: bigint;
   /** Full identity revealed at mint; absent when the details read fails. */
   core?: ParsedNftDetails["core"];
 };
 
-/**
- * NFTs minted from a person's versions.
- *
- * There is no "list NFTs of a person" view on chain, but `listVersionEndorsements`
- * returns the token id per version in one call — a non-zero token id IS the mint.
- * Names come from the reader's NFT details, which the gateway caches.
- */
+/** Locate a flat NFT page using version counts, then read only the intersecting token ranges. */
+async function loadPersonNfts(
+  gateway: PersonReadGateway,
+  personHash: string,
+  offset: number,
+  limit: number,
+): Promise<AccountPage<PersonNftRow>> {
+  const ranges: { versionIndex: number; start: number; size: number }[] = [];
+  let totalCount = 0;
+  let versionOffset = 0;
+  for (;;) {
+    const page = await gateway.listVersionEndorsements(personHash, versionOffset, MAX_SEARCH_PAGE_SIZE);
+    if (page.tokenCounts.length !== page.versionIndices.length) {
+      throw new Error("Incomplete version token counts");
+    }
+    page.versionIndices.forEach((versionIndex, index) => {
+      const versionEnd = totalCount + page.tokenCounts[index];
+      const start = Math.max(offset, totalCount);
+      const end = Math.min(offset + limit, versionEnd);
+      if (start < end) ranges.push({ versionIndex, start: start - totalCount, size: end - start });
+      totalCount = versionEnd;
+    });
+    if (!page.hasMore) break;
+    if (page.nextOffset <= versionOffset) throw new Error("Invalid version page offset");
+    versionOffset = page.nextOffset;
+  }
+
+  const pages = await Promise.all(
+    ranges.map(async ({ versionIndex, start, size }) => {
+      const page = await gateway.listVersionTokens(personHash, versionIndex, start, size);
+      if (page.rows.length !== size) throw new Error("Incomplete version token page");
+      return page.rows.map(({ tokenId, cumulativeEndorsementCount }) => ({
+        tokenId: Number(tokenId),
+        versionIndex,
+        cumulativeEndorsementCount,
+      }));
+    }),
+  );
+  const rows = await Promise.all(
+    pages.flat().map(async (row) => {
+      try {
+        const details = await gateway.getNFTDetails(String(row.tokenId));
+        return { ...row, core: details?.core };
+      } catch {
+        // A failed biography read must not hide the token.
+        return row;
+      }
+    }),
+  );
+  const nextOffset = offset + rows.length;
+  return { rows, totalCount, hasMore: nextOffset < totalCount, nextOffset, truncated: false };
+}
+
 export function usePersonNftFacet(): AccountFacet<PersonNftRow> {
   const { t } = useTranslation();
   const personGateway = usePersonGateway();
@@ -155,39 +208,7 @@ export function usePersonNftFacet(): AccountFacet<PersonNftRow> {
   const load = useCallback(
     async (personHash: string, offset: number, limit: number) => {
       if (!personGateway) throw new Error("gateway unavailable");
-      const out = await personGateway.listVersionEndorsements(personHash, offset, limit);
-
-      const minted: PersonNftRow[] = [];
-      (out.versionIndices ?? []).forEach((versionIndex, index) => {
-        const tokenId = Number(out.tokenIds?.[index] ?? 0);
-        if (tokenId > 0) {
-          minted.push({
-            tokenId,
-            versionIndex: Number(versionIndex),
-            endorsementCount: Number(out.endorsementCounts?.[index] ?? 0),
-          });
-        }
-      });
-
-      const rows = await Promise.all(
-        minted.map(async (row) => {
-          try {
-            const details = await personGateway.getNFTDetails(String(row.tokenId));
-            return { ...row, core: details?.core };
-          } catch {
-            // The token is real even when its details cannot be read.
-            return row;
-          }
-        }),
-      );
-
-      return {
-        rows,
-        totalCount: rows.length,
-        hasMore: Boolean(out.hasMore),
-        nextOffset: Number(out.nextOffset ?? 0),
-        truncated: false,
-      };
+      return loadPersonNfts(personGateway, personHash, offset, limit);
     },
     [personGateway],
   );

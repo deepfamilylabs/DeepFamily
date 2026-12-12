@@ -5,6 +5,7 @@ import {
   resolveNodeDetailTokenId,
   resolveSelectedNodeData,
   type NodeData,
+  type PinChange,
   type NodeKeyMinimal,
   type StoryDataResult,
 } from "../../../shared/model";
@@ -31,6 +32,7 @@ export interface NodeDetailProviderProps {
   nodesData: Record<string, NodeData>;
   getOwnerOf?: (tokenId: string) => Promise<string | null | undefined>;
   trustedEndorserAccess?: TrustedEndorserAccess;
+  onPinConfirmed?: (change: PinChange) => Promise<void>;
   mergeNodeDetail: (
     selected: NodeKeyMinimal,
     details: {
@@ -47,6 +49,7 @@ export function NodeDetailProvider({
   getOwnerOf,
   trustedEndorserAccess,
   mergeNodeDetail,
+  onPinConfirmed,
 }: NodeDetailProviderProps) {
   const [selected, setSelected] = useState<NodeKeyMinimal | null>(null);
 
@@ -67,9 +70,10 @@ export function NodeDetailProvider({
   // The tree can refresh the version while the modal's earlier RPC is still in flight.
   const treeHasNewerVersion = versionDetails.requestedAt !== undefined &&
     (selectedNodeData?.versionDetailsFetchedAt ?? 0) > versionDetails.requestedAt &&
-    selectedNodeData?.tokenId !== versionDetails.data?.tokenId;
+    (selectedNodeData?.latestTokenId !== versionDetails.data?.latestTokenId ||
+      selectedNodeData?.pinnedTokenId !== versionDetails.data?.pinnedTokenId);
   const currentVersion = treeHasNewerVersion ? null : versionDetails.data;
-  const effectiveTokenId = resolveNodeDetailTokenId(currentVersion?.tokenId, selectedNodeData?.tokenId);
+  const effectiveTokenId = resolveNodeDetailTokenId(currentVersion?.displayTokenId, selectedNodeData?.tokenId);
 
   const nftDetails = useNFTDetails(effectiveTokenId);
   const storyData = useStoryData(effectiveTokenId);
@@ -104,6 +108,7 @@ export function NodeDetailProvider({
         error={error}
         getOwnerOf={getOwnerOf}
         trustedEndorserAccess={trustedEndorserAccess}
+        onPinConfirmed={onPinConfirmed}
       />
     </NodeDetailProviderContext.Provider>
   );

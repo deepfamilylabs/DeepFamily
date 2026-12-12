@@ -13,8 +13,8 @@ describe("accountReadGateway", () => {
         personHashes: [personA, personB],
         versionIndices: [1n, 2n],
         endorsementCounts: [5n, 3n],
-        tokenIds: [101n, 0n],
-        selectedTokenIds: [100n, 0n],
+        latestTokenIds: [101n, 0n],
+        endorsedTokenIds: [100n, 0n],
         totalCount: 7n,
         hasMore: true,
         nextOffset: 2n,
@@ -26,8 +26,8 @@ describe("accountReadGateway", () => {
 
     expect(reader.listUserEndorsements).toHaveBeenCalledWith(ACCOUNT, 0, 2);
     expect(page.rows).toEqual([
-      { personHash: personA, versionIndex: 1, endorsementCount: 5, tokenId: 101, selectedTokenId: "100" },
-      { personHash: personB, versionIndex: 2, endorsementCount: 3, tokenId: 0, selectedTokenId: "0" },
+      { personHash: personA, versionIndex: 1, endorsementCount: 5, latestTokenId: 101, endorsedTokenId: "100" },
+      { personHash: personB, versionIndex: 2, endorsementCount: 3, latestTokenId: 0, endorsedTokenId: "0" },
     ]);
     expect(page.totalCount).toBe(7);
     expect(page.hasMore).toBe(true);
@@ -40,24 +40,29 @@ describe("accountReadGateway", () => {
       userEndorsedPersonAt: vi.fn(async (_account: string, index: number) =>
         [personA, personB, "0xcccc"][Number(index)],
       ),
-      endorsedVersionIndex: vi.fn(async (personHash: string) =>
-        personHash === personA ? 1n : 2n,
-      ),
-      endorsedTokenId: vi.fn(async (personHash: string) => personHash === personA ? 4n : 0n),
-      versionToTokenId: vi.fn(async (personHash: string) => personHash === personA ? 5n : 0n),
+      endorsementOf: vi.fn(async (personHash: string) => ({
+        versionIndex: personHash === personA ? 1n : 2n,
+        tokenId: personHash === personA ? 4n : 0n,
+      })),
+      versionTokenSummary: vi.fn(async (personHash: string) => ({
+        latestTokenId: personHash === personA ? 5n : 0n,
+        tokenCount: personHash === personA ? 2n : 0n,
+      })),
     };
     const gateway = createAccountReadGateway(contract, null, new QueryCache());
 
     const page = await gateway.listEndorsementsByAccount(ACCOUNT, 0, 2);
 
     expect(page.rows).toEqual([
-      { personHash: personA, versionIndex: 1, tokenId: 5, selectedTokenId: "4" },
-      { personHash: personB, versionIndex: 2, tokenId: 0, selectedTokenId: "0" },
+      { personHash: personA, versionIndex: 1, latestTokenId: 5, endorsedTokenId: "4" },
+      { personHash: personB, versionIndex: 2, latestTokenId: 0, endorsedTokenId: "0" },
     ]);
     expect(page.totalCount).toBe(3);
     expect(page.hasMore).toBe(true);
     expect(page.nextOffset).toBe(2);
     expect(contract.userEndorsedPersonAt).toHaveBeenCalledTimes(2);
+    expect(contract.endorsementOf).toHaveBeenCalledTimes(2);
+    expect(contract.versionTokenSummary).toHaveBeenCalledWith(personA, 1n);
   });
 
   it("stops at the balance when paging NFTs held by an account", async () => {
@@ -66,8 +71,11 @@ describe("accountReadGateway", () => {
       tokenOfOwnerByIndex: vi.fn(async (_account: string, index: number) =>
         [101n, 202n][Number(index)],
       ),
-      tokenIdToPerson: vi.fn(async (tokenId: number) => (tokenId === 101 ? personA : personB)),
-      tokenIdToVersionIndex: vi.fn(async () => 3n),
+      tokenRecord: vi.fn(async (tokenId: number) => ({
+        personHash: tokenId === 101 ? personA : personB,
+        versionIndex: 3n,
+        cumulativeEndorsementCount: 5n,
+      })),
       nftCoreInfo: vi.fn(async (tokenId: number) => ({
         basicInfo: { gender: 2 },
         supplementInfo: { fullName: tokenId === 101 ? "Ada Lovelace" : "" },
@@ -85,14 +93,16 @@ describe("accountReadGateway", () => {
     expect(page.totalCount).toBe(2);
     expect(page.hasMore).toBe(false);
     expect(page.truncated).toBe(false);
+    expect(contract.tokenRecord).toHaveBeenCalledTimes(2);
   });
 
   it("still lists NFTs when core info is unavailable", async () => {
     const contract = {
       balanceOf: vi.fn(async () => 1n),
       tokenOfOwnerByIndex: vi.fn(async () => 101n),
-      tokenIdToPerson: vi.fn(async () => personA),
-      tokenIdToVersionIndex: vi.fn(async () => 3n),
+      tokenRecord: vi.fn(async () => ({
+        personHash: personA, versionIndex: 3n, cumulativeEndorsementCount: 0n,
+      })),
       nftCoreInfo: vi.fn(async () => {
         throw new Error("no core info");
       }),
@@ -136,11 +146,26 @@ describe("accountReadGateway", () => {
     expect(second.rows[0].personHash).toBe(personA);
   });
 
+  it("uses the viewing wallet's pin for names and links on other accounts' versions", async () => {
+    const contract = {
+      pinnedTokenIdOf: vi.fn().mockResolvedValueOnce(53n).mockResolvedValueOnce(0n),
+      versionTokenSummary: vi.fn(async () => ({ latestTokenId: 55n, tokenCount: 2n })),
+      nftCoreInfo: vi.fn(async (id) => ({ supplementInfo: { fullName: "NFT " + id } })),
+    };
+    const gateway = createAccountReadGateway(contract, null, new QueryCache(), ACCOUNT);
+    const resolved = await gateway.resolveMintedIdentities([
+      { personHash: personA, versionIndex: 1 }, { personHash: personB, versionIndex: 2 },
+    ]);
+    expect(contract.pinnedTokenIdOf).toHaveBeenCalledWith(personA, 1, ACCOUNT);
+    expect(resolved[personA + ":1"]).toEqual({ tokenId: 53, fullName: "NFT 53" });
+    expect(resolved[personB + ":2"]).toEqual({ tokenId: 55, fullName: "NFT 55" });
+  });
+
   it("resolves names only for minted pairs and survives partial failures", async () => {
     const contract = {
-      versionToTokenId: vi.fn(async (personHash: string) => {
-        if (personHash === personA) return 55n;
-        if (personHash === personB) return 0n; // never minted
+      versionTokenSummary: vi.fn(async (personHash: string) => {
+        if (personHash === personA) return { latestTokenId: 55n, tokenCount: 2n };
+        if (personHash === personB) return { latestTokenId: 0n, tokenCount: 0n };
         throw new Error("unreadable");
       }),
       nftCoreInfo: vi.fn(async () => ({

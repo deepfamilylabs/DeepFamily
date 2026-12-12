@@ -71,7 +71,7 @@ describe("Shielded lineage checkpoint integration", function () {
     const unrelatedHash = await addPerson(hre.ethers, deepFamily, otherManager, null, {
       person: makeTestPerson("Checkpoint unrelated family", { derivedSecretField: 103n }),
     });
-    await deepFamily.connect(claimant).endorseVersion(childHash, 1, 0);
+    await deepFamily.connect(claimant).endorseVersion(childHash, 1, 0, 0);
     const verifier = await hre.ethers.deployContract("ShieldedPoolVerifierMock");
     await verifier.waitForDeployment();
     const Pool = await hre.ethers.getContractFactory("ShieldedNativePool", {
@@ -162,7 +162,7 @@ describe("Shielded lineage checkpoint integration", function () {
 
     await deepFamily.connect(claimant).removeTrustedEndorser(parentHash, 1, claimant.address);
     expect((await lineageIndex.getMerkleProof(1, index)).leaf).to.equal(0n);
-    expect(await deepFamily.endorsedVersionIndex(childHash, claimant.address)).to.equal(1n);
+    expect((await deepFamily.endorsementOf(childHash, claimant.address)).versionIndex).to.equal(1n);
     await expectPreparedAccepted(context, prepared);
     const retired = await lineageIndex.getCheckpoint(prepared.data.lineageCheckpointId);
     await hre.networkHelpers.time.increaseTo(Number(retired.retiredAt + 900n));
@@ -194,7 +194,7 @@ describe("Shielded lineage checkpoint integration", function () {
       expect(await lineageIndex.root(0)).to.equal(prepared.data.relation0);
       expect(await token.balanceOf(otherManager.address)).to.equal(managerBalance);
       expect(await deepFamily.trustedEndorserOf(parentHash, 1, claimant.address)).to.equal(true);
-      expect(await deepFamily.endorsedVersionIndex(childHash, claimant.address)).to.equal(1n);
+      expect((await deepFamily.endorsementOf(childHash, claimant.address)).versionIndex).to.equal(1n);
       await expectPreparedAccepted(context, prepared);
     }
     await hre.networkHelpers.time.increaseTo(Number(retiredAt + 899n));
@@ -226,10 +226,10 @@ describe("Shielded lineage checkpoint integration", function () {
       const context = await setup();
       const { deepFamily, lineageIndex, claimant, childHash } = context;
       const prepared = await prepare(context, fundMode);
-      await deepFamily.connect(claimant).cancelEndorsement(childHash);
+      await deepFamily.connect(claimant).cancelEndorsement(childHash, 1, 0);
       const checkpoint = await lineageIndex.getCheckpoint(prepared.data.lineageCheckpointId);
       expect(checkpoint.retiredAt).to.be.greaterThan(0n);
-      expect(await deepFamily.endorsedVersionIndex(childHash, claimant.address)).to.equal(0n);
+      expect((await deepFamily.endorsementOf(childHash, claimant.address)).versionIndex).to.equal(0n);
       await hre.networkHelpers.time.increaseTo(Number(checkpoint.retiredAt + 899n));
       await expectPreparedAccepted(context, prepared);
       await hre.networkHelpers.time.increaseTo(Number(checkpoint.retiredAt + 900n));
@@ -295,8 +295,8 @@ describe("Shielded lineage checkpoint integration", function () {
     const { pool, lineageIndex, deepFamily, claimant, childHash } = context;
     const old = await prepare(context);
     await context.updateUnrelated(true);
-    await deepFamily.connect(claimant).cancelEndorsement(childHash);
-    await deepFamily.connect(claimant).endorseVersion(childHash, 1, 0);
+    await deepFamily.connect(claimant).cancelEndorsement(childHash, 1, 0);
+    await deepFamily.connect(claimant).endorseVersion(childHash, 1, 0, 0);
     const current = await prepare(context);
     expect(current.data.relation0).to.not.equal(old.data.relation0);
     expect(current.data.relation1).to.not.equal(old.data.relation1);

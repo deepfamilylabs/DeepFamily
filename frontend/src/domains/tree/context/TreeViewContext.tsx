@@ -61,6 +61,7 @@ export function TreeViewProvider({ children }: { children: React.ReactNode }) {
     getDebugStats,
   } = useTreeGraphState({
     rootId: runtime.rootId,
+    viewer: runtime.viewer,
     rootHash: runtime.rootHash,
     rootVersionIndex: runtime.rootVersionIndex,
     provider: runtime.provider,
@@ -120,11 +121,10 @@ export function TreeViewProvider({ children }: { children: React.ReactNode }) {
     invalidateTreeRootCache,
     invalidateByTx,
     bumpEndorsementCount,
-    markVersionMinted,
+    refreshVersionTokens,
     mergeNodeDetail,
   } = useTreeCacheActions({
     api: runtime.api,
-    contract: runtime.contract,
     contractAddress: runtime.contractAddress,
     eventInterfaceRef: runtime.eventInterfaceRef,
     queryCacheRef: runtime.queryCacheRef,
@@ -179,7 +179,7 @@ export function TreeViewProvider({ children }: { children: React.ReactNode }) {
     clearAllCaches,
     bumpEndorsementCount,
     invalidateByTx,
-    markVersionMinted,
+    refreshVersionTokens,
     mergeNodeDetail,
   };
 

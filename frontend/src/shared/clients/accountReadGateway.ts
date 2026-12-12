@@ -12,8 +12,8 @@ export type AccountEndorsementRow = {
   personHash: string;
   versionIndex: number;
   endorsementCount?: number;
-  tokenId?: number;
-  selectedTokenId?: string;
+  latestTokenId?: number;
+  endorsedTokenId?: string;
 };
 
 export type AccountNftRow = {
@@ -165,6 +165,7 @@ export function createAccountReadGateway(
   contract: any,
   reader: any,
   queryCache: QueryCache,
+  viewer?: string | null,
 ): AccountReadGateway {
   const listVersionsByCreator = async (account: string, offset: number, limit: number) => {
     const key = `account.versions:${String(account).toLowerCase()}`;
@@ -180,22 +181,21 @@ export function createAccountReadGateway(
   };
 
   const listEndorsementsByAccount = async (account: string, offset: number, limit: number) => {
-    // The reader aggregates this into one paginated call; enumerating the
-    // mapping on the main contract costs 2N+1 round trips for the same rows.
+    // The Reader aggregates the whole page in one call.
     if (typeof reader?.listUserEndorsements === "function") {
       const out = await reader.listUserEndorsements(account, offset, limit);
       const personHashes: string[] = out?.personHashes ?? out?.[0] ?? [];
       const versionIndices = out?.versionIndices ?? out?.[1] ?? [];
       const endorsementCounts = out?.endorsementCounts ?? out?.[2] ?? [];
-      const tokenIds = out?.tokenIds ?? out?.[3] ?? [];
-      const selectedTokenIds = out?.selectedTokenIds ?? out?.[4] ?? [];
+      const latestTokenIds = out?.latestTokenIds ?? out?.[3] ?? [];
+      const endorsedTokenIds = out?.endorsedTokenIds ?? out?.[4] ?? [];
       return {
         rows: personHashes.map((personHash, index) => ({
           personHash: String(personHash),
           versionIndex: toNumber(versionIndices[index]),
           endorsementCount: toNumber(endorsementCounts[index]),
-          tokenId: toNumber(tokenIds[index]),
-          selectedTokenId: String(selectedTokenIds[index] ?? 0),
+          latestTokenId: toNumber(latestTokenIds[index]),
+          endorsedTokenId: String(endorsedTokenIds[index] ?? 0),
         })),
         totalCount: toNumber(out?.totalCount ?? out?.[5]),
         hasMore: Boolean(out?.hasMore ?? out?.[6]),
@@ -217,15 +217,13 @@ export function createAccountReadGateway(
     );
     const rows = await Promise.all(
       personHashes.map(async (personHash) => {
-        const [version, selectedToken] = await Promise.all([
-          contract.endorsedVersionIndex(personHash, account),
-          contract.endorsedTokenId(personHash, account),
-        ]);
+        const { versionIndex, tokenId } = await contract.endorsementOf(personHash, account);
+        const { latestTokenId } = await contract.versionTokenSummary(personHash, versionIndex);
         return {
           personHash,
-          versionIndex: toNumber(version),
-          tokenId: toNumber(await contract.versionToTokenId(personHash, version)),
-          selectedTokenId: String(selectedToken),
+          versionIndex: toNumber(versionIndex),
+          latestTokenId: toNumber(latestTokenId),
+          endorsedTokenId: String(tokenId),
         };
       }),
     );
@@ -252,17 +250,16 @@ export function createAccountReadGateway(
     );
     const rows = await Promise.all(
       tokenIds.map(async (tokenId) => {
-        const [personHash, versionIndex, coreInfo] = await Promise.all([
-          contract.tokenIdToPerson(tokenId),
-          contract.tokenIdToVersionIndex(tokenId),
+        const [record, coreInfo] = await Promise.all([
+          contract.tokenRecord(tokenId),
           // A minted NFT reveals its person on-chain; a bare token id is not
           // useful on its own, so surface the name with the row.
           Promise.resolve(contract.nftCoreInfo?.(tokenId)).catch(() => undefined),
         ]);
         return {
           tokenId,
-          personHash: String(personHash ?? ""),
-          versionIndex: toNumber(versionIndex),
+          personHash: String(record.personHash),
+          versionIndex: toNumber(record.versionIndex),
           fullName: readFullName(coreInfo),
         };
       }),
@@ -281,12 +278,13 @@ export function createAccountReadGateway(
     pairs: { personHash: string; versionIndex: number }[],
   ): Promise<Record<string, MintedIdentity>> => {
     const resolved: Record<string, MintedIdentity> = {};
-    if (typeof contract?.versionToTokenId !== "function") return resolved;
+    if (typeof contract?.versionTokenSummary !== "function") return resolved;
 
     await Promise.all(
       pairs.map(async ({ personHash, versionIndex }) => {
         try {
-          const tokenId = toNumber(await contract.versionToTokenId(personHash, versionIndex));
+          const pinned = viewer ? await contract.pinnedTokenIdOf(personHash, versionIndex, viewer) : 0n;
+          const tokenId = toNumber(pinned || (await contract.versionTokenSummary(personHash, versionIndex)).latestTokenId);
           if (tokenId <= 0) return;
           let fullName: string | undefined;
           try {

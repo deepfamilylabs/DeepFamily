@@ -197,9 +197,10 @@ describe("Global current-state snapshot pagination", function () {
       fatherPerson: root,
       motherPerson: spouse,
     });
+    const fee = await token.recentReward();
     await token.approve(await deepFamily.getAddress(), hre.ethers.MaxUint256);
-    await deepFamily.endorseVersion(childHash, 1, 0);
-    await deepFamily.endorseVersion(siblingHash, 1, 0);
+    await deepFamily.endorseVersion(childHash, 1, 0, fee);
+    await deepFamily.endorseVersion(siblingHash, 1, 0, fee);
 
     const check = async () => {
       const roots = [await lineageIndex.root(0), await lineageIndex.root(1)];
@@ -293,7 +294,7 @@ describe("Global current-state snapshot pagination", function () {
       person: child,
       fatherPerson: root,
     });
-    await deepFamily.endorseVersion(childHash, 2, 0);
+    await deepFamily.endorseVersion(childHash, 2, 0, fee);
     const replaced = await check();
     assert.equal(replaced.versions.length, 4);
     assert.equal(replaced.versions[1].versionIndex, 1n);
@@ -301,13 +302,13 @@ describe("Global current-state snapshot pagination", function () {
     assert.equal(replaced.versions[3].motherIdentityCommitment, 0n);
     assert.equal(replaced.endorsements.length, 2);
     assert.equal(replaced.endorsements[0].versionIndex, 2n);
-    await deepFamily.cancelEndorsement(childHash);
+    await deepFamily.cancelEndorsement(childHash, 2, 0);
     const cancelled = await check();
     assert.equal(cancelled.endorsements[0].personHash, childHash);
     assert.equal(cancelled.endorsements[0].endorser, manager.address);
     assert.equal(cancelled.endorsements[0].active, false);
     assert.equal(cancelled.endorsements[1].active, true);
-    await deepFamily.endorseVersion(childHash, 2, 0);
+    await deepFamily.endorseVersion(childHash, 2, 0, fee);
     assert.equal((await check()).endorsements[0].active, true);
     await deepFamily.removeTrustedEndorser(rootHash, 1, manager.address);
     assert.equal((await check()).trusted[0].active, false);

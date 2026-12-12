@@ -54,7 +54,10 @@ export interface NodeData {
   addedBy?: string;
   timestamp?: number;
   endorsementCount?: number;
+  /** The NFT whose content is displayed on this node. */
   tokenId?: string;
+  latestTokenId?: string;
+  pinnedTokenId?: string;
   versionDetailsFetchedAt?: number;
   owner?: string;
   fullName?: string; // coreInfo.fullName

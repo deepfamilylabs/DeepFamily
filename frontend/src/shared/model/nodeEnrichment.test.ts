@@ -27,7 +27,7 @@ describe("nodeEnrichment patch builders", () => {
           timestamp: 123,
         },
         endorsementCount: 9,
-        tokenId: "42",
+        latestTokenId: "42", pinnedTokenId: "0", displayTokenId: "42",
       },
       current: {
         personHash: "0xabc",
@@ -114,7 +114,7 @@ describe("nodeEnrichment fetchNodeEnrichmentBatch", () => {
         readStoryMetadata: async () => EMPTY_STORY_METADATA,
       });
       clock.mockReturnValue(300);
-      resolveVersion({ version: {}, endorsementCount: 1, tokenId: "88" });
+      resolveVersion({ version: {}, endorsementCount: 1, latestTokenId: "88", pinnedTokenId: "0", displayTokenId: "88" });
       const { patches } = await pending;
 
       expect(applyNodeEnrichmentPatches({ [id]: latest }, patches)[id]).toBe(latest);
@@ -128,7 +128,7 @@ describe("nodeEnrichment fetchNodeEnrichmentBatch", () => {
       getVersionDetails: vi.fn(async () => ({
         version: { timestamp: 123 },
         endorsementCount: 3,
-        tokenId: "88",
+        latestTokenId: "88", pinnedTokenId: "0", displayTokenId: "88",
       })),
       getNFTDetails: vi.fn(async () => ({
         personHash: "0xabc",
@@ -182,7 +182,7 @@ describe("nodeEnrichment fetchNodeEnrichmentBatch", () => {
       getVersionDetails: vi.fn(async () => ({
         version: {},
         endorsementCount: 1,
-        tokenId: "9",
+        latestTokenId: "9", pinnedTokenId: "0", displayTokenId: "9",
       })),
       getNFTDetails: vi.fn(),
     };
@@ -211,8 +211,8 @@ describe("nodeEnrichment fetchNodeEnrichmentBatch", () => {
     const api = {
       getVersionDetails: vi
         .fn()
-        .mockResolvedValueOnce({ version: {}, endorsementCount: 1, tokenId: "9" })
-        .mockResolvedValueOnce({ version: {}, endorsementCount: 2, tokenId: "10" }),
+        .mockResolvedValueOnce({ version: {}, endorsementCount: 1, latestTokenId: "9", pinnedTokenId: "0", displayTokenId: "9" })
+        .mockResolvedValueOnce({ version: {}, endorsementCount: 2, latestTokenId: "10", pinnedTokenId: "0", displayTokenId: "10" }),
       getNFTDetails: vi
         .fn()
         .mockRejectedValueOnce(new Error("boom"))
@@ -280,6 +280,21 @@ describe("nodeEnrichment planning helpers", () => {
         60_000,
       ),
     ).toBe(true);
+  });
+
+  it("refetches explicitly invalidated details despite a recent persisted copy", () => {
+    const node = {
+      id: "0xabc-v-1" as const, personHash: "0xabc", versionIndex: 1,
+      endorsementCount: 1, tokenId: "4", versionDetailsFetchedAt: 0,
+    };
+    expect(isVersionDetailsFresh(node, 0)).toBe(false);
+    const slice = [{ h: "0xabc", v: 1 }];
+    expect(planNodeEnrichmentSlice({
+      slice,
+      snapshot: { [node.id]: { ...node, versionDetailsFetchedAt: Date.now() } },
+      currentNodes: { [node.id]: node },
+      versionDetailsTtlMs: 60_000,
+    })).toEqual({ targets: slice, backfills: {} });
   });
 
   it("plans targets and backfills from a persisted snapshot", () => {

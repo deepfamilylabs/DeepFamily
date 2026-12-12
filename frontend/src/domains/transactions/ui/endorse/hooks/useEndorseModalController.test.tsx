@@ -61,10 +61,10 @@ function fixture(proxy = oldProxy, tokenAddress = oldToken) {
   );
   const contract = {
     runner: mocks.wallet.signer,
-    endorseVersionAtFee: send,
+    endorseVersion: send,
     DEEP_FAMILY_TOKEN_CONTRACT: vi.fn(async () => tokenAddress),
     getAddress: vi.fn(async () => proxy),
-    endorsedVersionIndex: vi.fn(async () => 0),
+    endorsementOf: vi.fn(async () => ({ versionIndex: 0n, tokenId: 0n })),
     protocolEndorsementFeeBps: vi.fn(async () => 500),
   };
   const token = {
@@ -106,14 +106,13 @@ describe("endorsement cancellation and public receipt settlement", () => {
     mocks.factory.mockImplementation((address: string) => mocks.contracts.get(address));
     mocks.tokenFactory.mockImplementation((address: string) => mocks.tokens.get(address));
     mocks.reader.getVersionDetails.mockResolvedValue({
-      tokenId: 0,
-      endorsementCount: 2,
-      version: { addedBy: walletAddress },
+      latestTokenId: 0, pinnedTokenId: 0,
+      version: { addedBy: walletAddress, endorsementCount: 2 },
     });
     mocks.gateway.listVersionEndorsements.mockResolvedValue({
       versionIndices: [2],
       endorsementCounts: [2],
-      tokenIds: [0],
+      latestTokenIds: [0],
       totalVersions: 1,
       hasMore: false,
       nextOffset: 0,

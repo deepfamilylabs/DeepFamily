@@ -4,9 +4,9 @@
   "sourceSha256": {
     "contracts/adapters/Groth16VerifierAdapter.sol": "65122270d056d6e0be5bdf181c2fd987cba9b099fe7c390b0bb24ca655079444",
     "contracts/family/AdultAgeGate.sol": "5bf06089e8be949f735553218a277d330076d3c4ac6aa55c65b87bea3141e6a6",
-    "contracts/family/DeepFamily.sol": "08068cad4b4e83769e2a49256f8c36b460b95dca4ce43e5b80cfee70c1f914b2",
+    "contracts/family/DeepFamily.sol": "82f1a97073cf59a06ae3e00fcc05ec868d20910fc3a265093b5ca0e5965bf4f1",
     "contracts/family/DeepFamilyLineageIndex.sol": "f221f99d851c0c034f7a607d58a7e3a7b28e9b4d5cc9c4c4a6c5a0e33383a520",
-    "contracts/family/DeepFamilyReader.sol": "463dfba02bdef9ceb48b1730e48052498e3a4d9315185d28147fa38098e689da",
+    "contracts/family/DeepFamilyReader.sol": "cfcda433a5d26163edfabc36c9827c02b4041ab067f5f5391b4d7fe4b1237d14",
     "contracts/family/DeepFamilyToken.sol": "6e5ac701240222518504edebceed3b3f147c0b875bfeb09e5d0cd4a04da5f19f",
     "contracts/libraries/LeanMerklePath.sol": "540edc4624b120e107bb73c174d17db143ff0759a4c1e7bdedd051edf553a054",
     "contracts/receive/IdentityAuthorizationState.sol": "e78f17d7984d4b948a219ba07f04e75d74b196903605d70b10d868a68d06a774",
@@ -305,7 +305,7 @@
       "id": "a00e664dd93cbef97faaf0495b7b294395f7a4a62aad03a6cf71d29fef483944",
       "check": "incorrect-return",
       "impact": "High",
-      "subject": "DeepFamily.mintPersonVersionNFT(DeepFamily.ProofEnvelope,DeepFamily.DisclosureBindingPublicSignals,uint256,string,DeepFamily.PersonCoreInfo,bytes,bytes32) (contracts/family/DeepFamily.sol#944-987) calls DeepFamily._validateMintBindings(DeepFamily.DisclosureBindingPublicSignals,DeepFamily.PersonCoreInfo) (contracts/family/DeepFamily.sol#433-449) which halt the execution return(uint256,uint256)(0,0x20) (node_modules/poseidon-solidity/PoseidonT5.sol#698)",
+      "subject": "DeepFamily.mintPersonVersionNFT(DeepFamily.ProofEnvelope,DeepFamily.DisclosureBindingPublicSignals,uint256,string,DeepFamily.PersonCoreInfo,bytes,bytes32) (contracts/family/DeepFamily.sol#865-908) calls DeepFamily._validateMintBindings(DeepFamily.DisclosureBindingPublicSignals,DeepFamily.PersonCoreInfo) (contracts/family/DeepFamily.sol#392-408) which halt the execution return(uint256,uint256)(0,0x20) (node_modules/poseidon-solidity/PoseidonT5.sol#698)",
       "reason": "The reported RETURN belongs to a public linked Poseidon library function, which executes in its own DELEGATECALL frame. Returning the hash exits that library call and resumes this caller; it does not skip the caller's subsequent state updates or guards.",
       "sources": [
         "contracts/family/DeepFamily.sol",
@@ -340,7 +340,7 @@
       "id": "ad0a6229436eb8e82be9646e3a1e2d2165d380b424811783014841dad4e400c6",
       "check": "incorrect-return",
       "impact": "High",
-      "subject": "DeepFamily._validateMintBindings(DeepFamily.DisclosureBindingPublicSignals,DeepFamily.PersonCoreInfo) (contracts/family/DeepFamily.sol#433-449) calls DeepFamily._computeDisclosureBinding(string,DeepFamily.PersonBasicInfo,uint256) (contracts/family/DeepFamily.sol#362-375) which halt the execution return(uint256,uint256)(0,0x20) (node_modules/poseidon-solidity/PoseidonT5.sol#698)",
+      "subject": "DeepFamily._validateMintBindings(DeepFamily.DisclosureBindingPublicSignals,DeepFamily.PersonCoreInfo) (contracts/family/DeepFamily.sol#392-408) calls DeepFamily._computeDisclosureBinding(string,DeepFamily.PersonBasicInfo,uint256) (contracts/family/DeepFamily.sol#326-339) which halt the execution return(uint256,uint256)(0,0x20) (node_modules/poseidon-solidity/PoseidonT5.sol#698)",
       "reason": "The reported RETURN belongs to a public linked Poseidon library function, which executes in its own DELEGATECALL frame. Returning the hash exits that library call and resumes this caller; it does not skip the caller's subsequent state updates or guards.",
       "sources": [
         "contracts/family/DeepFamily.sol",
@@ -616,18 +616,42 @@
       "sources": ["contracts/family/DeepFamilyLineageIndex.sol"]
     },
     {
-      "id": "ef2670658ed42e531610bf0311da6e5e2dd194720fa89a41b38b30c138d6e62e",
+      "id": "56a9c9745c484243776c59320ce87fc4db16a3cca27358ca7976c55c9f789928",
       "check": "unused-return",
       "impact": "Medium",
-      "subject": "DeepFamilyReader._readCoreInfo(uint256) (contracts/family/DeepFamilyReader.sol#444-448) ignores return value by (coreInfo.basicInfo,coreInfo.supplementInfo) = DEEP_FAMILY.nftCoreInfo(tokenId) (contracts/family/DeepFamilyReader.sol#447)",
+      "subject": "DeepFamilyReader.isVersionEndorsedByAny(bytes32,uint256,address[]) (contracts/family/DeepFamilyReader.sol#347-358) ignores return value by (endorsedVersion,None) = DEEP_FAMILY.endorsementOf(personHash,accounts[i]) (contracts/family/DeepFamilyReader.sol#354)",
+      "reason": "The predicate compares the active version with the requested version. Both contributor and NFT endorsements qualify, so the selected token ID is intentionally unused.",
+      "sources": ["contracts/family/DeepFamilyReader.sol"]
+    },
+    {
+      "id": "3ec6f6a16f271b2dd40ee071f5d80ec6cb5727ca15de031c0f47eb41f988bec5",
+      "check": "unused-return",
+      "impact": "Medium",
+      "subject": "DeepFamilyReader.listVersionTokens(bytes32,uint256,uint256,uint256) (contracts/family/DeepFamilyReader.sol#91-129) ignores return value by (None,totalCount) = DEEP_FAMILY.versionTokenSummary(personHash,versionIndex) (contracts/family/DeepFamilyReader.sol#109)",
+      "reason": "Pagination needs only the total number of NFTs from versionTokenSummary. Each requested row gets its own token ID, owner and cumulative count together from versionTokenAt.",
+      "sources": ["contracts/family/DeepFamilyReader.sol"]
+    },
+    {
+      "id": "18ca8d591ecec2e318e27dbff43b5ef1b635e3639fcb4401be03742923406449",
+      "check": "unused-return",
+      "impact": "Medium",
+      "subject": "DeepFamilyReader._readUserEndorsement(address,uint256) (contracts/family/DeepFamilyReader.sol#449-462) ignores return value by (item.latestTokenId,None) = DEEP_FAMILY.versionTokenSummary(item.personHash,item.versionIndex) (contracts/family/DeepFamilyReader.sol#460)",
+      "reason": "The user endorsement page displays the latest NFT and the user's selected NFT. It uses the latest ID from versionTokenSummary and does not need the total number of NFTs.",
+      "sources": ["contracts/family/DeepFamilyReader.sol"]
+    },
+    {
+      "id": "384e8907d30acd7558ec9da5178404d17b2c9d83470d037824d26d6515e400f4",
+      "check": "unused-return",
+      "impact": "Medium",
+      "subject": "DeepFamilyReader.getNFTDetails(uint256) (contracts/family/DeepFamilyReader.sol#131-150) ignores return value by (coreInfo.basicInfo,coreInfo.supplementInfo) = DEEP_FAMILY.nftCoreInfo(tokenId) (contracts/family/DeepFamilyReader.sol#149)",
       "reason": "Both nftCoreInfo tuple members are assigned directly into the returned memory struct's basicInfo and supplementInfo fields. The result is consumed through member assignments; no required return value is discarded.",
       "sources": ["contracts/family/DeepFamilyReader.sol"]
     },
     {
-      "id": "aeff454b2f2c77ec1353fe8e92835d6c2b8758c095147540d18707c6900681e2",
+      "id": "ce84e27f26573880843ae6a60a633e1c085f9a4c114e01bb2ff1cfd360d2492d",
       "check": "unused-return",
       "impact": "Medium",
-      "subject": "DeepFamilyReader._requireOwned(uint256) (contracts/family/DeepFamilyReader.sol#433-435) ignores return value by DEEP_FAMILY.ownerOf(tokenId) (contracts/family/DeepFamilyReader.sol#434)",
+      "subject": "DeepFamilyReader._requireOwned(uint256) (contracts/family/DeepFamilyReader.sol#445-447) ignores return value by DEEP_FAMILY.ownerOf(tokenId) (contracts/family/DeepFamilyReader.sol#446)",
       "reason": "This read helper calls the fixed ERC-721 ownerOf solely to require existence of a minted token. ownerOf reverts for a nonexistent token; public reader access does not require a particular owner address, so its returned owner is intentionally unused.",
       "sources": ["contracts/family/DeepFamilyReader.sol"]
     },

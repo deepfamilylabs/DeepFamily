@@ -35,7 +35,7 @@ describe("Trusted Endorser Sources", function () {
     expect(await deepFamily.trustedEndorserOf(personHash, 1, contributor)).to.equal(true);
     expect(await deepFamily.trustedEndorsersCount(personHash, 1)).to.equal(1n);
     expect(await deepFamily.trustedEndorserAt(personHash, 1, 0)).to.equal(contributor);
-    expect(await deepFamily.endorsedVersionIndex(personHash, contributor)).to.equal(0n);
+    expect((await deepFamily.endorsementOf(personHash, contributor)).versionIndex).to.equal(0n);
 
     const [accounts, totalCount, hasMore, nextOffset] = await reader.listTrustedEndorsers(
       personHash,
@@ -88,7 +88,7 @@ describe("Trusted Endorser Sources", function () {
       "Minted Trusted Source Person",
       { tokenURI: "ipfs://trusted-manager" },
     );
-    const tokenId = await deepFamily.versionToTokenId(minted.personHash, 1);
+    const tokenId = (await deepFamily.versionTokenSummary(minted.personHash, 1)).latestTokenId;
 
     await deepFamily
       .connect(contributor)
@@ -175,7 +175,7 @@ describe("Trusted Endorser Sources", function () {
 
     const fee = await token.recentReward();
     if (fee > 0n) await token.connect(signers[0]).approve(deepFamily.target, fee);
-    await deepFamily.connect(signers[0]).endorseVersion(personHash, 1, 0);
+    await deepFamily.connect(signers[0]).endorseVersion(personHash, 1, 0, fee);
 
     expect(await reader.isVersionEndorsedByAny(personHash, 1, [contributor])).to.equal(true);
     expect(await reader.isVersionEndorsedByAny(personHash, 1, [outsider])).to.equal(false);

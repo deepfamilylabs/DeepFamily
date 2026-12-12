@@ -14,6 +14,7 @@ import { useTransactionCenterEntry } from "../../shared/useTransactionCenterEntr
 export function useCancelEndorsement(
   personHash: string,
   versionIndex: number,
+  endorsedTokenId: string,
   onCancelled: (receipt: ContractReceipt) => void,
 ) {
   const { t } = useTranslation();
@@ -44,9 +45,10 @@ export function useCancelEndorsement(
         },
       });
       await draft.assertWallet();
-      if (
-        BigInt(await contract.endorsedVersionIndex(personHash, address)) !== BigInt(versionIndex)
-      ) {
+      const expectedTokenId = BigInt(endorsedTokenId);
+      const target = [personHash, versionIndex, expectedTokenId] as const;
+      const active = await contract.endorsementOf(personHash, address);
+      if (BigInt(active.versionIndex) !== BigInt(versionIndex) || BigInt(active.tokenId) !== expectedTokenId) {
         throw new Error(
           t(
             "endorse.cancelTargetChanged",
@@ -57,10 +59,10 @@ export function useCancelEndorsement(
       update("submitting");
       const { receipt } = await draft.submit<ContractReceipt>({
         provider: signer.provider,
-        send: () => contract.cancelEndorsement(personHash),
+        send: () => contract.cancelEndorsement(...target),
         expected: {
           to: contractAddress,
-          data: contract.interface.encodeFunctionData("cancelEndorsement", [personHash]),
+          data: contract.interface.encodeFunctionData("cancelEndorsement", target),
           value: 0n,
         },
         onSubmitted: (hash) => {

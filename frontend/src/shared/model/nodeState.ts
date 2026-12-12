@@ -41,7 +41,7 @@ export function bumpNodeEndorsementCount(
   for (const [id, node] of Object.entries(nodesData)) {
     if (node.personHash === personHash && Number(node.versionIndex) === Number(versionIndex)) {
       const current = node.endorsementCount ?? 0;
-      next[id] = { ...node, endorsementCount: current + delta };
+      next[id] = { ...node, endorsementCount: Math.max(0, current + delta) };
       changed = true;
     } else {
       next[id] = node;
@@ -51,12 +51,12 @@ export function bumpNodeEndorsementCount(
     const nodeId = makeNodeId(personHash, Number(versionIndex));
     const existing = nodesData[nodeId];
     next[nodeId] = existing
-      ? { ...existing, endorsementCount: (existing.endorsementCount ?? 0) + delta }
+      ? { ...existing, endorsementCount: Math.max(0, (existing.endorsementCount ?? 0) + delta) }
       : {
           personHash,
           versionIndex: Number(versionIndex),
           id: nodeId,
-          endorsementCount: delta,
+          endorsementCount: Math.max(0, delta),
         };
     changed = true;
   }

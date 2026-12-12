@@ -34,6 +34,9 @@ vi.mock("react-i18next", () => ({
   }),
 }));
 
+vi.mock("../../wallet", () => ({ useWallet: () => ({ address: null, signer: null }) }));
+vi.mock("../../config", () => ({ useConfig: () => ({ chainId: 1 }) }));
+
 vi.mock("../queries/useNftStoryAccess", () => ({
   useNftStoryAccess: () => ({ canEdit: mocks.canEditStory }),
 }));

@@ -1043,6 +1043,9 @@ async function main() {
     }
   }
 
+  if (successCount !== results.length) {
+    throw new Error(`Failed to seed ${results.length - successCount} file(s). Check the summary and retry.`);
+  }
   console.log("\nSeeding process complete!\n");
 }
 

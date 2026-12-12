@@ -62,6 +62,7 @@ export function EndorseTokenPicker({
           key={`${address}:${personHash}:${versionIndex}`}
           personHash={personHash}
           versionIndex={versionIndex}
+          endorsedTokenId={endorsedTokenId}
           disabled={disabled}
           onCancelled={onCancelled}
         />
@@ -135,13 +136,18 @@ export function EndorseTokenPicker({
 function CancelEndorsement({
   personHash,
   versionIndex,
+  endorsedTokenId,
   disabled,
   onCancelled,
-}: Pick<EndorseTokenPickerProps, "personHash" | "versionIndex" | "disabled" | "onCancelled">) {
+}: Pick<
+  EndorseTokenPickerProps,
+  "personHash" | "versionIndex" | "endorsedTokenId" | "disabled" | "onCancelled"
+>) {
   const { t } = useTranslation();
   const { busy, canCancel, cancel, error } = useCancelEndorsement(
     personHash,
     versionIndex,
+    endorsedTokenId,
     onCancelled,
   );
   return (

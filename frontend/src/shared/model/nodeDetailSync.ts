@@ -12,6 +12,9 @@ export interface NodeKeyMinimal {
   versionIndex: number;
 }
 
+export type PinChange = NodeKeyMinimal & { account: string; pinnedTokenId: string };
+export type VersionTokenChange = PinChange | (NodeKeyMinimal & { tokenId: string; receipt?: unknown });
+
 export const EMPTY_STORY_METADATA = {
   totalRecords: 0,
   totalPayloadLength: 0,

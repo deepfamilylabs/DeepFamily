@@ -54,7 +54,7 @@ describe("nodeDetailSync", () => {
           timestamp: 123,
         },
         endorsementCount: 8,
-        tokenId: "42",
+        latestTokenId: "42", pinnedTokenId: "0", displayTokenId: "42",
       },
       fetchedAt: 999,
     });

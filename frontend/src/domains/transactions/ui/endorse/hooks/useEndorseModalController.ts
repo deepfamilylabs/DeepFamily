@@ -1,4 +1,3 @@
-import { getTransactionErrorContext } from "@deepfamily/chain-client";
 import { trackedTransactionHash } from "../../../model/txStatus";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -13,7 +12,7 @@ import { buildTimeline, useTimelineProgress } from "../../../../../shared/ui/Tra
 import { ENDORSE_TIMELINE_STEPS, endorseTimelineStep } from "../../shared/timelineSteps";
 import { useTransactionCenterEntry } from "../../shared/useTransactionCenterEntry";
 import { useTransactionTargetSelection } from "../../shared/useTransactionTargetSelection";
-import { getFriendlyError } from "../../../../../shared/lib/errors";
+import { settleEndorsement } from "../model/endorseSettlement";
 import { useEndorseFlow, type ExecuteEndorseFlowResult } from "./useEndorseFlow";
 import { useEndorseFeeQuote } from "./useEndorseFeeQuote";
 import { useEndorseTargetStatus } from "./useEndorseTargetStatus";
@@ -309,8 +308,7 @@ export function useEndorseModalController({
     const settleTransaction = captureSettlement({ newEntry: true });
     const isCurrentAttempt = () =>
       mountedRef.current && openRef.current && attemptRef.current === attempt;
-    // This callback belongs to the original record, even if another form opens.
-    runEndorseFlowOrThrow({
+    const run = runEndorseFlowOrThrow({
       personHash: targetPersonHash,
       versionIndex: Number(targetVersionIndex),
       tokenId: BigInt(targetStatus.selectedToken?.tokenId ?? 0),
@@ -321,21 +319,8 @@ export function useEndorseModalController({
       onFeeQuoteChange: (quote) => {
         if (isCurrentAttempt()) feeQuote.applyFeeQuote(quote);
       },
-    }).then(
-      (result) => {
-        settleTransaction({
-          phase: "done",
-          transactionHash: result.alreadyEndorsed ? undefined : result.transactionHash,
-        });
-      },
-      (error) => {
-        settleTransaction({
-          phase: "failed",
-          transactionHash: getTransactionErrorContext(error).transactionHash,
-          error: getFriendlyError(error, t),
-        });
-      },
-    );
+    });
+    void settleEndorsement(run, settleTransaction, t);
   }, [
     address,
     feeQuote,

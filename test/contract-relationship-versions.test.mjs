@@ -332,6 +332,8 @@ describe("DeepFamily relationship versions", function () {
         0,
         0,
       );
+      expect(await deepFamily.versionTokenSummary(personHash, 1)).to.deep.equal([0n, 0n]);
+      expect(await deepFamily.tokenRecord(1)).to.deep.equal([hre.ethers.ZeroHash, 0n, 0n]);
       const first = await reader.getVersionDetails(personHash, 1);
       const second = await reader.getVersionDetails(personHash, 2);
       expect(first.version.versionIndex).to.equal(1n);

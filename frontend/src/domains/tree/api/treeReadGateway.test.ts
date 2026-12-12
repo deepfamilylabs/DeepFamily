@@ -34,23 +34,23 @@ describe("treeReadGateway listVersionEndorsementsAll", () => {
       listVersionEndorsements: vi.fn(),
     };
     const responses: any[] = [
-      // versionIndices, endorsementCounts, tokenIds, totalVersions, hasMore, nextOffset
-      [[1, 2], [5, 3], ["10", "0"], 3, true, 2],
-      [[3], [9], ["0"], 3, false, 2],
+      // indices, counts, latest IDs, total, hasMore, nextOffset, token counts, viewer pins
+      [[1, 2], [5, 3], ["10", "0"], 3, true, 2, [2, 0], ["8", "0"]],
+      [[3], [9], ["12"], 3, false, 2, [1], ["0"]],
     ];
     contract.listVersionEndorsements.mockImplementation(async () => responses.shift());
 
-    const gateway = createTreeReadGateway(contract, new QueryCache());
+    const gateway = createTreeReadGateway(contract, new QueryCache(), "0xviewer");
     const result = await gateway.listVersionEndorsementsAll(personHash, { pageLimit: 2 });
 
     expect(result).toEqual([
-      { versionIndex: 1, endorsementCount: 5, tokenId: "10" },
+      { versionIndex: 1, endorsementCount: 5, tokenId: "8" },
       { versionIndex: 2, endorsementCount: 3, tokenId: "0" },
-      { versionIndex: 3, endorsementCount: 9, tokenId: "0" },
+      { versionIndex: 3, endorsementCount: 9, tokenId: "12" },
     ]);
     expect(contract.listVersionEndorsements).toHaveBeenCalledTimes(2);
-    expect(contract.listVersionEndorsements).toHaveBeenNthCalledWith(1, personHash, 0, 2);
-    expect(contract.listVersionEndorsements).toHaveBeenNthCalledWith(2, personHash, 2, 2);
+    expect(contract.listVersionEndorsements).toHaveBeenNthCalledWith(1, personHash, 0, 2, { from: "0xviewer" });
+    expect(contract.listVersionEndorsements).toHaveBeenNthCalledWith(2, personHash, 2, 2, { from: "0xviewer" });
   });
 });
 

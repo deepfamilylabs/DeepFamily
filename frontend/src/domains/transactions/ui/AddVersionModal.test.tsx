@@ -71,7 +71,7 @@ const mocks = vi.hoisted(() => ({
     listVersionEndorsements: vi.fn(async () => ({
       versionIndices: [] as number[],
       endorsementCounts: [] as number[],
-      tokenIds: [] as number[],
+      latestTokenIds: [] as number[],
       totalVersions: 0,
       hasMore: false,
       nextOffset: 0,
@@ -364,7 +364,7 @@ async function prepareFailedParentSubmission(role: "father" | "mother") {
   mocks.personGateway.listVersionEndorsements.mockImplementation(async (...args: unknown[]) => ({
     versionIndices: [versionForHash(args[0])],
     endorsementCounts: [7],
-    tokenIds: [0],
+    latestTokenIds: [0],
     totalVersions: versionForHash(args[0]),
     hasMore: false,
     nextOffset: 0,
@@ -454,7 +454,7 @@ describe("AddVersionModal", () => {
     mocks.personGateway.listVersionEndorsements.mockReset().mockResolvedValue({
       versionIndices: [],
       endorsementCounts: [],
-      tokenIds: [],
+      latestTokenIds: [],
       totalVersions: 0,
       hasMore: false,
       nextOffset: 0,
@@ -701,7 +701,7 @@ describe("AddVersionModal", () => {
     mocks.personGateway.listVersionEndorsements.mockResolvedValue({
       versionIndices: [4],
       endorsementCounts: [7],
-      tokenIds: [0],
+      latestTokenIds: [0],
       totalVersions: 1,
       hasMore: false,
       nextOffset: 0,

@@ -91,7 +91,7 @@ export default function TreePage() {
   const { t } = useTranslation();
   const { rootId, rootExists, nodesData } = useTreeGraphData();
   const { getOwnerOf } = useTreeNodeAccess();
-  const { bumpEndorsementCount, invalidateByTx, mergeNodeDetail } = useTreeMutations();
+  const { bumpEndorsementCount, invalidateByTx, mergeNodeDetail, refreshVersionTokens } = useTreeMutations();
   const {
     loading: loadingContract,
     progress,
@@ -139,6 +139,7 @@ export default function TreePage() {
           getOwnerOf={getOwnerOf}
           trustedEndorserAccess={trustedEndorserAccess}
           mergeNodeDetail={mergeNodeDetail}
+          onPinConfirmed={refreshVersionTokens}
         >
           <TreeInteractionBridge>
             <div className="relative flex h-[calc(100vh-var(--app-header-h)-var(--app-statusbar-h))] w-full flex-col overflow-hidden bg-surface">

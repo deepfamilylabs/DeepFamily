@@ -166,7 +166,7 @@ function Results({ unified }: { unified: ReturnType<typeof useUnifiedSearch> }) 
                 onChange={unified.setVersionIndex}
               />
               {descriptor.scope === "token" ? (
-                <ResolvedNftBadge t={t} tokenId={unified.tokenForVersion(unified.versionIndex)} />
+                <ResolvedNftBadge t={t} tokenId={unified.tokenId} />
               ) : null}
             </ScopeBar>
           )}

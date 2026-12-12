@@ -104,7 +104,7 @@ describe("Hardhat Tasks Integration", function () {
       approvebuffer: "1",
     });
 
-    expect(Number(await deepFamily.endorsedVersionIndex(personHash, signerAddress))).to.equal(1);
+    expect(Number((await deepFamily.endorsementOf(personHash, signerAddress)).versionIndex)).to.equal(1);
 
     await hre.tasks.getTask("mint-nft").run({
       person: personHash,
@@ -127,7 +127,7 @@ describe("Hardhat Tasks Integration", function () {
       story: "Task integration flow",
     });
 
-    const tokenId = await deepFamily.versionToTokenId(personHash, 1);
+    const tokenId = (await deepFamily.versionTokenSummary(personHash, 1)).latestTokenId;
     expect(tokenId).to.equal(1n);
     expect(await deepFamily.ownerOf(tokenId)).to.equal(signerAddress);
 

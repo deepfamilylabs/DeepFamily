@@ -28,7 +28,7 @@ describe("endorseService executeEndorseFlow", () => {
 
   it("short-circuits when the version was already endorsed", async () => {
     const contract = {
-      endorsedVersionIndex: vi.fn(async () => 3),
+      endorsementOf: vi.fn(async () => ({ versionIndex: 3n, tokenId: 0n })),
       DEEP_FAMILY_TOKEN_CONTRACT: vi.fn(),
     } as any;
 
@@ -66,10 +66,10 @@ describe("endorseService executeEndorseFlow", () => {
     });
     const contractAddress = "0x0000000000000000000000000000000000000abc";
     const contract = {
-      endorsedVersionIndex: vi.fn(async () => 0),
+      endorsementOf: vi.fn(async () => ({ versionIndex: 0n, tokenId: 0n })),
       DEEP_FAMILY_TOKEN_CONTRACT: vi.fn(async () => "0x0000000000000000000000000000000000000def"),
       getAddress: vi.fn(async () => contractAddress),
-      endorseVersionAtFee: endorseMethod,
+      endorseVersion: endorseMethod,
       runner: {
         provider: { getBlockNumber: async () => 12,
           getNetwork: vi.fn(async () => ({ chainId: 31337n })),
@@ -148,9 +148,12 @@ describe("endorseService executeEndorseFlow", () => {
     expect(result.transactionHash).toBe("0xtxhash");
   });
 
-  it("publishes the fee it actually read and proceeds when it matches the quote", async () => {
+  it.each([
+    { fee: 0n, feeFormatted: "0.0" },
+    { fee: 10n, feeFormatted: "0.00000000000000001" },
+  ])("estimates and submits the accepted fee of $fee", async ({ fee, feeFormatted }) => {
     const tokenContract = {
-      recentReward: vi.fn(async () => 10n),
+      recentReward: vi.fn(async () => fee),
       balanceOf: vi.fn(async () => 100n),
       allowance: vi.fn(async () => 50n),
       approve: vi.fn(),
@@ -160,36 +163,38 @@ describe("endorseService executeEndorseFlow", () => {
     createDeepTokenContractMock.mockReturnValue(tokenContract);
 
     const contract = {
-      endorsedVersionIndex: vi.fn(async () => 0),
+      endorsementOf: vi.fn(async () => ({ versionIndex: 0n, tokenId: 0n })),
       DEEP_FAMILY_TOKEN_CONTRACT: vi.fn(async () => "0x0000000000000000000000000000000000000def"),
       getAddress: vi.fn(async () => "0x0000000000000000000000000000000000000abc"),
-      endorseVersionAtFee: Object.assign(vi.fn(), { estimateGas: vi.fn(async () => 100n) }),
+      endorseVersion: Object.assign(vi.fn(), { estimateGas: vi.fn(async () => 100n) }),
     } as any;
 
     const onFeeQuoteChange = vi.fn();
     const endorseVersion = vi.fn(async () => ({ hash: "0xtxhash", blockNumber: 5, logs: [] }));
+    const personHash = "0x00000000000000000000000000000000000000000000000000000000000000aa";
 
     const result = await executeEndorseFlow({
       contract,
       signer: scopeSigner("0x00000000000000000000000000000000000000bb"),
       chainId: 31337,
       address: "0x00000000000000000000000000000000000000bb",
-      personHash: "0x00000000000000000000000000000000000000000000000000000000000000aa",
+      personHash,
       versionIndex: 2,
       endorseVersion,
-      quotedFee: 10n,
+      quotedFee: fee,
       onFeeQuoteChange,
     });
 
     expect(onFeeQuoteChange).toHaveBeenCalledWith({
-      fee: 10n,
-      feeFormatted: "0.00000000000000001",
+      fee,
+      feeFormatted,
       decimals: 18,
       symbol: "DEEP",
     });
     expect(result.alreadyEndorsed).toBe(false);
     expect(tokenContract.approve).not.toHaveBeenCalled();
-    expect(endorseVersion).toHaveBeenCalled();
+    expect(contract.endorseVersion.estimateGas).toHaveBeenCalledWith(personHash, 2, 0n, fee);
+    expect(endorseVersion).toHaveBeenCalledWith(personHash, 2, 0n, fee, { gasLimit: 120n });
   });
 
   it.each([
@@ -210,10 +215,10 @@ describe("endorseService executeEndorseFlow", () => {
     const contractAddress = "0x0000000000000000000000000000000000000abc";
     const estimateGas = vi.fn();
     const contract = {
-      endorsedVersionIndex: vi.fn(async () => 0),
+      endorsementOf: vi.fn(async () => ({ versionIndex: 0n, tokenId: 0n })),
       DEEP_FAMILY_TOKEN_CONTRACT: vi.fn(async () => "0x0000000000000000000000000000000000000def"),
       getAddress: vi.fn(async () => contractAddress),
-      endorseVersionAtFee: Object.assign(vi.fn(), { estimateGas }),
+      endorseVersion: Object.assign(vi.fn(), { estimateGas }),
     } as any;
     const endorseVersion = vi.fn();
 
@@ -246,10 +251,10 @@ describe("endorseService executeEndorseFlow", () => {
     createDeepTokenContractMock.mockReturnValue(tokenContract);
 
     const contract = {
-      endorsedVersionIndex: vi.fn(async () => 0),
+      endorsementOf: vi.fn(async () => ({ versionIndex: 0n, tokenId: 0n })),
       DEEP_FAMILY_TOKEN_CONTRACT: vi.fn(async () => "0x0000000000000000000000000000000000000def"),
       getAddress: vi.fn(async () => "0x0000000000000000000000000000000000000abc"),
-      endorseVersionAtFee: Object.assign(vi.fn(), { estimateGas: vi.fn(async () => 100n) }),
+      endorseVersion: Object.assign(vi.fn(), { estimateGas: vi.fn(async () => 100n) }),
     } as any;
 
     const onFeeQuoteChange = vi.fn();

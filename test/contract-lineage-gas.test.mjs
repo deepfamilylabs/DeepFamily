@@ -268,13 +268,14 @@ describe("DeepFamily lineage gas benchmark", function () {
       lineageIndex,
     });
     measurements.push(measurement);
+    const fee = await token.recentReward();
     await (
       await token.connect(manager).approve(await deepFamily.getAddress(), hre.ethers.MaxUint256)
     ).wait();
     measurements.push(
       await measure(
         deepFamily.connect(manager).endorseVersion,
-        [childHash, 1, 0],
+        [childHash, 1, 0, fee],
         "endorse version",
         ENDORSEMENT_TREE,
         lineageIndex,
@@ -283,7 +284,7 @@ describe("DeepFamily lineage gas benchmark", function () {
     measurements.push(
       await measure(
         deepFamily.connect(manager).cancelEndorsement,
-        [childHash],
+        [childHash, 1, 0],
         "cancel endorsement",
         ENDORSEMENT_TREE,
         lineageIndex,
@@ -292,7 +293,7 @@ describe("DeepFamily lineage gas benchmark", function () {
     measurements.push(
       await measure(
         deepFamily.connect(manager).endorseVersion,
-        [childHash, 1, 0],
+        [childHash, 1, 0, fee],
         "re-endorse same slot",
         ENDORSEMENT_TREE,
         lineageIndex,

@@ -12,6 +12,7 @@ const {
   mintPersonVersionNFT,
   computePersonHash,
   checkPersonExists,
+  getPersonProgress,
   normalizeNameForHash,
   normalizePassphraseForHash,
 } = seedHelpers;
@@ -136,6 +137,66 @@ describe("SeedHelpers Library Tests", function () {
     });
   });
 
+  describe("getPersonProgress", function () {
+    function fixture() {
+      const nftOwner = "0xaBc";
+      return {
+        nftOwner,
+        personHash: ethers.id("resume"),
+        deepFamily: {
+          personVersionsCount: async () => 1n,
+          versionEndorsementCount: async () => 2n,
+          versionTokenSummary: async () => ({ latestTokenId: 52n, tokenCount: 52n }),
+          ownerOf: async () => nftOwner,
+        },
+        deepFamilyReader: {
+          listVersionTokens: async (_hash, _version, start, size) => ({
+            tokenIds: Array.from({ length: Number(size) }, (_, i) => start + BigInt(i + 1)),
+            owners: Array(Number(size)).fill("0xdef"),
+          }),
+          getStoryState: async () => ({ count: 3 }),
+        },
+      };
+    }
+
+    it("resumes the newest signer-owned NFT even on an earlier page", async function () {
+      const args = fixture();
+      const read = args.deepFamilyReader.listVersionTokens;
+      args.deepFamilyReader.listVersionTokens = async (...params) => {
+        const page = await read(...params);
+        if (params[2] === 0n) page.owners.fill(args.nftOwner.toLowerCase());
+        return page;
+      };
+      expect(await getPersonProgress(args)).to.deep.include({
+        exists: true, tokenId: 2, owner: args.nftOwner, storyState: { count: 3 },
+      });
+    });
+
+    it("allows a mint only after scanning all pages without finding a match", async function () {
+      expect(await getPersonProgress(fixture())).to.include({ exists: true, tokenId: 0 });
+    });
+
+    for (const failedOffset of [2n, 0n]) {
+      it(`propagates a page failure at offset ${failedOffset} instead of minting again`, async function () {
+        const args = fixture();
+        const read = args.deepFamilyReader.listVersionTokens;
+        args.deepFamilyReader.listVersionTokens = async (...params) => {
+          if (params[2] === failedOffset) throw new Error("RPC unavailable");
+          return read(...params);
+        };
+        await expect(getPersonProgress(args)).to.be.rejectedWith("RPC unavailable");
+      });
+    }
+
+    it("rejects a short page and failed existence checks", async function () {
+      const args = fixture();
+      args.deepFamilyReader.listVersionTokens = async () => ({ tokenIds: [], owners: [] });
+      await expect(getPersonProgress(args)).to.be.rejectedWith("Incomplete NFT page");
+      args.deepFamily.personVersionsCount = async () => { throw new Error("RPC unavailable"); };
+      await expect(getPersonProgress(args)).to.be.rejectedWith("RPC unavailable");
+    });
+  });
+
   describe("checkPersonExists", function () {
     it("should return exists=false for non-existent person", async function () {
       const { deepFamily } = await setupSeedFixture();
@@ -244,7 +305,7 @@ describe("SeedHelpers Library Tests", function () {
 
   describe("endorseVersion and mintPersonVersionNFT", function () {
     async function createEndorsedPersonFixture() {
-      const { deepFamily, archive, token, signer, signerAddr } = await setupSeedFixture();
+      const { deepFamily, reader, archive, token, signer, signerAddr } = await setupSeedFixture();
       const testPersonData = {
         fullName: `MintTestPerson_${Date.now()}`,
         passphrase: TEST_PASSPHRASE,
@@ -263,6 +324,7 @@ describe("SeedHelpers Library Tests", function () {
 
       return {
         deepFamily,
+        reader,
         archive,
         token,
         signer,
@@ -288,7 +350,7 @@ describe("SeedHelpers Library Tests", function () {
       expect(result.receipt).to.exist;
       expect(result.fee).to.be.a("bigint");
 
-      const endorsedIndex = await deepFamily.endorsedVersionIndex(testPersonHash, signerAddr);
+      const endorsedIndex = (await deepFamily.endorsementOf(testPersonHash, signerAddr)).versionIndex;
       expect(Number(endorsedIndex)).to.equal(1);
     });
 
@@ -344,11 +406,11 @@ describe("SeedHelpers Library Tests", function () {
         deepFamily, archive, signer, personHash: testPersonHash, versionIndex: 1, tokenURI: "",
         basicInfo: { ...testPersonData, identitySuiteId: 2 },
       })).to.be.rejectedWith("Provided identity suite does not match the target version");
-      expect(await deepFamily.versionToTokenId(testPersonHash, 1)).to.equal(0n);
+      expect((await deepFamily.versionTokenSummary(testPersonHash, 1)).latestTokenId).to.equal(0n);
     });
 
-    it("retains a successful mint receipt when its NFT event cannot be verified", async function () {
-      const { deepFamily, archive, token, signer, testPersonHash, testPersonData } =
+    it("retains and resumes a confirmed mint when its NFT event cannot be verified", async function () {
+      const { deepFamily, reader, archive, token, signer, testPersonHash, testPersonData } =
         await createEndorsedPersonFixture();
       await endorseVersion({
         deepFamily, token, signer, personHash: testPersonHash, versionIndex: 1, autoApprove: true,
@@ -358,7 +420,7 @@ describe("SeedHelpers Library Tests", function () {
         archive: (...args) => deepFamily.archive(...args),
         lineageIndex: (...args) => deepFamily.lineageIndex(...args),
         personVersionsCount: (...args) => deepFamily.personVersionsCount(...args),
-        endorsedVersionIndex: (...args) => deepFamily.endorsedVersionIndex(...args),
+        endorsementOf: (...args) => deepFamily.endorsementOf(...args),
         connect: (runner) => deepFamily.connect(runner),
         target: deepFamily.target,
         interface: {parseLog: () => null},
@@ -372,6 +434,13 @@ describe("SeedHelpers Library Tests", function () {
         expect(error.verificationFailure).to.equal("mismatch");
         return true;
       });
+      const resumed = await getPersonProgress({
+        deepFamily, deepFamilyReader: reader, personHash: testPersonHash, nftOwner: signer.address,
+      });
+      expect(resumed.tokenId).to.be.greaterThan(0);
+      expect(BigInt(resumed.tokenId)).to.equal((await deepFamily.versionTokenSummary(testPersonHash, 1)).latestTokenId);
+      expect(resumed.owner).to.equal(signer.address);
+      expect(resumed.storyState.totalRecords).to.equal(0n);
     });
 
     it("should not be able to mint NFT for non-endorsed version", async function () {

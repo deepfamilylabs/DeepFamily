@@ -118,7 +118,7 @@ export async function executeEndorseFlow({
 }: ExecuteEndorseFlowParams): Promise<ExecuteEndorseFlowResult> {
   const assertWalletScope = () => assertChainWalletScope({ signer, chainId, account: address, assertActive });
   await assertWalletScope();
-  const endorsedIdx = await contract.endorsedVersionIndex(personHash, address);
+  const { versionIndex: endorsedIdx } = await contract.endorsementOf(personHash, address);
   assertActive?.();
   if (Number(endorsedIdx) === Number(versionIndex)) {
     return { alreadyEndorsed: true };
@@ -196,11 +196,11 @@ export async function executeEndorseFlow({
 
   onStageChange?.("submitting");
   const gasLimit = await estimateGasWithFallback({
-    contractMethod: contract.endorseVersionAtFee,
+    contractMethod: contract.endorseVersion,
     args: [personHash, versionIndex, tokenId, fee] as const,
     decodeContract: contract,
     fallbackGas,
-    label: "endorseVersionAtFee",
+    label: "endorseVersion",
   });
 
   await assertWalletScope();

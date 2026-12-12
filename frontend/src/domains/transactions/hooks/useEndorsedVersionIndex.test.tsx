@@ -20,18 +20,18 @@ afterEach(cleanup);
 
 describe("useEndorsedVersionLookup", () => {
   it("distinguishes an unanswered query from a confirmed absence of endorsement", async () => {
-    const response = deferred<bigint>();
-    const contract = { endorsedVersionIndex: vi.fn(() => response.promise) };
+    const response = deferred<{ versionIndex: bigint; tokenId: bigint }>();
+    const contract = { endorsementOf: vi.fn(() => response.promise) };
     const { result } = renderHook(() => useEndorsedVersionLookup(personHash, address, contract));
 
     expect(result.current).toEqual({ personHash, versionIndex: 0, status: "loading" });
-    await act(async () => response.resolve(0n));
+    await act(async () => response.resolve({ versionIndex: 0n, tokenId: 0n }));
     expect(result.current).toEqual({ personHash, versionIndex: 0, status: "ready" });
   });
 
   it("does not turn a failed lookup into a confirmed zero", async () => {
-    const response = deferred<bigint>();
-    const contract = { endorsedVersionIndex: vi.fn(() => response.promise) };
+    const response = deferred<{ versionIndex: bigint; tokenId: bigint }>();
+    const contract = { endorsementOf: vi.fn(() => response.promise) };
     const { result } = renderHook(() => useEndorsedVersionLookup(personHash, address, contract));
 
     await act(async () => response.reject(new Error("RPC unavailable")));
@@ -41,10 +41,10 @@ describe("useEndorsedVersionLookup", () => {
   it.each(["person", "wallet", "contract"] as const)(
     "hides the previous %s scope's completed answer before effects run",
     async (change) => {
-      const pending = deferred<bigint>();
-      const original = { endorsedVersionIndex: vi.fn().mockResolvedValueOnce(2n) };
-      const replacement = { endorsedVersionIndex: vi.fn(() => pending.promise) };
-      original.endorsedVersionIndex.mockImplementationOnce(() => pending.promise);
+      const pending = deferred<{ versionIndex: bigint; tokenId: bigint }>();
+      const original = { endorsementOf: vi.fn().mockResolvedValueOnce({ versionIndex: 2n, tokenId: 0n }) };
+      const replacement = { endorsementOf: vi.fn(() => pending.promise) };
+      original.endorsementOf.mockImplementationOnce(() => pending.promise);
       const seen: Array<{ status: string; versionIndex: number }> = [];
       const initialProps = { personHash, address, contract: original };
       const { result, rerender } = renderHook(
@@ -66,16 +66,16 @@ describe("useEndorsedVersionLookup", () => {
       expect(seen[0]).toMatchObject({ versionIndex: 0, status: "loading" });
       expect(result.current).toMatchObject({ versionIndex: 0, status: "loading" });
 
-      await act(async () => pending.resolve(3n));
+      await act(async () => pending.resolve({ versionIndex: 3n, tokenId: 0n }));
       expect(result.current).toMatchObject({ versionIndex: 3, status: "ready" });
     },
   );
 
   it("ignores a late answer for the previous person", async () => {
-    const previous = deferred<bigint>();
-    const current = deferred<bigint>();
+    const previous = deferred<{ versionIndex: bigint; tokenId: bigint }>();
+    const current = deferred<{ versionIndex: bigint; tokenId: bigint }>();
     const contract = {
-      endorsedVersionIndex: vi
+      endorsementOf: vi
         .fn()
         .mockImplementationOnce(() => previous.promise)
         .mockImplementationOnce(() => current.promise),
@@ -86,13 +86,13 @@ describe("useEndorsedVersionLookup", () => {
     );
     const currentHash = `0x${"9a".repeat(32)}`;
     rerender({ hash: currentHash });
-    await act(async () => previous.resolve(2n));
+    await act(async () => previous.resolve({ versionIndex: 2n, tokenId: 0n }));
     expect(result.current).toEqual({
       personHash: currentHash,
       versionIndex: 0,
       status: "loading",
     });
-    await act(async () => current.resolve(3n));
+    await act(async () => current.resolve({ versionIndex: 3n, tokenId: 0n }));
     expect(result.current).toEqual({ personHash: currentHash, versionIndex: 3, status: "ready" });
   });
 
@@ -102,7 +102,7 @@ describe("useEndorsedVersionLookup", () => {
   });
 
   it("keeps the numeric hook API for existing callers", async () => {
-    const contract = { endorsedVersionIndex: vi.fn().mockResolvedValue(2n) };
+    const contract = { endorsementOf: vi.fn().mockResolvedValue({ versionIndex: 2n, tokenId: 0n }) };
     const { result } = renderHook(() => useEndorsedVersionIndex(personHash, address, contract));
     await waitFor(() => expect(result.current).toBe(2));
   });

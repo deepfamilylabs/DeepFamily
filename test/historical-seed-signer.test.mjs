@@ -109,8 +109,8 @@ describe("Historical seed signer", function () {
       personHash: added.personHash,
       versionIndex: 1,
     });
-    expect(await deepFamily.endorsedVersionIndex(added.personHash, TEST_ADDRESS)).to.equal(1n);
-    expect(await deepFamily.endorsedVersionIndex(added.personHash, deployer.address)).to.equal(0n);
+    expect((await deepFamily.endorsementOf(added.personHash, TEST_ADDRESS)).versionIndex).to.equal(1n);
+    expect((await deepFamily.endorsementOf(added.personHash, deployer.address)).versionIndex).to.equal(0n);
 
     const minted = await seedHelpers.mintPersonVersionNFT({
       deepFamily,

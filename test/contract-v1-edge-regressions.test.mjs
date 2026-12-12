@@ -210,7 +210,7 @@ describe("fresh-v1 contract edge regressions", function () {
   });
 
   describe("fresh-v1 ABI snapshots", () => {
-    it("freezes AddVersion structs, PersonVersion storage getter and emitted event", async () => {
+    it("freezes AddVersion structs, personVersionAt and emitted event", async () => {
       const { abi } = await hre.artifacts.readArtifact("DeepFamily");
       const addPersonVersion = abiEntry(abi, "function", "addPersonVersion");
       expect(addPersonVersion.inputs.map(parameterSnapshot)).to.deep.equal([
@@ -247,12 +247,14 @@ describe("fresh-v1 contract edge regressions", function () {
         scalar("addedBy", "address"),
         scalar("timestamp", "uint96"),
       ];
-      const personVersions = abiEntry(abi, "function", "personVersions");
-      expect(personVersions.inputs.map(parameterSnapshot)).to.deep.equal([
-        scalar("", "bytes32"),
-        scalar("", "uint256"),
+      const personVersionAt = abiEntry(abi, "function", "personVersionAt");
+      expect(personVersionAt.inputs.map(parameterSnapshot)).to.deep.equal([
+        scalar("personHash", "bytes32"),
+        scalar("arrayIndex", "uint256"),
       ]);
-      expect(personVersions.outputs.map(parameterSnapshot)).to.deep.equal(personVersionFields);
+      expect(personVersionAt.outputs.map(parameterSnapshot)).to.deep.equal([
+        tuple("", "struct DeepFamily.PersonVersion", personVersionFields),
+      ]);
 
       const added = abiEntry(abi, "event", "PersonVersionAdded");
       expect(added.anonymous).to.equal(false);
@@ -272,6 +274,36 @@ describe("fresh-v1 contract edge regressions", function () {
         "metadataCID",
         "archiveId",
         "proofSystemId",
+      ]);
+    });
+
+    it("exposes one getter per record and leaves pagination to the Reader", async () => {
+      const { abi } = await hre.artifacts.readArtifact("DeepFamily");
+      const names = new Set(abi.map(({ name }) => name));
+      for (const name of [
+        "personVersions", "endorsedVersionIndex", "endorsedTokenId", "tokenIdToPerson",
+        "tokenIdToVersionIndex", "tokenCumulativeEndorsementCount", "versionToTokenId",
+        "versionTokenCount", "MAX_QUERY_PAGE_SIZE", "PageSizeExceedsLimit",
+      ]) expect(names.has(name), name).to.equal(false);
+      expect(abiEntry(abi, "function", "endorsementOf").outputs.map(parameterSnapshot)).to.deep.equal([
+        scalar("versionIndex", "uint256"),
+        scalar("tokenId", "uint256"),
+      ]);
+      expect(abiEntry(abi, "function", "tokenRecord").outputs.map(parameterSnapshot)).to.deep.equal([
+        scalar("personHash", "bytes32"),
+        scalar("versionIndex", "uint256"),
+        scalar("cumulativeEndorsementCount", "uint256"),
+      ]);
+      const tokenAt = abiEntry(abi, "function", "versionTokenAt");
+      expect(tokenAt.outputs.map(parameterSnapshot)).to.deep.equal([
+        scalar("tokenId", "uint256"),
+        scalar("tokenOwner", "address"),
+        scalar("cumulativeEndorsementCount", "uint256"),
+      ]);
+      const summary = abiEntry(abi, "function", "versionTokenSummary");
+      expect(summary.outputs.map(parameterSnapshot)).to.deep.equal([
+        scalar("latestTokenId", "uint256"),
+        scalar("tokenCount", "uint256"),
       ]);
     });
 
@@ -335,14 +367,18 @@ describe("fresh-v1 contract edge regressions", function () {
           scalar("addedBy", "address"),
           scalar("timestamp", "uint96"),
         ]),
-        scalar("endorsementCount", "uint256"),
-        scalar("tokenId", "uint256"),
+        scalar("latestTokenId", "uint256"),
         scalar("tokenCount", "uint256"),
+        scalar("pinnedTokenId", "uint256"),
       ]);
 
       const nftDetails = abiEntry(readerArtifact.abi, "function", "getNFTDetails");
-      expect(nftDetails.outputs.slice(-3).map(parameterSnapshot)).to.deep.equal([
-        scalar("endorsementCount", "uint256"),
+      expect(nftDetails.outputs.map(({ name }) => name)).to.deep.equal([
+        "version", "coreInfo", "nftTokenURI", "cumulativeEndorsementCount",
+      ]);
+      expect(nftDetails.outputs[0]).to.deep.equal(details.outputs[0]);
+      expect(nftDetails.outputs[1].internalType).to.equal("struct DeepFamily.PersonCoreInfo");
+      expect(nftDetails.outputs.slice(2).map(parameterSnapshot)).to.deep.equal([
         scalar("nftTokenURI", "string"),
         scalar("cumulativeEndorsementCount", "uint256"),
       ]);

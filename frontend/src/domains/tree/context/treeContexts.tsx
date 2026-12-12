@@ -3,6 +3,7 @@ import type {
   NodeData,
   NodeId,
   NodeKeyMinimal,
+  VersionTokenChange,
   ParsedNftDetails,
   ParsedVersionDetails,
   StoryDataResult,
@@ -53,12 +54,7 @@ export interface TreeMutationsValue {
   clearAllCaches: () => void;
   bumpEndorsementCount: (personHash: string, versionIndex: number, delta?: number) => void;
   invalidateByTx: (input?: TreeTxInvalidationInput | null) => void;
-  markVersionMinted: (params: {
-    personHash: string;
-    versionIndex: number;
-    tokenId: string;
-    receipt?: unknown;
-  }) => void;
+  refreshVersionTokens: (change: VersionTokenChange) => Promise<void>;
   mergeNodeDetail: (
     selected: NodeKeyMinimal,
     details: {

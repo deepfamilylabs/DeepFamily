@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { useConfig } from "../../config";
+import { useWallet } from "../../wallet";
 import { createDeepFamilyReaderContract } from "../../../shared/clients/contractFactory";
 import { getReadonlyProvider } from "../../../shared/clients/providerRegistry";
 import { getScopedQueryClient } from "../../../shared/cache/queryClient";
@@ -13,6 +14,7 @@ import {
  * scoped to the active chain/RPC/contract tuple.
  */
 export function usePersonGateway(): PersonReadGateway | null {
+  const { address } = useWallet();
   const { rpcUrl, contractAddress, readerAddress, chainId } = useConfig();
 
   return useMemo(() => {
@@ -22,6 +24,7 @@ export function usePersonGateway(): PersonReadGateway | null {
     return createPersonReadGateway(
       contract,
       getScopedQueryClient({ rpcUrl, contractAddress, chainId }),
+      address,
     );
-  }, [rpcUrl, contractAddress, readerAddress, chainId]);
+  }, [rpcUrl, contractAddress, readerAddress, chainId, address]);
 }

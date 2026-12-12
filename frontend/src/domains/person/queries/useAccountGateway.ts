@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { useConfig } from "../../config";
+import { useWallet } from "../../wallet";
 import {
   createDeepFamilyContract,
   createDeepFamilyReaderContract,
@@ -17,6 +18,7 @@ import {
  * `PersonVersionAdded` event are not part of DeepFamilyReader's ABI.
  */
 export function useAccountGateway(): AccountReadGateway | null {
+  const { address } = useWallet();
   const { rpcUrl, contractAddress, readerAddress, chainId } = useConfig();
 
   return useMemo(() => {
@@ -28,6 +30,7 @@ export function useAccountGateway(): AccountReadGateway | null {
       contract,
       reader,
       getScopedQueryClient({ rpcUrl, contractAddress, chainId }),
+      address,
     );
-  }, [rpcUrl, contractAddress, readerAddress, chainId]);
+  }, [rpcUrl, contractAddress, readerAddress, chainId, address]);
 }

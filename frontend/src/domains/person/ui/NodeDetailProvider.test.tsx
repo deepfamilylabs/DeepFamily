@@ -129,7 +129,7 @@ describe("NodeDetailProvider", () => {
             timestamp: 123,
           },
           endorsementCount: 8,
-          tokenId: "42",
+          latestTokenId: "42", pinnedTokenId: "0", displayTokenId: "42",
         },
         loading: true,
         error: null,
@@ -220,7 +220,7 @@ describe("NodeDetailProvider", () => {
       1,
       selected,
       expect.objectContaining({
-        versionDetails: expect.objectContaining({ tokenId: "42" }),
+        versionDetails: expect.objectContaining({ displayTokenId: "42" }),
       }),
     );
     expect(mocks.mergeNodeDetail).toHaveBeenNthCalledWith(

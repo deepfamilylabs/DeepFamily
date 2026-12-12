@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
@@ -296,8 +296,15 @@ export function useSearchPageController() {
     setHashHasPassphrase(nextHasPassphrase);
   }, []);
 
+  const endorsementRequest = useRef<{
+    gateway: typeof personGateway;
+    data: EndorsementStatsForm;
+    offset: number;
+  } | null>(null);
   const onQueryEndorsementStats = useCallback(
     async (data: EndorsementStatsForm, startOffset?: number) => {
+      const request = { gateway: personGateway, data, offset: startOffset ?? endorsementOffset };
+      endorsementRequest.current = request;
       setEndorsementQueried(true);
       if ((startOffset ?? 0) === 0) {
         setEndorsementData(emptyEndorsementStatsData);
@@ -309,28 +316,30 @@ export function useSearchPageController() {
       setEndorsementError(null);
       try {
         if (!personGateway) throw new Error(t("search.queryFailed"));
-        const offset = startOffset !== undefined ? startOffset : endorsementOffset;
         const out = await personGateway.listVersionEndorsements(
           data.personHash,
-          offset,
+          request.offset,
           data.pageSize,
         );
-        const { versionIndices, endorsementCounts, tokenIds, totalVersions, hasMore, nextOffset } =
+        if (endorsementRequest.current !== request) return;
+        const { versionIndices, endorsementCounts, displayTokenIds, totalVersions, hasMore, nextOffset } =
           out;
-        setEndorsementData({ versionIndices, endorsementCounts, tokenIds });
+        setEndorsementData({ versionIndices, endorsementCounts, displayTokenIds });
         setEndorsementTotal(totalVersions);
         setEndorsementHasMore(hasMore);
         setEndorsementOffset(nextOffset);
       } catch (error: any) {
-        setEndorsementError(getQueryErrorMessage(error));
+        if (endorsementRequest.current === request) setEndorsementError(getQueryErrorMessage(error));
       } finally {
-        setEndorsementLoading(false);
+        if (endorsementRequest.current === request) setEndorsementLoading(false);
       }
     },
     [endorsementOffset, getQueryErrorMessage, personGateway, t],
   );
 
   const onResetEndorsementQuery = useCallback(() => {
+    endorsementRequest.current = null;
+    setEndorsementLoading(false);
     setEndorsementData(emptyEndorsementStatsData);
     setEndorsementTotal(0);
     setEndorsementHasMore(false);
@@ -338,6 +347,14 @@ export function useSearchPageController() {
     setEndorsementError(null);
     setEndorsementQueried(false);
   }, []);
+
+  // A page includes wallet-specific display IDs. Reload the same window for a new viewer.
+  useLayoutEffect(() => {
+    const last = endorsementRequest.current;
+    if (!last || last.gateway === personGateway) return;
+    onResetEndorsementQuery();
+    void onQueryEndorsementStats(last.data, last.offset);
+  }, [personGateway, onQueryEndorsementStats, onResetEndorsementQuery]);
 
   const onEndorsementNext = useCallback(async () => {
     await onQueryEndorsementStats({
@@ -354,8 +371,10 @@ export function useSearchPageController() {
     );
   }, [endorsementForm, endorsementOffset, endorsementPageSize, onQueryEndorsementStats]);
 
+  const uriRequest = useRef(0);
   const onQueryTokenURIHistory = useCallback(
     async (data: TokenURIHistoryForm, startOffset?: number) => {
+      const request = ++uriRequest.current;
       setUriQueried(true);
       if ((startOffset ?? 0) === 0) {
         setUriData([]);
@@ -373,20 +392,23 @@ export function useSearchPageController() {
         }
         const out = await personGateway.listTokenUriHistory(data.tokenId, offset, data.pageSize);
         const { uris, totalCount, hasMore, nextOffset } = out;
+        if (request !== uriRequest.current) return;
         setUriData(uris);
         setUriTotal(totalCount);
         setUriHasMore(hasMore);
         setUriOffset(nextOffset);
       } catch (error: any) {
-        setUriError(getQueryErrorMessage(error));
+        if (request === uriRequest.current) setUriError(getQueryErrorMessage(error));
       } finally {
-        setUriLoading(false);
+        if (request === uriRequest.current) setUriLoading(false);
       }
     },
     [getQueryErrorMessage, personGateway, t, uriOffset],
   );
 
   const onResetUriQuery = useCallback(() => {
+    uriRequest.current++;
+    setUriLoading(false);
     setUriData([]);
     setUriTotal(0);
     setUriHasMore(false);
@@ -554,8 +576,10 @@ export function useSearchPageController() {
     trustedEndorsersPageSize,
   ]);
 
+  const storyRecordsRequest = useRef(0);
   const onQueryStoryRecords = useCallback(
     async (data: StoryRecordsForm, startOffset?: number) => {
+      const request = ++storyRecordsRequest.current;
       setStoryRecordsQueried(true);
       if ((startOffset ?? 0) === 0) {
         setStoryRecordsData([]);
@@ -572,6 +596,7 @@ export function useSearchPageController() {
           throw new Error(t("search.validation.tokenIdRequired"));
         }
         const metadata = await personGateway.getStoryMetadata(String(data.tokenId));
+        if (request !== storyRecordsRequest.current) return;
         const biographyOffset = metadata.biographyPayloadLength !== undefined ? 1 : 0;
         const out = await personGateway.listStoryRecordsPage(
           data.tokenId,
@@ -582,21 +607,24 @@ export function useSearchPageController() {
           ...metadata,
           totalRecords: out.totalRecords,
         });
+        if (request !== storyRecordsRequest.current) return;
         setStoryRecordsData(story.records);
         setStoryRecordsTotal(story.totalRecords);
         setStoryRecordsHasMore(out.hasMore);
         setStoryRecordsOffset(Math.max(0, out.nextOffset - biographyOffset));
         setStoryRecordsPageStart(offset);
       } catch (error: any) {
-        setStoryRecordsError(getQueryErrorMessage(error));
+        if (request === storyRecordsRequest.current) setStoryRecordsError(getQueryErrorMessage(error));
       } finally {
-        setStoryRecordsLoading(false);
+        if (request === storyRecordsRequest.current) setStoryRecordsLoading(false);
       }
     },
     [getQueryErrorMessage, personGateway, storyRecordsOffset, t],
   );
 
   const onResetStoryRecordsQuery = useCallback(() => {
+    storyRecordsRequest.current++;
+    setStoryRecordsLoading(false);
     setStoryRecordsData([]);
     setStoryRecordsTotal(0);
     setStoryRecordsHasMore(false);

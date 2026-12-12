@@ -22,7 +22,7 @@ export function useEndorsedVersionLookup(
     versionIndex: 0,
     status: "idle",
   });
-  const canLoad = Boolean(personHash && address && contract?.endorsedVersionIndex);
+  const canLoad = Boolean(personHash && address && contract?.endorsementOf);
 
   useEffect(() => {
     const scope = { personHash, address, contract };
@@ -34,9 +34,9 @@ export function useEndorsedVersionLookup(
     setLookup({ ...scope, versionIndex: 0, status: "loading" });
     void (async () => {
       try {
-        const endorsed = await contract.endorsedVersionIndex(personHash, address);
+        const { versionIndex } = await contract.endorsementOf(personHash, address);
         if (!cancelled) {
-          setLookup({ ...scope, versionIndex: Number(endorsed) || 0, status: "ready" });
+          setLookup({ ...scope, versionIndex: Number(versionIndex) || 0, status: "ready" });
         }
       } catch {
         if (!cancelled) setLookup({ ...scope, versionIndex: 0, status: "error" });

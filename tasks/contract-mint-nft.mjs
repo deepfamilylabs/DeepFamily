@@ -45,7 +45,7 @@ const action = async (args, hre) => {
   }
 
   // Check endorsement requirement
-  const endorsed = Number(await deepFamily.endorsedVersionIndex(args.person, signerAddr));
+  const endorsed = Number((await deepFamily.endorsementOf(args.person, signerAddr)).versionIndex);
   if (endorsed !== versionIndex) {
     throw new Error(
       `You must endorse this version first (current endorsed index=${endorsed || 0}). Run: npx hardhat endorse --person ${args.person} --vindex ${versionIndex} --network <net>`,

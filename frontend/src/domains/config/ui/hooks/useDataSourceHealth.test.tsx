@@ -31,7 +31,7 @@ function listReturning(totalVersions: number) {
   return vi.fn().mockResolvedValue({
     versionIndices: [],
     endorsementCounts: [],
-    tokenIds: [],
+    latestTokenIds: [],
     totalVersions,
     hasMore: false,
     nextOffset: 0,

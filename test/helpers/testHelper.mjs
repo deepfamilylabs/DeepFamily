@@ -376,7 +376,12 @@ export async function mintPerson(
     person,
     selfSuiteId: identitySuiteId,
   });
-  await (await deepFamily.connect(signer).endorseVersion(personHash, 1, 0)).wait();
+  const token = await ethers.getContractAt(
+    "DeepFamilyToken",
+    await deepFamily.DEEP_FAMILY_TOKEN_CONTRACT(),
+  );
+  const fee = await token.recentReward();
+  await (await deepFamily.connect(signer).endorseVersion(personHash, 1, 0, fee)).wait();
 
   const basicInfo = {
     identityCommitment: ethers.zeroPadValue(ethers.toBeHex(resolvedIdentityCommitment), 32),

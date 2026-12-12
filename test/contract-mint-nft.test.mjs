@@ -21,10 +21,6 @@ const toTimestamp = (year, month, day) => Math.floor(Date.UTC(year, month - 1, d
 describe("Mint NFT Tests", function () {
   this.timeout(60_000);
 
-  async function endorseVersion(deepFamily, signer, personHash, versionIndex = 1) {
-    return deepFamily.connect(signer).endorseVersion(personHash, versionIndex, 0);
-  }
-
   async function mintPersonVersionNFT(
     deepFamily,
     signer,
@@ -69,7 +65,7 @@ describe("Mint NFT Tests", function () {
     const personHash = await addPerson(hre.ethers, deepFamily, signer, identityCommitment, {
       person,
     });
-    await endorseVersion(deepFamily, signer, personHash, 1);
+    await deepFamily.connect(signer).endorseVersion(personHash, 1, 0, 0);
     return { deepFamily, signer, FULLNAME, personHash, identityCommitment };
   }
 
@@ -91,7 +87,7 @@ describe("Mint NFT Tests", function () {
     const personHash = await addPerson(hre.ethers, deepFamily, signer, identityCommitment, {
       person,
     });
-    await endorseVersion(deepFamily, signer, personHash, 1);
+    await deepFamily.connect(signer).endorseVersion(personHash, 1, 0, 0);
 
     const basicInfo = {
       identityCommitment: hre.ethers.zeroPadValue(hre.ethers.toBeHex(identityCommitment), 32),
@@ -155,7 +151,7 @@ describe("Mint NFT Tests", function () {
     );
     await receiver.execute(
       await deepFamily.getAddress(),
-      deepFamily.interface.encodeFunctionData("endorseVersion", [personHash, 1, 0]),
+      deepFamily.interface.encodeFunctionData("endorseVersion", [personHash, 1, 0, fee]),
     );
     const payload = encodeStoryRecord({
       title: "",
@@ -265,9 +261,8 @@ describe("Mint NFT Tests", function () {
 
     const tokenCounter = await deepFamily.tokenCounter();
     expect(tokenCounter).to.equal(1n);
-    expect(await deepFamily.tokenIdToPerson(1n)).to.equal(personHash);
-    expect(await deepFamily.tokenIdToVersionIndex(1n)).to.equal(1n);
-    expect(await deepFamily.versionToTokenId(personHash, 1n)).to.equal(1n);
+    expect(await deepFamily.tokenRecord(1n)).to.deep.equal([personHash, 1n, 0n]);
+    expect(await deepFamily.versionTokenSummary(personHash, 1n)).to.deep.equal([1n, 1n]);
   });
 
   it("mints repeatedly on the same version and reads its NFTs in mint order", async () => {
@@ -317,16 +312,17 @@ describe("Mint NFT Tests", function () {
     };
 
     await mintPersonVersionNFT(deepFamily, signer, personHash, proof, publicSignals, 1, "ipfs://second", coreInfo);
-    await endorseVersion(deepFamily, second, personHash, 1);
+    await deepFamily.connect(second).endorseVersion(personHash, 1, 0, 0);
     await mintPersonVersionNFT(
       deepFamily, second, personHash, proof, { ...publicSignals, minter: BigInt(second.address) },
       1, "ipfs://third", coreInfo,
     );
 
-    const version = await reader.getVersionDetails(personHash, 1);
-    expect(version.tokenId).to.equal(3n);
-    expect(version.tokenCount).to.equal(3n);
-    expect(version.endorsementCount).to.equal(2n);
+    const details = await reader.getVersionDetails(personHash, 1);
+    expect(details.latestTokenId).to.equal(3n);
+    expect(details.tokenCount).to.equal(3n);
+    expect(details.version.endorsementCount).to.equal(2n);
+    expect(await deepFamily.versionTokenSummary(personHash, 1)).to.deep.equal([3n, 3n]);
     const first = await reader.listVersionTokens(personHash, 1, 0, 2);
     expect(first.tokenIds).to.deep.equal([1n, 2n]);
     expect(first.owners).to.deep.equal([signer.address, signer.address]);
@@ -337,7 +333,13 @@ describe("Mint NFT Tests", function () {
     expect(last.tokenIds).to.deep.equal([3n]);
     expect(last.owners).to.deep.equal([second.address]);
     expect(last.hasMore).to.equal(false);
-    expect((await reader.getNFTDetails(2)).nftTokenURI).to.equal("ipfs://second");
+    const nft = await reader.getNFTDetails(2);
+    expect(nft.version).to.deep.equal(details.version);
+    expect(nft.version.personHash).to.equal(personHash);
+    expect(nft.version.versionIndex).to.equal(1n);
+    expect(nft.coreInfo.supplementInfo.fullName).to.equal(FULLNAME);
+    expect(nft.nftTokenURI).to.equal("ipfs://second");
+    expect(nft.cumulativeEndorsementCount).to.equal(0n);
     const empty = await reader.listVersionTokens(personHash, 1, 3, 2);
     expect(empty.totalCount).to.equal(3n);
     expect(empty.tokenIds).to.deep.equal([]);
@@ -442,8 +444,8 @@ describe("Mint NFT Tests", function () {
 
     const tokenCounter = await deepFamily.tokenCounter();
     expect(tokenCounter).to.equal(1n);
-    expect(await deepFamily.tokenIdToPerson(1n)).to.equal(personHash);
-    expect(await deepFamily.versionToTokenId(personHash, 1n)).to.equal(1n);
+    expect((await deepFamily.tokenRecord(1n)).personHash).to.equal(personHash);
+    expect((await deepFamily.versionTokenSummary(personHash, 1n)).latestTokenId).to.equal(1n);
   });
 
   it("mints successfully when fullname is canonicalized before proof/calldata submission", async () => {
@@ -646,7 +648,7 @@ describe("Mint NFT Tests", function () {
         gender: 1,
       });
       const personHash = await addPerson(hre.ethers, deepFamily, signer, ic, { person });
-      await endorseVersion(deepFamily, signer, personHash, 1);
+      await deepFamily.connect(signer).endorseVersion(personHash, 1, 0, 0);
 
       await setNextBlockTimestamp(mintTs);
 

@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useConfig } from "../../config";
+import { useWallet } from "../../wallet";
 import { makeNodeId, type NodeId } from "../../../shared/model";
 import {
   createDeepFamilyContract,
@@ -13,6 +14,7 @@ import { createTreeReadGateway } from "../api/treeReadGateway";
 import { buildTreeStorageNamespace } from "./treeStorageScope";
 
 export function useTreeRuntime() {
+  const { address } = useWallet();
   const { rpcUrl, contractAddress, readerAddress, rootHash, rootVersionIndex, chainId } =
     useConfig();
   const [refreshTick, setRefreshTick] = useState(1);
@@ -59,16 +61,16 @@ export function useTreeRuntime() {
     () =>
       contract
         ? {
-            ...createTreeReadGateway(contract, scopedQueryCache),
-            ...createPersonReadGateway(contract, scopedQueryCache),
+            ...createTreeReadGateway(contract, scopedQueryCache, address),
+            ...createPersonReadGateway(contract, scopedQueryCache, address),
           }
         : null,
-    [contract, scopedQueryCache],
+    [contract, scopedQueryCache, address],
   );
 
   const storageNS = useMemo(
-    () => buildTreeStorageNamespace({ chainId, contractAddress }),
-    [contractAddress, chainId],
+    () => buildTreeStorageNamespace({ chainId, contractAddress, viewer: address }),
+    [contractAddress, chainId, address],
   );
 
   const edgesUnionKey = useMemo(() => `${storageNS}::edges.union.v1`, [storageNS]);
@@ -83,6 +85,7 @@ export function useTreeRuntime() {
   }, [rootHash, rootVersionIndex]);
 
   return {
+    viewer: address,
     rpcUrl,
     contractAddress,
     rootHash,

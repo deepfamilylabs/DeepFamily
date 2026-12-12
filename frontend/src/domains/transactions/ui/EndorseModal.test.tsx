@@ -32,7 +32,7 @@ const mocks = vi.hoisted(() => ({
     listVersionEndorsements: vi.fn(async () => ({
       versionIndices: [] as number[],
       endorsementCounts: [] as number[],
-      tokenIds: [] as number[],
+      latestTokenIds: [] as number[],
       totalVersions: 0,
       hasMore: false,
       nextOffset: 0,
@@ -229,7 +229,7 @@ describe("EndorseModal", () => {
       runner: {},
       DEEP_FAMILY_TOKEN_CONTRACT: vi.fn().mockResolvedValue(deepTokenAddress),
       protocolEndorsementFeeBps: vi.fn().mockResolvedValue(500),
-      endorsedVersionIndex: vi.fn().mockResolvedValue(0),
+      endorsementOf: vi.fn().mockResolvedValue({ versionIndex: 0n, tokenId: 0n }),
       ownerOf: vi.fn().mockResolvedValue(recipient),
     };
     mocks.tokenContract = {
@@ -239,9 +239,9 @@ describe("EndorseModal", () => {
       balanceOf: vi.fn().mockResolvedValue(10_000_000_000_000_000_000n),
     };
     mocks.getVersionDetails.mockResolvedValue({
-      tokenId: "0",
-      endorsementCount: 4,
+      latestTokenId: "0", pinnedTokenId: 0,
       version: {
+        endorsementCount: 4,
         addedBy: recipient,
         fullName: "Ada Lovelace",
       },
@@ -252,7 +252,7 @@ describe("EndorseModal", () => {
     mocks.personGateway.listVersionEndorsements.mockResolvedValue({
       versionIndices: [],
       endorsementCounts: [],
-      tokenIds: [],
+      latestTokenIds: [],
       totalVersions: 0,
       hasMore: false,
       nextOffset: 0,
@@ -301,7 +301,7 @@ describe("EndorseModal", () => {
     mocks.personGateway.listVersionEndorsements.mockResolvedValueOnce({
       versionIndices: [1, 2],
       endorsementCounts: [1, 6],
-      tokenIds: [0, 0],
+      latestTokenIds: [0, 0],
       totalVersions: 2,
       hasMore: false,
       nextOffset: 0,
@@ -327,7 +327,7 @@ describe("EndorseModal", () => {
     mocks.personGateway.listVersionEndorsements.mockResolvedValue({
       versionIndices: [1],
       endorsementCounts: [3],
-      tokenIds: [0],
+      latestTokenIds: [0],
       totalVersions: 1,
       hasMore: false,
       nextOffset: 0,
@@ -357,7 +357,7 @@ describe("EndorseModal", () => {
     mocks.personGateway.listVersionEndorsements.mockResolvedValue({
       versionIndices: [1, 2],
       endorsementCounts: [1, 6],
-      tokenIds: [0, 0],
+      latestTokenIds: [0, 0],
       totalVersions: 2,
       hasMore: false,
       nextOffset: 0,
@@ -399,7 +399,7 @@ describe("EndorseModal", () => {
     mocks.personGateway.listVersionEndorsements.mockResolvedValueOnce({
       versionIndices: [1],
       endorsementCounts: [4],
-      tokenIds: [0],
+      latestTokenIds: [0],
       totalVersions: 1,
       hasMore: false,
       nextOffset: 0,
@@ -583,9 +583,9 @@ describe("EndorseModal", () => {
     };
     mocks.getVersionDetails.mockImplementation((_hash: string, index: number) =>
       Promise.resolve({
-        tokenId: "0",
-        endorsementCount: index === 3 ? 8 : 4,
+        latestTokenId: "0", pinnedTokenId: 0,
         version: {
+          endorsementCount: index === 3 ? 8 : 4,
           addedBy: recipient,
           fullName: index === 3 ? "Grace Hopper" : "Ada Lovelace",
         },

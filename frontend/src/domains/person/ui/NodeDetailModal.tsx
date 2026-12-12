@@ -1,7 +1,7 @@
 import React from "react";
 import { User } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { NodeData, isMinted } from "../../../shared/model";
+import { type NodeData, type PinChange, isMinted } from "../../../shared/model";
 import { useNavigate } from "react-router-dom";
 import {
   ModalSectionHeading,
@@ -30,6 +30,7 @@ interface NodeDetailModalProps {
   error?: string | null;
   getOwnerOf?: (tokenId: string) => Promise<string | null | undefined>;
   trustedEndorserAccess?: TrustedEndorserAccess;
+  onPinConfirmed?: (change: PinChange) => Promise<void>;
 }
 
 export default function NodeDetailModal({
@@ -41,6 +42,7 @@ export default function NodeDetailModal({
   error,
   getOwnerOf,
   trustedEndorserAccess,
+  onPinConfirmed,
 }: NodeDetailModalProps) {
   const { t } = useTranslation();
   const toast = useToast();
@@ -167,13 +169,16 @@ export default function NodeDetailModal({
 
   // Minted status is metadata about the record, so it sits with the name and
   // version rather than among the toolbar actions.
+  const submissionLabel = nodeData?.pinnedTokenId && nodeData.pinnedTokenId !== "0"
+    ? t("familyTree.nodeDetail.pinnedSubmission", "Pinned NFT")
+    : t("familyTree.nodeDetail.latestSubmission", "Latest submission");
   const summaryParts = [
     nodeData?.fullName,
     nodeData?.versionIndex !== undefined
       ? `${t("familyTree.nodeDetail.versionLabel", "Version")} ${nodeData.versionIndex}`
       : undefined,
     hasNFT && nodeData?.tokenId
-      ? `${t("familyTree.nodeDetail.latestSubmission", "Latest submission")} #${nodeData.tokenId}`
+      ? `${submissionLabel} #${nodeData.tokenId}`
       : undefined,
   ].filter(Boolean);
   const personSummary = summaryParts.length ? summaryParts.join(" · ") : undefined;
@@ -232,7 +237,9 @@ export default function NodeDetailModal({
               key={`${nodeData.personHash}:${nodeData.versionIndex}`}
               personHash={nodeData.personHash}
               versionIndex={nodeData.versionIndex}
-              latestTokenId={nodeData.tokenId}
+              latestTokenId={nodeData.latestTokenId ?? nodeData.tokenId}
+              pinnedTokenId={nodeData.pinnedTokenId ?? "0"}
+              onPinConfirmed={onPinConfirmed}
               endorsementCount={endorsementCount}
             />
           ) : null}

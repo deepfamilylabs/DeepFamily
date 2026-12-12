@@ -63,15 +63,15 @@ export function useMintTargetStatus({
       }
 
       try {
-        const [selfSuiteId, endorsedIdx] = await Promise.all([
+        const [selfSuiteId, endorsement] = await Promise.all([
           getVersionIdentitySuite(targetPersonHash, targetVersionIndex),
-          contract.endorsedVersionIndex(targetPersonHash, address),
+          contract.endorsementOf(targetPersonHash, address),
         ]);
         if (cancelled) return;
 
         setStatus({
           targetKey,
-          isEndorsed: Number(endorsedIdx) === Number(targetVersionIndex),
+          isEndorsed: Number(endorsement.versionIndex) === Number(targetVersionIndex),
           isCheckingStatus: false,
           selfSuiteId,
           identitySuiteError: null,
