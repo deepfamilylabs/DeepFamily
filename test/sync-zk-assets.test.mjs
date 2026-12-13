@@ -46,7 +46,7 @@ describe("ZK frontend artifact synchronization", function () {
 
   it("copies only the declared artifact paths into their declared destinations", async function () {
     const { sourceDirectory, destinationDirectory } = await createFixture();
-    await fs.writeFile(path.join(sourceDirectory, "disclosure_binding.wasm"), "decoy", "utf8");
+    await fs.writeFile(path.join(sourceDirectory, "mint_disclosure.wasm"), "decoy", "utf8");
     await fs.writeFile(path.join(sourceDirectory, "person_commitment.wasm"), "decoy", "utf8");
     const { output, stderr } = createOutput();
 
@@ -112,7 +112,7 @@ describe("ZK frontend artifact synchronization", function () {
 
   it("fails closed instead of implicitly generating a missing verification key", async function () {
     const { sourceDirectory, destinationDirectory } = await createFixture();
-    const failedSource = path.join(sourceDirectory, "disclosure_binding.vkey.json");
+    const failedSource = path.join(sourceDirectory, "mint_disclosure.vkey.json");
     await fs.rm(failedSource);
     const { output, stderr } = createOutput();
     let copyCount = 0;

@@ -8,15 +8,15 @@ import {
 } from "../shared/zk/shieldedReceiveCode";
 import type { IdentityFields } from "@deepfamily/protocol-core";
 import type {
-  DisclosureBindingProofParameters,
+  MintDisclosureProofParameters,
   PersonRelationProofParameters,
 } from "../shared/zk/zkSnark";
 import { getProofDescriptorByPurpose } from "../shared/zk/proofDescriptors";
 import {
   generatePersonRelationProof,
   verifyPersonRelationProof,
-  generateDisclosureBindingProof,
-  verifyDisclosureBindingProof,
+  generateMintDisclosureProof,
+  verifyMintDisclosureProof,
 } from "../shared/zk/zkSnark";
 import { installTrustedWorkerUrlPolicy } from "../shared/workers/trustedWorkerUrls";
 
@@ -32,11 +32,11 @@ type ZkWorkerMethods = {
     params: { proof: Groth16Proof; publicSignals: string[] };
     result: { ok: boolean };
   };
-  generateDisclosureBindingProof: {
-    params: DisclosureBindingProofParameters;
+  generateMintDisclosureProof: {
+    params: MintDisclosureProofParameters;
     result: { proof: Groth16Proof; publicSignals: string[] };
   };
-  verifyDisclosureBindingProof: {
+  verifyMintDisclosureProof: {
     params: { proof: Groth16Proof; publicSignals: string[] };
     result: { ok: boolean };
   };
@@ -55,7 +55,7 @@ type ZkWorkerResponse =
   | { id: number; ok: true; result: any }
   | { id: number; ok: false; error: { message: string; name?: string } };
 
-function assertDescriptorPurpose(purpose: "PersonRelation" | "DisclosureBinding") {
+function assertDescriptorPurpose(purpose: "PersonRelation" | "MintDisclosure") {
   return getProofDescriptorByPurpose(purpose);
 }
 
@@ -72,13 +72,13 @@ const handlers: {
     assertDescriptorPurpose("PersonRelation");
     return { ok: await verifyPersonRelationProof(proof, publicSignals) };
   },
-  generateDisclosureBindingProof: async (parameters) => {
-    assertDescriptorPurpose("DisclosureBinding");
-    return await generateDisclosureBindingProof(parameters);
+  generateMintDisclosureProof: async (parameters) => {
+    assertDescriptorPurpose("MintDisclosure");
+    return await generateMintDisclosureProof(parameters);
   },
-  verifyDisclosureBindingProof: async ({ proof, publicSignals }) => {
-    assertDescriptorPurpose("DisclosureBinding");
-    return { ok: await verifyDisclosureBindingProof(proof, publicSignals) };
+  verifyMintDisclosureProof: async ({ proof, publicSignals }) => {
+    assertDescriptorPurpose("MintDisclosure");
+    return { ok: await verifyMintDisclosureProof(proof, publicSignals) };
   },
   createShieldedReceiveCodeFromCredentials: async (credentials) =>
     await createShieldedReceiveCodeFromCredentials(credentials),

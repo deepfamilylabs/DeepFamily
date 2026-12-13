@@ -8,7 +8,7 @@ import { deployLineageIndex } from "./helpers/testHelper.mjs";
 import { checkVerifierRoute } from "../scripts/lib/verifierRouteProbe.mjs";
 
 const PERSON_RELATION = 0;
-const DISCLOSURE_BINDING = 1;
+const MINT_DISCLOSURE = 1;
 const PERSON_CIRCUIT_ID = 101;
 const DISCLOSURE_CIRCUIT_ID = 201;
 function makeProof(circuitId = PERSON_CIRCUIT_ID, overrides = {}) {
@@ -53,7 +53,7 @@ async function deployAdapter({ personShouldVerify = true, disclosureShouldVerify
   await personVerifier.waitForDeployment();
 
   const DisclosureStub = await hre.ethers.getContractFactory(
-    "contracts/test/StubDisclosureBindingVerifier.sol:StubDisclosureBindingVerifier",
+    "contracts/test/StubMintDisclosureVerifier.sol:StubMintDisclosureVerifier",
   );
   const disclosureVerifier = await DisclosureStub.deploy(disclosureShouldVerify);
   await disclosureVerifier.waitForDeployment();
@@ -82,14 +82,15 @@ async function deployCore({
   const Poseidon = await hre.ethers.getContractFactory("PoseidonT5");
   const poseidon = await Poseidon.deploy();
   await poseidon.waitForDeployment();
-  const AdultAgeGate = await hre.ethers.getContractFactory("AdultAgeGate");
-  const adultAgeGate = await AdultAgeGate.deploy();
-  await adultAgeGate.waitForDeployment();
+  const NFTProfileLib = await hre.ethers.getContractFactory("NFTProfileLib");
+  const nftProfileLib = await NFTProfileLib.deploy();
+  await nftProfileLib.waitForDeployment();
+  const renderer = await hre.ethers.deployContract("NFTArtworkRenderer");
 
   const DeepFamily = await hre.ethers.getContractFactory("DeepFamily", {
     libraries: {
       PoseidonT5: await poseidon.getAddress(),
-      AdultAgeGate: await adultAgeGate.getAddress(),
+      NFTProfileLib: await nftProfileLib.getAddress(),
     },
   });
   const implementation = await DeepFamily.deploy();
@@ -97,6 +98,7 @@ async function deployCore({
   const initData = DeepFamily.interface.encodeFunctionData("initialize", [
     await token.getAddress(),
     await owner.getAddress(),
+    await renderer.getAddress(),
   ]);
   const Proxy = await hre.ethers.getContractFactory("UUPSProxy");
   const proxy = await Proxy.deploy(await implementation.getAddress(), initData);
@@ -134,7 +136,7 @@ async function deployCore({
       await adapter.getAddress(),
     );
     await deepFamily.setCircuitVerifier(
-      DISCLOSURE_BINDING,
+      MINT_DISCLOSURE,
       DISCLOSURE_CIRCUIT_ID,
       await adapter.getAddress(),
     );
@@ -144,7 +146,7 @@ async function deployCore({
     owner,
     token,
     poseidon,
-    adultAgeGate,
+    nftProfileLib,
     implementation,
     proxy,
     deepFamily,
@@ -298,10 +300,10 @@ describe("DeepFamily relationship versions", function () {
       await expect(
         deepFamily.setCircuitVerifier(PERSON_RELATION, 1, hre.ethers.ZeroAddress),
       ).to.be.revertedWithCustomError(deepFamily, "InvalidVerifierAddress");
-      await deepFamily.setCircuitVerifier(DISCLOSURE_BINDING, 55, address);
+      await deepFamily.setCircuitVerifier(MINT_DISCLOSURE, 55, address);
       await deepFamily.setCircuitVerifier(PERSON_RELATION, 55, address);
       expect(await deepFamily.verifierRegistry(PERSON_RELATION, 55)).to.equal(address);
-      expect(await deepFamily.verifierRegistry(DISCLOSURE_BINDING, 55)).to.equal(address);
+      expect(await deepFamily.verifierRegistry(MINT_DISCLOSURE, 55)).to.equal(address);
       await expect(
         deepFamily.setCircuitVerifier(PERSON_RELATION, 55, address),
       ).to.be.revertedWithCustomError(deepFamily, "VerifierRouteAlreadySet");

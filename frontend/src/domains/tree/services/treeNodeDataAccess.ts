@@ -68,12 +68,12 @@ async function readPersistedNodesData(storageNS: string): Promise<Record<string,
 export function createTreeNodeDataAccess(options: TreeNodeDataAccessOptions): TreeNodeDataAccess {
   const getNodeByTokenId = async (tokenId: string): Promise<NodeData | null> => {
     const cachedNode = findNodeByTokenId(options.nodesDataRef.current, tokenId);
-    if (cachedNode?.fullName !== undefined) return cachedNode;
+    if (cachedNode?.disclosureMask !== undefined) return cachedNode;
 
     const persistedNodes = await readPersistedNodesData(options.storageNS);
     if (persistedNodes) {
       const persistedEntry = findNodeEntryByTokenId(persistedNodes, tokenId);
-      if (persistedEntry?.[1].fullName !== undefined) return persistedEntry[1];
+      if (persistedEntry?.[1].disclosureMask !== undefined) return persistedEntry[1];
     }
 
     if (!options.api) return null;

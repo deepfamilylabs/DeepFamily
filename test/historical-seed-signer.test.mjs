@@ -146,7 +146,7 @@ describe("Historical seed signer", function () {
       signer,
       personHash: added.personHash,
       versionIndex: 1,
-      tokenURI: "",
+      disclosureMask: 5,
       basicInfo: personData,
       supplementInfo: { storyTitle: "Biography", story: "Minted by the configured wallet" },
     });

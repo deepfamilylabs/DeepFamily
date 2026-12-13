@@ -222,7 +222,7 @@ const createProductionFixture = () => {
     groth16VerifierAdapter: {
       address: ADDRESSES.adapter,
       personVerifierImmutable: ADDRESSES.personVerifier,
-      disclosureBindingVerifierImmutable: ADDRESSES.disclosureVerifier,
+      mintDisclosureVerifierImmutable: ADDRESSES.disclosureVerifier,
       artifactSha256: HASHES.adapterArtifact,
       runtimeSha256: HASHES.adapterRuntime,
     },
@@ -247,7 +247,7 @@ const createProductionFixture = () => {
     ),
     groth16VerifierAdapter: ADDRESSES.adapter,
     personCommitmentVerifier: ADDRESSES.personVerifier,
-    disclosureBindingVerifier: ADDRESSES.disclosureVerifier,
+    mintDisclosureVerifier: ADDRESSES.disclosureVerifier,
     token: address(10),
     poseidonT3: address(11),
     poseidonT4: address(14),
@@ -429,7 +429,7 @@ const createProductionFixture = () => {
         verificationKey: { sha256: HASHES.personVkey },
         solidityVerifier: { sha256: HASHES.personSolidity },
       },
-      disclosure_binding: {
+      mint_disclosure: {
         source: { sha256: HASHES.disclosureSource },
         r1cs: { sha256: HASHES.disclosureR1cs },
         wasm: { sha256: HASHES.disclosureWasm },
@@ -556,8 +556,8 @@ const acceptanceReportForManifest = (manifest) => ({
     verifierAdapter: {
       address: manifest.deployments.groth16VerifierAdapter.address,
       personVerifier: manifest.deployments.groth16VerifierAdapter.personVerifierImmutable,
-      disclosureBindingVerifier:
-        manifest.deployments.groth16VerifierAdapter.disclosureBindingVerifierImmutable,
+      mintDisclosureVerifier:
+        manifest.deployments.groth16VerifierAdapter.mintDisclosureVerifierImmutable,
       ...Object.fromEntries(
         GROTH16_ADAPTER_IMMUTABLE_FIELDS.map((getter) => [
           getter,
@@ -657,7 +657,7 @@ describe("protocol release manifest", function () {
     assert.equal(evidence.manifest.proofRoutes[1].publicSignals.length, 4);
     assert.equal(
       evidence.manifest.goldenVectors.sha256,
-      "57d460de55115098d604f3cd42adf6441cde3bdb7e274d3c9a4186a7ac20dae7",
+      "58ac815c43b4870590d0fbcb28b025655c4e6ace1bb7aabe96b2625419c382d8",
     );
   });
 
@@ -1010,7 +1010,7 @@ describe("production protocol release manifest evidence", function () {
       (manifest) => {
         manifest.proofRoutes[1].publicSignals[2].bits = 161;
       },
-      /DisclosureBinding route definition does not match/,
+      /MintDisclosure route definition does not match/,
     ],
     [
       "unreviewed identity suite ID",

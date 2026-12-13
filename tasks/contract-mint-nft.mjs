@@ -1,3 +1,4 @@
+import { readMintAvatarFile } from "../lib/mintAvatar.js";
 import { task } from "hardhat/config";
 import { ArgumentType } from "hardhat/types/arguments";
 import seedHelpers from "../lib/seedHelpers.js";
@@ -6,6 +7,7 @@ import { ensureIntegratedSystem } from "../hardhat/integratedDeployment.mjs";
 const { mintPersonVersionNFT } = seedHelpers;
 
 const action = async (args, hre) => {
+  const avatar = args.avatar ? readMintAvatarFile(args.avatar) : "0x";
   const connection = await hre.network.create();
   const { ethers } = connection;
   const signer = (await ethers.getSigners())[0];
@@ -80,7 +82,9 @@ const action = async (args, hre) => {
     signer,
     personHash: args.person,
     versionIndex,
-    tokenURI: args.tokenuri,
+    nickname: args.nickname,
+    disclosureMask: args.mask,
+    avatar,
     basicInfo,
     supplementInfo,
   });
@@ -104,10 +108,22 @@ export default task("mint-nft", "Mint NFT for a person version (requires prior e
     defaultValue: undefined,
   })
   .addOption({
-    name: "tokenuri",
-    description: "NFT metadata URI (e.g. ipfs://CID)",
-    type: ArgumentType.STRING_WITHOUT_DEFAULT,
-    defaultValue: undefined,
+    name: "mask",
+    description: "Public fields, decimal mask 0-1023. Default hides all identity and supplement fields",
+    type: ArgumentType.STRING,
+    defaultValue: "0",
+  })
+  .addOption({
+    name: "nickname",
+    description: "Public immutable token nickname",
+    type: ArgumentType.STRING,
+    defaultValue: "",
+  })
+  .addOption({
+    name: "avatar",
+    description: "Public, metadata-free 256x256 JPEG path, up to 16 KiB",
+    type: ArgumentType.STRING,
+    defaultValue: "",
   })
   .addOption({
     name: "fullname",
@@ -154,8 +170,8 @@ export default task("mint-nft", "Mint NFT for a person version (requires prior e
   .addOption({
     name: "birthplace",
     description: "Birth place (string, can be empty)",
-    type: ArgumentType.STRING_WITHOUT_DEFAULT,
-    defaultValue: undefined,
+    type: ArgumentType.STRING,
+    defaultValue: "",
   })
   .addOption({
     name: "deathbc",

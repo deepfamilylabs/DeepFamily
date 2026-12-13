@@ -109,7 +109,9 @@ describe("Hardhat Tasks Integration", function () {
     await hre.tasks.getTask("mint-nft").run({
       person: personHash,
       vindex: "1",
-      tokenuri: "ipfs://task-runner-nft",
+      mask: "5",
+      nickname: "Test nickname",
+      avatar: "test/fixtures/avatar-256.jpg",
       fullname: "Task Runner Example",
       passphrase: personArgs.passphrase,
       birthyear: "1990",
@@ -130,6 +132,14 @@ describe("Hardhat Tasks Integration", function () {
     const tokenId = (await deepFamily.versionTokenSummary(personHash, 1)).latestTokenId;
     expect(tokenId).to.equal(1n);
     expect(await deepFamily.ownerOf(tokenId)).to.equal(signerAddress);
+    const mintedProfile = await deepFamily.getNFTProfile(tokenId);
+    expect(mintedProfile.nickname).to.equal("Test nickname");
+    expect(mintedProfile.avatar.payloadLength).to.be.gt(0n);
+    expect(mintedProfile.identity.fullName).to.equal("Task Runner Example");
+    expect(mintedProfile.identity.birthYear).to.equal(1990n);
+    expect(mintedProfile.identity.birthMonth).to.equal(0n);
+    expect(mintedProfile.identity.gender).to.equal(0n);
+    expect(mintedProfile.supplement.birthPlace).to.equal("");
 
     await hre.tasks.getTask("add-story-record").run({
       tokenid: tokenId.toString(),
@@ -181,7 +191,7 @@ describe("Hardhat Tasks Integration", function () {
         ...personArgs,
         person: personHash,
         vindex: "1",
-        tokenuri: "ipfs://adapter-mint",
+        mask: "5",
         birthplace: "",
       });
 
@@ -196,13 +206,16 @@ describe("Hardhat Tasks Integration", function () {
     }
   });
 
-  it("runs generate-disclosure-binding-proof in skip mode", async function () {
+  it("runs generate-mint-disclosure-proof in skip mode", async function () {
     const outputDir = fs.mkdtempSync(path.join(os.tmpdir(), "deepfamily-disclosure-task-"));
 
     try {
-      const result = await hre.tasks.getTask("generate-disclosure-binding-proof").run({
+      const result = await hre.tasks.getTask("generate-mint-disclosure-proof").run({
         fullname: "  Task   User  ",
-        derivedsecretfield: "0",
+        derivedsecretfield: "9",
+        disclosuremask: "5",
+        birthcutoff: "20080101",
+        mintcontext: "42",
         birthbc: "false",
         birthyear: "1990",
         birthmonth: "5",
@@ -216,9 +229,9 @@ describe("Hardhat Tasks Integration", function () {
         skipProof: true,
       });
 
-      const inputPath = path.join(outputDir, "disclosure_binding_input.json");
-      expect(fs.existsSync(inputPath)).to.equal(true);
-      expect(result.canonicalFullName).to.equal("Task   User");
+      const inputPath = path.join(outputDir, "mint_disclosure_input.json");
+      expect(fs.existsSync(inputPath)).to.equal(false);
+      expect(result).to.have.all.keys("disclosureBinding", "minter");
     } finally {
       fs.rmSync(outputDir, { recursive: true, force: true });
     }

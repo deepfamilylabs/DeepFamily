@@ -359,15 +359,35 @@ new version. A parent's choice determines which identity is referenced and which
 record versions can be selected. A history read failure offers a retry and leaves the
 locally derived identity available for the selected suite.
 
-**Mint NFT** takes a person hash and an existing record version. Opening it from a
-record fills in both. The form reads that version's authenticated metadata header
-and uses its identity suite for the local hash preview and the disclosure proof.
-When the frontend's default suite is above 1, the form names the record's protocol
-beside the identity instructions, and the standalone form lets a user who needs to
-calculate the person hash choose a supported protocol beside the passphrase before
-entering a target hash. A complete person hash, entered by the user or filled in
-from a record, makes the selected archive authoritative. A frontend that cannot
-verify the header or support the recorded suite stops before generating a proof.
+**Mint NFT** targets a person hash and an existing version. The form reads the identity
+suite from the lineage index. The user supplies the original identity details and
+passphrase locally. A matching person hash unlocks the read-only identity fields.
+The proof worker checks the identity again before submission.
+
+All ten visibility switches start off for every NFT. Previously disclosed identity fields
+are marked across all versions of that person. Users can explicitly select those fields,
+choose individual fields, publish all filled fields or hide all. Blank contributor fields
+are omitted even when selected. An explicit zero on a selected date component is shown as
+unknown. The preview distinguishes earlier disclosures, new registration fields and
+self-reported details, including a nickname, portrait and biography.
+The optional nickname, portrait and biography are public independently of those switches.
+The browser crops JPEG, PNG and WebP locally, re-encodes the pixels to a 256 × 256 JPEG,
+strips metadata and targets at most 8 KiB with a 16 KiB hard limit. A custom portrait needs
+its own confirmation. The generated portrait depends on the final token number, so the
+preview shows a placeholder until the receipt is available.
+
+The [on-chain profile](contracts.md#nft-minting-with-disclosure-proof) fixes the choices
+for that token. Views use only its selected fields. The page title uses the nickname,
+disclosed full name or serial number in that order. The SVG shows the portrait, NFT
+serial number and verification statement. Tree and list reads fetch the profile without
+rendering the artwork. When a token detail view opens, it reads the active renderer address
+and caches the data URI by network, RPC endpoint, proxy, renderer and token ID. Reopening
+the view after a renderer change fetches the new artwork. The profile remains visible if
+the image request fails.
+
+The frontend asks the user to unlock the record and generates a proof for each new mint.
+The contract also accepts the same proof from the same wallet for identical inputs.
+Another mint during the preview leaves the prepared proof valid.
 
 With multiple supported suites, **Unlock** derives candidates on the device. At one block
 on the current network it checks family registrations and parent references, then scans the factory's verified pools

@@ -1,5 +1,5 @@
 export {
-  DISCLOSURE_BINDING_V1_PUBLIC_SIGNAL_SPEC,
+  MINT_DISCLOSURE_V1_PUBLIC_SIGNAL_SPEC,
   PERSON_RELATION_V1_PUBLIC_SIGNAL_SPEC,
   PUBLIC_SIGNAL_SPECS,
   PUBLIC_SIGNAL_SPECS_BY_PURPOSE,
@@ -9,7 +9,7 @@ export {
 } from "@deepfamily/protocol-core";
 
 import {
-  decodeDisclosureBindingPublicSignals as decodeDisclosureBindingPublicSignalsRaw,
+  decodeMintDisclosurePublicSignals as decodeMintDisclosurePublicSignalsRaw,
   decodePersonRelationPublicSignals as decodePersonRelationPublicSignalsRaw,
 } from "@deepfamily/protocol-core";
 
@@ -26,7 +26,7 @@ export type PersonRelationPublicSignalsStruct = {
   submitterAndSelfSuiteId: bigint;
 };
 
-export type DisclosureBindingPublicSignalsStruct = {
+export type MintDisclosurePublicSignalsStruct = {
   identityCommitment: bigint;
   disclosureBinding: bigint;
   minter: bigint;
@@ -39,10 +39,10 @@ export function decodePersonRelationPublicSignals(
   return decodePersonRelationPublicSignalsRaw(publicSignals) as PersonRelationPublicSignalsStruct;
 }
 
-export function decodeDisclosureBindingPublicSignals(
+export function decodeMintDisclosurePublicSignals(
   publicSignals: ReadonlyArray<string | number | bigint>,
-): DisclosureBindingPublicSignalsStruct {
-  return decodeDisclosureBindingPublicSignalsRaw(
+): MintDisclosurePublicSignalsStruct {
+  return decodeMintDisclosurePublicSignalsRaw(
     publicSignals,
-  ) as DisclosureBindingPublicSignalsStruct;
+  ) as MintDisclosurePublicSignalsStruct;
 }

@@ -136,13 +136,13 @@ const createProductionFixture = async ({
       sequence: index + 1,
       participantId: `participant-${index + 1}`,
       personCommitmentContributionHash: `${String(index + 1).padStart(2, "0")}`.repeat(64),
-      disclosureBindingContributionHash: `${String(index + 11).padStart(2, "0")}`.repeat(64),
+      mintDisclosureContributionHash: `${String(index + 11).padStart(2, "0")}`.repeat(64),
     };
     if (trustModel === ZK_TRUST_MODEL_MULTI_PARTY) {
       const signedContribution = {
         ...contribution,
         personCommitmentZkeySha256: sha256Text(`person-contribution-${index + 1}`),
-        disclosureBindingZkeySha256: sha256Text(`disclosure-contribution-${index + 1}`),
+        mintDisclosureZkeySha256: sha256Text(`disclosure-contribution-${index + 1}`),
         signerAddress: wallet.address,
       };
       contributions.push({
@@ -166,7 +166,7 @@ const createProductionFixture = async ({
     numIterationsExp: 10,
     source: "public-randomness-round-12345",
     personCommitmentContributionHash: "aa".repeat(64),
-    disclosureBindingContributionHash: "bb".repeat(64),
+    mintDisclosureContributionHash: "bb".repeat(64),
   };
   const compilerTarget = resolveCircomTargetPolicy({
     version: CIRCOM_VERSION,
@@ -325,7 +325,7 @@ describe("ZK artifact trust", function () {
         "sequence",
         "participantId",
         "personCommitmentContributionHash",
-        "disclosureBindingContributionHash",
+        "mintDisclosureContributionHash",
       ]);
       expect(fixture.transcript.schemaVersion).to.equal(1);
       expect(fixture.transcript.compiler).to.deep.equal(fixture.compiler);
@@ -569,7 +569,7 @@ describe("ZK artifact trust", function () {
         expect(contribution.signerAddress).to.match(/^0x[0-9a-fA-F]{40}$/u);
         expect(contribution.signature).to.match(/^0x[0-9a-f]{130}$/u);
         expect(contribution.personCommitmentZkeySha256).to.match(/^[0-9a-f]{64}$/u);
-        expect(contribution.disclosureBindingZkeySha256).to.match(/^[0-9a-f]{64}$/u);
+        expect(contribution.mintDisclosureZkeySha256).to.match(/^[0-9a-f]{64}$/u);
         expect(result.contributions[index].approvalMessageHash).to.match(/^0x[0-9a-f]{64}$/u);
       }
     });
@@ -631,18 +631,18 @@ describe("ZK artifact trust", function () {
     });
 
     it("rejects an artifact supplied through a symbolic link", async function () {
-      const wasmPath = artifactPath(fixture.root, ZK_RELEASE_ARTIFACTS.disclosure_binding.wasm);
+      const wasmPath = artifactPath(fixture.root, ZK_RELEASE_ARTIFACTS.mint_disclosure.wasm);
       const contents = await fs.readFile(wasmPath);
       const symlinkTarget = await writeRelativeFile(
         fixture.root,
-        "symlink-target/disclosure_binding.wasm",
+        "symlink-target/mint_disclosure.wasm",
         contents,
       );
       await fs.rm(wasmPath);
       await fs.symlink(path.relative(path.dirname(wasmPath), symlinkTarget), wasmPath);
 
       expect(() => inspectProductionFixture(fixture)).to.throw(
-        /disclosure_binding WASM must be a regular non-symlink file/u,
+        /mint_disclosure WASM must be a regular non-symlink file/u,
       );
     });
 

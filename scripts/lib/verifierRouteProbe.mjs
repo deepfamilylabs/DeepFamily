@@ -20,8 +20,12 @@ async function currentProof(purpose) {
     const { generatePersonRelationProof } = await import("../../lib/personCommitmentProof.js");
     result = await generatePersonRelationProof(person, null, null, submitter);
   } else {
-    const { generateDisclosureBindingProof } = await import("../../lib/disclosureBindingProof.js");
-    result = await generateDisclosureBindingProof(person, submitter);
+    const { generateMintDisclosureProof } = await import("../../lib/mintDisclosureProof.js");
+    result = await generateMintDisclosureProof(person, submitter, {
+      disclosureMask: 0,
+      birthCutoff: 20000101,
+      mintContext: 1n,
+    });
   }
   const sample = { ...result.proofEnvelope, publicSignals: result.publicSignals };
   probes.set(purpose, sample);

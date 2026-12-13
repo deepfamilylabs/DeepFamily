@@ -2,6 +2,7 @@ import type { NodeData, NodeId } from "../../../shared/model";
 import {
   birthDateString,
   isMinted,
+  nftDisplayName,
   parseNodeId,
   shortHash,
 } from "../../../shared/model";
@@ -30,7 +31,7 @@ export function getNodeUi(id: NodeId, nodesData: Record<string, NodeData>): Node
   const nd = nodesData[id];
   const minted = isMinted(nd);
   const shortHashText = shortHash(parsed.personHash);
-  const fullName = minted ? nd?.fullName : undefined;
+  const fullName = minted ? nftDisplayName(nd, nd.tokenId!) : undefined;
   const titleText = minted && fullName ? fullName : shortHashText;
   const versionText = `v${parsed.versionIndex}`;
   const totalVersions = nd?.totalVersions;

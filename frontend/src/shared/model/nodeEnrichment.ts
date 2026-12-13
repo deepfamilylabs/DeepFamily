@@ -19,6 +19,8 @@ export interface NodeEnrichmentPatch {
 
 const clearedNftDetails: Partial<NodeData> = {
   owner: undefined,
+  nickname: undefined,
+  disclosureMask: undefined,
   fullName: undefined,
   gender: undefined,
   birthYear: undefined,
@@ -33,7 +35,6 @@ const clearedNftDetails: Partial<NodeData> = {
   isDeathBC: undefined,
   nftPublicStory: undefined,
   nftPublicStoryTitle: undefined,
-  nftTokenURI: undefined,
   storyMetadata: undefined,
   storyRecords: undefined,
   storyFetchedAt: undefined,
@@ -102,7 +103,7 @@ export async function fetchNodeEnrichmentBatch(options: {
     });
 
     if (parsed.displayTokenId === "0") continue;
-    if (current?.tokenId === parsed.displayTokenId && current.fullName !== undefined) continue;
+    if (current?.tokenId === parsed.displayTokenId && current.disclosureMask !== undefined) continue;
 
     try {
       const nftRet = await options.api.getNFTDetails(parsed.displayTokenId, {
@@ -178,7 +179,12 @@ export function applyNodeDataBackfills(
   for (const [id, node] of Object.entries(backfills)) {
     const current = next[id];
     if (!hasVersionDetailFields(current)) {
-      next[id] = current ? { ...current, ...node, id: current.id } : node;
+      // JSON snapshots omit undefined fields. A hidden field on the new token
+      // must not inherit a value from a previously displayed token.
+      const tokenChanged = node.tokenId !== undefined && current?.tokenId !== node.tokenId;
+      next[id] = current
+        ? { ...current, ...(tokenChanged ? clearedNftDetails : {}), ...node, id: current.id }
+        : node;
       changed = true;
     }
   }
@@ -246,6 +252,8 @@ export function buildNftDetailsPatch(options: {
     addedBy: versionFields.addedBy ?? options.current?.addedBy,
     timestamp: versionFields.timestamp ?? options.current?.timestamp,
     tokenId: options.tokenId,
+    nickname: coreFields.nickname,
+    disclosureMask: coreFields.disclosureMask,
     fullName: coreFields.fullName,
     gender: coreFields.gender,
     birthYear: coreFields.birthYear,
@@ -260,7 +268,6 @@ export function buildNftDetailsPatch(options: {
     isDeathBC: coreFields.isDeathBC,
     nftPublicStory: coreFields.nftPublicStory,
     nftPublicStoryTitle: coreFields.nftPublicStoryTitle,
-    nftTokenURI: options.nftRet.nftTokenURI,
     storyMetadata: options.storyMetadata,
   };
 }

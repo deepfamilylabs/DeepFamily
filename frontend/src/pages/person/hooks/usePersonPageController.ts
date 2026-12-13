@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { useConfig } from "../../../domains/config";
 import { useNftStoryAccess } from "../../../domains/person";
 import { useTreeGraphData, useTreeNodeAccess } from "../../../domains/tree";
-import { findNodeByTokenId, type NodeData } from "../../../shared/model";
+import { findNodeByTokenId, nftDisplayName, type NodeData } from "../../../shared/model";
 import { useToast } from "../../../shared/ui";
 import {
   buildPrefetchedStoryDetailData,
@@ -49,6 +49,7 @@ export function usePersonPageController() {
 
   const prefetched = (location.state as PrefetchedStoryDetailState | undefined)?.prefetchedStory;
   const dataRef = useRef<StoryDetailData | null>(null);
+  const request = useRef(0);
   const sectionRefs = useRef<Map<PersonSectionKey, HTMLElement>>(new Map());
   const recordRefs = useRef<Map<number, HTMLElement>>(new Map());
   /** Set while a Contents jump is scrolling the page; calling it hands the reading position back. */
@@ -72,10 +73,12 @@ export function usePersonPageController() {
   }, [tokenId]);
 
   useEffect(() => {
-    if (data?.fullName) {
-      document.title = t("person.pageTitle", { name: data.fullName });
-    }
-  }, [data?.fullName, t]);
+    if (!tokenId) return;
+    const current = data?.tokenId === tokenId ? data : null;
+    document.title = t("person.pageTitle", {
+      name: nftDisplayName(current ?? undefined, tokenId),
+    });
+  }, [data, t, tokenId]);
 
   const fullStoryParagraphs = useMemo(
     () => getFullStoryParagraphs(data?.fullStory, viewMode),
@@ -127,17 +130,18 @@ export function usePersonPageController() {
     if (!storyAccess.canEdit) return;
 
     const state: PrefetchedStoryDetailState = {};
-    if (data?.storyMetadata || data?.storyRecords) {
+    if (data?.tokenId === tokenId && (data.storyMetadata || data.storyRecords)) {
       state.prefetchedStory = {
         tokenId,
+        nickname: data.nickname,
+        fullName: data.fullName,
         storyMetadata: data.storyMetadata,
         storyRecords: data.storyRecords,
       };
     }
     navigate(`/editor/${tokenId}`, { state });
   }, [
-    data?.storyRecords,
-    data?.storyMetadata,
+    data,
     location.pathname,
     location.search,
     navigate,
@@ -159,6 +163,7 @@ export function usePersonPageController() {
   }, [data]);
 
   const fetchStoryData = useCallback(async () => {
+    const attempt = ++request.current;
     if (!tokenId || !isValidPersonTokenId(tokenId)) {
       setError(t("person.invalidTokenId", "Invalid token ID"));
       setLoading(false);
@@ -166,15 +171,15 @@ export function usePersonPageController() {
     }
 
     try {
-      const hasExistingData = !!dataRef.current;
+      const hasExistingData = dataRef.current?.tokenId === tokenId;
       if (!hasExistingData) {
         setLoading(true);
       }
       setError(null);
 
       let node: NodeData | null = findNodeByTokenId(nodesData || {}, tokenId) ?? null;
-      if (!node) {
-        node = (await getNodeByTokenId(tokenId)) ?? null;
+      if (node?.disclosureMask === undefined) {
+        node = (await getNodeByTokenId(tokenId)) ?? node;
       }
 
       let story: CachedStoryDetail | null = getFreshCachedStoryDetail(node);
@@ -185,20 +190,22 @@ export function usePersonPageController() {
       let ownerAddr: string | undefined = node?.owner;
       if (!ownerAddr) ownerAddr = (await getOwnerOf(tokenId)) || undefined;
 
+      if (attempt !== request.current) return;
       setData(buildStoryDetailData({ tokenId, node, story, owner: ownerAddr }));
     } catch (err) {
+      if (attempt !== request.current) return;
       setError(
         mapPersonStoryFetchError(err, (key, fallback) =>
           fallback === undefined ? t(key) : t(key, fallback),
         ),
       );
     } finally {
-      setLoading(false);
+      if (attempt === request.current) setLoading(false);
     }
   }, [getNodeByTokenId, getOwnerOf, getStoryData, nodesData, t, tokenId]);
 
   useEffect(() => {
-    fetchStoryData();
+    void fetchStoryData();
   }, [fetchStoryData]);
 
   /**
@@ -394,7 +401,7 @@ export function usePersonPageController() {
   return {
     tokenId,
     canEditStory: storyAccess.canEdit,
-    data,
+    data: data?.tokenId === tokenId ? data : null,
     loading,
     error,
     expandedRecords,

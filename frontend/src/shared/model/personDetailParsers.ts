@@ -19,6 +19,8 @@ export interface VersionStructFields {
 }
 
 export interface CoreInfoFields {
+  nickname?: string;
+  disclosureMask?: number;
   fullName?: string;
   gender?: number;
   birthYear?: number;
@@ -51,7 +53,6 @@ export interface ParsedNftDetails {
   version: VersionStructFields;
   core: CoreInfoFields;
   endorsementCount?: number;
-  nftTokenURI?: string;
   cumulativeEndorsementCount?: bigint;
 }
 
@@ -94,56 +95,32 @@ export function parseVersionStruct(versionStruct: any): VersionStructFields {
   };
 }
 
-export function parseCoreInfo(coreInfo: any): CoreInfoFields {
-  if (!coreInfo) return {};
-  const fullName = coreInfo?.supplementInfo?.fullName;
-  const gender =
-    coreInfo?.basicInfo?.gender !== undefined ? Number(coreInfo.basicInfo.gender) : undefined;
-  const birthYear =
-    coreInfo?.basicInfo?.birthYear !== undefined ? Number(coreInfo.basicInfo.birthYear) : undefined;
-  const birthMonth =
-    coreInfo?.basicInfo?.birthMonth !== undefined
-      ? Number(coreInfo.basicInfo.birthMonth)
-      : undefined;
-  const birthDay =
-    coreInfo?.basicInfo?.birthDay !== undefined ? Number(coreInfo.basicInfo.birthDay) : undefined;
-  const birthPlace = coreInfo?.supplementInfo?.birthPlace;
-  const isBirthBC =
-    coreInfo?.basicInfo?.isBirthBC !== undefined
-      ? Boolean(coreInfo.basicInfo.isBirthBC)
-      : undefined;
-  const deathYear =
-    coreInfo?.supplementInfo?.deathYear !== undefined
-      ? Number(coreInfo.supplementInfo.deathYear)
-      : undefined;
-  const deathMonth =
-    coreInfo?.supplementInfo?.deathMonth !== undefined
-      ? Number(coreInfo.supplementInfo.deathMonth)
-      : undefined;
-  const deathDay =
-    coreInfo?.supplementInfo?.deathDay !== undefined
-      ? Number(coreInfo.supplementInfo.deathDay)
-      : undefined;
-  const deathPlace = coreInfo?.supplementInfo?.deathPlace;
-  const isDeathBC =
-    coreInfo?.supplementInfo?.isDeathBC !== undefined
-      ? Boolean(coreInfo.supplementInfo.isDeathBC)
-      : undefined;
-  const nftPublicStory = undefined; // Public biography is read from the Archive.
+/** A zero bit always means hidden, even when the same person's previous NFT disclosed it. */
+export function parseNftProfile(profile: any): CoreInfoFields {
+  const mask = Number(profile?.disclosureMask ?? profile?.[1]);
+  if (!Number.isSafeInteger(mask) || mask < 0 || mask > 1023) {
+    throw new Error("Invalid NFT disclosure mask");
+  }
+  const nickname = profile.nickname ?? profile[0];
+  const identity = profile.identity ?? profile[2];
+  const supplement = profile.supplement ?? profile[3];
+  const visible = (bit: number) => (mask & (1 << bit)) !== 0;
   return {
-    fullName,
-    gender,
-    birthYear,
-    birthMonth,
-    birthDay,
-    birthPlace,
-    isBirthBC,
-    deathYear,
-    deathMonth,
-    deathDay,
-    deathPlace,
-    isDeathBC,
-    nftPublicStory,
+    disclosureMask: mask,
+    nickname: typeof nickname === "string" && nickname ? nickname : undefined,
+    fullName: visible(0) ? (identity.fullName ?? identity[0]) || undefined : undefined,
+    gender: visible(1) ? Number(identity.gender ?? identity[1]) : undefined,
+    isBirthBC: visible(2) ? Boolean(identity.isBirthBC ?? identity[2]) : undefined,
+    birthYear: visible(2) ? Number(identity.birthYear ?? identity[3]) : undefined,
+    birthMonth: visible(3) ? Number(identity.birthMonth ?? identity[4]) : undefined,
+    birthDay: visible(4) ? Number(identity.birthDay ?? identity[5]) : undefined,
+    birthPlace: visible(5) ? supplement.birthPlace ?? supplement[0] : undefined,
+    isDeathBC: visible(6) ? Boolean(supplement.isDeathBC ?? supplement[1]) : undefined,
+    deathYear: visible(6) ? Number(supplement.deathYear ?? supplement[2]) : undefined,
+    deathMonth: visible(7) ? Number(supplement.deathMonth ?? supplement[3]) : undefined,
+    deathDay: visible(8) ? Number(supplement.deathDay ?? supplement[4]) : undefined,
+    deathPlace: visible(9) ? supplement.deathPlace ?? supplement[5] : undefined,
+    nftPublicStory: undefined, // Loaded from the archive for this token only.
   };
 }
 
@@ -173,9 +150,8 @@ export function parseNftDetailsResult(ret: any): ParsedNftDetails {
     personHash: version.personHash,
     versionIndex: Number(version.versionIndex),
     version,
-    core: parseCoreInfo(ret?.coreInfo ?? ret?.[1]),
+    core: parseNftProfile(ret?.profile ?? ret?.[1]),
     endorsementCount: Number(rawVersion.endorsementCount ?? rawVersion[6] ?? 0),
-    nftTokenURI: ret?.nftTokenURI ?? ret?.[2],
-    cumulativeEndorsementCount: BigInt(ret?.cumulativeEndorsementCount ?? ret?.[3] ?? 0),
+    cumulativeEndorsementCount: BigInt(ret?.cumulativeEndorsementCount ?? ret?.[2] ?? 0),
   };
 }

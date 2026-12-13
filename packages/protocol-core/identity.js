@@ -212,19 +212,30 @@ export function computeSuiteCommitment(identitySuiteId) {
   return poseidon4([DOMAIN_SUITE, BigInt(suite), 0n, 0n]);
 }
 
+// MintDisclosure binds a projection of the original packed identity, never a second
+// unsalted digest of the full hidden fields. The cutoff and mask occupy disjoint bits.
 export function computeDisclosureBinding(input) {
   const nameField = bigintFrom(input.nameField, "nameField", SNARK_SCALAR_FIELD - 1n);
-  const packedBirthGenderField = bigintFrom(
+  const packed = bigintFrom(
     input.packedBirthGenderField,
     "packedBirthGenderField",
-    SNARK_SCALAR_FIELD - 1n,
+    (1n << 41n) - 1n,
   );
-  const suiteCommitment = bigintFrom(
-    input.suiteCommitment,
-    "suiteCommitment",
-    SNARK_SCALAR_FIELD - 1n,
-  );
-  return poseidon4([DOMAIN_DISCLOSURE, nameField, packedBirthGenderField, suiteCommitment]);
+  const mask = bigintFrom(input.disclosureMask, "disclosureMask", 1023n);
+  const cutoff = bigintFrom(input.birthCutoff, "birthCutoff", MAX_UINT32);
+  const context = bigintFrom(input.mintContext, "mintContext", SNARK_SCALAR_FIELD - 1n);
+
+  const visibleBits =
+    (mask & 2n ? 255n << 1n : 0n) |
+    (mask & 4n ? (65535n << 25n) | 1n : 0n) |
+    (mask & 8n ? 255n << 17n : 0n) |
+    (mask & 16n ? 255n << 9n : 0n);
+  return poseidon4([
+    DOMAIN_DISCLOSURE + (mask << 16n) + (cutoff << 26n),
+    mask & 1n ? nameField : 0n,
+    packed & visibleBits,
+    context,
+  ]);
 }
 
 export function computeIdentityFromDerivedSecret(input) {

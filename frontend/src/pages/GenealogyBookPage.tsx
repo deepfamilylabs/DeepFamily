@@ -211,7 +211,7 @@ export default function GenealogyBookPage() {
   const paperVars = useMemo(() => buildPaperVars(appearance), [appearance]);
   const hasRoot = Boolean(projection.rootId && rootExists);
   const rootLabel = useMemo(() => {
-    const fullName = (rootId ? nodesData[rootId]?.fullName : "")?.trim();
+    const fullName = (rootId ? nodesData[rootId]?.nickname || nodesData[rootId]?.fullName : "")?.trim();
     if (fullName) return fullName;
     const hash = (rootHash || "").trim();
     return hash.length > 12 ? `${hash.slice(0, 6)}…${hash.slice(-4)}` : hash;

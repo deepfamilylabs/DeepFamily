@@ -125,7 +125,6 @@ describe("nodeDetailSync", () => {
           birthPlace: "HK",
         },
         endorsementCount: 9,
-        nftTokenURI: "ipfs://token",
       },
       storyData,
     });
@@ -137,7 +136,6 @@ describe("nodeDetailSync", () => {
       birthPlace: "HK",
       fatherHash: "0xfather",
       endorsementCount: 9,
-      nftTokenURI: "ipfs://token",
       storyFetchedAt: 777,
     });
     expect(out["0xabc-v-2"]?.storyMetadata).toEqual(storyData.metadata);

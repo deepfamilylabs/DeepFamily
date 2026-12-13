@@ -101,6 +101,38 @@
     "submitterAndSelfSuiteId": "1656368522308356640630842810411787422276723548706",
     "versionHash": "0x2e96a47387fd38c1cb1f18e97ee87e8acf40aaa41eda89f304b939fd16f2e1fd"
   },
+  "mint": {
+    "chainId": 31337,
+    "contractAddress": "0x1111111111111111111111111111111111111111",
+    "versionIndex": 1,
+    "profile": {
+      "nickname": "River",
+      "disclosureMask": 5,
+      "identity": {
+        "fullName": "Alice Smith",
+        "gender": 0,
+        "isBirthBC": false,
+        "birthYear": 1980,
+        "birthMonth": 0,
+        "birthDay": 0
+      },
+      "supplement": {
+        "birthPlace": "",
+        "isDeathBC": false,
+        "deathYear": 0,
+        "deathMonth": 0,
+        "deathDay": 0,
+        "deathPlace": ""
+      }
+    },
+    "avatar": "0x",
+    "storyPayloadHash": "0xc5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470"
+  },
+  "mintInputs": {
+    "disclosureMask": 5,
+    "birthCutoff": 20080101,
+    "mintContext": "11336882447812624661484427768882443224373821144139087277149057990137278814361"
+  },
   "zkPublicSignals": {
     "personRelation": {
       "purpose": "PersonRelation",
@@ -118,8 +150,8 @@
         "1656368522308356640630842810411787422276723548706"
       ]
     },
-    "disclosureBinding": {
-      "purpose": "DisclosureBinding",
+    "mintDisclosure": {
+      "purpose": "MintDisclosure",
       "circuitId": 1,
       "publicSignalOrder": [
         "identityCommitment",
@@ -129,7 +161,7 @@
       ],
       "publicSignals": [
         "2448806948328023004905318568563354917968596071482962793087051191126557408993",
-        "3943726920002264437872597017319287269564495293136316049290403612029494660355",
+        "17044250068104242460765537070565957092552633944407802797147577067461358655224",
         "194866884977453722427157977695504402620791005730",
         "5105253872377533494962772008515703873846679337516418187471762237527368964566"
       ]

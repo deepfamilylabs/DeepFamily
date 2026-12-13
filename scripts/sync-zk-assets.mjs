@@ -15,16 +15,16 @@ const targetDir = path.join(projectRoot, "frontend", "public", "zk", "identity")
 export const FILES_TO_COPY = Object.freeze(
   [
     {
-      source: "disclosure_binding_final.zkey",
-      destination: "disclosure_binding_final.zkey",
+      source: "mint_disclosure_final.zkey",
+      destination: "mint_disclosure_final.zkey",
     },
     {
-      source: "disclosure_binding.vkey.json",
-      destination: "disclosure_binding.vkey.json",
+      source: "mint_disclosure.vkey.json",
+      destination: "mint_disclosure.vkey.json",
     },
     {
-      source: "disclosure_binding_js/disclosure_binding.wasm",
-      destination: "disclosure_binding.wasm",
+      source: "mint_disclosure_js/mint_disclosure.wasm",
+      destination: "mint_disclosure.wasm",
     },
     {
       source: "person_commitment_final.zkey",

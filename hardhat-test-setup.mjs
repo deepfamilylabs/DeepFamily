@@ -155,7 +155,8 @@ hre.run = async (taskName, args = {}) => {
         signer,
         personHash: String(args.person),
         versionIndex: Number(args.vindex),
-        tokenURI: String(args.tokenuri),
+        nickname: args.nickname,
+        disclosureMask: args.mask,
         basicInfo: {
           fullName: String(args.fullname),
           passphrase: String(args.passphrase ?? ""),

@@ -244,7 +244,7 @@ function calculateGenerations(members) {
     throw new Error("No root member found (member without both father and mother)");
   }
 
-  console.log(`Found ${roots.length} root member(s): ${roots.map((r) => r.fullName).join(", ")}`);
+  console.log(`Found ${roots.length} root member(s)`);
 
   // BFS to calculate generations
   const generationMap = new Map();
@@ -275,7 +275,7 @@ function calculateGenerations(members) {
     if (calculatedGen !== undefined) {
       m.generation = calculatedGen;
     } else {
-      console.warn(`Could not calculate generation for: ${m.fullName}`);
+      console.warn("Could not calculate generation for a member");
       // Keep original generation or set to 1 if not set
       if (m.generation === undefined) {
         m.generation = 1;
@@ -317,6 +317,11 @@ function loadHistoricalData(filename) {
 
     // Calculate generations dynamically based on parent relationships
     data.members = calculateGenerations(data.members);
+    // Only explicit public demo datasets should set file-wide publication defaults.
+    for (const member of data.members) {
+      member.disclosureMask ??= data.disclosureMask ?? 0;
+      member.publishStory ??= data.publishStory ?? false;
+    }
 
     // Validate data structure
     validateFamilyData(data);
@@ -346,12 +351,14 @@ function validateFamilyData(data) {
 
   // Validate each member
   data.members.forEach((member, index) => {
-    // Note: generation is now auto-calculated, not required in JSON
+    if (!Number.isInteger(member.disclosureMask) || member.disclosureMask < 0 || member.disclosureMask > 1023)
+      throw new Error(`Invalid disclosure mask for member ${index}`);
+    if (typeof member.publishStory !== "boolean") throw new Error(`Invalid publishStory for member ${index}`);
     const required = ["fullName", "birthYear", "gender"];
     for (const field of required) {
       if (member[field] === undefined || member[field] === null) {
         throw new Error(
-          `Member ${index} (${member.fullName || "unknown"}) missing required field: ${field}`,
+          `Member ${index} missing required field: ${field}`,
         );
       }
     }
@@ -385,15 +392,16 @@ function createPersonDataWithPassphrase(personInfo, _familyData) {
 function createSupplementInfo(personInfo) {
   // The JSON story field is the canonical narrative source.
   // Mint archives the complete initial biography atomically.
-  const storyPreview = personInfo.story || "";
+  const storyPreview = personInfo.publishStory === true ? personInfo.story || "" : "";
 
   return {
+    isDeathBC: personInfo.isDeathBC ?? false,
     deathYear: personInfo.deathYear ?? 0,
     deathMonth: personInfo.deathMonth ?? 0,
     deathDay: personInfo.deathDay ?? 0,
     birthPlace: personInfo.birthPlace || "",
     deathPlace: personInfo.deathPlace || "",
-    storyTitle: personInfo.storyTitle ?? "",
+    storyTitle: personInfo.publishStory === true ? personInfo.storyTitle ?? "" : "",
     story: storyPreview,
   };
 }
@@ -438,10 +446,10 @@ async function seedSingleLanguage(dataFile, deepFamily, deepFamilyReader, archiv
     try {
       const rootPersonData = createPersonDataWithPassphrase(rootInfo, familyData);
       const rootHash = await computePersonHash({ deepFamily, personData: rootPersonData });
-      rootHashes.push({ name: rootInfo.fullName, hash: rootHash });
+      rootHashes.push({ hash: rootHash });
     } catch (error) {
       console.warn(
-        `Warning: Failed to compute root hash for ${rootInfo.fullName}: ${error?.message || "unknown error"}`,
+        `Warning: Failed to compute root hash for a root: ${error?.message || "unknown error"}`,
       );
     }
   }
@@ -477,7 +485,7 @@ async function seedSingleLanguage(dataFile, deepFamily, deepFamilyReader, archiv
   for (let idx = 0; idx < members.length; idx++) {
     const personInfo = members[idx];
     console.log(
-      `\nProcessing [${idx + 1}/${totalMembers}]: ${personInfo.fullName} (Gen ${personInfo.generation})`,
+      `\nProcessing [${idx + 1}/${totalMembers}]: (Gen ${personInfo.generation})`,
     );
 
     // Create person data
@@ -505,9 +513,9 @@ async function seedSingleLanguage(dataFile, deepFamily, deepFamilyReader, archiv
       if (fatherRecord) {
         fatherData = fatherRecord.personData;
         fatherVersion = fatherRecord.version;
-        console.log(`  Father: ${personInfo.fatherName} (v${fatherVersion})`);
+        console.log(`  Father: (v${fatherVersion})`);
       } else {
-        console.log(`  Warning: Father "${personInfo.fatherName}" not found`);
+        console.log(`  Warning: Father not found`);
       }
     }
 
@@ -520,7 +528,7 @@ async function seedSingleLanguage(dataFile, deepFamily, deepFamilyReader, archiv
       if (motherRecord) {
         motherData = motherRecord.personData;
         motherVersion = motherRecord.version;
-        console.log(`  Mother: ${personInfo.motherName} (v${motherVersion})`);
+        console.log(`  Mother: (v${motherVersion})`);
       }
     }
 
@@ -606,7 +614,7 @@ async function seedSingleLanguage(dataFile, deepFamily, deepFamilyReader, archiv
     addedPersons.push(savedPerson);
     newlyAddedPersons++;
 
-    console.log(`Added ${personInfo.fullName}`);
+    console.log(`Added member ${idx + 1}`);
     console.log(`  Hash: ${personHash}`);
     console.log(`  Version: ${version}`);
   }
@@ -635,14 +643,14 @@ async function seedSingleLanguage(dataFile, deepFamily, deepFamilyReader, archiv
     const shouldMintNFT = person.mintNFT !== false;
 
     if (!shouldMintNFT) {
-      console.log(`\n⊘ Skipping NFT for: ${person.fullName} (mintNFT=false)`);
+      console.log(`\n⊘ Skipping NFT for: Member #${idx + 1} (mintNFT=false)`);
       skippedCount++;
       continue;
     }
 
     const versionOrigin = person.isExisting ? "existing version (prior run)" : "newly added";
     console.log(
-      `\nProcessing NFT for: ${person.fullName} [${idx + 1}/${addedPersons.length}] — ${versionOrigin}`,
+      `\nProcessing NFT for: Member #${idx + 1} [${idx + 1}/${addedPersons.length}] — ${versionOrigin}`,
     );
 
     let tokenId = Number(person.tokenId || 0);
@@ -691,7 +699,9 @@ async function seedSingleLanguage(dataFile, deepFamily, deepFamilyReader, archiv
           signer,
           personHash: person.hash,
           versionIndex: person.version,
-          tokenURI: person.tokenURI || "",
+          nickname: person.nickname ?? "",
+          disclosureMask: person.disclosureMask ?? 0,
+          avatar: person.avatarHex ?? "0x",
           basicInfo: person.personData,
           supplementInfo,
         });
@@ -708,8 +718,8 @@ async function seedSingleLanguage(dataFile, deepFamily, deepFamilyReader, archiv
         const reason = decodeEthersError(error, deepFamily);
         const txHash = error?.transactionHash || error?.receipt?.transactionHash || error?.tx?.hash;
         const revertData = extractRevertData(error);
-        failures.push(`${person.fullName} (${step}): ${reason}`);
-        console.error(`  ${step} failed for ${person.fullName} (hash: ${person.hash})`);
+        failures.push(`Member #${idx + 1} (${step}): ${reason}`);
+        console.error(`  ${step} failed for Member #${idx + 1} (hash: ${person.hash})`);
         console.error(`     Reason: ${reason}`);
         if (txHash) {
           console.error(`     Tx: ${txHash}`);
@@ -732,7 +742,7 @@ async function seedSingleLanguage(dataFile, deepFamily, deepFamilyReader, archiv
       initialRef = await archive.storyRecordRef(tokenId, 0);
       biographyRecordCount = initialRef.schemaId === STORY_BIOGRAPHY_SCHEMA_ID ? 1 : 0;
     }
-    if (typeof person.story === "string" && person.story.length > 0) {
+    if (person.publishStory === true && typeof person.story === "string" && person.story.length > 0) {
       if (biographyRecordCount !== 1) throw new Error("Expected mint biography is missing");
       const initial = await readStoryRecord({
         recordRef: initialRef,
@@ -762,7 +772,7 @@ async function seedSingleLanguage(dataFile, deepFamily, deepFamilyReader, archiv
 
     if (owner && owner.toLowerCase() !== signer.address.toLowerCase()) {
       if (existingRecords < targetRecordCount) {
-        failures.push(`${person.fullName} (Story): signer no longer owns NFT #${tokenId}`);
+        failures.push(`Member #${idx + 1} (Story): signer no longer owns NFT #${tokenId}`);
       }
       console.log(
         `  ⊘ Current signer not holder (${owner}), skip story records (JSON: ${targetRecordCount}, on-chain: ${existingRecords})`,
@@ -773,7 +783,7 @@ async function seedSingleLanguage(dataFile, deepFamily, deepFamilyReader, archiv
 
     if (storyState?.isSealed) {
       if (existingRecords < targetRecordCount) {
-        failures.push(`${person.fullName} (Story): NFT #${tokenId} was sealed before all records were imported`);
+        failures.push(`Member #${idx + 1} (Story): NFT #${tokenId} was sealed before all records were imported`);
       }
       console.log(
         `  ⊘ Story sealed on-chain, records (JSON vs on-chain): ${targetRecordCount} vs ${existingRecords}`,
@@ -876,7 +886,7 @@ async function seedSingleLanguage(dataFile, deepFamily, deepFamilyReader, archiv
   if (rootHashes.length > 0) {
     console.log("\nRoot hash summary:");
     rootHashes.forEach((entry) => {
-      console.log(`  ${entry.name}: ${entry.hash}`);
+      console.log(`  ${entry.hash}`);
     });
   } else {
     console.log("\nRoot hash summary: no parentless members detected, nothing to report");
@@ -1001,7 +1011,7 @@ async function main() {
       if (result.rootHashes.length > 0) {
         console.log(`  ${result.file}:`);
         result.rootHashes.forEach((entry) => {
-          console.log(`    ${entry.name}: ${entry.hash}`);
+          console.log(`    ${entry.hash}`);
         });
       } else {
         console.log(`  ${result.file}: no parentless members detected`);

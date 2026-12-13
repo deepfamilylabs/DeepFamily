@@ -28,9 +28,9 @@ import {
 } from "../scripts/lib/timelockDeployment.mjs";
 
 const PERSON_RELATION_CIRCUIT_ID = 1;
-const DISCLOSURE_BINDING_CIRCUIT_ID = 1;
+const MINT_DISCLOSURE_CIRCUIT_ID = 1;
 const PROOF_PURPOSE_PERSON_RELATION = 0;
-const PROOF_PURPOSE_DISCLOSURE_BINDING = 1;
+const PROOF_PURPOSE_MINT_DISCLOSURE = 1;
 const POSEIDON_LIBRARIES = Object.freeze(["PoseidonT3", "PoseidonT4", "PoseidonT5", "PoseidonT6"]);
 
 const resolveConnection = async (hreOrConnection) => {
@@ -381,6 +381,7 @@ const refreshExistingDeployment = async (
   await writeDeployment(connection, deploymentName, address, artifact.abi, {
     ...existing,
     ...refreshedExtra,
+    address,
   });
 };
 
@@ -449,8 +450,8 @@ const assertExistingIntegratedWiring = async ({
     PERSON_RELATION_CIRCUIT_ID,
   );
   const disclosureVerifier = await deepFamily.verifierRegistry(
-    PROOF_PURPOSE_DISCLOSURE_BINDING,
-    DISCLOSURE_BINDING_CIRCUIT_ID,
+    PROOF_PURPOSE_MINT_DISCLOSURE,
+    MINT_DISCLOSURE_CIRCUIT_ID,
   );
   if (personVerifier === ethers.ZeroAddress || disclosureVerifier === ethers.ZeroAddress) {
     throw new Error("Deployment wiring mismatch: Groth16 verifier routes are not registered");
@@ -749,8 +750,12 @@ const deployIntegratedContracts = async (
   const PoseidonT5 = await ethers.getContractFactory("PoseidonT5", deployer);
   const poseidonT5 = await deployContract("poseidonT5", PoseidonT5);
 
-  const AdultAgeGate = await ethers.getContractFactory("AdultAgeGate", deployer);
-  const adultAgeGate = await deployContract("adultAgeGate", AdultAgeGate);
+  const NFTProfileLib = await ethers.getContractFactory("NFTProfileLib", deployer);
+  const nftProfileLib = await deployContract("nftProfileLib", NFTProfileLib);
+  const nftArtworkRenderer = await deployContract(
+    "nftArtworkRenderer",
+    await ethers.getContractFactory("NFTArtworkRenderer", deployer),
+  );
 
   const PersonCommitmentVerifier = await ethers.getContractFactory(
     "PersonCommitmentVerifier",
@@ -761,20 +766,21 @@ const deployIntegratedContracts = async (
     PersonCommitmentVerifier,
   );
 
-  const DisclosureBindingVerifier = await ethers.getContractFactory(
-    "DisclosureBindingVerifier",
+  const MintDisclosureVerifier = await ethers.getContractFactory(
+    "MintDisclosureVerifier",
     deployer,
   );
-  const nameDisclosureVerifier = await deployContract(
-    "disclosureBindingVerifier",
-    DisclosureBindingVerifier,
+  const mintDisclosureVerifier = await deployContract(
+    "mintDisclosureVerifier",
+    MintDisclosureVerifier,
   );
 
   const tokenAddress = await token.getAddress();
   const poseidonT5Address = await poseidonT5.getAddress();
-  const adultAgeGateAddress = await adultAgeGate.getAddress();
+  const nftProfileLibAddress = await nftProfileLib.getAddress();
+  const nftArtworkRendererAddress = await nftArtworkRenderer.getAddress();
   const personCommitmentVerifierAddress = await personCommitmentVerifier.getAddress();
-  const nameDisclosureVerifierAddress = await nameDisclosureVerifier.getAddress();
+  const mintDisclosureVerifierAddress = await mintDisclosureVerifier.getAddress();
 
   // All verifier targets must exist before the single adapter fixes its seven routes.
   const shieldedVerifiers = {};
@@ -793,7 +799,7 @@ const deployIntegratedContracts = async (
     Groth16VerifierAdapter,
     [
       personCommitmentVerifierAddress,
-      nameDisclosureVerifierAddress,
+      mintDisclosureVerifierAddress,
       await Promise.all(
         Object.keys(SHIELDED_DEPLOYMENT_CIRCUITS).map((action) =>
           shieldedVerifiers[action].getAddress(),
@@ -803,12 +809,12 @@ const deployIntegratedContracts = async (
   );
   const groth16VerifierAdapterAddress = await groth16VerifierAdapter.getAddress();
 
-  // Main contract behind a UUPS proxy. initialize() wires the token address.
+  // Install the initial artwork renderer atomically with the proxy.
   const DeepFamily = await ethers.getContractFactory("DeepFamily", {
     signer: deployer,
     libraries: {
       PoseidonT5: poseidonT5Address,
-      AdultAgeGate: adultAgeGateAddress,
+      NFTProfileLib: nftProfileLibAddress,
     },
   });
   const { implAddress: deepFamilyImplementationAddress, proxyAddress: deepFamilyAddress } =
@@ -816,10 +822,12 @@ const deployIntegratedContracts = async (
       ethers,
       deployer,
       DeepFamily,
-      [tokenAddress, deployerAddress],
+      [tokenAddress, deployerAddress, nftArtworkRendererAddress],
       deployContract,
     );
   const deepFamily = instrumentChainContract(await ethers.getContractAt("DeepFamily", deepFamilyAddress, deployer));
+  if (!sameAddress(await deepFamily.artworkRenderer(), nftArtworkRendererAddress))
+    throw new Error("DeepFamily artwork renderer binding mismatch");
 
   const bound = await token.deepFamilyContract().catch(() => ethers.ZeroAddress);
   if (bound === ethers.ZeroAddress) {
@@ -893,9 +901,9 @@ const deployIntegratedContracts = async (
     PERSON_RELATION_CIRCUIT_ID,
   );
   await ensureVerifierRoute(
-    "setDisclosureBindingVerifier",
-    PROOF_PURPOSE_DISCLOSURE_BINDING,
-    DISCLOSURE_BINDING_CIRCUIT_ID,
+    "setMintDisclosureVerifier",
+    PROOF_PURPOSE_MINT_DISCLOSURE,
+    MINT_DISCLOSURE_CIRCUIT_ID,
   );
 
   // DeepFamily reports every legitimacy change to the lineage index, so the index must be bound
@@ -1039,9 +1047,9 @@ const deployIntegratedContracts = async (
     const archiveArtifact = await artifacts.readArtifact("DeepFamilyArchive");
     const readerArtifact = await artifacts.readArtifact("DeepFamilyReader");
     const poseidonT5Artifact = await artifacts.readArtifact("PoseidonT5");
-    const adultAgeGateArtifact = await artifacts.readArtifact("AdultAgeGate");
+    const nftProfileLibArtifact = await artifacts.readArtifact("NFTProfileLib");
     const personVerifierArtifact = await artifacts.readArtifact("PersonCommitmentVerifier");
-    const nameVerifierArtifact = await artifacts.readArtifact("DisclosureBindingVerifier");
+    const nameVerifierArtifact = await artifacts.readArtifact("MintDisclosureVerifier");
     const groth16AdapterArtifact = await artifacts.readArtifact("Groth16VerifierAdapter");
 
     await writeDeployment(
@@ -1062,9 +1070,17 @@ const deployIntegratedContracts = async (
     );
     await writeDeployment(
       connection,
-      "AdultAgeGate",
-      adultAgeGateAddress,
-      adultAgeGateArtifact.abi,
+      "NFTProfileLib",
+      nftProfileLibAddress,
+      nftProfileLibArtifact.abi,
+      {},
+      deploymentDirectory,
+    );
+    await writeDeployment(
+      connection,
+      "NFTArtworkRenderer",
+      nftArtworkRendererAddress,
+      (await artifacts.readArtifact("NFTArtworkRenderer")).abi,
       {},
       deploymentDirectory,
     );
@@ -1078,8 +1094,8 @@ const deployIntegratedContracts = async (
     );
     await writeDeployment(
       connection,
-      "DisclosureBindingVerifier",
-      nameDisclosureVerifierAddress,
+      "MintDisclosureVerifier",
+      mintDisclosureVerifierAddress,
       nameVerifierArtifact.abi,
       {},
       deploymentDirectory,
@@ -1159,9 +1175,10 @@ const deployIntegratedContracts = async (
     deployerAddress,
     token,
     poseidonT5,
-    adultAgeGate,
+    nftProfileLib,
+    nftArtworkRenderer,
     personCommitmentVerifier,
-    nameDisclosureVerifier,
+    mintDisclosureVerifier,
     groth16VerifierAdapter,
     deepFamily,
     archive,
@@ -1217,19 +1234,27 @@ export const ensureIntegratedSystem = async (
   }
   if (present.length === records.length) {
     try {
-      await assertDeploymentCode(
-        ethers,
-        records.map((item) => [item.deploymentName, item.deployment]),
-      );
       const byName = Object.fromEntries(
         records.map((item) => [item.deploymentName, item.deployment]),
       );
       const implementation = await assertErc1967Proxy(ethers, "DeepFamily", byName.DeepFamily);
+      const deepFamily = instrumentChainContract(
+        await ethers.getContractAt("DeepFamily", byName.DeepFamily.address, signer),
+      );
+      // A governance switch can outlive the local address book. Validate the active renderer
+      // against the current artifact before refreshing any deployment records.
+      byName.NFTArtworkRenderer.address = await deepFamily.artworkRenderer();
+      await assertDeploymentCode(
+        ethers,
+        records.map((item) => [item.deploymentName, item.deployment]),
+      );
       const deployed = {
+        deepFamily,
         deepFamilyImplementationAddress: implementation,
         shieldedVerifiers: {},
       };
       for (const record of records) {
+        if (record.deploymentName === "DeepFamily") continue;
         const contract = instrumentChainContract(await ethers.getContractAt(
           record.contractName,
           record.deployment.address,
@@ -1274,14 +1299,14 @@ export const ensureIntegratedSystem = async (
       }
       const [personBackend, disclosureBackend] = await Promise.all([
         deployed.groth16VerifierAdapter.personVerifier(),
-        deployed.groth16VerifierAdapter.disclosureBindingVerifier(),
+        deployed.groth16VerifierAdapter.mintDisclosureVerifier(),
       ]);
       if (
         !sameAddress(personBackend, byName.PersonCommitmentVerifier.address) ||
-        !sameAddress(disclosureBackend, byName.DisclosureBindingVerifier.address)
+        !sameAddress(disclosureBackend, byName.MintDisclosureVerifier.address)
       ) {
         throw new Error(
-          "Deployment wiring mismatch: Groth16 adapter backend verifiers do not match the recorded PersonCommitmentVerifier/DisclosureBindingVerifier deployments",
+          "Deployment wiring mismatch: Groth16 adapter backend verifiers do not match the recorded PersonCommitmentVerifier/MintDisclosureVerifier deployments",
         );
       }
       await assertExistingIntegratedWiring({

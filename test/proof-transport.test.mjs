@@ -1,10 +1,11 @@
 import "../hardhat-test-setup.mjs";
 import { expect } from "chai";
 import hre from "hardhat";
-import { buildDisclosureBindingInput } from "../lib/disclosureBindingProof.js";
+
 import { deployIntegratedFixture } from "./fixtures/integrated.mjs";
 import {
   addPerson,
+  stubMintArgs,
   buildPersonCommitmentCircuitInput,
   computeProfileIdentityCommitment,
   makeAddPersonPublicSignals,
@@ -14,7 +15,7 @@ import {
 } from "./helpers/testHelper.mjs";
 
 const PURPOSE_PERSON = 0;
-const PURPOSE_DISCLOSURE_BINDING = 1;
+const PURPOSE_MINT_DISCLOSURE = 1;
 const FALSE_CIRCUIT_ID = 900;
 const MISSING_CIRCUIT_ID = 901;
 const UPDATED_CIRCUIT_ID = 902;
@@ -30,7 +31,7 @@ async function deployStubAdapter({
   await personVerifier.waitForDeployment();
 
   const disclosureStubFactory = await hre.ethers.getContractFactory(
-    "contracts/test/StubDisclosureBindingVerifier.sol:StubDisclosureBindingVerifier",
+    "contracts/test/StubMintDisclosureVerifier.sol:StubMintDisclosureVerifier",
   );
   const disclosureVerifier = await disclosureStubFactory.deploy(disclosureShouldVerify);
   await disclosureVerifier.waitForDeployment();
@@ -44,29 +45,6 @@ async function deployStubAdapter({
   await adapter.waitForDeployment();
 
   return { adapter, personVerifier, disclosureVerifier };
-}
-
-function makeDisclosureCoreInfo(identityCommitment, fullName, person) {
-  return {
-    basicInfo: {
-      identityCommitment: hre.ethers.zeroPadValue(hre.ethers.toBeHex(identityCommitment), 32),
-      isBirthBC: Boolean(person.isBirthBC),
-      birthYear: Number(person.birthYear ?? 0),
-      birthMonth: Number(person.birthMonth ?? 0),
-      birthDay: Number(person.birthDay ?? 0),
-      gender: Number(person.gender ?? 0),
-    },
-    supplementInfo: {
-      fullName,
-      birthPlace: "",
-      isDeathBC: false,
-      deathYear: 0,
-      deathMonth: 0,
-      deathDay: 0,
-      deathPlace: "",
-      story: "",
-    },
-  };
 }
 
 async function buildAddPersonAttempt(signer, opts = {}) {
@@ -97,29 +75,9 @@ async function buildMintAttempt(deepFamily, signer, opts = {}) {
   });
   await deepFamily.connect(signer).endorseVersion(personHash, 1, 0, 0);
 
-  const signerAddr = await signer.getAddress();
-  const built = buildDisclosureBindingInput(person, signerAddr, opts.meta);
-
-  return {
-    person,
-    personHash,
-    built,
-    proof: {
-      ...makeStubProof(),
-      ...opts.proofOverrides,
-    },
-    publicSignals: {
-      identityCommitment: built.person.identityCommitment,
-      disclosureBinding: built.disclosureBinding,
-      minter: BigInt(built.input.minter),
-      suiteCommitment: built.suiteCommitment,
-    },
-    coreInfo: makeDisclosureCoreInfo(
-      built.person.identityCommitment,
-      built.canonicalFullName,
-      person,
-    ),
-  };
+  return stubMintArgs(hre.ethers, deepFamily, signer.address, person, {
+    mintProofOverrides: opts.proofOverrides,
+  });
 }
 
 describe("Proof transport layer tests", function () {
@@ -157,7 +115,7 @@ describe("Proof transport layer tests", function () {
       const proof = makeStubProof();
 
       await expect(
-        adapter.verifyProof(PURPOSE_DISCLOSURE_BINDING, 1, proof.proofData, Array(5).fill(0)),
+        adapter.verifyProof(PURPOSE_MINT_DISCLOSURE, 1, proof.proofData, Array(5).fill(0)),
       ).to.be.revertedWithCustomError(adapter, "MalformedProofData");
     });
   });
@@ -210,14 +168,7 @@ describe("Proof transport layer tests", function () {
       });
 
       await expect(
-        deepFamily
-          .connect(signer)
-          .addPersonVersion(
-            attempt.proof,
-            attempt.publicSignals,
-            0,
-            0,
-          ),
+        deepFamily.connect(signer).addPersonVersion(attempt.proof, attempt.publicSignals, 0, 0),
       ).to.be.revertedWithCustomError(deepFamily, "VerifierRouteNotSet");
     });
 
@@ -236,14 +187,7 @@ describe("Proof transport layer tests", function () {
       });
 
       await expect(
-        deepFamily
-          .connect(signer)
-          .addPersonVersion(
-            attempt.proof,
-            attempt.publicSignals,
-            0,
-            0,
-          ),
+        deepFamily.connect(signer).addPersonVersion(attempt.proof, attempt.publicSignals, 0, 0),
       ).to.be.revertedWithCustomError(deepFamily, "InvalidZKProof");
     });
 
@@ -257,17 +201,7 @@ describe("Proof transport layer tests", function () {
       });
 
       await expect(
-        deepFamily
-          .connect(signer)
-          .mintPersonVersionNFT(
-            attempt.proof,
-            attempt.publicSignals,
-            1,
-            "",
-            attempt.coreInfo,
-            "0x",
-            hre.ethers.keccak256("0x"),
-          ),
+        deepFamily.connect(signer).mintPersonVersionNFT(...attempt),
       ).to.be.revertedWithCustomError(deepFamily, "VerifierRouteNotSet");
     });
 
@@ -278,7 +212,7 @@ describe("Proof transport layer tests", function () {
 
       const { adapter } = await deployStubAdapter({ disclosureShouldVerify: false });
       await deepFamily.setCircuitVerifier(
-        PURPOSE_DISCLOSURE_BINDING,
+        PURPOSE_MINT_DISCLOSURE,
         FALSE_CIRCUIT_ID,
         await adapter.getAddress(),
       );
@@ -288,17 +222,7 @@ describe("Proof transport layer tests", function () {
       });
 
       await expect(
-        deepFamily
-          .connect(signer)
-          .mintPersonVersionNFT(
-            attempt.proof,
-            attempt.publicSignals,
-            1,
-            "",
-            attempt.coreInfo,
-            "0x",
-            hre.ethers.keccak256("0x"),
-          ),
+        deepFamily.connect(signer).mintPersonVersionNFT(...attempt),
       ).to.be.revertedWithCustomError(deepFamily, "InvalidZKProof");
     });
   });

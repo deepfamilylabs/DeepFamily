@@ -19,7 +19,7 @@ export function MintConsentSection({
       key: "public",
       label: t(
         "mintNFT.consentPublic",
-        "I understand this mint makes the entered info permanently public on-chain and undeletable.",
+        "I have reviewed the preview. The selected information will be permanently public on-chain.",
       ),
     },
     {

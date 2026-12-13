@@ -11,8 +11,7 @@ const { computePersonHash, checkPersonExists, getAllRoots } = seedHelpers;
 async function checkPerson(deepFamily, reader, personData, versionIndex = 1) {
   const personHash = await computePersonHash({ deepFamily, personData });
 
-  console.log(`\nPerson: ${personData.fullName}`);
-  console.log(`Hash: ${personHash}`);
+  console.log(`\nPerson hash: ${personHash}`);
 
   const existsResult = await checkPersonExists({
     deepFamily,
@@ -81,12 +80,9 @@ async function checkPerson(deepFamily, reader, personData, versionIndex = 1) {
       const owner = await deepFamily.ownerOf(nftId);
       console.log(`  Owner: ${owner}`);
       console.log(`  Cumulative endorsements: ${(await deepFamily.tokenRecord(nftId)).cumulativeEndorsementCount}`);
-      try {
-        const tokenURI = await deepFamily.tokenURI(nftId);
-        console.log(`  TokenURI: ${tokenURI}`);
-      } catch (e) {
-        // tokenURI may not exist
-      }
+      const profile = await deepFamily.getNFTProfile(nftId);
+      console.log(`  Disclosure mask: ${profile.disclosureMask}`);
+      console.log(`  Custom avatar bytes: ${profile.avatar.payloadLength}`);
     } else {
       console.log(`\nNFT not minted yet`);
     }

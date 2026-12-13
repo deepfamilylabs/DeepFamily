@@ -999,12 +999,10 @@
         {
           "type": "function",
           "name": "mintPersonVersionNFT",
-          "selector": "0x51d634e3",
+          "selector": "0x736f90cf",
           "stateMutability": "nonpayable",
           "inputs": [
             {
-              "name": "proof",
-              "type": "tuple",
               "components": [
                 {
                   "name": "circuitId",
@@ -1018,11 +1016,11 @@
                   "name": "proofData",
                   "type": "bytes"
                 }
-              ]
+              ],
+              "name": "proof",
+              "type": "tuple"
             },
             {
-              "name": "publicSignals",
-              "type": "tuple",
               "components": [
                 {
                   "name": "identityCommitment",
@@ -1040,27 +1038,37 @@
                   "name": "suiteCommitment",
                   "type": "uint256"
                 }
-              ]
+              ],
+              "name": "publicSignals",
+              "type": "tuple"
             },
             {
               "name": "versionIndex",
               "type": "uint256"
             },
             {
-              "name": "_tokenURI",
-              "type": "string"
+              "name": "birthCutoff",
+              "type": "uint32"
             },
             {
-              "name": "coreInfo",
-              "type": "tuple",
               "components": [
                 {
-                  "name": "basicInfo",
-                  "type": "tuple",
+                  "name": "nickname",
+                  "type": "string"
+                },
+                {
+                  "name": "disclosureMask",
+                  "type": "uint256"
+                },
+                {
                   "components": [
                     {
-                      "name": "identityCommitment",
-                      "type": "bytes32"
+                      "name": "fullName",
+                      "type": "string"
+                    },
+                    {
+                      "name": "gender",
+                      "type": "uint8"
                     },
                     {
                       "name": "isBirthBC",
@@ -1077,21 +1085,13 @@
                     {
                       "name": "birthDay",
                       "type": "uint8"
-                    },
-                    {
-                      "name": "gender",
-                      "type": "uint8"
                     }
-                  ]
+                  ],
+                  "name": "identity",
+                  "type": "tuple"
                 },
                 {
-                  "name": "supplementInfo",
-                  "type": "tuple",
                   "components": [
-                    {
-                      "name": "fullName",
-                      "type": "string"
-                    },
                     {
                       "name": "birthPlace",
                       "type": "string"
@@ -1116,9 +1116,17 @@
                       "name": "deathPlace",
                       "type": "string"
                     }
-                  ]
+                  ],
+                  "name": "supplement",
+                  "type": "tuple"
                 }
-              ]
+              ],
+              "name": "profile",
+              "type": "tuple"
+            },
+            {
+              "name": "avatar",
+              "type": "bytes"
             },
             {
               "name": "storyPayload",
@@ -1183,7 +1191,7 @@
       }
     },
     {
-      "purpose": "DisclosureBinding",
+      "purpose": "MintDisclosure",
       "purposeOrdinal": 1,
       "circuitId": 1,
       "proofEncodingId": 1,
@@ -1227,7 +1235,7 @@
     "groth16VerifierAdapter": {
       "address": null,
       "personVerifierImmutable": null,
-      "disclosureBindingVerifierImmutable": null,
+      "mintDisclosureVerifierImmutable": null,
       "shieldVerifierImmutable": null,
       "claimVerifierImmutable": null,
       "privateTransferVerifierImmutable": null,
@@ -1388,7 +1396,7 @@
   "goldenVectors": {
     "status": "candidate-not-production-frozen",
     "path": "protocol-vectors/relationship-versions-v1.json",
-    "sha256": "57d460de55115098d604f3cd42adf6441cde3bdb7e274d3c9a4186a7ac20dae7"
+    "sha256": "58ac815c43b4870590d0fbcb28b025655c4e6ace1bb7aabe96b2625419c382d8"
   },
   "releaseEvidence": {
     "kdfDeviceMatrix": {

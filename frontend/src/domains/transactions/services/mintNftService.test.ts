@@ -10,7 +10,16 @@ import {
 } from "./mintNftService";
 
 describe("mintService executeMintFlow", () => {
-  const identityCommitmentHex = `0x${"01".padStart(64, "0")}`;
+  const publicData = {
+    birthCutoff: 20080101,
+    profile: {
+      nickname: "A",
+      disclosureMask: 1,
+      identity: {fullName: "Test", isBirthBC: false, birthYear: 0, birthMonth: 0, birthDay: 0, gender: 0},
+      supplement: { birthPlace: "", isDeathBC: false, deathYear: 0, deathMonth: 0, deathDay: 0, deathPlace: "" },
+    },
+    avatar: "0x",
+  };
   const suiteCommitment = computeSuiteCommitment(1);
   const biographyContract = "0x0000000000000000000000000000000000000abc";
   const biographyOwner = "0x00000000000000000000000000000000000000aa";
@@ -31,30 +40,11 @@ describe("mintService executeMintFlow", () => {
       minter: 3n,
       suiteCommitment,
     },
-    tokenURI: "",
-    coreInfo: {
-      basicInfo: {
-        identityCommitment: identityCommitmentHex,
-        isBirthBC: false,
-        birthYear: 2000,
-        birthMonth: 1,
-        birthDay: 1,
-        gender: 1,
-      },
-      supplementInfo: {
-        fullName: "Test",
-        birthPlace: "",
-        isDeathBC: false,
-        deathYear: 0,
-        deathMonth: 0,
-        deathDay: 0,
-        deathPlace: "",
-      },
-    },
+    ...publicData,
     story,
     mintPersonVersionNFT: vi.fn<MintPersonVersionNFTFn>().mockResolvedValue({
       logs: [{ address: biographyContract, ...createDeepFamilyInterface().encodeEventLog(
-        "PersonNFTMinted", [biographyPerson, 1n, biographyOwner, 2n, "", 123n],
+        "PersonNFTMinted", [biographyPerson, 1n, biographyOwner, 2n, 1n, 123n],
       ) }],
     }),
   });
@@ -66,14 +56,14 @@ describe("mintService executeMintFlow", () => {
       const input = { ...initialBiographyInput(story), storyTitle };
       await executeMintFlow(input);
       const args = vi.mocked(input.mintPersonVersionNFT).mock.calls[0];
-      const payload = args[5];
+      const payload = args[6];
       expect(decodeStoryRecord(payload)).toMatchObject({
         title: storyTitle ?? "",
         content: story,
         recordType: 0,
       });
-      expect(args[6]).toBe(ethers.keccak256(payload));
-      expect(args[4].supplementInfo).not.toHaveProperty("storyTitle");
+      expect(args[7]).toBe(ethers.keccak256(payload));
+      expect(args[4].supplement).not.toHaveProperty("storyTitle");
       if (storyTitle) {
         const untitled = encodePublicStoryRecord({
           title: "",
@@ -81,10 +71,31 @@ describe("mintService executeMintFlow", () => {
           recordType: 0,
           attachmentURI: "",
         });
-        expect(args[6]).not.toBe(ethers.keccak256(untitled));
+        expect(args[7]).not.toBe(ethers.keccak256(untitled));
       }
     },
   );
+
+  it("filters unselected fields again before calling the contract", async () => {
+    const input = initialBiographyInput("");
+    input.profile = {
+      ...input.profile,
+      identity: { ...input.profile.identity, birthYear: 1815, gender: 2 },
+      supplement: { ...input.profile.supplement, birthPlace: "Private town" },
+    };
+    await executeMintFlow(input);
+    const args = vi.mocked(input.mintPersonVersionNFT).mock.calls[0];
+    expect(args[4]).toEqual(publicData.profile);
+    expect(args[6]).toBe("0x");
+  });
+
+  it("rejects an event that disclosed a different set of fields", async () => {
+    const input = initialBiographyInput("");
+    input.profile = { ...input.profile, disclosureMask: 0 };
+    await expect(executeMintFlow(input)).rejects.toMatchObject({
+      transactionConfirmed: true, verificationFailure: "mismatch",
+    });
+  });
 
   it("rejects a title without story content before requesting any mint", async () => {
     const input = { ...initialBiographyInput(""), storyTitle: "  A title  " };
@@ -113,26 +124,7 @@ describe("mintService executeMintFlow", () => {
         minter: 3n,
         suiteCommitment,
       },
-      tokenURI: "",
-      coreInfo: {
-        basicInfo: {
-          identityCommitment: identityCommitmentHex,
-          isBirthBC: false,
-          birthYear: 2000,
-          birthMonth: 1,
-          birthDay: 1,
-          gender: 1,
-        },
-        supplementInfo: {
-          fullName: "Test",
-          birthPlace: "",
-          isDeathBC: false,
-          deathYear: 0,
-          deathMonth: 0,
-          deathDay: 0,
-          deathPlace: "",
-        },
-      },
+      ...publicData,
       mintPersonVersionNFT: vi.fn(),
     });
 
@@ -155,26 +147,7 @@ describe("mintService executeMintFlow", () => {
           minter: 3n,
           suiteCommitment: 4n,
         },
-        tokenURI: "",
-        coreInfo: {
-          basicInfo: {
-            identityCommitment: identityCommitmentHex,
-            isBirthBC: false,
-            birthYear: 2000,
-            birthMonth: 1,
-            birthDay: 1,
-            gender: 1,
-          },
-          supplementInfo: {
-            fullName: "Test",
-            birthPlace: "",
-            isDeathBC: false,
-            deathYear: 0,
-            deathMonth: 0,
-            deathDay: 0,
-            deathPlace: "",
-          },
-        },
+        ...publicData,
         mintPersonVersionNFT: vi.fn(),
       }),
     ).rejects.toThrow(/registered identity suite/i);
@@ -193,7 +166,7 @@ describe("mintService executeMintFlow", () => {
       9007199254740993n,
       "0x00000000000000000000000000000000000000bb",
       2n,
-      "ipfs://token",
+      1n,
       123n,
     ]);
     const anotherMint = eventInterface.encodeEventLog(mintEvent, [
@@ -201,7 +174,7 @@ describe("mintService executeMintFlow", () => {
       9007199254740994n,
       "0x00000000000000000000000000000000000000cc",
       2n,
-      "ipfs://another",
+      2n,
       123n,
     ]);
 
@@ -240,26 +213,7 @@ describe("mintService executeMintFlow", () => {
         minter: 3n,
         suiteCommitment,
       },
-      tokenURI: "ipfs://token",
-      coreInfo: {
-        basicInfo: {
-          identityCommitment: identityCommitmentHex,
-          isBirthBC: false,
-          birthYear: 2000,
-          birthMonth: 1,
-          birthDay: 1,
-          gender: 1,
-        },
-        supplementInfo: {
-          fullName: "Test",
-          birthPlace: "",
-          isDeathBC: false,
-          deathYear: 0,
-          deathMonth: 0,
-          deathDay: 0,
-          deathPlace: "",
-        },
-      },
+      ...publicData,
       mintPersonVersionNFT,
     });
 
@@ -277,15 +231,14 @@ describe("mintService executeMintFlow", () => {
         suiteCommitment,
       },
       2,
-      "ipfs://token",
-      expect.objectContaining({
-        basicInfo: expect.objectContaining({ identityCommitment: identityCommitmentHex }),
-      }),
+      publicData.birthCutoff,
+      publicData.profile,
+      publicData.avatar,
       "0x",
       ethers.keccak256("0x"),
     );
     expect(result.tokenId).toBe("9007199254740993");
-    expect(result.event?.tokenURI).toBe("ipfs://token");
+    expect(result.event?.disclosureMask).toBe(1);
     expect(result.event?.owner).toBe("0x00000000000000000000000000000000000000bb");
     expect(result.transactionHash).toBe("0xtxhash");
   });

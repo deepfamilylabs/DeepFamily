@@ -7,7 +7,7 @@ DeepFamily has two frozen proof purposes:
 | Purpose ordinal | Purpose             | Circuit source                                | Contract entrypoint    |
 | --------------: | ------------------- | --------------------------------------------- | ---------------------- |
 |             `0` | `PersonRelation`    | `circuits/identity/person_commitment.circom`  | `addPersonVersion`     |
-|             `1` | `DisclosureBinding` | `circuits/identity/disclosure_binding.circom` | `mintPersonVersionNFT` |
+|             `1` | `MintDisclosure`    | `circuits/identity/mint_disclosure.circom`    | `mintPersonVersionNFT` |
 
 The purpose is fixed by the entrypoint; callers do not supply it. A caller supplies a `circuitId`
 inside `ProofEnvelope`, and the contract resolves exactly
@@ -100,13 +100,6 @@ identityCommitment = Poseidon4(
 )
 
 personHash = keccak256(bytes32(identityCommitment))
-
-disclosureBinding = Poseidon4(
-  DOMAIN_DISCLOSURE,
-  nameField,
-  packedBirthGenderField,
-  suiteCommitment
-)
 ```
 
 The bit layout is non-overlapping: `birthYear[25..40]`, `birthMonth[17..24]`,
@@ -177,39 +170,92 @@ The contract validates parent references and rejects a duplicate
 `keccak256(abi.encode(VERSION_HASH_DOMAIN, personHash, fatherHash, fatherVersionIndex, motherHash, motherVersionIndex))`.
 It assigns a version and indexes the commitments and identity suite atomically.
 
-## DisclosureBinding Circuit
+## MintDisclosure Circuit
 
 ### Statement and inputs
 
-The mint circuit proves knowledge of the identity witness while binding the intentionally public
-NFT supplement fields to that identity. Its private inputs are:
+The mint client locally derives the secret from the original identity and passphrase.
+The proof demonstrates knowledge of the registered name field, packed date and gender,
+suite and derived secret. It checks the age rule and selects the identity fields requested
+for this NFT. The contract independently computes the same binding from the public mint
+transaction. If the name is disclosed, the contract hashes its exact UTF-8 bytes. Neither
+the textual passphrase nor the Argon2id computation appears in the circuit.
+
+| Circuit input | Constraint and role |
+| --- | --- |
+| `nameField` | Name prehash field as used at registration |
+| `derivedSecretField` | Nonzero private field element derived locally |
+| `packedBirthGenderField` | Canonical private registration packing, decomposed and checked by `IdentityCommitmentCore` |
+| `selfSuiteId` | Nonzero uint32, read from `DeepFamilyLineageIndex.versionParents` |
+| `minter` | uint160, exposed as `minterOut` and checked against the caller |
+| `disclosureMask` | uint10 selection, checked against the submitted public profile |
+| `birthCutoff` | uint32 in YYYYMMDD form, limited by the contract's UTC block date minus 18 years |
+| `mintContext` | Field digest computed from the chain, deployment, version and public payload |
+
+The circuit accepts BCE or an unknown birth year under the historical-record exceptions. For
+a known CE year it checks `year * 10000 + month * 100 + (month == 0 ? 0 : day) <= birthCutoff`
+before masking the date. A birth month or day of zero preserves the existing partial-date
+policy. This proves eligibility under the protocol rules. It does not certify real-world age.
+A proof made before UTC midnight can still be submitted later because an earlier cutoff cannot
+make a younger person eligible.
+
+Registration validates the private birth dates of the person and both parents.
+Minting checks the private birth date again even if no identity fields are public.
+The calendar is proleptic Gregorian with 1 BCE as astronomical year 0. Zero date
+components mean unknown. February 29 requires a leap year when the year is known,
+and February 30 is invalid even if the year is unknown.
+
+### Field projection and binding
+
+Bits 0–4 select the registered name, gender, year with era, month and day. Bits 5–9 select
+the public birthplace, death year with era, death month, death day and death place. All other
+bits are forbidden. A hidden string is empty, a hidden number is zero and a hidden era flag is
+false. The mask distinguishes an omitted field from a disclosed unknown value.
+
+`visibleNameField` is `nameField` when bit 0 is set, and zero otherwise. `visiblePacked`
+reuses the registration bit positions with each hidden field cleared. The first Poseidon
+input uses the low 16 bits for the domain, the next 10 bits for the mask and the next 32
+for the cutoff. The context uses Solidity's canonical tuple encoding of `NFTTypes.MintProfile`.
 
 ```text
-nameField
-derivedSecretField
-packedBirthGenderField
-selfSuiteId
+mintContext = uint256(keccak256(abi.encode(
+  chainId, proxyAddress, versionIndex,
+  keccak256(abi.encode(profile)), keccak256(avatar), keccak256(storyPayload)
+))) mod BN254_SCALAR_FIELD
+
+disclosureBinding = Poseidon4(
+  DOMAIN_DISCLOSURE + disclosureMask * 65536 + birthCutoff * 67108864,
+  visibleNameField,
+  visiblePacked,
+  mintContext
+)
 ```
 
-`minter` is an input constrained to 160 bits and exposed unchanged as `minterOut`. `selfSuiteId` is
-constrained to a nonzero 32-bit value. The circuit derives one `suiteCommitment` from that private
-ID and uses the same value in `identityCommitment` and `disclosureBinding`.
+The verifier binds the submitting wallet through the `minter` public signal.
+The same wallet can reuse a proof for identical inputs, including after other mints.
+The contract checks the endorsement and recomputes the binding on every submission.
+Changing the mask, public identity, nickname, avatar, supplement or biography invalidates the binding.
+For minter-supplied content a valid proof binds its bytes without attesting to its accuracy.
+A hidden identity field should never be embedded in those public inputs
+by application code. Authors must also review user-written text and images for identifying details.
 
 ### Public signals
 
 ```text
-[
-  identityCommitment,
-  disclosureBinding,
-  minter,
-  suiteCommitment
-]
+[identityCommitment, disclosureBinding, minter, suiteCommitment]
 ```
 
-The frontend and CLI read the registered suite from
-`DeepFamilyLineageIndex.versionParents(personHash, versionIndex)`. The mint contract verifies the
-disclosure binding, proof minter and identity commitment. The NFT biography, token URI and appended
-Story records are public.
+The public binding can be recomputed from the published fields alone. The identity commitment
+still links the token to the public family graph. Other tokens of that identity may reveal
+additional details. Empty or weak passphrases remain susceptible to offline guessing.
+The cumulative mask records only the five registration fields and serves as a disclosure
+warning. Each token renders its own profile.
+
+Run `npm run zk:check -- --circuit disclosure` to prove the fixture and exercise the hidden
+age gate, bit bounds and projections. The stand-alone `generate-mint-disclosure-proof`
+task requires `--fullname`, `--derivedsecretfield`, `--mintcontext` and `--birthcutoff`.
+Its `--disclosuremask` defaults to zero. Use only synthetic fixtures on the command line,
+since shells may retain the arguments. The task writes only proofs and public signals.
 
 ## Shielded inheritance circuits
 
@@ -303,8 +349,8 @@ struct ProofEnvelope {
 
 Current generated verifiers are:
 
-- `contracts/verifiers/PersonCommitmentVerifier.sol` for 5 person-relation public signals;
-- `contracts/verifiers/DisclosureBindingVerifier.sol` for 4 disclosure public signals;
+- `contracts/verifiers/PersonCommitmentVerifier.sol` for 4 person-relation public signals;
+- `contracts/verifiers/MintDisclosureVerifier.sol` for 4 disclosure public signals;
 - eight shielded verifier targets for five action routes, with 7 to 26 public signals.
 
 These ten verifier contracts share one `contracts/adapters/Groth16VerifierAdapter.sol` instance. The
@@ -317,6 +363,8 @@ signal: the pool picks the purpose for its action, and the adapter handles proof
 
 Cross-runtime definitions are owned by `packages/protocol-core/`:
 
+- `mint.js` builds canonical public profiles and mint contexts, while `identity.js` computes the
+  circuit-compatible projection digest;
 - `proofDefinitions.js` maps purpose to circuit ID, encoding, and artifact descriptor, plus the
   person and disclosure proof definitions;
 - `publicSignalSpecs.js` freezes field names, order, bit widths, and lengths, including
@@ -325,11 +373,11 @@ Cross-runtime definitions are owned by `packages/protocol-core/`:
 
 Browser artifact descriptors live in `frontend/src/shared/zk/proofDescriptors.ts`; Node descriptors
 live in `lib/proofDescriptors.js`. Both consume the same protocol-core definitions. Runtime artifacts
-are published under `frontend/public/zk/`:
+are published under `frontend/public/zk/`, in `identity/` and `shielded/` subdirectories.
 
 - `person_commitment.wasm`, `person_commitment_final.zkey`, `person_commitment.vkey.json`;
-- `disclosure_binding.wasm`, `disclosure_binding_final.zkey`,
-  `disclosure_binding.vkey.json`;
+- `mint_disclosure.wasm`, `mint_disclosure_final.zkey`,
+  `mint_disclosure.vkey.json`;
 - thirteen shielded WASM/zkey/vkey sets under `shielded/`, including the two presentations;
 - one shared `shielded/receive-link-keys.json` containing public linking parameters.
 

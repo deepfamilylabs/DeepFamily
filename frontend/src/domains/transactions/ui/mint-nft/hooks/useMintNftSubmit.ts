@@ -3,17 +3,13 @@ import { useCallback, useEffect, useRef, type MutableRefObject } from "react";
 import {
   getFriendlyError,
   isArchivePreviewRejected,
-  sanitizeErrorForLogging,
 } from "../../../../../shared/lib/errors";
 import {
   classifyProtocolPassphraseRisk,
-  type ProtocolPassphraseRisk,
 } from "../../../../../shared/crypto/passphraseStrength";
 import type { PersonHashCalculatorHandle } from "../../../../person";
 import type {
   ExecuteMintFlowResult,
-  MintCoreInfo,
-  MintDisclosurePublicSignals,
   MintNFTErrorResultView,
   MintNFTFormValues,
   MintNFTSuccessResultView,
@@ -24,24 +20,17 @@ import type {
 import { buildMintNFTSuccessResultView, toMintNFTErrorResult } from "../model/mintNftResultView";
 import type { TransactionSettlement } from "../../shared/useTransactionCenterEntry";
 
-type GenerateDisclosureProof = (args: {
-  address: string;
-  personInfo: MintPersonInfo;
-  formData: MintNFTFormValues;
-  targetPersonHash: string;
-  selfSuiteId: number;
-  getPassphrase: () => string;
-}) => Promise<{
-  proofEnvelope: any;
-  publicSignals: MintDisclosurePublicSignals;
-  coreInfo: MintCoreInfo;
-  tokenURI: string;
-}>;
+import type { useMintDisclosureProof } from "./useMintDisclosureProof";
+
+type GenerateDisclosureProof = ReturnType<typeof useMintDisclosureProof>["generateDisclosureProof"];
 
 interface UseMintNftSubmitArgs {
   t: MintNFTT;
   address?: string | null;
   contract?: any;
+  reader: any;
+  history: number;
+  onProofReady: () => void;
   allConsentsChecked: boolean;
   hasValidTarget: boolean;
   isEndorsed: boolean;
@@ -75,6 +64,9 @@ export function useMintNftSubmit({
   t,
   address,
   contract,
+  reader,
+  history,
+  onProofReady,
   allConsentsChecked,
   hasValidTarget,
   isEndorsed,
@@ -207,34 +199,37 @@ export function useMintNftSubmit({
       try {
         const proof = await generateDisclosureProof({
           address,
+          reader,
+          versionIndex: targetVersionIndex,
           personInfo,
           formData: data,
           targetPersonHash: personHash,
           selfSuiteId: targetSelfSuiteId,
           getPassphrase: () => calculator.getSecretInputs().passphrase,
         });
-        if (!isCurrentAttempt()) {
+        if (!isCurrentAttempt() || !isSameScope()) {
           throw Object.assign(new Error("Mint submission cancelled before wallet request"), {
             code: "ARCHIVE_PREVIEW_REJECTED",
           });
         }
 
-        // The proof, core info and token URI are built, so the passphrase is
-        // not needed again. Clear the secret input before any wallet or RPC
-        // wait, the same point add-version clears at.
+        // Consume this unlock before handing the frozen public submission to the wallet.
         calculator.clearSecretInputs();
+        onProofReady();
 
         handedOff = true;
         const mintResult = await runMintNftOrThrow({
+          history,
           personHash,
           versionIndex: targetVersionIndex,
           selfSuiteId: targetSelfSuiteId,
           proofEnvelope: proof.proofEnvelope,
           publicSignals: proof.publicSignals,
-          tokenURI: proof.tokenURI,
-          coreInfo: proof.coreInfo,
-          storyTitle: data.storyTitle,
-          story: data.story,
+          birthCutoff: proof.birthCutoff,
+          profile: proof.profile,
+          avatar: proof.avatar,
+          storyTitle: proof.storyTitle,
+          story: proof.story,
           onTransactionSubmitted: (hash) => { transactionHash = hash; },
         });
 
@@ -270,7 +265,6 @@ export function useMintNftSubmit({
             result: successfulResult,
             personHash,
             versionIndex: targetVersionIndex,
-            tokenURI: proof.tokenURI,
             owner: address,
           }),
         );
@@ -306,7 +300,6 @@ export function useMintNftSubmit({
           : original;
         settle({ phase: "failed", transactionHash: knownHash, error: friendly });
         if (!isCurrentAttempt() || !isSameScope()) return;
-        console.error("Mint NFT failed:", sanitizeErrorForLogging(error));
         setErrorResult({
           type: friendly.reason || friendly.type || "UNKNOWN_ERROR",
           message: friendly.message,
@@ -324,6 +317,9 @@ export function useMintNftSubmit({
       address,
       allConsentsChecked,
       contract,
+      reader,
+      history,
+      onProofReady,
       captureSettlement,
       didPatchCacheRef,
       generateDisclosureProof,

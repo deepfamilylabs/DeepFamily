@@ -2,18 +2,12 @@
   "version": 1,
   "slitherVersion": "0.11.6",
   "sourceSha256": {
-    "contracts/adapters/Groth16VerifierAdapter.sol": "f3052a2738f2ba98cb855cc6cf603a81b1f91999602ce24fd54414e31e3a7019",
-    "contracts/family/AdultAgeGate.sol": "5232bc24aa78d2afe5cced1601904068a04660148d0203a3d09e3190ae7b5e87",
-    "contracts/family/DeepFamily.sol": "32d3260a04861e2b18ec7585a9630659e7f88ba19bbeef694c7b20bbdad89654",
     "contracts/family/DeepFamilyLineageIndex.sol": "9f406337447d5f11101db895e42a3ee486f61c3478b8fd65cafde5baa66f79e1",
-    "contracts/family/DeepFamilyReader.sol": "4c00fae00a6cdad36d301bfadbaed940592057d1d04b0531053cd21712dba2c9",
     "contracts/family/DeepFamilyToken.sol": "1ffcc1668d6e33fb0efcdb97e6cd8073e875f914f85ab0b6d2adb4163933b4a0",
     "contracts/libraries/LeanMerklePath.sol": "54240f60dd1985570eb272bcb135fe7fdc192ace494381c7f2bb53a50f6302b8",
     "contracts/receive/IdentityAuthorizationState.sol": "896cdd4082bdd464255e30031f43f2a715f486438a7e3c3e371dec73e21836cf",
     "contracts/shielded/ShieldedNativePool.sol": "605f8d52603585d5485ec8e1ad54e02bf1bdc787ebca2ab22cde6fe6d6a8a3bd",
     "contracts/shielded/ShieldedPoolCore.sol": "232a325f40afa7611f61a2b3e004a6c1446807fef3a3771264964bc82dc378e6",
-    "contracts/verifiers/DisclosureBindingVerifier.sol": "7559a48162334d077c4b3ced4b3dd25a0e83615e273001874069379c0093cc46",
-    "contracts/verifiers/PersonCommitmentVerifier.sol": "5e0a65a45070f2476985b75a9fe31448c4df6d5cdd51a73dd2a988b6cd7db2b3",
     "contracts/verifiers/ShieldedClaim32Verifier.sol": "db2d32d485ed2d700d65e0f4b332845d8997ab115fd557f9eb9597b8dce92494",
     "contracts/verifiers/ShieldedClaim64Verifier.sol": "d2c060a840fab29793a2f019678a16f3f4bd39e277e966c95f477707e87d271f",
     "contracts/verifiers/ShieldedFundVerifier.sol": "1b7f1cc3e445cc42596a250cafaa8bf684885ffc184681eb7f4a32a1258f9bc1",
@@ -24,8 +18,7 @@
     "contracts/verifiers/ShieldedUnshield4Verifier.sol": "1ba0091f7aae1f2c1cd93336a1f328a9f69b89b239d4c1d6991ac1c83bd57d83",
     "contracts/verifiers/ShieldedUnshieldVerifier.sol": "b86bbcb054750b9fd72091b696b0256a67afdaea6c6ab3a91d78b01e109fe0fa",
     "node_modules/poseidon-solidity/PoseidonT3.sol": "08a7493be37838166954af6c77d583d797cc17d37673196498fc70cbf557831c",
-    "node_modules/poseidon-solidity/PoseidonT4.sol": "289e22a19a20bcec7519e29d172b8c1624b65ac6140d1982fe029254e1600a8f",
-    "node_modules/poseidon-solidity/PoseidonT5.sol": "69d69724244679b80a243e517aca5d3e5d067c51d352bf072db22dd5afbeb85e"
+    "node_modules/poseidon-solidity/PoseidonT4.sol": "289e22a19a20bcec7519e29d172b8c1624b65ac6140d1982fe029254e1600a8f"
   },
   "findings": [
     {
@@ -35,38 +28,6 @@
       "subject": "ShieldedNativePool._pay(address,uint256) (contracts/shielded/ShieldedNativePool.sol#38-41) sends eth to arbitrary user",
       "reason": "This is the native pool's intended withdrawal payment. unshield binds this exact recipient and amount in its verified public inputs, rejects zero/self recipients, spends nullifiers and reduces totalShielded before calling _pay, and protects the whole entry point with nonReentrant. An arbitrary caller cannot choose another proof's destination.",
       "sources": ["contracts/shielded/ShieldedNativePool.sol"]
-    },
-    {
-      "id": "30235420d8d2ab3fe25eca28fbbc4803a7ed02bbe0e7e681447c7bae4eb6c050",
-      "check": "divide-before-multiply",
-      "impact": "Medium",
-      "subject": "AdultAgeGate._timestampToDate(uint256) (contracts/family/AdultAgeGate.sol#37-55) performs a multiplication on the result of a division:",
-      "reason": "The Gregorian date conversion intentionally uses integer quotients to extract calendar cycles, years, months and days. The discarded remainder is handled by the subsequent subtraction in this exact algorithm. Reordering multiplication and division would change calendar boundaries rather than improve monetary precision; this calculation does not handle asset balances.",
-      "sources": ["contracts/family/AdultAgeGate.sol"]
-    },
-    {
-      "id": "355efe5857567a07a32149f1b6c757170436f6e6edbeed55bd04fd6e837e8503",
-      "check": "divide-before-multiply",
-      "impact": "Medium",
-      "subject": "AdultAgeGate._timestampToDate(uint256) (contracts/family/AdultAgeGate.sol#37-55) performs a multiplication on the result of a division:",
-      "reason": "The Gregorian date conversion intentionally uses integer quotients to extract calendar cycles, years, months and days. The discarded remainder is handled by the subsequent subtraction in this exact algorithm. Reordering multiplication and division would change calendar boundaries rather than improve monetary precision; this calculation does not handle asset balances.",
-      "sources": ["contracts/family/AdultAgeGate.sol"]
-    },
-    {
-      "id": "45262527df4de5201fe5b575d3f9ac4c5913dd63f56ace69af38533e9a1df3f3",
-      "check": "divide-before-multiply",
-      "impact": "Medium",
-      "subject": "AdultAgeGate._timestampToDate(uint256) (contracts/family/AdultAgeGate.sol#37-55) performs a multiplication on the result of a division:",
-      "reason": "The Gregorian date conversion intentionally uses integer quotients to extract calendar cycles, years, months and days. The discarded remainder is handled by the subsequent subtraction in this exact algorithm. Reordering multiplication and division would change calendar boundaries rather than improve monetary precision; this calculation does not handle asset balances.",
-      "sources": ["contracts/family/AdultAgeGate.sol"]
-    },
-    {
-      "id": "76db24db20c475df2e18cc4ddf9e7910acc601251b4403e64f276498ddd1d828",
-      "check": "divide-before-multiply",
-      "impact": "Medium",
-      "subject": "AdultAgeGate._timestampToDate(uint256) (contracts/family/AdultAgeGate.sol#37-55) performs a multiplication on the result of a division:",
-      "reason": "The Gregorian date conversion intentionally uses integer quotients to extract calendar cycles, years, months and days. The discarded remainder is handled by the subsequent subtraction in this exact algorithm. Reordering multiplication and division would change calendar boundaries rather than improve monetary precision; this calculation does not handle asset balances.",
-      "sources": ["contracts/family/AdultAgeGate.sol"]
     },
     {
       "id": "9ece02fd37498dfe41f8d460ae452ecf88e78a01d2890c8f188dfb1f5f065ae9",
@@ -156,14 +117,6 @@
       "sources": ["contracts/verifiers/ShieldedFundVerifier.sol"]
     },
     {
-      "id": "e331296af4d3334919f2fe893e06ca658546aeec6e34bdfcffacb59a732c2702",
-      "check": "incorrect-return",
-      "impact": "High",
-      "subject": "PersonCommitmentVerifier.verifyProof(uint256[2],uint256[2][2],uint256[2],uint256[4]) (contracts/verifiers/PersonCommitmentVerifier.sol#68-188) calls PersonCommitmentVerifier.verifyProof.asm_0.checkField() (contracts/verifiers/PersonCommitmentVerifier.sol#70-75) which halt the execution return(uint256,uint256)(0,0x20) (contracts/verifiers/PersonCommitmentVerifier.sol#73)",
-      "reason": "This generated snarkjs verifier deliberately returns one ABI-encoded false word on an invalid field or a failed precompile. Its outer verifyProof has no modifier or required cleanup. The consuming adapter and business contract reject false; exiting the verifier at this point is the intended fail-closed behavior.",
-      "sources": ["contracts/verifiers/PersonCommitmentVerifier.sol"]
-    },
-    {
       "id": "33414ad9520eb7404c8771e579489be08dfd237ca85f7c7fc7ae299459bb3581",
       "check": "incorrect-return",
       "impact": "High",
@@ -181,14 +134,6 @@
         "contracts/receive/IdentityAuthorizationState.sol",
         "node_modules/poseidon-solidity/PoseidonT3.sol"
       ]
-    },
-    {
-      "id": "fc839359d1e27f0d9effa2a3fc06c52eefcda305d976c1becae0923c0e419d51",
-      "check": "incorrect-return",
-      "impact": "High",
-      "subject": "PersonCommitmentVerifier.verifyProof.asm_0.checkPairing() (contracts/verifiers/PersonCommitmentVerifier.sol#103-166) calls PersonCommitmentVerifier.verifyProof.asm_0.g1_mulAccC() (contracts/verifiers/PersonCommitmentVerifier.sol#78-101) which halt the execution return(uint256,uint256)(0,0x20) (contracts/verifiers/PersonCommitmentVerifier.sol#89)",
-      "reason": "This generated snarkjs verifier deliberately returns one ABI-encoded false word on an invalid field or a failed precompile. Its outer verifyProof has no modifier or required cleanup. The consuming adapter and business contract reject false; exiting the verifier at this point is the intended fail-closed behavior.",
-      "sources": ["contracts/verifiers/PersonCommitmentVerifier.sol"]
     },
     {
       "id": "46b5db298db3bfc2fc86aa6600f349e6a1351f7fb21a9bfd49d3fc546663cf25",
@@ -222,22 +167,6 @@
       ]
     },
     {
-      "id": "5b1f8fb8b46bcdc7b645a79565893be464cf45f0bc2c88aa0aa419e1e0133bf1",
-      "check": "incorrect-return",
-      "impact": "High",
-      "subject": "DisclosureBindingVerifier.verifyProof(uint256[2],uint256[2][2],uint256[2],uint256[4]) (contracts/verifiers/DisclosureBindingVerifier.sol#68-188) calls DisclosureBindingVerifier.verifyProof.asm_0.checkField() (contracts/verifiers/DisclosureBindingVerifier.sol#70-75) which halt the execution return(uint256,uint256)(0,0x20) (contracts/verifiers/DisclosureBindingVerifier.sol#73)",
-      "reason": "This generated snarkjs verifier deliberately returns one ABI-encoded false word on an invalid field or a failed precompile. Its outer verifyProof has no modifier or required cleanup. The consuming adapter and business contract reject false; exiting the verifier at this point is the intended fail-closed behavior.",
-      "sources": ["contracts/verifiers/DisclosureBindingVerifier.sol"]
-    },
-    {
-      "id": "613610c88b54fb419e8712cf71ab435a9207ac9789c2fdf927c62b808f198e95",
-      "check": "incorrect-return",
-      "impact": "High",
-      "subject": "PersonCommitmentVerifier.verifyProof(uint256[2],uint256[2][2],uint256[2],uint256[4]) (contracts/verifiers/PersonCommitmentVerifier.sol#68-188) calls PersonCommitmentVerifier.verifyProof.asm_0.checkPairing() (contracts/verifiers/PersonCommitmentVerifier.sol#103-166) which halt the execution return(uint256,uint256)(0,0x20) (contracts/verifiers/PersonCommitmentVerifier.sol#89)",
-      "reason": "This generated snarkjs verifier deliberately returns one ABI-encoded false word on an invalid field or a failed precompile. Its outer verifyProof has no modifier or required cleanup. The consuming adapter and business contract reject false; exiting the verifier at this point is the intended fail-closed behavior.",
-      "sources": ["contracts/verifiers/PersonCommitmentVerifier.sol"]
-    },
-    {
       "id": "6a3b42d3da310275dc803fa5bc3d6556825708b5b96cea9bbc010f33bc130732",
       "check": "incorrect-return",
       "impact": "High",
@@ -248,14 +177,6 @@
         "contracts/libraries/LeanMerklePath.sol",
         "node_modules/poseidon-solidity/PoseidonT3.sol"
       ]
-    },
-    {
-      "id": "6a9ad3938a1c2998f6ccd88ecafdae02a8c90b01245410b3cd68e75d74472ced",
-      "check": "incorrect-return",
-      "impact": "High",
-      "subject": "DisclosureBindingVerifier.verifyProof(uint256[2],uint256[2][2],uint256[2],uint256[4]) (contracts/verifiers/DisclosureBindingVerifier.sol#68-188) calls DisclosureBindingVerifier.verifyProof.asm_0.checkPairing() (contracts/verifiers/DisclosureBindingVerifier.sol#103-166) which halt the execution return(uint256,uint256)(0,0x20) (contracts/verifiers/DisclosureBindingVerifier.sol#89)",
-      "reason": "This generated snarkjs verifier deliberately returns one ABI-encoded false word on an invalid field or a failed precompile. Its outer verifyProof has no modifier or required cleanup. The consuming adapter and business contract reject false; exiting the verifier at this point is the intended fail-closed behavior.",
-      "sources": ["contracts/verifiers/DisclosureBindingVerifier.sol"]
     },
     {
       "id": "72a3ad96ea665cbccf823a47b8829e55a603c2e0365aee1dc2224fa6d5a757c6",
@@ -278,14 +199,6 @@
       "sources": ["contracts/verifiers/ShieldedPrivateTransfer4Verifier.sol"]
     },
     {
-      "id": "8b341b60640fe6460ee27eda1a4d8dee7a83b61e6d88a2988f34560ac2477a96",
-      "check": "incorrect-return",
-      "impact": "High",
-      "subject": "DisclosureBindingVerifier.verifyProof.asm_0.checkPairing() (contracts/verifiers/DisclosureBindingVerifier.sol#103-166) calls DisclosureBindingVerifier.verifyProof.asm_0.g1_mulAccC() (contracts/verifiers/DisclosureBindingVerifier.sol#78-101) which halt the execution return(uint256,uint256)(0,0x20) (contracts/verifiers/DisclosureBindingVerifier.sol#89)",
-      "reason": "This generated snarkjs verifier deliberately returns one ABI-encoded false word on an invalid field or a failed precompile. Its outer verifyProof has no modifier or required cleanup. The consuming adapter and business contract reject false; exiting the verifier at this point is the intended fail-closed behavior.",
-      "sources": ["contracts/verifiers/DisclosureBindingVerifier.sol"]
-    },
-    {
       "id": "8d92d3495092c46c88549ba3ffee810e710f68da54532dd6b45f17930194a3d8",
       "check": "incorrect-return",
       "impact": "High",
@@ -300,17 +213,6 @@
       "subject": "ShieldedPrivateTransferVerifier.verifyProof(uint256[2],uint256[2][2],uint256[2],uint256[10]) (contracts/verifiers/ShieldedPrivateTransferVerifier.sol#86-230) calls ShieldedPrivateTransferVerifier.verifyProof.asm_0.checkField() (contracts/verifiers/ShieldedPrivateTransferVerifier.sol#88-93) which halt the execution return(uint256,uint256)(0,0x20) (contracts/verifiers/ShieldedPrivateTransferVerifier.sol#91)",
       "reason": "This generated snarkjs verifier deliberately returns one ABI-encoded false word on an invalid field or a failed precompile. Its outer verifyProof has no modifier or required cleanup. The consuming adapter and business contract reject false; exiting the verifier at this point is the intended fail-closed behavior.",
       "sources": ["contracts/verifiers/ShieldedPrivateTransferVerifier.sol"]
-    },
-    {
-      "id": "a00e664dd93cbef97faaf0495b7b294395f7a4a62aad03a6cf71d29fef483944",
-      "check": "incorrect-return",
-      "impact": "High",
-      "subject": "DeepFamily.mintPersonVersionNFT(DeepFamily.ProofEnvelope,DeepFamily.DisclosureBindingPublicSignals,uint256,string,DeepFamily.PersonCoreInfo,bytes,bytes32) (contracts/family/DeepFamily.sol#863-906) calls DeepFamily._validateMintBindings(DeepFamily.DisclosureBindingPublicSignals,DeepFamily.PersonCoreInfo) (contracts/family/DeepFamily.sol#391-407) which halt the execution return(uint256,uint256)(0,0x20) (node_modules/poseidon-solidity/PoseidonT5.sol#698)",
-      "reason": "The reported RETURN belongs to a public linked Poseidon library function, which executes in its own DELEGATECALL frame. Returning the hash exits that library call and resumes this caller; it does not skip the caller's subsequent state updates or guards.",
-      "sources": [
-        "contracts/family/DeepFamily.sol",
-        "node_modules/poseidon-solidity/PoseidonT5.sol"
-      ]
     },
     {
       "id": "a7abcbfd7b01c641851c9801ffd886f68312d5260ee101069c25a6e64cafb50f",
@@ -335,17 +237,6 @@
       "subject": "ShieldedUnshield4Verifier.verifyProof.asm_0.checkPairing() (contracts/verifiers/ShieldedUnshield4Verifier.sol#139-226) calls ShieldedUnshield4Verifier.verifyProof.asm_0.g1_mulAccC() (contracts/verifiers/ShieldedUnshield4Verifier.sol#114-137) which halt the execution return(uint256,uint256)(0,0x20) (contracts/verifiers/ShieldedUnshield4Verifier.sol#125)",
       "reason": "This generated snarkjs verifier deliberately returns one ABI-encoded false word on an invalid field or a failed precompile. Its outer verifyProof has no modifier or required cleanup. The consuming adapter and business contract reject false; exiting the verifier at this point is the intended fail-closed behavior.",
       "sources": ["contracts/verifiers/ShieldedUnshield4Verifier.sol"]
-    },
-    {
-      "id": "ad0a6229436eb8e82be9646e3a1e2d2165d380b424811783014841dad4e400c6",
-      "check": "incorrect-return",
-      "impact": "High",
-      "subject": "DeepFamily._validateMintBindings(DeepFamily.DisclosureBindingPublicSignals,DeepFamily.PersonCoreInfo) (contracts/family/DeepFamily.sol#391-407) calls DeepFamily._computeDisclosureBinding(string,DeepFamily.PersonBasicInfo,uint256) (contracts/family/DeepFamily.sol#325-338) which halt the execution return(uint256,uint256)(0,0x20) (node_modules/poseidon-solidity/PoseidonT5.sol#698)",
-      "reason": "The reported RETURN belongs to a public linked Poseidon library function, which executes in its own DELEGATECALL frame. Returning the hash exits that library call and resumes this caller; it does not skip the caller's subsequent state updates or guards.",
-      "sources": [
-        "contracts/family/DeepFamily.sol",
-        "node_modules/poseidon-solidity/PoseidonT5.sol"
-      ]
     },
     {
       "id": "ad1deb8efc8a90d34fcff8cc764a961cbe043e183b6450cbdcd950007ecc3195",
@@ -488,30 +379,6 @@
       "sources": ["contracts/receive/IdentityAuthorizationState.sol"]
     },
     {
-      "id": "0528af8c7eb3029d69b7ca7496065daadbf5aeafa41c4381e5cce981edb5b8ad",
-      "check": "uninitialized-local",
-      "impact": "Medium",
-      "subject": "Groth16VerifierAdapter._verifyShieldedAction(address,uint256[2],uint256[2][2],uint256[2],uint256[]).signals7 (contracts/adapters/Groth16VerifierAdapter.sol#224) is a local variable never initialized",
-      "reason": "This is a fixed-size memory uint256 array. Solidity allocates and zero-initializes it, and the following bounded loop writes every element before the external verifier reads it. Length checks run before this branch. It is not an uninitialized dynamic memory or storage reference.",
-      "sources": ["contracts/adapters/Groth16VerifierAdapter.sol"]
-    },
-    {
-      "id": "1341ef26003edf0d05b0b60b9be232b60ac2d573b88b0924635227e6e4c0ce21",
-      "check": "uninitialized-local",
-      "impact": "Medium",
-      "subject": "Groth16VerifierAdapter.verifyProof(uint8,uint8,bytes,uint256[]).personSignals (contracts/adapters/Groth16VerifierAdapter.sol#190) is a local variable never initialized",
-      "reason": "This is a fixed-size memory uint256 array. Solidity allocates and zero-initializes it, and the following bounded loop writes every element before the external verifier reads it. Length checks run before this branch. It is not an uninitialized dynamic memory or storage reference.",
-      "sources": ["contracts/adapters/Groth16VerifierAdapter.sol"]
-    },
-    {
-      "id": "2b74adcfbdc827dc3566d4750ee04ac25d288f4ba324fd1fd53177aaace698b1",
-      "check": "uninitialized-local",
-      "impact": "Medium",
-      "subject": "Groth16VerifierAdapter._verifyShieldedAction(address,uint256[2],uint256[2][2],uint256[2],uint256[]).signals14 (contracts/adapters/Groth16VerifierAdapter.sol#243) is a local variable never initialized",
-      "reason": "This is a fixed-size memory uint256 array. Solidity allocates and zero-initializes it, and the following bounded loop writes every element before the external verifier reads it. Length checks run before this branch. It is not an uninitialized dynamic memory or storage reference.",
-      "sources": ["contracts/adapters/Groth16VerifierAdapter.sol"]
-    },
-    {
       "id": "5e14ed52527f11ae915b73c6764a72b5ecff6dcdcfb3c115fae60e146cd44afc",
       "check": "uninitialized-local",
       "impact": "Medium",
@@ -534,14 +401,6 @@
       "subject": "ShieldedPoolCore._verifyReceiveAuthorizations(ShieldedPoolCore.Action,ShieldedPoolCore.ActionData).actionHash (contracts/shielded/ShieldedPoolCore.sol#367) is a local variable never initialized",
       "reason": "bytes32 actionHash intentionally starts at Solidity's zero default as a lazy-computation sentinel. It is computed from action data before use by an active receipt, while empty authorization slots skip it entirely.",
       "sources": ["contracts/shielded/ShieldedPoolCore.sol"]
-    },
-    {
-      "id": "3dddcd0f1d1835b6083893c8ad27cd25e6a342d1ec44a63fe3b1ff50a1f0af8f",
-      "check": "uninitialized-local",
-      "impact": "Medium",
-      "subject": "DeepFamilyReader.constructor(address).archive (contracts/family/DeepFamilyReader.sol#43) is a local variable never initialized",
-      "reason": "The local address is assigned from the successful external getter before every subsequent read. The catch branch always reverts, so no control-flow path reaches its use without assignment; the returned address is then validated against the required binding.",
-      "sources": ["contracts/family/DeepFamilyReader.sol"]
     },
     {
       "id": "46126c94a5c16d2fa655b9a7a8bb7a9d5f19ced5abb3892312e877a071b2712d",
@@ -568,100 +427,12 @@
       "sources": ["contracts/receive/IdentityAuthorizationState.sol"]
     },
     {
-      "id": "5ea96892bc2d15e8fb932125a88bfec7ddeb5d724d176a9b0232bb18440a574f",
-      "check": "uninitialized-local",
-      "impact": "Medium",
-      "subject": "Groth16VerifierAdapter._verifyShieldedAction(address,uint256[2],uint256[2][2],uint256[2],uint256[]).signals10 (contracts/adapters/Groth16VerifierAdapter.sol#229) is a local variable never initialized",
-      "reason": "This is a fixed-size memory uint256 array. Solidity allocates and zero-initializes it, and the following bounded loop writes every element before the external verifier reads it. Length checks run before this branch. It is not an uninitialized dynamic memory or storage reference.",
-      "sources": ["contracts/adapters/Groth16VerifierAdapter.sol"]
-    },
-    {
-      "id": "795d46f0613a971532b7b297f5a578922d3a51d7fa686f781d06d9cf69d96c7b",
-      "check": "uninitialized-local",
-      "impact": "Medium",
-      "subject": "Groth16VerifierAdapter.verifyProof(uint8,uint8,bytes,uint256[]).disclosureSignals (contracts/adapters/Groth16VerifierAdapter.sol#198) is a local variable never initialized",
-      "reason": "This is a fixed-size memory uint256 array. Solidity allocates and zero-initializes it, and the following bounded loop writes every element before the external verifier reads it. Length checks run before this branch. It is not an uninitialized dynamic memory or storage reference.",
-      "sources": ["contracts/adapters/Groth16VerifierAdapter.sol"]
-    },
-    {
-      "id": "a15d1cb6fd6c78c5ecf3c92211c60a881ec8fa36b8599eb23b48868737545491",
-      "check": "uninitialized-local",
-      "impact": "Medium",
-      "subject": "Groth16VerifierAdapter._verifyShieldedAction(address,uint256[2],uint256[2][2],uint256[2],uint256[]).signals16 (contracts/adapters/Groth16VerifierAdapter.sol#239) is a local variable never initialized",
-      "reason": "This is a fixed-size memory uint256 array. Solidity allocates and zero-initializes it, and the following bounded loop writes every element before the external verifier reads it. Length checks run before this branch. It is not an uninitialized dynamic memory or storage reference.",
-      "sources": ["contracts/adapters/Groth16VerifierAdapter.sol"]
-    },
-    {
-      "id": "b59eb0aa8df3748e6d647f628c2c5efd109bb65674a56f8320db0d8629c01c7e",
-      "check": "uninitialized-local",
-      "impact": "Medium",
-      "subject": "Groth16VerifierAdapter.verifyProof(uint8,uint8,bytes,uint256[]).signals14 (contracts/adapters/Groth16VerifierAdapter.sol#206) is a local variable never initialized",
-      "reason": "This is a fixed-size memory uint256 array. Solidity allocates and zero-initializes it, and the following bounded loop writes every element before the external verifier reads it. Length checks run before this branch. It is not an uninitialized dynamic memory or storage reference.",
-      "sources": ["contracts/adapters/Groth16VerifierAdapter.sol"]
-    },
-    {
-      "id": "8a4a913d0569677923c74807771fc052a6115c8b4b492ced74b5f31fb560ead8",
-      "check": "uninitialized-local",
-      "impact": "Medium",
-      "subject": "Groth16VerifierAdapter._verifyShieldedAction(address,uint256[2],uint256[2][2],uint256[2],uint256[]).signals26 (contracts/adapters/Groth16VerifierAdapter.sol#234) is a local variable never initialized",
-      "reason": "This is a fixed-size memory uint256 array. Solidity allocates and zero-initializes it, and the following bounded loop writes every element before the external verifier reads it. Length checks run before this branch. It is not an uninitialized dynamic memory or storage reference.",
-      "sources": ["contracts/adapters/Groth16VerifierAdapter.sol"]
-    },
-    {
       "id": "f08a3e852de05457f5d7fe37199811d4c90a91ea5ff547c732f9acb7ad9d9f66",
       "check": "uninitialized-local",
       "impact": "Medium",
       "subject": "DeepFamilyLineageIndex.onTrustedEndorserSet(bytes32,uint256,address,bool).leaf (contracts/family/DeepFamilyLineageIndex.sol#145) is a local variable never initialized",
       "reason": "A false trusted flag intentionally writes Solidity's default-zero leaf to remove trust. A true flag assigns the Poseidon leaf before insertion/update. Zero is the documented revocation value, not an accidentally missing assignment.",
       "sources": ["contracts/family/DeepFamilyLineageIndex.sol"]
-    },
-    {
-      "id": "56a9c9745c484243776c59320ce87fc4db16a3cca27358ca7976c55c9f789928",
-      "check": "unused-return",
-      "impact": "Medium",
-      "subject": "DeepFamilyReader.isVersionEndorsedByAny(bytes32,uint256,address[]) (contracts/family/DeepFamilyReader.sol#347-358) ignores return value by (endorsedVersion,None) = DEEP_FAMILY.endorsementOf(personHash,accounts[i]) (contracts/family/DeepFamilyReader.sol#354)",
-      "reason": "The predicate compares the active version with the requested version. Both contributor and NFT endorsements qualify, so the selected token ID is intentionally unused.",
-      "sources": ["contracts/family/DeepFamilyReader.sol"]
-    },
-    {
-      "id": "3ec6f6a16f271b2dd40ee071f5d80ec6cb5727ca15de031c0f47eb41f988bec5",
-      "check": "unused-return",
-      "impact": "Medium",
-      "subject": "DeepFamilyReader.listVersionTokens(bytes32,uint256,uint256,uint256) (contracts/family/DeepFamilyReader.sol#91-129) ignores return value by (None,totalCount) = DEEP_FAMILY.versionTokenSummary(personHash,versionIndex) (contracts/family/DeepFamilyReader.sol#109)",
-      "reason": "Pagination needs only the total number of NFTs from versionTokenSummary. Each requested row gets its own token ID, owner and cumulative count together from versionTokenAt.",
-      "sources": ["contracts/family/DeepFamilyReader.sol"]
-    },
-    {
-      "id": "18ca8d591ecec2e318e27dbff43b5ef1b635e3639fcb4401be03742923406449",
-      "check": "unused-return",
-      "impact": "Medium",
-      "subject": "DeepFamilyReader._readUserEndorsement(address,uint256) (contracts/family/DeepFamilyReader.sol#449-462) ignores return value by (item.latestTokenId,None) = DEEP_FAMILY.versionTokenSummary(item.personHash,item.versionIndex) (contracts/family/DeepFamilyReader.sol#460)",
-      "reason": "The user endorsement page displays the latest NFT and the user's selected NFT. It uses the latest ID from versionTokenSummary and does not need the total number of NFTs.",
-      "sources": ["contracts/family/DeepFamilyReader.sol"]
-    },
-    {
-      "id": "384e8907d30acd7558ec9da5178404d17b2c9d83470d037824d26d6515e400f4",
-      "check": "unused-return",
-      "impact": "Medium",
-      "subject": "DeepFamilyReader.getNFTDetails(uint256) (contracts/family/DeepFamilyReader.sol#131-150) ignores return value by (coreInfo.basicInfo,coreInfo.supplementInfo) = DEEP_FAMILY.nftCoreInfo(tokenId) (contracts/family/DeepFamilyReader.sol#149)",
-      "reason": "Both nftCoreInfo tuple members are assigned directly into the returned memory struct's basicInfo and supplementInfo fields. The result is consumed through member assignments; no required return value is discarded.",
-      "sources": ["contracts/family/DeepFamilyReader.sol"]
-    },
-    {
-      "id": "ce84e27f26573880843ae6a60a633e1c085f9a4c114e01bb2ff1cfd360d2492d",
-      "check": "unused-return",
-      "impact": "Medium",
-      "subject": "DeepFamilyReader._requireOwned(uint256) (contracts/family/DeepFamilyReader.sol#445-447) ignores return value by DEEP_FAMILY.ownerOf(tokenId) (contracts/family/DeepFamilyReader.sol#446)",
-      "reason": "This read helper calls the fixed ERC-721 ownerOf solely to require existence of a minted token. ownerOf reverts for a nonexistent token; public reader access does not require a particular owner address, so its returned owner is intentionally unused.",
-      "sources": ["contracts/family/DeepFamilyReader.sol"]
-    },
-    {
-      "id": "c157719e0c8dba20133798c5cd7d6bfc6100a3812b259f2a9c5d696bd66a4641",
-      "check": "write-after-write",
-      "impact": "Medium",
-      "subject": "AdultAgeGate._timestampToDate(uint256).dateOffset (contracts/family/AdultAgeGate.sol#43) is written in both",
-      "reason": "dateOffset first holds the within-year calendar offset used to calculate monthValue and dayValue. After these reads it is intentionally reused for monthValue / 11 and then consumed to adjust monthValue/yearValue. No needed value or observable state write is lost.",
-      "sources": ["contracts/family/AdultAgeGate.sol"]
     }
   ]
 }

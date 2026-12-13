@@ -29,7 +29,7 @@ import { deployIntegratedSystem } from "../hardhat/integratedDeployment.mjs";
 import seedHelpers from "../lib/seedHelpers.js";
 import { resolveArtifactFile } from "../lib/proofCommon.js";
 import {
-  DISCLOSURE_BINDING_PROOF_DESCRIPTOR,
+  MINT_DISCLOSURE_PROOF_DESCRIPTOR,
   PERSON_RELATION_PROOF_DESCRIPTOR,
 } from "../lib/proofDescriptors.js";
 import {
@@ -113,9 +113,9 @@ let EXPECTED_CHAIN_ID = ACCEPTANCE_PROFILE.chainId;
 const TX_TIMEOUT_MS = 10 * 60 * 1000;
 const PROOF_TIMEOUT_MS = 5 * 60 * 1000;
 const PERSON_RELATION_PURPOSE = 0;
-const DISCLOSURE_BINDING_PURPOSE = 1;
+const MINT_DISCLOSURE_PURPOSE = 1;
 const RELEASE_PERSON_RELATION_CIRCUIT_ID = 1;
-const RELEASE_DISCLOSURE_BINDING_CIRCUIT_ID = 1;
+const RELEASE_MINT_DISCLOSURE_CIRCUIT_ID = 1;
 const GOVERNED_PERSON_RELATION_CIRCUIT_ID = 2;
 const TERMINAL_PROTOCOL_PROOF_ROUTES = Object.freeze([
   Object.freeze({
@@ -125,10 +125,10 @@ const TERMINAL_PROTOCOL_PROOF_ROUTES = Object.freeze([
     proofEncodingId: PERSON_RELATION_PROOF_DESCRIPTOR.proofEncodingId,
   }),
   Object.freeze({
-    purpose: DISCLOSURE_BINDING_PROOF_DESCRIPTOR.purpose,
-    purposeOrdinal: DISCLOSURE_BINDING_PURPOSE,
-    circuitId: DISCLOSURE_BINDING_PROOF_DESCRIPTOR.circuitId,
-    proofEncodingId: DISCLOSURE_BINDING_PROOF_DESCRIPTOR.proofEncodingId,
+    purpose: MINT_DISCLOSURE_PROOF_DESCRIPTOR.purpose,
+    purposeOrdinal: MINT_DISCLOSURE_PURPOSE,
+    circuitId: MINT_DISCLOSURE_PROOF_DESCRIPTOR.circuitId,
+    proofEncodingId: MINT_DISCLOSURE_PROOF_DESCRIPTOR.proofEncodingId,
   }),
 ]);
 const READY_GRACE_MS = 5 * 60 * 1000;
@@ -224,7 +224,7 @@ const readTerminalProtocolDeploymentEvidence = async ({
   const [
     deepFamilyArchive,
     adapterPersonVerifier,
-    adapterDisclosureBindingVerifier,
+    adapterMintDisclosureVerifier,
     archiveDeepFamily,
     readerDeepFamily,
     readerArchive,
@@ -232,7 +232,7 @@ const readTerminalProtocolDeploymentEvidence = async ({
     terminalRead("terminal DeepFamily Story archive", () => deepFamily.archive()),
     terminalRead("terminal adapter person verifier", () => groth16VerifierAdapter.personVerifier()),
     terminalRead("terminal adapter disclosure verifier", () =>
-      groth16VerifierAdapter.disclosureBindingVerifier(),
+      groth16VerifierAdapter.mintDisclosureVerifier(),
     ),
     terminalRead("terminal archive DeepFamily binding", () => archive.DEEP_FAMILY()),
     terminalRead("terminal reader DeepFamily binding", () => deepFamilyReader.DEEP_FAMILY()),
@@ -248,7 +248,7 @@ const readTerminalProtocolDeploymentEvidence = async ({
   );
   assertCondition(
     sameAddress(ethers, adapterPersonVerifier, addresses.personCommitmentVerifier) &&
-      sameAddress(ethers, adapterDisclosureBindingVerifier, addresses.disclosureBindingVerifier),
+      sameAddress(ethers, adapterMintDisclosureVerifier, addresses.mintDisclosureVerifier),
     "Terminal Groth16 adapter immutables do not match the deployed verifiers",
   );
   const adapterVerifierBindings = Object.fromEntries(
@@ -1775,9 +1775,9 @@ export const main = async (chainProfile) => {
     const {
       token,
       poseidonT5,
-      adultAgeGate,
+      nftProfileLib,
       personCommitmentVerifier,
-      nameDisclosureVerifier,
+      mintDisclosureVerifier,
       groth16VerifierAdapter,
       deepFamily,
       archive,
@@ -1871,15 +1871,15 @@ export const main = async (chainProfile) => {
         RELEASE_PERSON_RELATION_CIRCUIT_ID,
       )) === addresses.groth16VerifierAdapter &&
         (await deepFamily.verifierRegistry(
-          DISCLOSURE_BINDING_PURPOSE,
-          RELEASE_DISCLOSURE_BINDING_CIRCUIT_ID,
+          MINT_DISCLOSURE_PURPOSE,
+          RELEASE_MINT_DISCLOSURE_CIRCUIT_ID,
         )) === addresses.groth16VerifierAdapter,
       "DeepFamily verifier route mismatch",
     );
     assertCondition(
       (await groth16VerifierAdapter.personVerifier()) === addresses.personCommitmentVerifier &&
-        (await groth16VerifierAdapter.disclosureBindingVerifier()) ===
-          addresses.disclosureBindingVerifier,
+        (await groth16VerifierAdapter.mintDisclosureVerifier()) ===
+          addresses.mintDisclosureVerifier,
       "Groth16 adapter backend mismatch",
     );
     assertCondition(
@@ -1897,15 +1897,15 @@ export const main = async (chainProfile) => {
     if (config.runGovernanceLifecycle) {
       const governedVerifierCandidate = await deploy("Groth16VerifierAdapter", runDeployer, [
         addresses.personCommitmentVerifier,
-        addresses.disclosureBindingVerifier,
+        addresses.mintDisclosureVerifier,
         Object.values(SHIELDED_DEPLOYMENT_CIRCUITS).map((spec) => addresses[spec.verifierLabel]),
       ]);
       await checkVerifierRoute(governedVerifierCandidate, PERSON_RELATION_PURPOSE, GOVERNED_PERSON_RELATION_CIRCUIT_ID);
       addresses.governedVerifierCandidate = await governedVerifierCandidate.getAddress();
       assertCondition(
         (await governedVerifierCandidate.personVerifier()) === addresses.personCommitmentVerifier &&
-          (await governedVerifierCandidate.disclosureBindingVerifier()) ===
-            addresses.disclosureBindingVerifier,
+          (await governedVerifierCandidate.mintDisclosureVerifier()) ===
+            addresses.mintDisclosureVerifier,
         "Governed verifier candidate backend mismatch",
       );
       report.addresses.governedVerifierCandidate = addresses.governedVerifierCandidate;
@@ -1915,12 +1915,13 @@ export const main = async (chainProfile) => {
       signer: runDeployer,
       libraries: {
         PoseidonT5: addresses.poseidonT5,
-        AdultAgeGate: addresses.adultAgeGate,
+        NFTProfileLib: addresses.nftProfileLib,
       },
     });
     const proxyInitData = deepFamilyFactory.interface.encodeFunctionData("initialize", [
       addresses.token,
       runDeployer.address,
+      addresses.nftArtworkRenderer,
     ]);
     const initialVerificationEntries = [
       await verificationEntry(hre.artifacts, "GovernanceTimelock", timelockAddress, [
@@ -1929,7 +1930,8 @@ export const main = async (chainProfile) => {
       ]),
       await verificationEntry(hre.artifacts, "DeepFamilyToken", addresses.token),
       await verificationEntry(hre.artifacts, "PoseidonT5", addresses.poseidonT5),
-      await verificationEntry(hre.artifacts, "AdultAgeGate", addresses.adultAgeGate),
+      await verificationEntry(hre.artifacts, "NFTProfileLib", addresses.nftProfileLib),
+      await verificationEntry(hre.artifacts, "NFTArtworkRenderer", addresses.nftArtworkRenderer),
       await verificationEntry(
         hre.artifacts,
         "PersonCommitmentVerifier",
@@ -1937,8 +1939,8 @@ export const main = async (chainProfile) => {
       ),
       await verificationEntry(
         hre.artifacts,
-        "DisclosureBindingVerifier",
-        addresses.disclosureBindingVerifier,
+        "MintDisclosureVerifier",
+        addresses.mintDisclosureVerifier,
       ),
       await verificationEntry(
         hre.artifacts,
@@ -1946,13 +1948,13 @@ export const main = async (chainProfile) => {
         addresses.groth16VerifierAdapter,
         [
           addresses.personCommitmentVerifier,
-          addresses.disclosureBindingVerifier,
+          addresses.mintDisclosureVerifier,
           Object.values(SHIELDED_DEPLOYMENT_CIRCUITS).map((spec) => addresses[spec.verifierLabel]),
         ],
       ),
       await verificationEntry(hre.artifacts, "DeepFamily", addresses.deepFamilyImplementation, [], {
         PoseidonT5: addresses.poseidonT5,
-        AdultAgeGate: addresses.adultAgeGate,
+        NFTProfileLib: addresses.nftProfileLib,
       }),
       await verificationEntry(hre.artifacts, "UUPSProxy", addresses.deepFamily, [
         addresses.deepFamilyImplementation,
@@ -2056,7 +2058,7 @@ export const main = async (chainProfile) => {
           addresses.governedVerifierCandidate,
           [
             addresses.personCommitmentVerifier,
-            addresses.disclosureBindingVerifier,
+            addresses.mintDisclosureVerifier,
             Object.values(SHIELDED_DEPLOYMENT_CIRCUITS).map(
               (spec) => addresses[spec.verifierLabel],
             ),
@@ -2432,8 +2434,8 @@ export const main = async (chainProfile) => {
     );
 
     const disclosureProofArtifactPaths = resolveProofArtifacts(
-      DISCLOSURE_BINDING_PROOF_DESCRIPTOR,
-      "Disclosure binding circuit",
+      MINT_DISCLOSURE_PROOF_DESCRIPTOR,
+      "Mint disclosure circuit",
     );
     const disclosureProofArtifactsBefore = await hashProofArtifacts(
       ethers,
@@ -2446,7 +2448,8 @@ export const main = async (chainProfile) => {
         signer: runDeployer,
         personHash,
         versionIndex: 1,
-        tokenURI: `ipfs://deepfamily-e2e/${config.runId}/nft`,
+        nickname: "Acceptance",
+        disclosureMask: 5,
         basicInfo: person,
         supplementInfo: {
           fullName: person.fullName,
@@ -2461,13 +2464,13 @@ export const main = async (chainProfile) => {
         proofArtifacts: disclosureProofArtifactPaths,
       }),
       PROOF_TIMEOUT_MS,
-      "Disclosure binding proof and NFT submission",
+      "Mint disclosure proof and NFT submission",
     );
     const disclosureProofArtifacts = await hashProofArtifacts(ethers, mintResult.proofArtifacts);
     assertProofArtifactsUnchanged(
       disclosureProofArtifactsBefore,
       disclosureProofArtifacts,
-      "Disclosure binding proof artifact",
+      "Mint disclosure proof artifact",
     );
     await recordReceipt("zk-mint-person-nft", mintResult.receipt);
     const tokenId = mintResult.tokenId;
@@ -2476,13 +2479,27 @@ export const main = async (chainProfile) => {
       (await deepFamily.ownerOf(tokenId)) === runDeployer.address,
       "NFT owner mismatch",
     );
-    const secondMint = deepFamily.interface.decodeFunctionData("mintPersonVersionNFT", mintResult.tx.data).toArray(true);
-    secondMint[3] = `ipfs://deepfamily-e2e/${config.runId}/second-nft`;
-    secondMint[5] = "0x";
-    secondMint[6] = ethers.keccak256("0x");
-    const secondMintReceipt = await recordTx(
-      "zk-mint-second-version-nft",
-      () => deepFamily.connect(runDeployer).mintPersonVersionNFT(...secondMint),
+    // A separate profile and nonce require a fresh proof even for the same person.
+    const secondMint = await withTimeout(
+      mintPersonVersionNFT({
+        deepFamily,
+        archive,
+        signer: runDeployer,
+        personHash,
+        versionIndex: 1,
+        disclosureMask: 0,
+        basicInfo: person,
+        proofArtifacts: disclosureProofArtifactPaths,
+      }),
+      PROOF_TIMEOUT_MS,
+      "Second NFT proof and submission",
+    );
+    const secondMintReceipt = secondMint.receipt;
+    await recordReceipt("zk-mint-second-version-nft", secondMintReceipt);
+    assertProofArtifactsUnchanged(
+      disclosureProofArtifactsBefore,
+      await hashProofArtifacts(ethers, secondMint.proofArtifacts),
+      "Second mint proof artifact",
     );
     const secondMintEvent = secondMintReceipt.logs
       .filter((log) => log.address.toLowerCase() === addresses.deepFamily.toLowerCase())
@@ -2695,7 +2712,7 @@ export const main = async (chainProfile) => {
       const v2 = await deploy("DeepFamilyV2Mock", runDeployer, [], {
         libraries: {
           PoseidonT5: addresses.poseidonT5,
-          AdultAgeGate: addresses.adultAgeGate,
+          NFTProfileLib: addresses.nftProfileLib,
         },
       });
       const v2Address = await v2.getAddress();
@@ -2709,7 +2726,7 @@ export const main = async (chainProfile) => {
           needsLibraries: true,
           libraryAddresses: {
             PoseidonT5: addresses.poseidonT5,
-            AdultAgeGate: addresses.adultAgeGate,
+            NFTProfileLib: addresses.nftProfileLib,
           },
         },
       });
@@ -2719,7 +2736,7 @@ export const main = async (chainProfile) => {
       const candidateVerificationEntries = [
         await verificationEntry(hre.artifacts, "DeepFamilyV2Mock", v2Address, [], {
           PoseidonT5: addresses.poseidonT5,
-          AdultAgeGate: addresses.adultAgeGate,
+          NFTProfileLib: addresses.nftProfileLib,
         }),
       ];
       if (config.verify) {
@@ -2804,8 +2821,8 @@ export const main = async (chainProfile) => {
           RELEASE_PERSON_RELATION_CIRCUIT_ID,
         )) === addresses.groth16VerifierAdapter &&
           (await deepFamilyV2.verifierRegistry(
-            DISCLOSURE_BINDING_PURPOSE,
-            RELEASE_DISCLOSURE_BINDING_CIRCUIT_ID,
+            MINT_DISCLOSURE_PURPOSE,
+            RELEASE_MINT_DISCLOSURE_CIRCUIT_ID,
           )) === addresses.groth16VerifierAdapter &&
           (await deepFamilyV2.verifierRegistry(
             PERSON_RELATION_PURPOSE,
@@ -3589,8 +3606,8 @@ export const main = async (chainProfile) => {
       );
       const terminalDisclosureVerifier = await terminalRead("terminal disclosure verifier", () =>
         deepFamilyV2.verifierRegistry(
-          DISCLOSURE_BINDING_PURPOSE,
-          RELEASE_DISCLOSURE_BINDING_CIRCUIT_ID,
+          MINT_DISCLOSURE_PURPOSE,
+          RELEASE_MINT_DISCLOSURE_CIRCUIT_ID,
         ),
       );
       const terminalProtocolFee = await terminalRead("terminal protocol fee", () =>
@@ -3683,7 +3700,7 @@ export const main = async (chainProfile) => {
           archive: terminalProtocolDeployment.deepFamilyArchive,
           personCommitmentVerifier: terminalPersonVerifier,
           governedPersonRelationVerifier: terminalGovernedPersonVerifier,
-          disclosureBindingVerifier: terminalDisclosureVerifier,
+          mintDisclosureVerifier: terminalDisclosureVerifier,
           protocolEndorsementFeeBps: terminalProtocolFee,
         },
         token: {
@@ -3739,8 +3756,8 @@ export const main = async (chainProfile) => {
       );
       const terminalDisclosureVerifier = await terminalRead("terminal disclosure verifier", () =>
         deepFamily.verifierRegistry(
-          DISCLOSURE_BINDING_PURPOSE,
-          RELEASE_DISCLOSURE_BINDING_CIRCUIT_ID,
+          MINT_DISCLOSURE_PURPOSE,
+          RELEASE_MINT_DISCLOSURE_CIRCUIT_ID,
         ),
       );
       const terminalProtocolFee = await terminalRead("terminal protocol fee", () =>
@@ -3811,7 +3828,7 @@ export const main = async (chainProfile) => {
           implementation: terminalDeepFamilyImplementation,
           archive: terminalProtocolDeployment.deepFamilyArchive,
           personCommitmentVerifier: terminalPersonVerifier,
-          disclosureBindingVerifier: terminalDisclosureVerifier,
+          mintDisclosureVerifier: terminalDisclosureVerifier,
           protocolEndorsementFeeBps: terminalProtocolFee,
         },
         token: {

@@ -43,15 +43,15 @@ const CHECKS = Object.freeze({
   disclosure: Object.freeze([
     Object.freeze({
       check: "proof",
-      task: path.join("tasks", "zk-disclosure-binding-check.mjs"),
+      task: path.join("tasks", "zk-mint-disclosure-check.mjs"),
       args: Object.freeze([
         "--prove",
         "--wasm",
-        "./frontend/public/zk/identity/disclosure_binding.wasm",
+        "./frontend/public/zk/identity/mint_disclosure.wasm",
         "--zkey",
-        "./frontend/public/zk/identity/disclosure_binding_final.zkey",
+        "./frontend/public/zk/identity/mint_disclosure_final.zkey",
         "--input",
-        "./circuits/test/proof/disclosure_binding_input.json",
+        "./circuits/test/proof/mint_disclosure_input.json",
       ]),
     }),
     Object.freeze({

@@ -22,7 +22,11 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslation } from "react-i18next";
-import { DEFAULT_IDENTITY_SUITE_ID, SUPPORTED_IDENTITY_SUITE_IDS } from "@deepfamily/protocol-core";
+import {
+  DEFAULT_IDENTITY_SUITE_ID,
+  SUPPORTED_IDENTITY_SUITE_IDS,
+  isValidPartialDate,
+} from "@deepfamily/protocol-core";
 import { ChevronDown, Eye, EyeOff, Info } from "lucide-react";
 import {
   CopyIconButton,
@@ -468,6 +472,11 @@ export const PersonHashCalculator = forwardRef<
       identity: buildTransformedData({ fullName, isBirthBC, birthYear, birthMonth, birthDay, gender: Number(gender || 0) }),
       identityLookupContext, localSuite, passphraseRevision,
     }), [fullName, isBirthBC, birthYear, birthMonth, birthDay, gender, buildTransformedData, identityLookupContext, localSuite, passphraseRevision]);
+    // This form also starts lookups without a submit event. Check dates before scheduling a job.
+    const { identity } = hashInput;
+    const validBirthDate = independentKeyCredentials || isValidPartialDate(
+      identity.birthYear, identity.birthMonth, identity.birthDay, identity.isBirthBC,
+    );
     const [discovery, setDiscovery] = useState<{
       input: typeof hashInput;
       candidates: PersonIdentityCandidate[];
@@ -618,7 +627,7 @@ export const PersonHashCalculator = forwardRef<
       setComputedHash("");
       const justCleared = skipClearedLookup.current;
       skipClearedLookup.current = false;
-      if (!computeHash || pageHiddenRef.current || !hashInput.identity.fullName || isPassphraseDisallowed ||
+      if (!computeHash || !validBirthDate || pageHiddenRef.current || !hashInput.identity.fullName || isPassphraseDisallowed ||
         (identityLookupContext && (justCleared || !passphrasesMatch()))) {
         setIsComputingHash(false);
         return;
@@ -667,7 +676,7 @@ export const PersonHashCalculator = forwardRef<
         if (hashJobRef.current === controller) hashJobRef.current = null;
       };
     }, [
-      hashInput, identityLookupContext, isPassphraseDisallowed, computeHash, hasPassphrase, passphrasesMatch,
+      hashInput, identityLookupContext, isPassphraseDisallowed, computeHash, validBirthDate, hasPassphrase, passphrasesMatch,
     ]);
 
     const content = (
@@ -763,7 +772,7 @@ export const PersonHashCalculator = forwardRef<
                   className={MODAL_FIELD_SM}
                   {...register("birthYear", {
                     setValueAs: (v) =>
-                      v === "" ? "" : independentKeyCredentials ? Number(v) : parseInt(v, 10),
+                      v === "" ? "" : Number(v),
                   })}
                 />
                 <FieldError message={errors.birthYear?.message} />
@@ -782,7 +791,7 @@ export const PersonHashCalculator = forwardRef<
                 className={MODAL_FIELD_SM}
                 {...register("birthMonth", {
                   setValueAs: (v) =>
-                    v === "" ? "" : independentKeyCredentials ? Number(v) : parseInt(v, 10),
+                    v === "" ? "" : Number(v),
                 })}
               />
               <FieldError message={errors.birthMonth?.message} />
@@ -797,13 +806,18 @@ export const PersonHashCalculator = forwardRef<
                 min="0"
                 max="31"
                 placeholder={t("search.hashCalculator.birthDay")}
+                aria-invalid={!validBirthDate || undefined}
                 className={MODAL_FIELD_SM}
                 {...register("birthDay", {
                   setValueAs: (v) =>
-                    v === "" ? "" : independentKeyCredentials ? Number(v) : parseInt(v, 10),
+                    v === "" ? "" : Number(v),
                 })}
               />
-              <FieldError message={errors.birthDay?.message} />
+              <FieldError
+                message={validBirthDate
+                  ? errors.birthDay?.message
+                  : t("search.validation.invalidBirthDate", "Check the birth date.")}
+              />
             </div>
           </div>
           <div className="w-full mt-2">
@@ -899,7 +913,7 @@ export const PersonHashCalculator = forwardRef<
                             <div className="text-xs leading-relaxed">
                               {t(
                                 "search.hashCalculator.passphraseHelp.rememberDesc",
-                                "Passphrases cannot be recovered. Forgetting it will generate a different identity hash.",
+                                "Keep your identity passphrase safe. It cannot be recovered, and you need the same passphrase to unlock this record again.",
                               )}
                             </div>
                           </div>
@@ -914,7 +928,7 @@ export const PersonHashCalculator = forwardRef<
                             <div className="text-xs leading-relaxed text-ink-muted dark:text-gray-300">
                               {t(
                                 "search.hashCalculator.passphraseHelp.privacyNote",
-                                "The passphrase is hashed locally only; nothing is uploaded or stored.",
+                                "Your passphrase stays on this device. The fields, nickname, portrait and biography you choose to publish on an NFT are public on-chain.",
                               )}
                             </div>
                           </div>

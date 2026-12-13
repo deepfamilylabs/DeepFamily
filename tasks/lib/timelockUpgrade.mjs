@@ -180,8 +180,8 @@ export const assertImplementationMatchesArtifact = async ({
     const explicitLibraries = spec.libraryAddresses;
     libraries.PoseidonT5 =
       explicitLibraries?.PoseidonT5 ?? (await readDeploymentAddress(connection, "PoseidonT5"));
-    libraries.AdultAgeGate =
-      explicitLibraries?.AdultAgeGate ?? (await readDeploymentAddress(connection, "AdultAgeGate"));
+    libraries.NFTProfileLib =
+      explicitLibraries?.NFTProfileLib ?? (await readDeploymentAddress(connection, "NFTProfileLib"));
   }
   if (spec?.libraries) Object.assign(libraries, spec.libraries);
   let expected = linkDeployedBytecode(artifact, libraries);
@@ -257,7 +257,7 @@ export const deployImplementation = async (connection, ethers, signer, spec, con
   if (spec.needsLibraries) {
     factoryOpts.libraries = {
       PoseidonT5: await readDeploymentAddress(connection, "PoseidonT5"),
-      AdultAgeGate: await readDeploymentAddress(connection, "AdultAgeGate"),
+      NFTProfileLib: await readDeploymentAddress(connection, "NFTProfileLib"),
     };
   }
   const factory = await ethers.getContractFactory(contractName, factoryOpts);

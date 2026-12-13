@@ -8,6 +8,7 @@ import { formatHashMiddle } from "../../../shared/model";
 export interface PrefetchedStoryState {
   prefetchedStory?: {
     tokenId: string;
+    nickname?: string;
     fullName?: string;
     storyMetadata?: StoryMetadata;
     storyRecords?: StoryRecord[];
@@ -113,6 +114,10 @@ export function buildNodeDetailsFromNft(data: any, tokenId: string | undefined):
     personHash: data.personHash,
     versionIndex: data.versionIndex,
     fullName: core?.fullName,
+    nickname: core?.nickname,
+    disclosureMask: core?.disclosureMask,
+    isBirthBC: core?.isBirthBC,
+    isDeathBC: core?.isDeathBC,
     gender: core?.gender,
     birthYear: core?.birthYear,
     birthMonth: core?.birthMonth,

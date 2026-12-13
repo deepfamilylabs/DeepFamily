@@ -9,11 +9,6 @@ export type EndorsementStatsForm = {
   pageSize: number;
 };
 
-export type TokenURIHistoryForm = {
-  tokenId: number;
-  pageSize: number;
-};
-
 export type PersonVersionsForm = {
   personHash: string;
   pageSize: number;

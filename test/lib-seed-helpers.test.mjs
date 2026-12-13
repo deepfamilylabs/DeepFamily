@@ -1,6 +1,10 @@
 import "../hardhat-test-setup.mjs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { expect } from "chai";
 import hre from "hardhat";
+import { normalizeMintAvatar, readMintAvatarFile } from "../lib/mintAvatar.js";
 import seedHelpers from "../lib/seedHelpers.js";
 import { deployIntegratedFixture } from "./fixtures/integrated.mjs";
 import { setupStubVerifiers } from "./helpers/testHelper.mjs";
@@ -303,6 +307,92 @@ describe("SeedHelpers Library Tests", function () {
     });
   });
 
+  describe("local mint avatar validation", function () {
+    const file = new URL("./fixtures/avatar-256.jpg", import.meta.url);
+    const jpeg = readFileSync(file);
+    const frame = jpeg.indexOf(Buffer.from("ffc0", "hex"));
+    const scan = jpeg.indexOf(Buffer.from("ffda", "hex"));
+    const exif = Buffer.from("ffe10008457869660000", "hex");
+    const withExif = Buffer.concat([jpeg.subarray(0, 20), exif, jpeg.subarray(20)]);
+
+    it("preserves plain JFIF and stripped JPEG bytes and allows an omitted avatar", function () {
+      expect(readMintAvatarFile(file)).to.equal(ethers.hexlify(jpeg));
+      const stripped = Buffer.concat([jpeg.subarray(0, 2), jpeg.subarray(20)]);
+      expect(normalizeMintAvatar(stripped)).to.equal(ethers.hexlify(stripped));
+      expect(normalizeMintAvatar(ethers.hexlify(jpeg))).to.equal(ethers.hexlify(jpeg));
+      expect(normalizeMintAvatar("0x")).to.equal("0x");
+    });
+
+    it("rejects metadata and malformed historical avatars before the first mint RPC", async function () {
+      const changed = (offset, value) => {
+        const bytes = Buffer.from(jpeg);
+        bytes[offset] = value;
+        return bytes;
+      };
+      let calls = 0;
+      const archive = {
+        getAddress: () => {
+          calls++;
+          throw new Error("unexpected RPC");
+        },
+      };
+      for (const avatar of [
+        ethers.hexlify(withExif),
+        Buffer.concat([jpeg.subarray(0, 20), Buffer.from("ffe200040102", "hex"), jpeg.subarray(20)]),
+        Buffer.concat([
+          jpeg.subarray(0, -2),
+          Buffer.from("fffe00040102", "hex"),
+          jpeg.subarray(scan),
+        ]),
+        changed(6, 0), // non-JFIF APP0
+        changed(19, 1), // JFIF thumbnail
+        changed(frame + 6, 1), // height
+        changed(frame + 8, 1), // width
+        changed(frame + 2, 255), // invalid segment length
+        changed(frame + 1, 0xdb), // missing frame
+        changed(scan + 3, 2), // malformed scan
+        jpeg.subarray(0, -1),
+        "0x89504e47",
+      ]) {
+        await expect(mintPersonVersionNFT({ archive, avatar })).to.be.rejectedWith(/256x256 JPEG/);
+      }
+      await expect(mintPersonVersionNFT({ archive, avatar: "0xabc" })).to.be.rejectedWith(/hex/);
+      for (const avatar of [Buffer.alloc(16385), "0x" + "ff".repeat(16385)]) {
+        await expect(mintPersonVersionNFT({ archive, avatar })).to.be.rejectedWith(/16 KiB/);
+      }
+      expect(calls).to.equal(0);
+    });
+
+    it("rejects empty, oversized and EXIF files before the CLI connects", async function () {
+      const dir = mkdtempSync(join(tmpdir(), "mint-avatar-"));
+      const avatar = join(dir, "avatar.jpg");
+      const originalCreate = hre.network.create;
+      const run = () =>
+        hre.tasks.getTask("mint-nft").run({
+          avatar,
+          person: ethers.ZeroHash,
+          vindex: "1",
+          fullname: "Avatar",
+          birthyear: "1990",
+          gender: "0",
+        });
+      try {
+        hre.network.create = async () => {
+          throw new Error("unexpected RPC");
+        };
+        writeFileSync(avatar, Buffer.alloc(0));
+        await expect(run()).to.be.rejectedWith(/non-empty JPEG/);
+        writeFileSync(avatar, Buffer.alloc(16385));
+        await expect(run()).to.be.rejectedWith(/16 KiB/);
+        writeFileSync(avatar, withExif);
+        await expect(run()).to.be.rejectedWith(/256x256 JPEG/);
+      } finally {
+        hre.network.create = originalCreate;
+        rmSync(dir, { recursive: true, force: true });
+      }
+    });
+  });
+
   describe("endorseVersion and mintPersonVersionNFT", function () {
     async function createEndorsedPersonFixture() {
       const { deepFamily, reader, archive, token, signer, signerAddr } = await setupSeedFixture();
@@ -382,7 +472,7 @@ describe("SeedHelpers Library Tests", function () {
         signer,
         personHash: testPersonHash,
         versionIndex: 1,
-        tokenURI: "ipfs://test-nft-metadata",
+        disclosureMask: 5,
         basicInfo: testPersonData,
         supplementInfo,
       });
@@ -403,7 +493,7 @@ describe("SeedHelpers Library Tests", function () {
       await endorseVersion({ deepFamily, token, signer, personHash: testPersonHash, versionIndex: 1 });
 
       await expect(mintPersonVersionNFT({
-        deepFamily, archive, signer, personHash: testPersonHash, versionIndex: 1, tokenURI: "",
+        deepFamily, archive, signer, personHash: testPersonHash, versionIndex: 1, disclosureMask: 5,
         basicInfo: { ...testPersonData, identitySuiteId: 2 },
       })).to.be.rejectedWith("Provided identity suite does not match the target version");
       expect((await deepFamily.versionTokenSummary(testPersonHash, 1)).latestTokenId).to.equal(0n);
@@ -427,7 +517,7 @@ describe("SeedHelpers Library Tests", function () {
       };
       await expect(mintPersonVersionNFT({
         deepFamily: withoutMintEvent, archive, signer, personHash: testPersonHash,
-        versionIndex: 1, tokenURI: "", basicInfo: testPersonData, supplementInfo: {story: ""},
+        versionIndex: 1, disclosureMask: 5, basicInfo: testPersonData, supplementInfo: {story: ""},
       })).to.be.rejected.and.eventually.satisfy((error) => {
         expect(error.transactionHash).to.match(/^0x[0-9a-f]{64}$/);
         expect(error.transactionConfirmed).to.equal(true);
@@ -478,7 +568,7 @@ describe("SeedHelpers Library Tests", function () {
           signer,
           personHash: addResult.personHash,
           versionIndex: 1,
-          tokenURI: "ipfs://test",
+          disclosureMask: 5,
           basicInfo: newPersonData,
           supplementInfo,
         }),
@@ -547,7 +637,7 @@ describe("SeedHelpers Library Tests", function () {
         signer,
         personHash: addResult.personHash,
         versionIndex: 1,
-        tokenURI: "ipfs://workflow-nft",
+        disclosureMask: 5,
         basicInfo: personData,
         supplementInfo,
       });

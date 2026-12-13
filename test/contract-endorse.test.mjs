@@ -5,7 +5,7 @@ import { deployIntegratedFixture } from "./fixtures/integrated.mjs";
 import {
   setupStubVerifiers,
   addPerson,
-  computeDisclosureBinding,
+  stubMintArgs,
   computeProfileIdentityCommitment,
   computeSuiteCommitment,
   makeStubProof,
@@ -28,29 +28,6 @@ function getEndorsementEventArgs(receipt, deepFamily) {
     } catch (_) {}
   }
   throw new Error("PersonVersionEndorsed event not found");
-}
-
-async function mintPersonVersionNFT(
-  deepFamily,
-  signer,
-  _personHash,
-  proof,
-  ps,
-  versionIndex,
-  tokenURI,
-  coreInfo,
-) {
-  return deepFamily
-    .connect(signer)
-    .mintPersonVersionNFT(
-      proof,
-      ps,
-      versionIndex,
-      tokenURI,
-      coreInfo,
-      "0x",
-      hre.ethers.keccak256("0x"),
-    );
 }
 
 describe("Endorse Tests", function () {
@@ -141,7 +118,9 @@ describe("Endorse Tests", function () {
   it("exposes a single endorsement entry that requires a fee quote", async () => {
     const { deepFamily } = await deployContracts();
     const signatures = deepFamily.interface.fragments
-      .filter((fragment) => fragment.type === "function" && fragment.name.startsWith("endorseVersion"))
+      .filter(
+        (fragment) => fragment.type === "function" && fragment.name.startsWith("endorseVersion"),
+      )
       .map((fragment) => fragment.format("sighash"));
     expect(signatures).to.deep.equal(["endorseVersion(bytes32,uint256,uint256,uint256)"]);
   });
@@ -162,7 +141,9 @@ describe("Endorse Tests", function () {
     await expect(deepFamily.endorseVersion(personHash, 1, 0, 0))
       .to.be.revertedWithCustomError(deepFamily, "EndorsementFeeChanged")
       .withArgs(0n, fee);
-    expect((await deepFamily.endorsementOf(personHash, signers[0].address)).versionIndex).to.equal(0n);
+    expect((await deepFamily.endorsementOf(personHash, signers[0].address)).versionIndex).to.equal(
+      0n,
+    );
     expect(await deepFamily.versionEndorsementCount(personHash, 0)).to.equal(0n);
     expect(await token.allowance(signers[0].address, deepFamily.target)).to.equal(fee);
   });
@@ -336,63 +317,36 @@ describe("Endorse Tests", function () {
     await token.connect(nftHolder).approve(deepFamily.target, fee);
     await deepFamily.connect(nftHolder).endorseVersion(personHash, 1, 0, fee);
 
-    const FULLNAME = childPerson.fullName;
-    const basicInfo = {
-      identityCommitment: hre.ethers.zeroPadValue(hre.ethers.toBeHex(cC), 32),
-      isBirthBC: false,
-      birthYear: 1999,
-      birthMonth: 0,
-      birthDay: 0,
-      gender: 1,
-    };
-    const dbVal = computeDisclosureBinding(hre.ethers, FULLNAME, basicInfo, 1);
-    const nftHolderAddr = await nftHolder.getAddress();
-    const proof = makeStubProof();
-    const ps = {
-      identityCommitment: BigInt(cC),
-      disclosureBinding: dbVal,
-      minter: BigInt(nftHolderAddr),
-      suiteCommitment: computeSuiteCommitment(1),
-    };
-    const coreInfo = {
-      basicInfo,
-      supplementInfo: {
-        fullName: FULLNAME,
-        birthPlace: "",
-        isDeathBC: false,
-        deathYear: 0,
-        deathMonth: 0,
-        deathDay: 0,
-        deathPlace: "",
-        story: "",
-      },
-    };
-    await mintPersonVersionNFT(
-      deepFamily,
-      nftHolder,
-      personHash,
-      proof,
-      ps,
-      1,
-      "ipfs://child",
-      coreInfo,
-    );
+    const mint = async () =>
+      deepFamily
+        .connect(nftHolder)
+        .mintPersonVersionNFT(
+          ...(await stubMintArgs(hre.ethers, deepFamily, nftHolder.address, childPerson)),
+        );
+    await mint();
     const selectedTokenId = (await deepFamily.versionTokenSummary(personHash, 1)).latestTokenId;
-    await mintPersonVersionNFT(deepFamily, nftHolder, personHash, proof, ps, 1, "ipfs://another", coreInfo);
+    await mint();
     const latestTokenId = (await deepFamily.versionTokenSummary(personHash, 1)).latestTokenId;
     expect(latestTokenId).to.be.gt(selectedTokenId);
 
-    await deepFamily.connect(nftHolder).transferFrom(nftHolder.address, newHolder.address, selectedTokenId);
+    await deepFamily
+      .connect(nftHolder)
+      .transferFrom(nftHolder.address, newHolder.address, selectedTokenId);
     const holderBalanceBefore = await token.balanceOf(newHolder.address);
 
-    await expect(deepFamily.connect(endorser).endorseVersion(personHash, 1, selectedTokenId, fee))
-      .to.be.revertedWithCustomError(token, "ERC20InsufficientAllowance");
+    await expect(
+      deepFamily.connect(endorser).endorseVersion(personHash, 1, selectedTokenId, fee),
+    ).to.be.revertedWithCustomError(token, "ERC20InsufficientAllowance");
     expect((await deepFamily.tokenRecord(selectedTokenId)).cumulativeEndorsementCount).to.equal(0n);
-    expect((await deepFamily.endorsementOf(personHash, endorser.address)).versionIndex).to.equal(0n);
+    expect((await deepFamily.endorsementOf(personHash, endorser.address)).versionIndex).to.equal(
+      0n,
+    );
 
     await token.connect(endorser).approve(deepFamily.target, fee);
 
-    const tx = await deepFamily.connect(endorser).endorseVersion(personHash, 1, selectedTokenId, fee);
+    const tx = await deepFamily
+      .connect(endorser)
+      .endorseVersion(personHash, 1, selectedTokenId, fee);
     const receipt = await tx.wait();
     const eventArgs = getEndorsementEventArgs(receipt, deepFamily);
 
@@ -400,7 +354,10 @@ describe("Endorse Tests", function () {
     expect(eventArgs.recipient).to.equal(newHolder.address);
     const holderBalanceAfter = await token.balanceOf(newHolder.address);
     expect(holderBalanceAfter).to.equal(holderBalanceBefore + BigInt(eventArgs.recipientShare));
-    expect(await deepFamily.endorsementOf(personHash, endorser.address)).to.deep.equal([1n, selectedTokenId]);
+    expect(await deepFamily.endorsementOf(personHash, endorser.address)).to.deep.equal([
+      1n,
+      selectedTokenId,
+    ]);
     expect(await reader.isVersionEndorsedByAny(personHash, 1, [endorser.address])).to.equal(true);
     expect((await deepFamily.tokenRecord(selectedTokenId)).cumulativeEndorsementCount).to.equal(1n);
     expect((await deepFamily.tokenRecord(latestTokenId)).cumulativeEndorsementCount).to.equal(0n);
@@ -423,24 +380,38 @@ describe("Endorse Tests", function () {
   it("validates token membership and counts successful zero-fee endorsements cumulatively", async () => {
     const { deepFamily, reader, token, signers } = await deployContracts();
     const [contributor, endorser] = signers;
-    const { personHash } = await mintPerson(hre.ethers, deepFamily, contributor, undefined, "Chosen NFT");
+    const { personHash } = await mintPerson(
+      hre.ethers,
+      deepFamily,
+      contributor,
+      undefined,
+      "Chosen NFT",
+    );
     const other = await mintPerson(hre.ethers, deepFamily, contributor, undefined, "Another NFT");
     const selected = (await deepFamily.versionTokenSummary(personHash, 1)).latestTokenId;
-    const { latestTokenId: unrelated, tokenCount } = await deepFamily.versionTokenSummary(other.personHash, 1);
+    const { latestTokenId: unrelated, tokenCount } = await deepFamily.versionTokenSummary(
+      other.personHash,
+      1,
+    );
     expect(unrelated).to.be.gt(selected);
     expect(tokenCount).to.equal(1n);
     expect(await token.recentReward()).to.equal(0n);
 
     for (const invalid of [unrelated, 999n]) {
-      await expect(deepFamily.connect(endorser).endorseVersion(personHash, 1, invalid, 0))
-        .to.be.revertedWithCustomError(deepFamily, "InvalidEndorsementToken");
+      await expect(
+        deepFamily.connect(endorser).endorseVersion(personHash, 1, invalid, 0),
+      ).to.be.revertedWithCustomError(deepFamily, "InvalidEndorsementToken");
     }
     await deepFamily.connect(endorser).endorseVersion(personHash, 1, selected, 0);
-    await expect(deepFamily.connect(endorser).endorseVersion(personHash, 1, 0, 0))
-      .to.be.revertedWithCustomError(deepFamily, "AlreadyEndorsed");
-    await expect(deepFamily.connect(endorser).cancelEndorsement(personHash, 1, 0))
-      .to.be.revertedWithCustomError(deepFamily, "EndorsementTargetChanged");
-    expect((await deepFamily.endorsementOf(personHash, endorser.address)).tokenId).to.equal(selected);
+    await expect(
+      deepFamily.connect(endorser).endorseVersion(personHash, 1, 0, 0),
+    ).to.be.revertedWithCustomError(deepFamily, "AlreadyEndorsed");
+    await expect(
+      deepFamily.connect(endorser).cancelEndorsement(personHash, 1, 0),
+    ).to.be.revertedWithCustomError(deepFamily, "EndorsementTargetChanged");
+    expect((await deepFamily.endorsementOf(personHash, endorser.address)).tokenId).to.equal(
+      selected,
+    );
     await deepFamily.connect(endorser).cancelEndorsement(personHash, 1, selected);
     expect(await deepFamily.endorsementOf(personHash, endorser.address)).to.deep.equal([0n, 0n]);
     expect((await deepFamily.tokenRecord(selected)).cumulativeEndorsementCount).to.equal(1n);
@@ -476,9 +447,12 @@ describe("Endorse Tests", function () {
     expect(secondVersionCount).to.equal(0n);
 
     await deepFamily.connect(endorser).endorseVersion(personHash, 2, 0, 0);
-    await expect(deepFamily.connect(endorser).cancelEndorsement(personHash, 1, 0))
-      .to.be.revertedWithCustomError(deepFamily, "EndorsementTargetChanged");
-    expect((await deepFamily.endorsementOf(personHash, endorser.address)).versionIndex).to.equal(2n);
+    await expect(
+      deepFamily.connect(endorser).cancelEndorsement(personHash, 1, 0),
+    ).to.be.revertedWithCustomError(deepFamily, "EndorsementTargetChanged");
+    expect((await deepFamily.endorsementOf(personHash, endorser.address)).versionIndex).to.equal(
+      2n,
+    );
     firstVersionCount = await deepFamily.versionEndorsementCount(personHash, 0);
     secondVersionCount = await deepFamily.versionEndorsementCount(personHash, 1);
     expect(firstVersionCount).to.equal(0n);
@@ -563,7 +537,8 @@ describe("Endorse Tests", function () {
 
       const count = await deepFamily.versionEndorsementCount(personHash, 0);
       expect(count).to.equal(0n);
-      const endorsedVersion = (await deepFamily.endorsementOf(personHash, endorser.address)).versionIndex;
+      const endorsedVersion = (await deepFamily.endorsementOf(personHash, endorser.address))
+        .versionIndex;
       expect(endorsedVersion).to.equal(0n);
     });
 
@@ -589,7 +564,8 @@ describe("Endorse Tests", function () {
       await deepFamily.connect(endorser).cancelEndorsement(personHash, 1, 0);
       await deepFamily.connect(endorser).endorseVersion(personHash, 1, 0, 0);
 
-      const endorsedVersion = (await deepFamily.endorsementOf(personHash, endorser.address)).versionIndex;
+      const endorsedVersion = (await deepFamily.endorsementOf(personHash, endorser.address))
+        .versionIndex;
       expect(endorsedVersion).to.equal(1n);
     });
 
@@ -612,8 +588,9 @@ describe("Endorse Tests", function () {
       expect(result.personHashes).to.include(hashes[2]);
       expect(result.personHashes).to.not.include(hashes[1]);
       await deepFamily.connect(endorser).cancelEndorsement(hashes[2], 1, 0);
-      expect((await reader.listUserEndorsements(endorser.address, 0, 10)).personHashes)
-        .to.deep.equal([hashes[0]]);
+      expect(
+        (await reader.listUserEndorsements(endorser.address, 0, 10)).personHashes,
+      ).to.deep.equal([hashes[0]]);
     });
   });
 });

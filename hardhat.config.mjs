@@ -16,7 +16,7 @@ import addPersonTask from "./tasks/contract-add-person.mjs";
 import endorseTask from "./tasks/contract-endorse.mjs";
 import mintNftTask from "./tasks/contract-mint-nft.mjs";
 import addPersonZkTask from "./tasks/zk-add-person.mjs";
-import generateDisclosureBindingProofTask from "./tasks/zk-generate-disclosure-binding-proof.mjs";
+import generateMintDisclosureProofTask from "./tasks/zk-generate-mint-disclosure-proof.mjs";
 import networksCheckTask from "./tasks/networks-check.mjs";
 import networksListTask from "./tasks/networks-list.mjs";
 import addStoryRecordTask from "./tasks/story-add-record.mjs";
@@ -259,7 +259,7 @@ export default {
     endorseTask,
     mintNftTask,
     addPersonZkTask,
-    generateDisclosureBindingProofTask,
+    generateMintDisclosureProofTask,
     networksCheckTask,
     networksListTask,
     addStoryRecordTask,

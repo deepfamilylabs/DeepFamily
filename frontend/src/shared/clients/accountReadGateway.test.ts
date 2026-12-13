@@ -76,9 +76,10 @@ describe("accountReadGateway", () => {
         versionIndex: 3n,
         cumulativeEndorsementCount: 5n,
       })),
-      nftCoreInfo: vi.fn(async (tokenId: number) => ({
-        basicInfo: { gender: 2 },
-        supplementInfo: { fullName: tokenId === 101 ? "Ada Lovelace" : "" },
+      getNFTProfile: vi.fn(async (tokenId: number) => ({
+        disclosureMask: tokenId === 101 ? 3n : 0n,
+        nickname: tokenId === 202 ? "Skylark" : "",
+        identity: { gender: 2, fullName: "Ada Lovelace" },
       })),
     };
     const gateway = createAccountReadGateway(contract, null, new QueryCache());
@@ -87,8 +88,8 @@ describe("accountReadGateway", () => {
 
     expect(page.rows).toEqual([
       { tokenId: 101, personHash: personA, versionIndex: 3, fullName: "Ada Lovelace" },
-      // An empty on-chain name stays undefined rather than rendering as blank.
-      { tokenId: 202, personHash: personB, versionIndex: 3, fullName: undefined },
+      // A hidden full name must not be confused with the token nickname.
+      { tokenId: 202, personHash: personB, versionIndex: 3, nickname: "Skylark", fullName: undefined },
     ]);
     expect(page.totalCount).toBe(2);
     expect(page.hasMore).toBe(false);
@@ -103,7 +104,7 @@ describe("accountReadGateway", () => {
       tokenRecord: vi.fn(async () => ({
         personHash: personA, versionIndex: 3n, cumulativeEndorsementCount: 0n,
       })),
-      nftCoreInfo: vi.fn(async () => {
+      getNFTProfile: vi.fn(async () => {
         throw new Error("no core info");
       }),
     };
@@ -150,7 +151,7 @@ describe("accountReadGateway", () => {
     const contract = {
       pinnedTokenIdOf: vi.fn().mockResolvedValueOnce(53n).mockResolvedValueOnce(0n),
       versionTokenSummary: vi.fn(async () => ({ latestTokenId: 55n, tokenCount: 2n })),
-      nftCoreInfo: vi.fn(async (id) => ({ supplementInfo: { fullName: "NFT " + id } })),
+      getNFTProfile: vi.fn(async (id) => ({ disclosureMask: 1n, identity: { fullName: "NFT " + id } })),
     };
     const gateway = createAccountReadGateway(contract, null, new QueryCache(), ACCOUNT);
     const resolved = await gateway.resolveMintedIdentities([
@@ -168,9 +169,9 @@ describe("accountReadGateway", () => {
         if (personHash === personB) return { latestTokenId: 0n, tokenCount: 0n };
         throw new Error("unreadable");
       }),
-      nftCoreInfo: vi.fn(async () => ({
-        basicInfo: {},
-        supplementInfo: { fullName: "Byron Lovelace" },
+      getNFTProfile: vi.fn(async () => ({
+        disclosureMask: 1n,
+        identity: { fullName: "Byron Lovelace" },
       })),
     };
     const gateway = createAccountReadGateway(contract, null, new QueryCache());
@@ -185,7 +186,7 @@ describe("accountReadGateway", () => {
       [`${personA}:1`]: { tokenId: 55, fullName: "Byron Lovelace" },
     });
     // An unminted pair and an unreadable one are both simply absent.
-    expect(contract.nftCoreInfo).toHaveBeenCalledTimes(1);
+    expect(contract.getNFTProfile).toHaveBeenCalledTimes(1);
   });
 
   it("fails loudly when no provider is reachable for the log scan", async () => {

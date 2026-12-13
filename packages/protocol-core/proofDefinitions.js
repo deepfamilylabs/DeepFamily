@@ -1,11 +1,11 @@
 import { PROOF_ENCODING_ID_ABI_GROTH16_ABC } from "./proofEnvelopeCodec.js";
 import {
-  DISCLOSURE_BINDING_V1_PUBLIC_SIGNAL_SPEC,
+  MINT_DISCLOSURE_V1_PUBLIC_SIGNAL_SPEC,
   PERSON_RELATION_V1_PUBLIC_SIGNAL_SPEC,
 } from "./publicSignalSpecs.js";
 
 export const PERSON_RELATION_CIRCUIT_ID_V1 = 1;
-export const DISCLOSURE_BINDING_CIRCUIT_ID_V1 = 1;
+export const MINT_DISCLOSURE_CIRCUIT_ID_V1 = 1;
 
 function defineProofDefinition({ key, purpose, circuitId, publicSignalSpec }) {
   return Object.freeze({
@@ -27,21 +27,21 @@ export const PERSON_RELATION_PROOF_DEFINITION = defineProofDefinition({
   publicSignalSpec: PERSON_RELATION_V1_PUBLIC_SIGNAL_SPEC,
 });
 
-export const DISCLOSURE_BINDING_PROOF_DEFINITION = defineProofDefinition({
-  key: "disclosure-binding-groth16-bn254-v1",
-  purpose: "DisclosureBinding",
-  circuitId: DISCLOSURE_BINDING_CIRCUIT_ID_V1,
-  publicSignalSpec: DISCLOSURE_BINDING_V1_PUBLIC_SIGNAL_SPEC,
+export const MINT_DISCLOSURE_PROOF_DEFINITION = defineProofDefinition({
+  key: "mint-disclosure-groth16-bn254-v1",
+  purpose: "MintDisclosure",
+  circuitId: MINT_DISCLOSURE_CIRCUIT_ID_V1,
+  publicSignalSpec: MINT_DISCLOSURE_V1_PUBLIC_SIGNAL_SPEC,
 });
 
 export const PROOF_DEFINITIONS = Object.freeze({
   [PERSON_RELATION_PROOF_DEFINITION.key]: PERSON_RELATION_PROOF_DEFINITION,
-  [DISCLOSURE_BINDING_PROOF_DEFINITION.key]: DISCLOSURE_BINDING_PROOF_DEFINITION,
+  [MINT_DISCLOSURE_PROOF_DEFINITION.key]: MINT_DISCLOSURE_PROOF_DEFINITION,
 });
 
 export const PROOF_DEFINITIONS_BY_PURPOSE = Object.freeze({
   [PERSON_RELATION_PROOF_DEFINITION.purpose]: PERSON_RELATION_PROOF_DEFINITION,
-  [DISCLOSURE_BINDING_PROOF_DEFINITION.purpose]: DISCLOSURE_BINDING_PROOF_DEFINITION,
+  [MINT_DISCLOSURE_PROOF_DEFINITION.purpose]: MINT_DISCLOSURE_PROOF_DEFINITION,
 });
 
 export function getProofDefinition(key) {

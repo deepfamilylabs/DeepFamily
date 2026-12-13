@@ -10,11 +10,17 @@ import { archivePreviewRejectedError, type ArchiveTransactionPreview } from "../
 import { executeMintFlow } from "../../../services/mintNftService";
 import { getReadonlyProvider } from "../../../../../shared/clients/providerRegistry";
 import type { ExecuteMintFlowResult, MintNftFlowArgs } from "../model/mintNftTypes";
+import type { MintPublication } from "../model/mintProfile";
 
 export type { ExecuteMintFlowResult, MintNftFlowArgs };
 
+export type MintTransactionPreview = ArchiveTransactionPreview & {
+  publication: MintPublication;
+  history: number;
+};
+
 interface UseMintNftFlowOptions {
-  confirmTransactionPreview?: (preview: ArchiveTransactionPreview) => boolean | Promise<boolean>;
+  confirmTransactionPreview?: (preview: MintTransactionPreview) => boolean | Promise<boolean>;
 }
 
 export function useMintNftFlow(options: UseMintNftFlowOptions = {}) {
@@ -38,8 +44,9 @@ export function useMintNftFlow(options: UseMintNftFlowOptions = {}) {
         proof: any,
         publicSignals: MintNftFlowArgs["publicSignals"],
         versionIndex: number,
-        tokenURI: string,
-        coreInfo: MintNftFlowArgs["coreInfo"],
+        birthCutoff: number,
+        profile: MintNftFlowArgs["profile"],
+        avatar: string,
         storyPayload: string,
         expectedStoryPayloadHash: string,
       ) => {
@@ -58,8 +65,9 @@ export function useMintNftFlow(options: UseMintNftFlowOptions = {}) {
             proof,
             publicSignals,
             versionIndex,
-            tokenURI,
-            coreInfo,
+            birthCutoff,
+            profile,
+            avatar,
             storyPayload,
             expectedStoryPayloadHash,
           ],
@@ -68,7 +76,11 @@ export function useMintNftFlow(options: UseMintNftFlowOptions = {}) {
           // to the wallet, and never a decision left hanging.
           confirm: async (preview) => {
             if (!update.isCurrent()) return false;
-            const approved = (await confirmTransactionPreview?.(preview)) ?? false;
+            const approved = (await confirmTransactionPreview?.({
+              ...preview,
+              history: args.history,
+              publication: { profile, avatar, story: args.story || "", storyTitle: args.storyTitle || "" },
+            })) ?? false;
             return update.isCurrent() && approved;
           },
           // Past the point of no return: the transaction is away, so an
@@ -98,8 +110,9 @@ export function useMintNftFlow(options: UseMintNftFlowOptions = {}) {
         selfSuiteId: args.selfSuiteId,
         proofEnvelope: args.proofEnvelope,
         publicSignals: args.publicSignals,
-        tokenURI: args.tokenURI,
-        coreInfo: args.coreInfo,
+        birthCutoff: args.birthCutoff,
+        profile: args.profile,
+        avatar: args.avatar,
         storyTitle: args.storyTitle,
         story: args.story,
         mintPersonVersionNFT,

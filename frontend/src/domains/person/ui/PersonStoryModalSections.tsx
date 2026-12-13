@@ -1,8 +1,10 @@
+import { TokenArtwork } from "./TokenArtwork";
+import { NftProofNote } from "../../../shared/ui/NftArtwork";
 import { UnsupportedStoryRecord } from "../../../shared/ui/UnsupportedStoryRecord";
 import type React from "react";
 import type { TFunction } from "i18next";
 import { Book, FileText, Layers, AlertCircle, Edit2, Check } from "lucide-react";
-import { NodeData, StoryRecord, isMinted } from "../../../shared/model";
+import { NodeData, StoryRecord, genderText, isMinted } from "../../../shared/model";
 import { CopyIconButton, MODAL_CARD, ModalSectionHeading } from "../../../shared/ui";
 import type { StoryRecordOrder } from "../config/recordTypeGroups";
 import { StoryRecordOrderToggle, StoryRecordTimeline } from "./StoryRecordTimeline";
@@ -98,40 +100,36 @@ function CopyButton({
 export function StoryLifeEventsSection({
   t,
   birth,
-  birthPlace,
   death,
-  deathPlace,
 }: {
   t: PersonStoryT;
   birth: string;
-  birthPlace?: string;
   death: string;
-  deathPlace?: string;
 }) {
-  if (!birth && !birthPlace && !death && !deathPlace) return null;
+  if (!birth && !death) return null;
 
   return (
     <div className="space-y-4">
       <SectionTitle>{t("storyRecordsModal.lifeEvents", "Life Events")}</SectionTitle>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        {(birth || birthPlace) && (
+        {birth && (
           <InfoCard>
             <div className="text-xs font-bold uppercase tracking-wider text-ink-muted mb-1.5">
               {t("storyRecordsModal.born", "Born")}
             </div>
             <div className="text-sm font-medium text-ink leading-relaxed">
-              {[birth, birthPlace].filter(Boolean).join(" · ")}
+              {birth}
             </div>
           </InfoCard>
         )}
 
-        {(death || deathPlace) && (
+        {death && (
           <InfoCard>
             <div className="text-xs font-bold uppercase tracking-wider text-ink-muted mb-1.5">
               {t("storyRecordsModal.died", "Died")}
             </div>
             <div className="text-sm font-medium text-ink leading-relaxed">
-              {[death, deathPlace].filter(Boolean).join(" · ")}
+              {death}
             </div>
           </InfoCard>
         )}
@@ -151,7 +149,7 @@ export function StoryIdentitySection({
   owner?: string;
   copyText: (text: string) => void;
 }) {
-  if (!person.personHash && !isMinted(person) && !person.nftTokenURI) return null;
+  if (!person.personHash && !isMinted(person)) return null;
   const copyLabel = t("common.copy", "Copy");
 
   return (
@@ -185,11 +183,32 @@ export function StoryIdentitySection({
           />
         )}
 
-        {person.nftTokenURI && (
+        {person.disclosureMask !== undefined && (
+          <div className="flex flex-wrap items-center gap-3 p-4">
+            <TokenArtwork tokenId={person.tokenId} />
+            <div className="min-w-44 flex-1"><NftProofNote /></div>
+          </div>
+        )}
+        {person.nickname && (
           <RecordRow
-            label={t("familyTree.nodeDetail.uri", "Token URI")}
-            value={person.nftTokenURI}
-            copy={person.nftTokenURI}
+            label={t("familyTree.nodeDetail.nickname")}
+            value={<bdi>{person.nickname}</bdi>}
+            copyLabel={copyLabel}
+            onCopy={copyText}
+          />
+        )}
+        {person.fullName && (
+          <RecordRow
+            label={t("familyTree.nodeDetail.fullName")}
+            value={<bdi>{person.fullName}</bdi>}
+            copyLabel={copyLabel}
+            onCopy={copyText}
+          />
+        )}
+        {person.gender !== undefined && (
+          <RecordRow
+            label={t("familyTree.nodeDetail.gender")}
+            value={genderText(person.gender, (key, fallback) => t(key, fallback ?? ""))}
             copyLabel={copyLabel}
             onCopy={copyText}
           />

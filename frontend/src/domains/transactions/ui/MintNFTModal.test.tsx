@@ -65,6 +65,7 @@ const mocks = vi.hoisted(() => ({
   cryptoWorkerCall: vi.fn(),
   nodesData: {} as Record<string, any>,
   personPassphrase: "",
+  computedHash: "",
   personFullName: "Ada Lovelace",
   passphrasesMatch: true,
   clearSecretInputs: vi.fn(),
@@ -162,6 +163,7 @@ vi.mock("../../person", () => ({
     }));
 
     const publishInitialForm = useRef(() => {
+      props.onComputedHashChange?.(mocks.computedHash);
       props.onPublicFormChange?.({
         fullName: mocks.personFullName,
         gender: 2,
@@ -251,8 +253,18 @@ function successfulMint(tokenId = 77, transactionHash = "0xmint") {
     event: null, receipt: { hash: transactionHash } };
 }
 
+async function unlock() {
+  const button = await screen.findByRole("button", { name: "Unlock record" }) as HTMLButtonElement;
+  await waitFor(() => expect(button.disabled).toBe(false));
+  fireEvent.click(button);
+  await screen.findByRole("button", { name: "Lock" });
+}
+
 async function checkAllConsents() {
-  for (const checkbox of screen.getAllByRole("checkbox")) {
+  if (!screen.queryByRole("button", { name: "Lock" })) await unlock();
+  const consents = screen.getAllByRole("checkbox", { name: /^I (have reviewed|confirm)/ });
+  expect(consents).toHaveLength(3);
+  for (const checkbox of consents) {
     await act(async () => {
       fireEvent.click(checkbox);
     });
@@ -267,6 +279,7 @@ async function waitForMintableTarget() {
 describe("MintNFTModal", () => {
   beforeEach(() => {
     mocks.address = ownerAddress;
+    mocks.computedHash = personHash;
     mocks.getVersionDetails.mockReset();
     mocks.getVersionIdentitySuite.mockReset();
     mocks.endorsementOf.mockReset();
@@ -277,6 +290,12 @@ describe("MintNFTModal", () => {
       versions: [], totalVersions: 0, hasMore: false, nextOffset: 0,
     });
     mocks.contract = {
+      cumulativeDisclosureMaskByPerson: vi.fn(async () => 0n),
+      getAddress: async () => ownerAddress,
+      runner: { provider: {
+        getNetwork: async () => ({ chainId: 31337n }),
+        getBlock: async () => ({ timestamp: 1770000000 }),
+      } },
       endorsementOf: mocks.endorsementOf,
     };
     mocks.readDeepFamilyContract = null;
@@ -322,13 +341,13 @@ describe("MintNFTModal", () => {
     mocks.getVersionIdentitySuite.mockResolvedValue(1);
     mocks.endorsementOf.mockResolvedValue({ versionIndex: 2n, tokenId: 0n });
     mocks.zkWorkerCall.mockImplementation((method: string) => {
-      if (method === "generateDisclosureBindingProof") {
+      if (method === "generateMintDisclosureProof") {
         return Promise.resolve({
           proof: { pi_a: [], pi_b: [], pi_c: [] },
-          publicSignals: ["1", "99", "2", "3"],
+          publicSignals: ["1", "99", "170", "3"],
         });
       }
-      if (method === "verifyDisclosureBindingProof") {
+      if (method === "verifyMintDisclosureProof") {
         return Promise.resolve({ ok: true });
       }
       return Promise.reject(new Error(`unexpected zk method ${method}`));
@@ -378,6 +397,7 @@ describe("MintNFTModal", () => {
   it("records the mint under the lowercase hash whatever case the target was typed in", async () => {
     const typedHash = `0x${"Ab".repeat(32)}`;
     const chainHash = typedHash.toLowerCase();
+    mocks.computedHash = chainHash;
     mocks.cryptoWorkerCall.mockResolvedValue(derivedIdentity(chainHash));
     mocks.mintRunOrThrow.mockResolvedValue(successfulMint());
     renderMintModal({ initialPersonHash: typedHash });
@@ -400,7 +420,7 @@ describe("MintNFTModal", () => {
       mocks.cryptoWorkerCall.mockClear();
       const gate = deferred<any>();
       const originalZk = mocks.zkWorkerCall.getMockImplementation()!;
-      const method = stage === "generate" ? "generateDisclosureBindingProof" : "verifyDisclosureBindingProof";
+      const method = stage === "generate" ? "generateMintDisclosureProof" : "verifyMintDisclosureProof";
       if (stage === "derive") mocks.cryptoWorkerCall.mockReturnValue(gate.promise);
       else mocks.zkWorkerCall.mockImplementation((name, ...args) => name === method ? gate.promise : originalZk(name, ...args));
       const view = renderMintModal();
@@ -415,7 +435,7 @@ describe("MintNFTModal", () => {
       await waitForMintableTarget();
       fireEvent.change(screen.getByLabelText("mint identity passphrase test input"), { target: { value: "new form secret" } });
       await act(async () => { gate.resolve(stage === "derive" ? identity : stage === "generate"
-        ? { proof: { pi_a: [], pi_b: [], pi_c: [] }, publicSignals: ["1", "99", "2", "3"] }
+        ? { proof: { pi_a: [], pi_b: [], pi_c: [] }, publicSignals: ["1", "99", "170", "3"] }
         : { ok: true }); });
       expect(mocks.clearSecretInputs).not.toHaveBeenCalled();
       expect(mocks.mintRunOrThrow).not.toHaveBeenCalled();
@@ -583,12 +603,161 @@ describe("MintNFTModal", () => {
     mocks.personFullName = fullName;
     renderMintModal();
     await waitForMintableTarget();
-    await checkAllConsents();
+    if (valid) await checkAllConsents();
     await waitFor(() =>
       expect((screen.getByRole("button", { name: "Mint NFT" }) as HTMLButtonElement).disabled).toBe(
         !valid,
       ),
     );
+  });
+
+  it("keeps previously disclosed fields private until the user selects them again", async () => {
+    mocks.contract.cumulativeDisclosureMaskByPerson.mockResolvedValue(5n);
+    renderMintModal();
+    await waitForMintableTarget();
+    await unlock();
+
+    const checked = (name: string) =>
+      (screen.getByRole("checkbox", { name }) as HTMLInputElement).checked;
+    expect(screen.getAllByText("Already public")).toHaveLength(2);
+    expect(checked("Full name")).toBe(false);
+    expect(checked("Birth year")).toBe(false);
+    expect(screen.getByText("Proof only. No identity fields shown.")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "Birth place" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Birth place" }), {
+      target: { value: "绍兴" },
+    });
+    expect(screen.getByText(/Self-reported information published now.*Birth place/)).toBeTruthy();
+    expect(screen.getByText(/Newly disclosed identity fields.*None/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Publish all filled fields" }));
+    expect(checked("Birth place")).toBe(true);
+    expect(checked("Death year")).toBe(false);
+    expect(checked("Death place")).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Previously disclosed only" }));
+    expect(checked("Full name")).toBe(true);
+    expect(checked("Birth year")).toBe(true);
+    expect(checked("Birth month")).toBe(false);
+    expect(checked("Birth place")).toBe(false);
+    await checkAllConsents();
+    fireEvent.change(screen.getByLabelText("Nickname (optional)"), {
+      target: { value: "Public alias" },
+    });
+    expect(screen.getByText("Public alias")).toBeTruthy();
+    expect(screen.queryByText("P")).toBeNull();
+    expect(checked("I confirm the person is 18 years or older.")).toBe(false);
+    expect((screen.getByRole("button", { name: "Mint NFT" }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Lock" }));
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(screen.queryByText("Public alias")).toBeNull();
+    await unlock();
+    expect(checked("Full name")).toBe(false);
+    expect((screen.getByLabelText("Nickname (optional)") as HTMLInputElement).value).toBe("");
+    expect(mocks.contract.cumulativeDisclosureMaskByPerson).toHaveBeenCalledTimes(2);
+  });
+
+  it("blocks a non-leap day until the user corrects or hides the year", async () => {
+    renderMintModal();
+    await waitForMintableTarget();
+    await unlock();
+    for (const [name, value] of [
+      ["Death year", "1900"],
+      ["Death month", "2"],
+      ["Death day", "29"],
+    ]) {
+      fireEvent.click(screen.getByRole("checkbox", { name }));
+      fireEvent.change(screen.getByRole("spinbutton", { name }), { target: { value } });
+    }
+    expect(await screen.findByText("Check the date.")).toBeTruthy();
+    await checkAllConsents();
+    const mint = screen.getByRole("button", { name: "Mint NFT" }) as HTMLButtonElement;
+    expect(mint.disabled).toBe(true);
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Death year" }), {
+      target: { value: "2000" },
+    });
+    await waitFor(() => expect(screen.queryByText("Check the date.")).toBeNull());
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Death year" }), {
+      target: { value: "1900" },
+    });
+    expect(await screen.findByText("Check the date.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Death year" }));
+    await waitFor(() => expect(screen.queryByText("Check the date.")).toBeNull());
+    await checkAllConsents();
+    expect(mint.disabled).toBe(false);
+  });
+
+  it("excludes hidden drafts from the public preview and wallet request", async () => {
+    mocks.personPassphrase = "secret-phrase";
+    mocks.mintRunOrThrow.mockResolvedValue(successfulMint());
+    renderMintModal();
+    await waitForMintableTarget();
+    await unlock();
+    const birthplace = screen.getByRole("checkbox", { name: "Birth place" });
+    const biography = screen.getByRole("checkbox", { name: "Publish a biography" });
+    fireEvent.click(birthplace);
+    fireEvent.click(biography);
+    fireEvent.change(screen.getByPlaceholderText("e.g. Shaoxing, Zhejiang"), { target: { value: "Private town" } });
+    fireEvent.change(screen.getByPlaceholderText("Enter a brief life story summary..."), { target: { value: "Private story" } });
+    fireEvent.click(birthplace);
+    fireEvent.click(biography);
+    await checkAllConsents();
+
+    const preview = screen.getByText("Public NFT preview").closest("section");
+    expect(preview?.textContent).toContain("DeepFamily #…");
+    expect(preview?.textContent).not.toMatch(/Ada Lovelace|1815|Private town|Private story|secret-phrase/);
+    fireEvent.click(screen.getByRole("button", { name: "Mint NFT" }));
+    await waitFor(() => expect(mocks.mintRunOrThrow).toHaveBeenCalledOnce());
+    const request = mocks.mintRunOrThrow.mock.calls[0][0];
+    expect(request).toMatchObject({
+      profile: {
+        nickname: "", disclosureMask: 0,
+        identity: { fullName: "", gender: 0, birthYear: 0, birthMonth: 0, birthDay: 0, isBirthBC: false },
+        supplement: { birthPlace: "", deathPlace: "", deathYear: 0, deathMonth: 0, deathDay: 0, isDeathBC: false },
+      },
+      avatar: "0x", story: "", storyTitle: "",
+    });
+    const text = JSON.stringify(request, (_key, value) => typeof value === "bigint" ? String(value) : value);
+    expect(text).not.toMatch(/Ada Lovelace|Private town|Private story|secret-phrase/);
+  });
+
+  it("keeps the record locked after a mismatched identity or unavailable disclosure history", async () => {
+    mocks.computedHash = `0x${"ab".repeat(32)}`;
+    renderMintModal();
+    await waitForMintableTarget();
+    fireEvent.click(screen.getByRole("button", { name: "Unlock record" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("do not match");
+    expect(mocks.contract.cumulativeDisclosureMaskByPerson).not.toHaveBeenCalled();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    cleanup();
+
+    mocks.computedHash = personHash;
+    mocks.contract.cumulativeDisclosureMaskByPerson.mockRejectedValueOnce(new Error("read failed"));
+    renderMintModal();
+    await waitForMintableTarget();
+    fireEvent.click(screen.getByRole("button", { name: "Unlock record" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Could not read disclosure history");
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    await unlock();
+    expect(screen.getByText("Public NFT preview")).toBeTruthy();
+  });
+
+  it("ignores an old history response when the mint dialog has been reopened", async () => {
+    const oldHistory = deferred<bigint>();
+    mocks.contract.cumulativeDisclosureMaskByPerson.mockReturnValueOnce(oldHistory.promise);
+    const view = renderMintModal();
+    await waitForMintableTarget();
+    fireEvent.click(screen.getByRole("button", { name: "Unlock record" }));
+    await screen.findByRole("button", { name: "Reading disclosure history…" });
+    view.rerender(mintModalElement({ isOpen: false }));
+    view.rerender(mintModalElement());
+    await waitForMintableTarget();
+    await act(async () => { oldHistory.resolve(31n); });
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    await unlock();
+    expect(screen.queryByText("Already public")).toBeNull();
   });
 
   it("mints without a biography title and patches tree state on success", async () => {
@@ -601,7 +770,7 @@ describe("MintNFTModal", () => {
         tokenId: "77",
         owner: ownerAddress,
         versionIndex: 2,
-        tokenURI: "ipfs://token",
+        disclosureMask: 33,
         timestamp: 456,
       },
       receipt: { hash: "0xmint" },
@@ -610,20 +779,24 @@ describe("MintNFTModal", () => {
     renderMintModal();
 
     await waitForMintableTarget();
-    await checkAllConsents();
+    await unlock();
+    for (const name of ["Full name", "Birth place", "Publish a biography"]) {
+      fireEvent.click(screen.getByRole("checkbox", { name }));
+    }
     expect(screen.queryByLabelText("Biography title (optional)")).toBeNull();
 
     await act(async () => {
       fireEvent.change(screen.getByPlaceholderText("e.g. Shaoxing, Zhejiang"), {
         target: { value: "London" },
       });
-      fireEvent.change(screen.getByPlaceholderText("https://... or ipfs://..."), {
-        target: { value: "ipfs://token" },
+      fireEvent.change(screen.getByLabelText("Nickname (optional)"), {
+        target: { value: "A." },
       });
       fireEvent.change(screen.getByPlaceholderText("Enter a brief life story summary..."), {
         target: { value: "  A public life story  " },
       });
     });
+    await checkAllConsents();
 
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: /Mint NFT/i }));
@@ -635,19 +808,18 @@ describe("MintNFTModal", () => {
         personHash,
         versionIndex: 2,
         selfSuiteId: 1,
-        tokenURI: "ipfs://token",
         // The modal offers no title field, so the record's title stays empty.
         storyTitle: "",
         story: "  A public life story  ",
-        coreInfo: expect.objectContaining({
-          supplementInfo: expect.objectContaining({
-            fullName: "Ada Lovelace",
-            birthPlace: "London",
-          }),
+        profile: expect.objectContaining({
+          nickname: "A.",
+          disclosureMask: 33,
+          identity: expect.objectContaining({ fullName: "Ada Lovelace", birthYear: 0 }),
+          supplement: expect.objectContaining({ birthPlace: "London" }),
         }),
       }),
     );
-    expect(mocks.mintRunOrThrow.mock.calls[0][0].coreInfo.supplementInfo).not.toHaveProperty(
+    expect(mocks.mintRunOrThrow.mock.calls[0][0].profile.supplement).not.toHaveProperty(
       "storyTitle",
     );
     expect(mocks.markVersionMinted).toHaveBeenCalledTimes(1);
@@ -674,12 +846,12 @@ describe("MintNFTModal", () => {
     const mintButton = () => screen.getByRole("button", { name: /Mint NFT/i }) as HTMLButtonElement;
     expect(mintButton().disabled).toBe(true);
 
-    // A risky passphrase adds no extra confirmation: the mint publishes the
-    // identity fields in plaintext anyway, which consentPublic already covers.
+    expect(screen.queryByRole("checkbox")).toBeNull();
     fireEvent.change(screen.getByLabelText("mint identity passphrase test input"), {
       target: { value: "\u0085\u3000" },
     });
-    expect(screen.getAllByRole("checkbox")).toHaveLength(3);
+    await unlock();
+    expect(screen.getAllByRole("checkbox")).toHaveLength(14);
 
     await checkAllConsents();
     expect(mintButton().disabled).toBe(false);
@@ -706,12 +878,7 @@ describe("MintNFTModal", () => {
     renderMintModal();
 
     await waitForMintableTarget();
-    await checkAllConsents();
-
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: /Mint NFT/i }));
-    });
-
+    fireEvent.click(screen.getByRole("button", { name: "Unlock record" }));
     await screen.findByRole("alert");
     expect(screen.getAllByText(/malformed Unicode/).length).toBeGreaterThan(0);
     expect(mocks.mintRunOrThrow).not.toHaveBeenCalled();

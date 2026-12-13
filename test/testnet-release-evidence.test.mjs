@@ -61,7 +61,7 @@ const VERIFIER_ADAPTER = address(9);
 const READER = address(10);
 const SAFE_OWNERS = [address(11), address(12), address(13)];
 const PERSON_VERIFIER = address(14);
-const DISCLOSURE_BINDING_VERIFIER = address(15);
+const MINT_DISCLOSURE_VERIFIER = address(15);
 const ARCHIVE = address(16);
 const ADAPTER_ARTIFACT_SHA256 = "31".repeat(32);
 const ADAPTER_RUNTIME_SHA256 = "32".repeat(32);
@@ -118,7 +118,7 @@ const SHIELDED_ADDRESSES = Object.fromEntries(
 const ADAPTER_BINDINGS = groth16VerifierAdapterBindingsFromAddresses({
   groth16VerifierAdapter: VERIFIER_ADAPTER,
   personCommitmentVerifier: PERSON_VERIFIER,
-  disclosureBindingVerifier: DISCLOSURE_BINDING_VERIFIER,
+  mintDisclosureVerifier: MINT_DISCLOSURE_VERIFIER,
   ...SHIELDED_ADDRESSES,
 });
 const SHIELDED_BINDINGS = shieldedDeploymentBindings({
@@ -255,7 +255,7 @@ const protocolManifestInspector = ({ root, requireProduction }) => {
           proofEncodingId: 1,
         },
         {
-          purpose: "DisclosureBinding",
+          purpose: "MintDisclosure",
           purposeOrdinal: 1,
           circuitId: 1,
           proofEncodingId: 1,
@@ -288,7 +288,7 @@ const protocolDeploymentArtifactInspector = ({ deployments }) => {
   }).to.deep.equal({
     groth16VerifierAdapter: {
       personVerifierImmutable: PERSON_VERIFIER,
-      disclosureBindingVerifierImmutable: DISCLOSURE_BINDING_VERIFIER,
+      mintDisclosureVerifierImmutable: MINT_DISCLOSURE_VERIFIER,
       ...Object.fromEntries(
         Object.keys(SHIELDED_DEPLOYMENT_CIRCUITS).map((action) => [
           `${action}VerifierImmutable`,
@@ -446,7 +446,7 @@ const validReportTemplate = () => ({
     deepFamilyImplementation: DEEP_FAMILY_IMPLEMENTATION,
     token: TOKEN,
     personCommitmentVerifier: PERSON_VERIFIER,
-    disclosureBindingVerifier: DISCLOSURE_BINDING_VERIFIER,
+    mintDisclosureVerifier: MINT_DISCLOSURE_VERIFIER,
     groth16VerifierAdapter: VERIFIER_ADAPTER,
     archive: ARCHIVE,
     deepFamilyReader: READER,
@@ -599,7 +599,7 @@ const validReportTemplate = () => ({
       implementation: DEEP_FAMILY_IMPLEMENTATION,
       archive: ARCHIVE,
       personCommitmentVerifier: VERIFIER_ADAPTER,
-      disclosureBindingVerifier: VERIFIER_ADAPTER,
+      mintDisclosureVerifier: VERIFIER_ADAPTER,
       protocolEndorsementFeeBps: "500",
     },
     token: {
@@ -618,7 +618,7 @@ const validReportTemplate = () => ({
     verifierAdapter: {
       address: VERIFIER_ADAPTER,
       personVerifier: PERSON_VERIFIER,
-      disclosureBindingVerifier: DISCLOSURE_BINDING_VERIFIER,
+      mintDisclosureVerifier: MINT_DISCLOSURE_VERIFIER,
       ...Object.fromEntries(
         GROTH16_ADAPTER_IMMUTABLE_FIELDS.map((getter) => [
           getter,
@@ -643,7 +643,7 @@ const validReportTemplate = () => ({
         proofEncodingId: 1,
       },
       {
-        purpose: "DisclosureBinding",
+        purpose: "MintDisclosure",
         purposeOrdinal: 1,
         circuitId: 1,
         proofEncodingId: 1,
@@ -1472,8 +1472,8 @@ describe("schema v1 initial-mainnet-release rehearsal evidence", function () {
       ],
       [
         (report) =>
-          (report.terminalGovernanceState.deepFamily.disclosureBindingVerifier = address(995)),
-        /terminalGovernanceState\.deepFamily\.disclosureBindingVerifier/iu,
+          (report.terminalGovernanceState.deepFamily.mintDisclosureVerifier = address(995)),
+        /terminalGovernanceState\.deepFamily\.mintDisclosureVerifier/iu,
       ],
       [
         (report) => (report.terminalGovernanceState.deepFamily.protocolEndorsementFeeBps = "502"),

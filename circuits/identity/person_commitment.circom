@@ -3,6 +3,7 @@ pragma circom 2.2.3;
 include "circomlib/circuits/bitify.circom";
 include "circomlib/circuits/comparators.circom";
 include "lib/identity.circom";
+include "lib/partial_date.circom";
 
 // PersonRelation v1 public signals (order is protocol ABI):
 // 1. identityCommitment
@@ -132,6 +133,22 @@ template PersonRelation() {
     motherCore.birthDay <== motherBirthDay;
     motherCore.gender <== motherGender;
     motherCore.suiteCommitment <== motherSuite.suiteCommitment;
+
+    component selfDate = PartialDate();
+    selfDate.year <== birthYear;
+    selfDate.month <== birthMonth;
+    selfDate.day <== birthDay;
+    selfDate.bc <== isBirthBC;
+    component fatherDate = PartialDate();
+    fatherDate.year <== fatherBirthYear;
+    fatherDate.month <== fatherBirthMonth;
+    fatherDate.day <== fatherBirthDay;
+    fatherDate.bc <== fatherIsBirthBC;
+    component motherDate = PartialDate();
+    motherDate.year <== motherBirthYear;
+    motherDate.month <== motherBirthMonth;
+    motherDate.day <== motherBirthDay;
+    motherDate.bc <== motherIsBirthBC;
 
     signal selfCommitmentInv;
     signal fatherCommitmentInv;

@@ -121,7 +121,7 @@ describe("useTreeCacheActions", () => {
       nftPublicStory: "Old biography",
     } }, { api: {
       getVersionDetails: vi.fn(async () => ({ version: {}, latestTokenId: "78", pinnedTokenId: "0", displayTokenId: "78", endorsementCount: 2 })),
-      getNFTDetails: vi.fn(async () => ({ core: { fullName: "New" }, version: {}, nftTokenURI: "ipfs://latest" })),
+      getNFTDetails: vi.fn(async () => ({ core: { fullName: "New" }, version: {} })),
       getStoryMetadata: vi.fn(async () => ({ totalRecords: 0 })),
     } });
 
@@ -140,7 +140,6 @@ describe("useTreeCacheActions", () => {
       id: makeNodeId(personHash, 2),
       tokenId: "78",
       fullName: "New",
-      nftTokenURI: "ipfs://latest",
     });
     expect(harness.nodesData[id]?.owner).toBeUndefined();
     expect(harness.nodesData[id]?.nftPublicStory).toBeUndefined();
@@ -153,7 +152,7 @@ describe("useTreeCacheActions", () => {
       .mockResolvedValueOnce({ version: {}, latestTokenId: "78", pinnedTokenId: "72", displayTokenId: "72" })
       .mockResolvedValueOnce({ version: {}, latestTokenId: "79", pinnedTokenId: "72", displayTokenId: "72" })
       .mockResolvedValueOnce({ version: {}, latestTokenId: "79", pinnedTokenId: "0", displayTokenId: "79" });
-    const getNFTDetails = vi.fn(async (tokenId) => ({ core: { fullName: "NFT " + tokenId }, version: {} }));
+    const getNFTDetails = vi.fn(async (tokenId) => ({ core: { fullName: "NFT " + tokenId, disclosureMask: 1 }, version: {} }));
     const harness = createTreeCacheActionsHarness({
       [id]: { id, personHash, versionIndex: 2, tokenId: "78", owner: "0xold", fullName: "Existing" },
     }, { api: { getVersionDetails, getNFTDetails, getStoryMetadata: async () => ({ totalRecords: 0 }) } });

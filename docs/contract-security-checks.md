@@ -70,17 +70,17 @@ in the report. Any reviewed High/Medium exception must identify one exact findin
 its code-specific rationale in `security/slither-baseline.json`. Reviews are bound to SHA-256
 snapshots of their related source files; changed sources and obsolete exceptions fail the check.
 
-The reviewed baseline contains 71 High/Medium findings.
+The reviewed baseline retains 47 High/Medium findings. The NFT changes retired 24
+exceptions tied to changed or removed source files. The remaining snapshot check
+covers only unchanged sources. Full analysis and review of the new contracts are
+still required before release.
 
 | Detector | Count | Review basis |
 | --- | ---: | --- |
-| `incorrect-return` | 45 | Generated verifiers intentionally return ABI `false`. Public Poseidon library returns exit their own call frame. |
+| `incorrect-return` | 37 | Generated verifiers intentionally return ABI `false`. Public Poseidon library returns exit their own call frame. |
 | `arbitrary-send-eth` | 1 | Withdrawals prove the recipient and amount, consume state before payment and use the shared reentrancy guard. |
-| `uninitialized-local` | 16 | Default-zero values are intentional, or arrays/locals are assigned before use. |
-| `divide-before-multiply` | 4 | Calendar conversion requires integer quotients and remainder subtraction. |
+| `uninitialized-local` | 7 | Default-zero values are intentional, or arrays/locals are assigned before use. |
 | `incorrect-equality` | 2 | Dictionary absence and unchanged-root rejection require exact equality. |
-| `unused-return` | 2 | Calls intentionally check existence or perform storage side effects; the reader's tuple results are assigned. |
-| `write-after-write` | 1 | Calendar conversion deliberately reuses a local intermediate after deriving the day. |
 
 Each exception remains attached to its exact finding and related sources in the baseline;
 these explanations do not suppress a detector for future code.
@@ -94,4 +94,4 @@ coordinate constants, left the remaining source byte-for-byte identical. That re
 The shared LeanIMT path removed two duplicate call paths and two local-cursor findings. The
 remaining Poseidon call paths include the shared library in their reviewed sources. The family
 archive write still reverts on failure and deliberately ignores the returned blob reference.
-The updated person verifier differs from its predecessor only in verification-key coordinates.
+The new person verification key invalidated the three prior exceptions for its verifier.

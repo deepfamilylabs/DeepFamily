@@ -33,8 +33,10 @@ describe("Historical import CLI", function () {
   it("reports both failures, continues with other people and files, and exits nonzero", function () {
     const { status, output } = runSeed(["EndorseFailure", "MintFailure", "Resumed"], ["Skip"]);
     expect(status, output).to.equal(1);
-    expect(output).to.include("EndorseFailure (Endorsement): endorsement rejected");
-    expect(output).to.include("MintFailure (Mint): mint rejected");
+    expect(output).not.to.include("EndorseFailure");
+    expect(output).not.to.include("MintFailure");
+    expect(output).to.include("Member #1 (Endorsement): endorsement rejected");
+    expect(output).to.include("Member #2 (Mint): mint rejected");
     expect(output).to.include("NFT minted, tokenId: 42");
     expect(output).to.include("Total Results: 1/2 files succeeded");
     expect(output).to.include("Total NFTs: 1");
@@ -49,7 +51,7 @@ describe("Historical import CLI", function () {
   it("reports an incomplete sealed story as a failed import", function () {
     const { status, output } = runSeed(["Sealed"]);
     expect(status, output).to.equal(1);
-    expect(output).to.include("Sealed (Story): NFT #43 was sealed");
+    expect(output).to.include("Member #1 (Story): NFT #43 was sealed");
   });
 
   it("refuses to resume a different first version after a race", function () {

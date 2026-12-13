@@ -77,26 +77,29 @@ const flowArgs = {
     minter: 3n,
     suiteCommitment: 4n,
   },
-  tokenURI: "ipfs://token",
+  birthCutoff: 20080101,
+  avatar: "0x",
+  history: 0,
   storyTitle: "  Initial biography  ",
-  coreInfo: {
-    basicInfo: {
-      identityCommitment: `0x${"01".padStart(64, "0")}`,
+  story: "The published biography",
+  profile: {
+    nickname: "Ada",
+    disclosureMask: 31,
+    identity: {
+      fullName: "Test",
       isBirthBC: false,
       birthYear: 2000,
       birthMonth: 1,
       birthDay: 1,
       gender: 1,
     },
-    supplementInfo: {
-      fullName: "Test",
+    supplement: {
       birthPlace: "",
       isDeathBC: false,
       deathYear: 0,
       deathMonth: 0,
       deathDay: 0,
       deathPlace: "",
-      story: "",
     },
   },
 };
@@ -114,8 +117,9 @@ function invokeMint(params: any) {
     flowArgs.proofEnvelope,
     flowArgs.publicSignals,
     flowArgs.versionIndex,
-    flowArgs.tokenURI,
-    flowArgs.coreInfo,
+    flowArgs.birthCutoff,
+    flowArgs.profile,
+    flowArgs.avatar,
     "0x",
     ethers.keccak256("0x"),
   );
@@ -178,8 +182,9 @@ describe("useMintNftFlow", () => {
         flowArgs.proofEnvelope,
         flowArgs.publicSignals,
         flowArgs.versionIndex,
-        flowArgs.tokenURI,
-        flowArgs.coreInfo,
+        flowArgs.birthCutoff,
+        flowArgs.profile,
+        flowArgs.avatar,
         "0x",
         ethers.keccak256("0x"),
       );
@@ -205,8 +210,9 @@ describe("useMintNftFlow", () => {
           flowArgs.proofEnvelope,
           flowArgs.publicSignals,
           flowArgs.versionIndex,
-          flowArgs.tokenURI,
-          flowArgs.coreInfo,
+          flowArgs.birthCutoff,
+          flowArgs.profile,
+          flowArgs.avatar,
           "0x",
           ethers.keccak256("0x"),
         ],
@@ -222,8 +228,9 @@ describe("useMintNftFlow", () => {
         selfSuiteId: flowArgs.selfSuiteId,
         proofEnvelope: flowArgs.proofEnvelope,
         publicSignals: flowArgs.publicSignals,
-        tokenURI: flowArgs.tokenURI,
-        coreInfo: flowArgs.coreInfo,
+        birthCutoff: flowArgs.birthCutoff,
+        profile: flowArgs.profile,
+        avatar: flowArgs.avatar,
         storyTitle: flowArgs.storyTitle,
         mintPersonVersionNFT: expect.any(Function),
       }),
@@ -390,6 +397,16 @@ describe("useMintNftFlow", () => {
     let pending!: Promise<unknown>;
     act(() => { pending = hook.result.current.runOrThrow(flowArgs); });
     await vi.waitFor(() => expect(confirm).toHaveBeenCalledOnce());
+    expect(confirm).toHaveBeenCalledWith({
+      payloadBytes: 0,
+      history: flowArgs.history,
+      publication: {
+        profile: flowArgs.profile,
+        avatar: flowArgs.avatar,
+        story: flowArgs.story,
+        storyTitle: flowArgs.storyTitle,
+      },
+    });
     act(() => hook.result.current.reset());
     await act(async () => {
       previewDecision.resolve();

@@ -915,12 +915,10 @@ const definition = {
       {
         type: "function",
         name: "mintPersonVersionNFT",
-        selector: "0x51d634e3",
+        selector: "0x736f90cf",
         stateMutability: "nonpayable",
         inputs: [
           {
-            name: "proof",
-            type: "tuple",
             components: [
               {
                 name: "circuitId",
@@ -935,10 +933,10 @@ const definition = {
                 type: "bytes",
               },
             ],
+            name: "proof",
+            type: "tuple",
           },
           {
-            name: "publicSignals",
-            type: "tuple",
             components: [
               {
                 name: "identityCommitment",
@@ -957,26 +955,36 @@ const definition = {
                 type: "uint256",
               },
             ],
+            name: "publicSignals",
+            type: "tuple",
           },
           {
             name: "versionIndex",
             type: "uint256",
           },
           {
-            name: "_tokenURI",
-            type: "string",
+            name: "birthCutoff",
+            type: "uint32",
           },
           {
-            name: "coreInfo",
-            type: "tuple",
             components: [
               {
-                name: "basicInfo",
-                type: "tuple",
+                name: "nickname",
+                type: "string",
+              },
+              {
+                name: "disclosureMask",
+                type: "uint256",
+              },
+              {
                 components: [
                   {
-                    name: "identityCommitment",
-                    type: "bytes32",
+                    name: "fullName",
+                    type: "string",
+                  },
+                  {
+                    name: "gender",
+                    type: "uint8",
                   },
                   {
                     name: "isBirthBC",
@@ -994,20 +1002,12 @@ const definition = {
                     name: "birthDay",
                     type: "uint8",
                   },
-                  {
-                    name: "gender",
-                    type: "uint8",
-                  },
                 ],
+                name: "identity",
+                type: "tuple",
               },
               {
-                name: "supplementInfo",
-                type: "tuple",
                 components: [
-                  {
-                    name: "fullName",
-                    type: "string",
-                  },
                   {
                     name: "birthPlace",
                     type: "string",
@@ -1033,8 +1033,16 @@ const definition = {
                     type: "string",
                   },
                 ],
+                name: "supplement",
+                type: "tuple",
               },
             ],
+            name: "profile",
+            type: "tuple",
+          },
+          {
+            name: "avatar",
+            type: "bytes",
           },
           {
             name: "storyPayload",

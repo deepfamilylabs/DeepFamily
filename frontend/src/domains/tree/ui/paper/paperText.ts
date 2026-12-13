@@ -134,8 +134,9 @@ function getChineseSurname(value: string | undefined): string | null {
 }
 
 export function getPaperSpineTitle(generations: PaperGeneration[], t: TranslateFn): string {
-  const root = generations[0]?.people[0]?.ui;
-  const surname = getChineseSurname(root?.fullName || root?.titleText);
+  const root = generations[0]?.people[0];
+  // The display label may be a nickname. Only a disclosed name supplies a surname.
+  const surname = root?.ui.minted ? getChineseSurname(root.nodeData?.fullName) : null;
   return surname
     ? t("genealogyBook.ouSpineTitleWithSurname", "{{surname}}氏族谱", { surname })
     : t("genealogyBook.ouSpineTitle", "Genealogy");

@@ -59,7 +59,6 @@ describe("nodeEnrichment patch builders", () => {
         version: {},
         core: { fullName: "Alice" },
         endorsementCount: 7,
-        nftTokenURI: "ipfs://token",
       },
       storyMetadata: {
         totalRecords: 0,
@@ -136,7 +135,6 @@ describe("nodeEnrichment fetchNodeEnrichmentBatch", () => {
         version: {},
         core: { fullName: "Alice" },
         endorsementCount: 4,
-        nftTokenURI: "ipfs://token",
       })),
     };
 
@@ -177,7 +175,7 @@ describe("nodeEnrichment fetchNodeEnrichmentBatch", () => {
     });
   });
 
-  it("skips NFT enrichment for the same NFT with a loaded name", async () => {
+  it("skips NFT enrichment for the same NFT with all fields hidden", async () => {
     const api = {
       getVersionDetails: vi.fn(async () => ({
         version: {},
@@ -198,7 +196,7 @@ describe("nodeEnrichment fetchNodeEnrichmentBatch", () => {
         versionIndex: 1,
         id: "0xabc-v-1",
         tokenId: "9",
-        fullName: "Existing",
+        disclosureMask: 0,
       }),
       readStoryMetadata: vi.fn(),
     });
@@ -222,7 +220,6 @@ describe("nodeEnrichment fetchNodeEnrichmentBatch", () => {
           version: {},
           core: { fullName: "Bob" },
           endorsementCount: 2,
-          nftTokenURI: "ipfs://token",
         }),
     };
 
@@ -319,6 +316,27 @@ describe("nodeEnrichment planning helpers", () => {
 
     expect(plan.targets).toEqual([{ h: "0xbbb", v: 2 }]);
     expect(plan.backfills["0xaaa-v-1"]?.tokenId).toBe("11");
+  });
+
+  it("clears previous public details when a hidden NFT replaces a token", () => {
+    const id = "0xaaa-v-1";
+    const key = { id, personHash: "0xaaa", versionIndex: 1 };
+    const old = {
+      ...key, tokenId: "11", disclosureMask: 1, fullName: "Ada", nickname: "A",
+      nftPublicStory: "old story",
+    };
+    const hidden = { ...key, endorsementCount: 2, tokenId: "12", disclosureMask: 0 };
+    const initial = { [id]: old };
+    for (const next of [
+      applyNodeDataBackfills(initial, { [id]: hidden }),
+      applyNodeEnrichmentPatches(initial, [{ id, patch: hidden }]),
+    ]) {
+      expect(next[id]).toMatchObject({
+        tokenId: "12", disclosureMask: 0, fullName: undefined, nickname: undefined,
+        nftPublicStory: undefined,
+      });
+      expect(applyNodeEnrichmentPatches(next, [{ id, patch: old, forTokenId: "11" }])).toBe(next);
+    }
   });
 
   it("applies backfills and enrichment patches without clobbering ids", () => {

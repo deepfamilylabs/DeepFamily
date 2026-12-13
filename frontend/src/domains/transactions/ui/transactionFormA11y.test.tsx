@@ -76,23 +76,24 @@ describe("transaction form accessibility", () => {
         register={register}
         errors={{
           story: { type: "validate", message: "Story is too long" } as any,
-          tokenURI: { type: "validate", message: "Invalid token URI" } as any,
+          birthPlace: { type: "validate", message: "Invalid location" } as any,
         }}
         setValue={vi.fn() as any}
-        watch={(() => false) as any}
+        watch={((key: string) => key === "disclosureMask" ? 32 : key === "publishStory") as any}
       />,
     );
 
     const story = screen.getByPlaceholderText("Enter a brief life story summary...");
-    const tokenUri = screen.getByPlaceholderText("https://... or ipfs://...");
+    const birthPlace = screen.getByPlaceholderText("e.g. Shaoxing, Zhejiang");
 
     expect(story.getAttribute("aria-invalid")).toBe("true");
     expect(story.getAttribute("aria-describedby")).toBe("mint-nft-story-error");
     expect(screen.getByText("Story is too long").getAttribute("role")).toBe("alert");
 
-    expect(tokenUri.getAttribute("aria-invalid")).toBe("true");
-    expect(tokenUri.getAttribute("aria-describedby")).toBe("mint-nft-token-uri-error");
-    expect(screen.getByText("Invalid token URI").getAttribute("role")).toBe("alert");
+    expect(birthPlace.getAttribute("aria-invalid")).toBe("true");
+    const locationError = screen.getByText("Invalid location");
+    expect(birthPlace.getAttribute("aria-describedby")).toBe(locationError.id);
+    expect(locationError.getAttribute("role")).toBe("alert");
   });
 
   it("announces transaction consent errors assertively", () => {

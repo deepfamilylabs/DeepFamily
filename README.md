@@ -49,9 +49,9 @@ DeepFamily creates the decentralized family tree infrastructure, using zero-know
 ### Endorsement, Incentives & Public Records
 
 - Community endorsement validates data quality across versions
-- Endorsed versions can be minted as permanent public NFT records
+- Each endorsed version supports multiple NFTs with independent [disclosure choices](docs/contracts.md#nft-minting-with-disclosure-proof)
 - Public NFT biographies and Story records can be permanently sealed.
-- Personal details remain private until an endorsed contributor mints an NFT
+- All ten fields start hidden. Each NFT includes a serial number, generated or uploaded portrait and proof of a match to the registered identity commitment.
 
 ### Family Inheritance
 
@@ -79,7 +79,7 @@ DeepFamily creates the decentralized family tree infrastructure, using zero-know
 | **DeepFamilyToken.sol**           | Utility token powering endorsement and incentive mechanics                                                          |
 | **GovernanceTimelock.sol**        | Production owner and DEEP protocol treasury; enforces a delay on multisig-approved administration and spending      |
 | **PersonCommitmentVerifier.sol**  | ZK verifier for person identity and parent commitment proofs                                                        |
-| **DisclosureBindingVerifier.sol** | ZK verifier for NFT mint disclosure-binding proofs                                                                  |
+| **MintDisclosureVerifier.sol**    | ZK verifier for selective disclosure and private birth date checks during NFT minting                              |
 | **DeepFamilyLineageIndex.sol**    | Immutable Poseidon Merkle mirror of endorsements and recommended sources, written by the DeepFamily proxy           |
 | **ShieldedPoolCore.sol**          | Common multi-asset pool protocol with private/public budgets, claims, transfers, and exits                          |
 | **ShieldedErc20Pool.sol**         | One immutable ERC-20 pool with exact sender/recipient transfer checks                                               |

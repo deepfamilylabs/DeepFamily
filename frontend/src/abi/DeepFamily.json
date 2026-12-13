@@ -232,22 +232,17 @@
     },
     {
       "inputs": [],
-      "name": "InvalidBirthDay",
+      "name": "InvalidArtworkRenderer",
       "type": "error"
     },
     {
       "inputs": [],
-      "name": "InvalidBirthMonth",
+      "name": "InvalidAvatar",
       "type": "error"
     },
     {
       "inputs": [],
-      "name": "InvalidBirthPlace",
-      "type": "error"
-    },
-    {
-      "inputs": [],
-      "name": "InvalidBirthYear",
+      "name": "InvalidBirthCutoff",
       "type": "error"
     },
     {
@@ -257,17 +252,7 @@
     },
     {
       "inputs": [],
-      "name": "InvalidDeathDay",
-      "type": "error"
-    },
-    {
-      "inputs": [],
-      "name": "InvalidDeathMonth",
-      "type": "error"
-    },
-    {
-      "inputs": [],
-      "name": "InvalidDeathPlace",
+      "name": "InvalidDisclosure",
       "type": "error"
     },
     {
@@ -278,11 +263,6 @@
     {
       "inputs": [],
       "name": "InvalidFatherVersionIndex",
-      "type": "error"
-    },
-    {
-      "inputs": [],
-      "name": "InvalidFullName",
       "type": "error"
     },
     {
@@ -307,6 +287,11 @@
     },
     {
       "inputs": [],
+      "name": "InvalidNickname",
+      "type": "error"
+    },
+    {
+      "inputs": [],
       "name": "InvalidParentHash",
       "type": "error"
     },
@@ -318,11 +303,6 @@
     {
       "inputs": [],
       "name": "InvalidPinnedToken",
-      "type": "error"
-    },
-    {
-      "inputs": [],
-      "name": "InvalidTokenURI",
       "type": "error"
     },
     {
@@ -358,16 +338,6 @@
     {
       "inputs": [],
       "name": "MalformedProofData",
-      "type": "error"
-    },
-    {
-      "inputs": [],
-      "name": "MustBeAdult",
-      "type": "error"
-    },
-    {
-      "inputs": [],
-      "name": "MustBeNFTHolder",
       "type": "error"
     },
     {
@@ -552,6 +522,44 @@
       "inputs": [
         {
           "indexed": true,
+          "internalType": "address",
+          "name": "previousRenderer",
+          "type": "address"
+        },
+        {
+          "indexed": true,
+          "internalType": "address",
+          "name": "newRenderer",
+          "type": "address"
+        }
+      ],
+      "name": "ArtworkRendererUpdated",
+      "type": "event"
+    },
+    {
+      "anonymous": false,
+      "inputs": [
+        {
+          "indexed": false,
+          "internalType": "uint256",
+          "name": "_fromTokenId",
+          "type": "uint256"
+        },
+        {
+          "indexed": false,
+          "internalType": "uint256",
+          "name": "_toTokenId",
+          "type": "uint256"
+        }
+      ],
+      "name": "BatchMetadataUpdate",
+      "type": "event"
+    },
+    {
+      "anonymous": false,
+      "inputs": [
+        {
+          "indexed": true,
           "internalType": "uint8",
           "name": "purpose",
           "type": "uint8"
@@ -652,6 +660,19 @@
       "anonymous": false,
       "inputs": [
         {
+          "indexed": false,
+          "internalType": "uint256",
+          "name": "_tokenId",
+          "type": "uint256"
+        }
+      ],
+      "name": "MetadataUpdate",
+      "type": "event"
+    },
+    {
+      "anonymous": false,
+      "inputs": [
+        {
           "indexed": true,
           "internalType": "address",
           "name": "previousOwner",
@@ -715,9 +736,9 @@
         },
         {
           "indexed": false,
-          "internalType": "string",
-          "name": "tokenURI",
-          "type": "string"
+          "internalType": "uint256",
+          "name": "disclosureMask",
+          "type": "uint256"
         },
         {
           "indexed": false,
@@ -918,37 +939,6 @@
       "inputs": [
         {
           "indexed": true,
-          "internalType": "uint256",
-          "name": "tokenId",
-          "type": "uint256"
-        },
-        {
-          "indexed": true,
-          "internalType": "address",
-          "name": "owner",
-          "type": "address"
-        },
-        {
-          "indexed": false,
-          "internalType": "string",
-          "name": "oldURI",
-          "type": "string"
-        },
-        {
-          "indexed": false,
-          "internalType": "string",
-          "name": "newURI",
-          "type": "string"
-        }
-      ],
-      "name": "TokenURIUpdated",
-      "type": "event"
-    },
-    {
-      "anonymous": false,
-      "inputs": [
-        {
-          "indexed": true,
           "internalType": "address",
           "name": "from",
           "type": "address"
@@ -1052,19 +1042,6 @@
     {
       "inputs": [],
       "name": "FEE_BPS_DENOMINATOR",
-      "outputs": [
-        {
-          "internalType": "uint256",
-          "name": "",
-          "type": "uint256"
-        }
-      ],
-      "stateMutability": "view",
-      "type": "function"
-    },
-    {
-      "inputs": [],
-      "name": "MAX_LONG_TEXT_LENGTH",
       "outputs": [
         {
           "internalType": "uint256",
@@ -1223,6 +1200,19 @@
       "type": "function"
     },
     {
+      "inputs": [],
+      "name": "artworkRenderer",
+      "outputs": [
+        {
+          "internalType": "contract INFTArtworkRenderer",
+          "name": "",
+          "type": "address"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
       "inputs": [
         {
           "internalType": "address",
@@ -1328,6 +1318,25 @@
           "internalType": "bytes32",
           "name": "personHash",
           "type": "bytes32"
+        }
+      ],
+      "name": "cumulativeDisclosureMaskByPerson",
+      "outputs": [
+        {
+          "internalType": "uint256",
+          "name": "",
+          "type": "uint256"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "bytes32",
+          "name": "personHash",
+          "type": "bytes32"
         },
         {
           "internalType": "uint256",
@@ -1401,6 +1410,138 @@
     {
       "inputs": [
         {
+          "internalType": "uint256",
+          "name": "tokenId",
+          "type": "uint256"
+        }
+      ],
+      "name": "getNFTProfile",
+      "outputs": [
+        {
+          "components": [
+            {
+              "internalType": "string",
+              "name": "nickname",
+              "type": "string"
+            },
+            {
+              "internalType": "uint256",
+              "name": "disclosureMask",
+              "type": "uint256"
+            },
+            {
+              "components": [
+                {
+                  "internalType": "string",
+                  "name": "fullName",
+                  "type": "string"
+                },
+                {
+                  "internalType": "uint8",
+                  "name": "gender",
+                  "type": "uint8"
+                },
+                {
+                  "internalType": "bool",
+                  "name": "isBirthBC",
+                  "type": "bool"
+                },
+                {
+                  "internalType": "uint16",
+                  "name": "birthYear",
+                  "type": "uint16"
+                },
+                {
+                  "internalType": "uint8",
+                  "name": "birthMonth",
+                  "type": "uint8"
+                },
+                {
+                  "internalType": "uint8",
+                  "name": "birthDay",
+                  "type": "uint8"
+                }
+              ],
+              "internalType": "struct NFTTypes.DisclosedIdentity",
+              "name": "identity",
+              "type": "tuple"
+            },
+            {
+              "components": [
+                {
+                  "internalType": "string",
+                  "name": "birthPlace",
+                  "type": "string"
+                },
+                {
+                  "internalType": "bool",
+                  "name": "isDeathBC",
+                  "type": "bool"
+                },
+                {
+                  "internalType": "uint16",
+                  "name": "deathYear",
+                  "type": "uint16"
+                },
+                {
+                  "internalType": "uint8",
+                  "name": "deathMonth",
+                  "type": "uint8"
+                },
+                {
+                  "internalType": "uint8",
+                  "name": "deathDay",
+                  "type": "uint8"
+                },
+                {
+                  "internalType": "string",
+                  "name": "deathPlace",
+                  "type": "string"
+                }
+              ],
+              "internalType": "struct NFTTypes.NFTSupplement",
+              "name": "supplement",
+              "type": "tuple"
+            },
+            {
+              "components": [
+                {
+                  "internalType": "bytes32",
+                  "name": "payloadHash",
+                  "type": "bytes32"
+                },
+                {
+                  "internalType": "address",
+                  "name": "pointer",
+                  "type": "address"
+                },
+                {
+                  "internalType": "uint64",
+                  "name": "payloadLength",
+                  "type": "uint64"
+                },
+                {
+                  "internalType": "uint32",
+                  "name": "segmentCount",
+                  "type": "uint32"
+                }
+              ],
+              "internalType": "struct IDeepFamilyArchive.BlobRef",
+              "name": "avatar",
+              "type": "tuple"
+            }
+          ],
+          "internalType": "struct NFTTypes.NFTProfile",
+          "name": "",
+          "type": "tuple"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
           "internalType": "address",
           "name": "_deepFamilyTokenContract",
           "type": "address"
@@ -1408,6 +1549,11 @@
         {
           "internalType": "address",
           "name": "initialOwner",
+          "type": "address"
+        },
+        {
+          "internalType": "address",
+          "name": "initialArtworkRenderer",
           "type": "address"
         }
       ],
@@ -1500,7 +1646,7 @@
               "type": "uint256"
             }
           ],
-          "internalType": "struct DeepFamily.DisclosureBindingPublicSignals",
+          "internalType": "struct DeepFamily.MintDisclosurePublicSignals",
           "name": "publicSignals",
           "type": "tuple"
         },
@@ -1510,18 +1656,33 @@
           "type": "uint256"
         },
         {
-          "internalType": "string",
-          "name": "_tokenURI",
-          "type": "string"
+          "internalType": "uint32",
+          "name": "birthCutoff",
+          "type": "uint32"
         },
         {
           "components": [
             {
+              "internalType": "string",
+              "name": "nickname",
+              "type": "string"
+            },
+            {
+              "internalType": "uint256",
+              "name": "disclosureMask",
+              "type": "uint256"
+            },
+            {
               "components": [
                 {
-                  "internalType": "bytes32",
-                  "name": "identityCommitment",
-                  "type": "bytes32"
+                  "internalType": "string",
+                  "name": "fullName",
+                  "type": "string"
+                },
+                {
+                  "internalType": "uint8",
+                  "name": "gender",
+                  "type": "uint8"
                 },
                 {
                   "internalType": "bool",
@@ -1542,24 +1703,14 @@
                   "internalType": "uint8",
                   "name": "birthDay",
                   "type": "uint8"
-                },
-                {
-                  "internalType": "uint8",
-                  "name": "gender",
-                  "type": "uint8"
                 }
               ],
-              "internalType": "struct DeepFamily.PersonBasicInfo",
-              "name": "basicInfo",
+              "internalType": "struct NFTTypes.DisclosedIdentity",
+              "name": "identity",
               "type": "tuple"
             },
             {
               "components": [
-                {
-                  "internalType": "string",
-                  "name": "fullName",
-                  "type": "string"
-                },
                 {
                   "internalType": "string",
                   "name": "birthPlace",
@@ -1591,14 +1742,19 @@
                   "type": "string"
                 }
               ],
-              "internalType": "struct DeepFamily.PersonSupplementInfo",
-              "name": "supplementInfo",
+              "internalType": "struct NFTTypes.NFTSupplement",
+              "name": "supplement",
               "type": "tuple"
             }
           ],
-          "internalType": "struct DeepFamily.PersonCoreInfo",
-          "name": "coreInfo",
+          "internalType": "struct NFTTypes.MintProfile",
+          "name": "profile",
           "type": "tuple"
+        },
+        {
+          "internalType": "bytes",
+          "name": "avatar",
+          "type": "bytes"
         },
         {
           "internalType": "bytes",
@@ -1624,99 +1780,6 @@
           "internalType": "string",
           "name": "",
           "type": "string"
-        }
-      ],
-      "stateMutability": "view",
-      "type": "function"
-    },
-    {
-      "inputs": [
-        {
-          "internalType": "uint256",
-          "name": "",
-          "type": "uint256"
-        }
-      ],
-      "name": "nftCoreInfo",
-      "outputs": [
-        {
-          "components": [
-            {
-              "internalType": "bytes32",
-              "name": "identityCommitment",
-              "type": "bytes32"
-            },
-            {
-              "internalType": "bool",
-              "name": "isBirthBC",
-              "type": "bool"
-            },
-            {
-              "internalType": "uint16",
-              "name": "birthYear",
-              "type": "uint16"
-            },
-            {
-              "internalType": "uint8",
-              "name": "birthMonth",
-              "type": "uint8"
-            },
-            {
-              "internalType": "uint8",
-              "name": "birthDay",
-              "type": "uint8"
-            },
-            {
-              "internalType": "uint8",
-              "name": "gender",
-              "type": "uint8"
-            }
-          ],
-          "internalType": "struct DeepFamily.PersonBasicInfo",
-          "name": "basicInfo",
-          "type": "tuple"
-        },
-        {
-          "components": [
-            {
-              "internalType": "string",
-              "name": "fullName",
-              "type": "string"
-            },
-            {
-              "internalType": "string",
-              "name": "birthPlace",
-              "type": "string"
-            },
-            {
-              "internalType": "bool",
-              "name": "isDeathBC",
-              "type": "bool"
-            },
-            {
-              "internalType": "uint16",
-              "name": "deathYear",
-              "type": "uint16"
-            },
-            {
-              "internalType": "uint8",
-              "name": "deathMonth",
-              "type": "uint8"
-            },
-            {
-              "internalType": "uint8",
-              "name": "deathDay",
-              "type": "uint8"
-            },
-            {
-              "internalType": "string",
-              "name": "deathPlace",
-              "type": "string"
-            }
-          ],
-          "internalType": "struct DeepFamily.PersonSupplementInfo",
-          "name": "supplementInfo",
-          "type": "tuple"
         }
       ],
       "stateMutability": "view",
@@ -2033,6 +2096,19 @@
     {
       "inputs": [
         {
+          "internalType": "address",
+          "name": "candidate",
+          "type": "address"
+        }
+      ],
+      "name": "setArtworkRenderer",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
           "internalType": "enum DeepFamily.ProofPurpose",
           "name": "purpose",
           "type": "uint8"
@@ -2226,49 +2302,6 @@
       "type": "function"
     },
     {
-      "inputs": [
-        {
-          "internalType": "uint256",
-          "name": "",
-          "type": "uint256"
-        },
-        {
-          "internalType": "uint256",
-          "name": "",
-          "type": "uint256"
-        }
-      ],
-      "name": "tokenURIHistory",
-      "outputs": [
-        {
-          "internalType": "string",
-          "name": "",
-          "type": "string"
-        }
-      ],
-      "stateMutability": "view",
-      "type": "function"
-    },
-    {
-      "inputs": [
-        {
-          "internalType": "uint256",
-          "name": "tokenId",
-          "type": "uint256"
-        }
-      ],
-      "name": "tokenURIHistoryCount",
-      "outputs": [
-        {
-          "internalType": "uint256",
-          "name": "",
-          "type": "uint256"
-        }
-      ],
-      "stateMutability": "view",
-      "type": "function"
-    },
-    {
       "inputs": [],
       "name": "totalPersonsCount",
       "outputs": [
@@ -2421,24 +2454,6 @@
         }
       ],
       "name": "updateEndorsementFee",
-      "outputs": [],
-      "stateMutability": "nonpayable",
-      "type": "function"
-    },
-    {
-      "inputs": [
-        {
-          "internalType": "uint256",
-          "name": "tokenId",
-          "type": "uint256"
-        },
-        {
-          "internalType": "string",
-          "name": "newURI",
-          "type": "string"
-        }
-      ],
-      "name": "updateTokenURI",
       "outputs": [],
       "stateMutability": "nonpayable",
       "type": "function"

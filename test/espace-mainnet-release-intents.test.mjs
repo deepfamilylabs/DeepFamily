@@ -46,9 +46,10 @@ const artifactPaths = {
       "ShieldedErc20Pool",
       "GovernanceTimelock",
       "DeepFamilyToken",
-      "AdultAgeGate",
+      "NFTProfileLib",
+      "NFTArtworkRenderer",
       "PersonCommitmentVerifier",
-      "DisclosureBindingVerifier",
+      "MintDisclosureVerifier",
       "Groth16VerifierAdapter",
       "DeepFamily",
       "UUPSProxy",
@@ -116,7 +117,7 @@ describe("eSpace Mainnet release transaction intents", function () {
         ],
       ]),
     ].map(([label, address]) => ({ label, address, status: "passed" }));
-    expect(contracts).to.have.length(33);
+    expect(contracts).to.have.length(34);
     expect(() => assertCompleteMainnetSourceVerification({ contracts, addresses })).not.to.throw();
 
     const wrongAdapter = contracts.map((contract) => ({ ...contract }));
@@ -132,11 +133,11 @@ describe("eSpace Mainnet release transaction intents", function () {
     ).to.throw(/incomplete source verification/);
   });
 
-  it("reconstructs all thirty-two deployments and six calls in nonce order", async function () {
+  it("reconstructs all thirty-three deployments and six calls in nonce order", async function () {
     const intents = await build();
     expect(intents.map(({ label }) => label)).to.deep.equal(MAINNET_TRANSACTION_LABELS);
-    expect(intents).to.have.length(38);
-    expect(intents.filter(({ kind }) => kind === "deployment")).to.have.length(32);
+    expect(intents).to.have.length(39);
+    expect(intents.filter(({ kind }) => kind === "deployment")).to.have.length(33);
     for (const [index, intent] of intents.entries()) {
       expect(intent.nonce).to.equal(STARTING_NONCE + index);
       expect(intent.from).to.equal(ethers.getAddress(DEPLOYER));
@@ -183,7 +184,7 @@ describe("eSpace Mainnet release transaction intents", function () {
       "address[8]",
     ]);
     expect(adapterArgs[0]).to.equal(byLabel.personCommitmentVerifier.predictedAddress);
-    expect(adapterArgs[1]).to.equal(byLabel.disclosureBindingVerifier.predictedAddress);
+    expect(adapterArgs[1]).to.equal(byLabel.mintDisclosureVerifier.predictedAddress);
     expect([...adapterArgs[2]]).to.deep.equal(
       Object.values(SHIELDED_DEPLOYMENT_CIRCUITS).map(
         (spec) => byLabel[spec.verifierLabel].predictedAddress,
@@ -224,7 +225,7 @@ describe("eSpace Mainnet release transaction intents", function () {
         const expected =
           libraryName === "PoseidonT5"
             ? byLabel.poseidonT5.predictedAddress
-            : byLabel.adultAgeGate.predictedAddress;
+            : byLabel.nftProfileLib.predictedAddress;
         expect(sourceName).to.be.a("string").and.not.empty;
         for (const { start, length } of references) {
           expect(deepData.slice(start * 2, (start + length) * 2)).to.equal(
@@ -241,6 +242,7 @@ describe("eSpace Mainnet release transaction intents", function () {
     const initialize = deepInterface.decodeFunctionData("initialize", proxyArgs[1]);
     expect(initialize[0]).to.equal(byLabel.deepFamilyToken.predictedAddress);
     expect(initialize[1]).to.equal(ethers.getAddress(DEPLOYER));
+    expect(initialize[2]).to.equal(byLabel.nftArtworkRenderer.predictedAddress);
 
     const readerArgs = decodeConstructor("deepFamilyReader", "DeepFamilyReader", ["address"]);
     expect(readerArgs[0]).to.equal(byLabel.deepFamilyProxy.predictedAddress);
@@ -260,7 +262,7 @@ describe("eSpace Mainnet release transaction intents", function () {
 
     for (const [label, purpose] of [
       ["setPersonRelationVerifier", 0n],
-      ["setDisclosureBindingVerifier", 1n],
+      ["setMintDisclosureVerifier", 1n],
     ]) {
       const args = deepInterface.decodeFunctionData("setCircuitVerifier", byLabel[label].data);
       expect(byLabel[label].to).to.equal(byLabel.deepFamilyProxy.predictedAddress);

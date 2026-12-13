@@ -1,3 +1,5 @@
+import { TokenArtwork } from "./TokenArtwork";
+import { NftProofNote } from "../../../shared/ui/NftArtwork";
 import React from "react";
 import type { TFunction } from "i18next";
 import {
@@ -18,8 +20,7 @@ import {
 } from "../../../shared/ui";
 import {
   NodeData,
-  birthDateString,
-  deathDateString,
+  nftLifeFacts,
   genderText as genderTextFn,
   isMinted,
   formatUnixSeconds,
@@ -505,11 +506,18 @@ export function NodeDetailNftSection({
   onCopy: (text: string) => void;
 }) {
   if (!isMinted(nodeData)) return null;
+  const { birth, death } = nftLifeFacts(nodeData, t("search.hashCalculator.genderOptions.unknown", "Unknown"));
   const copyLabel = t("search.copy", "Copy");
 
   return (
     <div className="space-y-2.5">
       <ModalSectionHeading>{t("familyTree.nodeDetail.nft")}</ModalSectionHeading>
+      {nodeData?.disclosureMask !== undefined && (
+        <div className="flex flex-wrap items-center gap-3">
+          <TokenArtwork tokenId={nodeData.tokenId} />
+          <div className="min-w-44 flex-1"><NftProofNote /></div>
+        </div>
+      )}
       <div className={`${MODAL_CARD} divide-y divide-hairline overflow-hidden`}>
         <NodeDetailRow
           label={t("familyTree.nodeDetail.tokenId")}
@@ -518,6 +526,14 @@ export function NodeDetailNftSection({
           copyLabel={copyLabel}
           onCopy={onCopy}
         />
+        {nodeData?.nickname && (
+          <NodeDetailRow
+            label={t("familyTree.nodeDetail.nickname")}
+            value={<bdi>{nodeData.nickname}</bdi>}
+            copyLabel={copyLabel}
+            onCopy={onCopy}
+          />
+        )}
         {nodeData?.fullName && (
           <NodeDetailRow
             label={t("familyTree.nodeDetail.fullName")}
@@ -534,26 +550,22 @@ export function NodeDetailNftSection({
             onCopy={onCopy}
           />
         )}
-        <NodeDetailRow
-          label={t("familyTree.nodeDetail.birth")}
-          value={(() => {
-            const d = birthDateString(nodeData);
-            const parts = [d, nodeData?.birthPlace].filter(Boolean);
-            return parts.length ? parts.join(" · ") : "-";
-          })()}
-          copyLabel={copyLabel}
-          onCopy={onCopy}
-        />
-        <NodeDetailRow
-          label={t("familyTree.nodeDetail.death")}
-          value={(() => {
-            const d = deathDateString(nodeData);
-            const parts = [d, nodeData?.deathPlace].filter(Boolean);
-            return parts.length ? parts.join(" · ") : "-";
-          })()}
-          copyLabel={copyLabel}
-          onCopy={onCopy}
-        />
+        {birth && (
+          <NodeDetailRow
+            label={t("familyTree.nodeDetail.birth")}
+            value={birth}
+            copyLabel={copyLabel}
+            onCopy={onCopy}
+          />
+        )}
+        {death && (
+          <NodeDetailRow
+            label={t("familyTree.nodeDetail.death")}
+            value={death}
+            copyLabel={copyLabel}
+            onCopy={onCopy}
+          />
+        )}
         <NodeDetailStorySection
           label={t("familyTree.nodeDetail.nftPublicStory", "Public NFT Biography")}
           title={
@@ -570,15 +582,6 @@ export function NodeDetailNftSection({
           copyLabel={copyLabel}
           onCopy={onCopy}
         />
-        {nodeData?.nftTokenURI && (
-          <NodeDetailRow
-            label={t("familyTree.nodeDetail.uri")}
-            value={nodeData.nftTokenURI}
-            copy={nodeData.nftTokenURI}
-            copyLabel={copyLabel}
-            onCopy={onCopy}
-          />
-        )}
       </div>
     </div>
   );

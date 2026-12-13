@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useDisclosureProof } from "./useDisclosureProof";
+import type { Contract } from "ethers";
+import { useMintDisclosureProof } from "./useMintDisclosureProof";
 
 const personHash = `0x${"12".repeat(32)}`;
 const identityResult = {
@@ -23,23 +24,39 @@ const identityResult = {
 };
 const generatedProof = {
   proof: { pi_a: [], pi_b: [], pi_c: [] },
-  publicSignals: ["1", "99", "2", "3"],
+  publicSignals: ["1", "99", "170", "3"],
 };
+
+const reader = {
+  runner: {
+    provider: {
+      getNetwork: async () => ({ chainId: 31337n }),
+      getBlock: async () => ({ timestamp: 1770000000 }),
+    },
+  },
+  getAddress: async () => "0x00000000000000000000000000000000000000bb",
+} as unknown as Contract;
 
 function proofArgs() {
   return {
     address: "0x00000000000000000000000000000000000000aa",
+    reader,
+    versionIndex: 1,
     personInfo: identityResult.identity,
     formData: {
       birthPlace: "London",
       isDeathBC: false,
-      deathYear: "",
-      deathMonth: "",
-      deathDay: "",
+      deathYear: "" as const,
+      deathMonth: "" as const,
+      deathDay: "" as const,
       deathPlace: "",
       storyTitle: "",
       story: "Math",
-      tokenURI: "ipfs://token",
+      nickname: "",
+      avatar: "0x",
+      avatarAccepted: false,
+      publishStory: false,
+      disclosureMask: 4,
     },
     targetPersonHash: personHash,
     selfSuiteId: 1,
@@ -81,23 +98,14 @@ vi.mock("../../../../../shared/zk/zk", () => ({
 }));
 
 vi.mock("../../../../../shared/zk/proofDescriptors", () => ({
-  DISCLOSURE_BINDING_PROOF_DESCRIPTOR: { circuitId: 1, proofEncodingId: 1 },
-}));
-
-vi.mock("../../../../../shared/zk/publicSignalSpecs", () => ({
-  decodeDisclosureBindingPublicSignals: () => ({
-    identityCommitment: 1n,
-    disclosureBinding: 99n,
-    minter: 2n,
-    suiteCommitment: 3n,
-  }),
+  MINT_DISCLOSURE_PROOF_DESCRIPTOR: { circuitId: 1, proofEncodingId: 1 },
 }));
 
 vi.mock("../../../../../shared/identity/fullName", () => ({
   safeCanonicalizeFullName: (value: string) => value.trim(),
 }));
 
-describe("useDisclosureProof", () => {
+describe("useMintDisclosureProof", () => {
   afterEach(cleanup);
 
   beforeEach(() => {
@@ -111,26 +119,28 @@ describe("useDisclosureProof", () => {
     });
     mocks.cryptoWorkerCall.mockResolvedValue(identityResult);
     mocks.zkWorkerCall.mockImplementation((method: string) => {
-      if (method === "generateDisclosureBindingProof") {
+      if (method === "generateMintDisclosureProof") {
         return Promise.resolve({
           proof: { pi_a: [], pi_b: [], pi_c: [] },
-          publicSignals: ["1", "99", "2", "3"],
+          publicSignals: ["1", "99", "170", "3"],
         });
       }
-      if (method === "verifyDisclosureBindingProof") {
+      if (method === "verifyMintDisclosureProof") {
         return Promise.resolve({ ok: true });
       }
       return Promise.reject(new Error(`unexpected zk method ${method}`));
     });
   });
 
-  it("builds disclosure proof inputs and core info without storing secret material", async () => {
-    const { result } = renderHook(() => useDisclosureProof());
+  it("proves the complete private identity but returns only the chosen birth year", async () => {
+    const { result } = renderHook(() => useMintDisclosureProof());
 
     let proofResult: Awaited<ReturnType<typeof result.current.generateDisclosureProof>>;
     await act(async () => {
       proofResult = await result.current.generateDisclosureProof({
         address: "0x00000000000000000000000000000000000000aa",
+        reader,
+        versionIndex: 1,
         personInfo: {
           fullName: " Ada Lovelace ",
           gender: 2,
@@ -142,13 +152,17 @@ describe("useDisclosureProof", () => {
         formData: {
           birthPlace: "London",
           isDeathBC: false,
-          deathYear: "",
-          deathMonth: "",
-          deathDay: "",
+          deathYear: "" as const,
+          deathMonth: "" as const,
+          deathDay: "" as const,
           deathPlace: "",
           storyTitle: "  Mathematical legacy  ",
           story: "Math",
-          tokenURI: "ipfs://token",
+          nickname: "",
+          avatar: "0x",
+          avatarAccepted: false,
+          publishStory: false,
+          disclosureMask: 4,
         },
         targetPersonHash: personHash,
         selfSuiteId: 1,
@@ -167,10 +181,20 @@ describe("useDisclosureProof", () => {
     );
     expect(mocks.zkWorkerCall).toHaveBeenNthCalledWith(
       1,
-      "generateDisclosureBindingProof",
+      "generateMintDisclosureProof",
       expect.objectContaining({
         minterAddress: "0x00000000000000000000000000000000000000aa",
         selfSuiteId: 1,
+        disclosureMask: 4,
+        birthCutoff: 20080202,
+        mintContext: expect.any(BigInt),
+        person: expect.objectContaining({
+          fullName: "Ada Lovelace",
+          birthYear: 1815,
+          birthMonth: 12,
+          birthDay: 10,
+          gender: 2,
+        }),
       }),
       { timeoutMs: 240_000 },
     );
@@ -178,17 +202,27 @@ describe("useDisclosureProof", () => {
       expect.objectContaining({
         computedPersonHash: personHash,
         proofEnvelope: { circuitId: 1, proofEncodingId: 1, proofData: "0xproof" },
-        tokenURI: "ipfs://token",
-        coreInfo: expect.objectContaining({
-          supplementInfo: expect.objectContaining({
-            fullName: "Ada Lovelace",
-            birthPlace: "London",
+        avatar: "0x",
+        story: "",
+        storyTitle: "",
+        profile: expect.objectContaining({
+          disclosureMask: 4,
+          identity: {
+            fullName: "",
+            birthYear: 1815,
+            birthMonth: 0,
+            birthDay: 0,
+            gender: 0,
+            isBirthBC: false,
+          },
+          supplement: expect.objectContaining({
+            birthPlace: "",
             deathYear: 0,
           }),
         }),
       }),
     );
-    expect(proofResult!.coreInfo.supplementInfo).not.toHaveProperty("storyTitle");
+    expect(proofResult!.profile.supplement).not.toHaveProperty("storyTitle");
     expect(mocks.formatGroth16ProofForContract).toHaveBeenCalledWith(expect.anything(), {
       circuitId: 1,
       proofEncodingId: 1,
@@ -196,12 +230,33 @@ describe("useDisclosureProof", () => {
     expect(result.current.proofStep).toBe("verified");
   });
 
+  it.each([
+    [0, "Mint identity or minter mismatch"],
+    [1, "Mint disclosure mismatch"],
+    [2, "Mint identity or minter mismatch"],
+    [3, "Disclosure suite commitment mismatch"],
+  ] as const)(
+    "rejects a proof with a different public signal at position %i",
+    async (index, message) => {
+      const { result } = renderHook(() => useMintDisclosureProof());
+      const publicSignals = generatedProof.publicSignals.slice();
+      publicSignals[index] = "47";
+      mocks.zkWorkerCall.mockResolvedValueOnce({ ...generatedProof, publicSignals });
+      await act(async () => {
+        await expect(result.current.generateDisclosureProof(proofArgs())).rejects.toThrow(message);
+      });
+    },
+  );
+
   it("stops before proving when the credentials derive a different record", async () => {
-    const { result } = renderHook(() => useDisclosureProof());
+    const { result } = renderHook(() => useMintDisclosureProof());
     await act(async () => {
-      await expect(result.current.generateDisclosureProof({
-        ...proofArgs(), targetPersonHash: `0x${"ab".repeat(32)}`,
-      })).rejects.toThrow("The identity details or passphrase do not match the selected record.");
+      await expect(
+        result.current.generateDisclosureProof({
+          ...proofArgs(),
+          targetPersonHash: `0x${"ab".repeat(32)}`,
+        }),
+      ).rejects.toThrow("The identity details or passphrase do not match the selected record.");
     });
     expect(mocks.zkWorkerCall).not.toHaveBeenCalled();
   });
@@ -211,7 +266,7 @@ describe("useDisclosureProof", () => {
     async (cancel) => {
       const identity = deferred<typeof identityResult>();
       mocks.cryptoWorkerCall.mockReturnValue(identity.promise);
-      const hook = renderHook(() => useDisclosureProof());
+      const hook = renderHook(() => useMintDisclosureProof());
       let pending!: Promise<unknown>;
       act(() => {
         pending = hook.result.current.generateDisclosureProof(proofArgs());
@@ -236,10 +291,10 @@ describe("useDisclosureProof", () => {
     async (cancel) => {
       const generation = deferred<typeof generatedProof>();
       mocks.zkWorkerCall.mockImplementation((method: string) => {
-        if (method === "generateDisclosureBindingProof") return generation.promise;
+        if (method === "generateMintDisclosureProof") return generation.promise;
         return Promise.resolve({ ok: true });
       });
-      const hook = renderHook(() => useDisclosureProof());
+      const hook = renderHook(() => useMintDisclosureProof());
       let pending!: Promise<unknown>;
       act(() => {
         pending = hook.result.current.generateDisclosureProof(proofArgs());
@@ -264,11 +319,11 @@ describe("useDisclosureProof", () => {
     const verification = deferred<{ ok: boolean }>();
     let verifications = 0;
     mocks.zkWorkerCall.mockImplementation((method: string) => {
-      if (method === "generateDisclosureBindingProof") return Promise.resolve(generatedProof);
+      if (method === "generateMintDisclosureProof") return Promise.resolve(generatedProof);
       if (++verifications === 1) return verification.promise;
       return Promise.resolve({ ok: true });
     });
-    const { result } = renderHook(() => useDisclosureProof());
+    const { result } = renderHook(() => useMintDisclosureProof());
     let previous!: Promise<unknown>;
     act(() => {
       previous = result.current.generateDisclosureProof(proofArgs());

@@ -66,7 +66,6 @@ export type SearchFacetKey =
   | "children"
   | "personNfts"
   | "storyRecords"
-  | "uri"
   | "accountVersions"
   | "accountEndorsements"
   | "accountNfts";
@@ -94,7 +93,6 @@ export const SEARCH_FACETS: readonly SearchFacetDescriptor[] = [
   { key: "children", scope: "personVersion", minVersionIndex: 0 },
   { key: "personNfts", scope: "person", minVersionIndex: 0 },
   { key: "storyRecords", scope: "token", minVersionIndex: 0 },
-  { key: "uri", scope: "token", minVersionIndex: 0 },
   { key: "accountVersions", scope: "account", minVersionIndex: 0 },
   { key: "accountEndorsements", scope: "account", minVersionIndex: 0 },
   { key: "accountNfts", scope: "account", minVersionIndex: 0 },

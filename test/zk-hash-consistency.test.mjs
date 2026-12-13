@@ -201,7 +201,7 @@ describe("Hash Consistency Tests", function () {
       expect(a).to.equal(b);
     });
 
-    it("matches Poseidon4(1003, nameField, packedBirthGenderField, suiteCommitment)", () => {
+    it("binds the full projection, cutoff and mint context", () => {
       const fullName = "Test User";
       const basicInfo = {
         isBirthBC: false,
@@ -212,8 +212,7 @@ describe("Hash Consistency Tests", function () {
       };
       const nameField = computeNameField(hre.ethers, fullName);
       const packedBirthGenderField = packBirthGenderField(basicInfo);
-      const suite = computeSuiteCommitment(1);
-      const expected = poseidon4([1003n, nameField, packedBirthGenderField, suite]);
+      const expected = poseidon4([1003n + (31n << 16n) + (20080101n << 26n), nameField, packedBirthGenderField, 1n]);
       expect(computeDisclosureBinding(hre.ethers, fullName, basicInfo, 1)).to.equal(expected);
     });
 

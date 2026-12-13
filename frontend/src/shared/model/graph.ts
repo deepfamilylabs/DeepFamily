@@ -60,7 +60,9 @@ export interface NodeData {
   pinnedTokenId?: string;
   versionDetailsFetchedAt?: number;
   owner?: string;
-  fullName?: string; // coreInfo.fullName
+  nickname?: string;
+  disclosureMask?: number;
+  fullName?: string;
   gender?: number;
   birthYear?: number;
   birthMonth?: number;
@@ -74,7 +76,6 @@ export interface NodeData {
   isDeathBC?: boolean;
   nftPublicStory?: string;
   nftPublicStoryTitle?: string;
-  nftTokenURI?: string;
   storyMetadata?: StoryMetadata;
   storyRecords?: StoryRecord[];
   storyFetchedAt?: number;
@@ -120,14 +121,43 @@ export function isMinted(nd: Partial<NodeData> | undefined | null): boolean {
   return !!(nd.tokenId && String(nd.tokenId) !== "0");
 }
 
+export function nftDisplayName(
+  profile: { nickname?: string; fullName?: string } | undefined,
+  tokenId: string | number,
+): string {
+  return profile?.nickname || profile?.fullName || `DeepFamily #${tokenId}`;
+}
+
 export function formatYMD(year?: number, month?: number, day?: number, isBC?: boolean): string {
-  if (!year) return "";
-  let s = isBC ? `BC ${year}` : String(year);
-  if (month && month > 0) {
-    s += `-${String(month).padStart(2, "0")}`;
-    if (day && day > 0) s += `-${String(day).padStart(2, "0")}`;
-  }
-  return s;
+  if (!year && !month && !day) return "";
+  const digits = (value: number) => String(value).padStart(2, "0");
+  // Keep the date component positions unambiguous when only one of them was disclosed.
+  let date = year ? (isBC ? `BC ${year}` : String(year)) : "····";
+  if (month || day) date += "-" + (month ? digits(month) : "··");
+  if (day) date += "-" + digits(day);
+  return date;
+}
+
+export function nftLifeFacts(profile: Partial<NodeData> | undefined | null, unknown: string) {
+  const date = (year?: number, month?: number, day?: number, bc?: boolean) => {
+    const values = [year, month, day];
+    if (!values.includes(0)) return formatYMD(year, month, day, bc);
+    if (!values.some(Boolean)) return unknown;
+    const part = (v?: number) =>
+      v === undefined ? "··" : v === 0 ? unknown : String(v).padStart(2, "0");
+    let result =
+      year === undefined ? "····" : year === 0 ? unknown : bc ? `BC ${year}` : String(year);
+    if (month !== undefined || day !== undefined) result += "-" + part(month);
+    if (day !== undefined) result += "-" + part(day);
+    return result;
+  };
+  const combine = (date: string, place?: string) =>
+    [date, place === undefined ? "" : place.trim() || unknown].filter(Boolean).join(" · ");
+  const p = profile ?? {};
+  return {
+    birth: combine(date(p.birthYear, p.birthMonth, p.birthDay, p.isBirthBC), p.birthPlace),
+    death: combine(date(p.deathYear, p.deathMonth, p.deathDay, p.isDeathBC), p.deathPlace),
+  };
 }
 
 export function birthDateString(nd: Partial<NodeData> | undefined | null): string {
@@ -215,6 +245,8 @@ export function genderText(
   t: (key: string, def?: string) => string,
 ): string {
   switch (gender) {
+    case 0:
+      return t("search.hashCalculator.genderOptions.unknown", "Unknown");
     case 1:
       return t("familyTree.nodeDetail.genders.male", "Male");
     case 2:

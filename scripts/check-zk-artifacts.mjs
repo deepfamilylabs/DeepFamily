@@ -41,14 +41,14 @@ const circuits = [
     verifierContractName: "PersonCommitmentVerifier",
   },
   {
-    name: "disclosure_binding",
-    builtR1cs: "zk-artifacts/circuits/disclosure_binding.r1cs",
-    builtWasm: "zk-artifacts/circuits/disclosure_binding_js/disclosure_binding.wasm",
-    committedWasm: "frontend/public/zk/identity/disclosure_binding.wasm",
-    committedZkey: "frontend/public/zk/identity/disclosure_binding_final.zkey",
-    committedVkey: "frontend/public/zk/identity/disclosure_binding.vkey.json",
-    verifier: verifierSource("DisclosureBindingVerifier"),
-    verifierContractName: "DisclosureBindingVerifier",
+    name: "mint_disclosure",
+    builtR1cs: "zk-artifacts/circuits/mint_disclosure.r1cs",
+    builtWasm: "zk-artifacts/circuits/mint_disclosure_js/mint_disclosure.wasm",
+    committedWasm: "frontend/public/zk/identity/mint_disclosure.wasm",
+    committedZkey: "frontend/public/zk/identity/mint_disclosure_final.zkey",
+    committedVkey: "frontend/public/zk/identity/mint_disclosure.vkey.json",
+    verifier: verifierSource("MintDisclosureVerifier"),
+    verifierContractName: "MintDisclosureVerifier",
   },
 ];
 

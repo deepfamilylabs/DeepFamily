@@ -8,9 +8,8 @@ artifacts/
 /.venv-slither/
 zk-artifacts/
 /circuits/ptau/*.ptau
-# Raw browser proving files are pinned by the circuit manifests and stay out of Git. Their Brotli
-# copies (npm run zk:assets:compress) are committed and served by Pages; R2 keeps every file for
-# copies a checkout lacks (npm run zk:assets:fetch / zk:assets:publish).
+# The manifests pin browser proving files. Keep both raw files and Brotli copies out of Git.
+# Use zk:assets:publish to upload them to R2 and zk:assets:fetch to restore them locally.
 frontend/public/zk/**/*.wasm
 frontend/public/zk/**/*.zkey
 frontend/public/zk/**/*.br

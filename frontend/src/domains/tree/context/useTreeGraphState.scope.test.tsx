@@ -335,7 +335,6 @@ describe("tree plaintext IndexedDB scope", () => {
         version: {},
         core: { fullName: "Public NFT Name" },
         endorsementCount: 2,
-        nftTokenURI: "ipfs://public-token",
       });
       await Promise.resolve();
     });

@@ -86,7 +86,7 @@ describe("Trusted Endorser Sources", function () {
       contributor,
       undefined,
       "Minted Trusted Source Person",
-      { tokenURI: "ipfs://trusted-manager" },
+      { disclosureMask: 5 },
     );
     const tokenId = (await deepFamily.versionTokenSummary(minted.personHash, 1)).latestTokenId;
 

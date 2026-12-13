@@ -53,9 +53,8 @@ describe("facet routing", () => {
       "children",
       "personNfts",
       "storyRecords",
-      "uri",
     ]);
-    expect(getFacetsForSubject(token).map((f) => f.key)).toEqual(["storyRecords", "uri"]);
+    expect(getFacetsForSubject(token).map((f) => f.key)).toEqual(["storyRecords"]);
     expect(getFacetsForSubject(account).map((f) => f.key)).toEqual([
       "accountVersions",
       "accountEndorsements",

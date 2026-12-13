@@ -3,13 +3,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslation } from "react-i18next";
-import type { ProtocolPassphraseRisk } from "../../../../../shared/crypto/passphraseStrength";
 import { safeCanonicalizeFullName } from "../../../../../shared/identity/fullName";
 import { useResponsiveModalMode } from "../../../../../shared/ui";
 import { useWallet } from "../../../../wallet";
 import { useContractClient } from "../../../hooks/useContractClient";
 import { useEndorsedVersionLookup } from "../../../hooks/useEndorsedVersionIndex";
-import { usePersonVersionOptions } from "../../../hooks/usePersonVersionOptions";
 import { reconcileMintVersionSelection } from "../model/mintVersionSelection";
 import { useTreeMutations } from "../../../../tree";
 import type { PersonHashCalculatorHandle } from "../../../../person";
@@ -22,7 +20,7 @@ import type {
   MintNFTSuccessResultView,
   MintPersonInfo,
 } from "../model/mintNftTypes";
-import { useDisclosureProof } from "./useDisclosureProof";
+import { useMintDisclosureProof } from "./useMintDisclosureProof";
 import { useMintNftFlow } from "./useMintNftFlow";
 import { useTransactionPreviewDecision } from "../../shared/useTransactionPreviewDecision";
 import { resolveTransactionPhase } from "../../shared/transactionPhase";
@@ -30,7 +28,9 @@ import { buildTimeline, useTimelineProgress } from "../../../../../shared/ui/Tra
 import { MINT_TIMELINE_STEPS, mintTimelineStep } from "../../shared/timelineSteps";
 import { useTransactionCenterEntry } from "../../shared/useTransactionCenterEntry";
 import { useTransactionTargetSelection } from "../../shared/useTransactionTargetSelection";
-import type { ArchiveTransactionPreview } from "../../../services/archiveTransaction";
+import type { MintTransactionPreview } from "./useMintNftFlow";
+import { filledSupplementMask, IDENTITY_MASK, mintPublication } from "../model/mintProfile";
+import { useMintUnlock } from "./useMintUnlock";
 import { useMintNftSubmit } from "./useMintNftSubmit";
 import { useMintTargetStatus } from "./useMintTargetStatus";
 
@@ -41,10 +41,6 @@ interface UseMintNftModalControllerArgs {
   onGoEndorse?: (personHash: string, versionIndex: number) => void;
   initialPersonHash?: string;
   initialVersionIndex?: number;
-}
-
-function isBytes32(value: string | undefined | null) {
-  return Boolean(value && /^0x[0-9a-fA-F]{64}$/.test(value.trim()));
 }
 
 function defaultConsents(): MintConsents {
@@ -73,9 +69,9 @@ export function useMintNftModalController({
   modalOpenRef.current = isOpen;
   const submissionAttemptRef = useRef(0);
   const { transactionPreview, confirmTransactionPreview: requestTransactionPreview, decideTransactionPreview } =
-    useTransactionPreviewDecision<ArchiveTransactionPreview>();
+    useTransactionPreviewDecision<MintTransactionPreview>();
   const confirmTransactionPreview = useCallback(
-    (preview: ArchiveTransactionPreview) =>
+    (preview: MintTransactionPreview) =>
       modalOpenRef.current ? requestTransactionPreview(preview) : Promise.resolve(false),
     [requestTransactionPreview],
   );
@@ -88,7 +84,7 @@ export function useMintNftModalController({
     reset: resetMintNftFlow,
     runOrThrow: runMintNftOrThrow,
   } = useMintNftFlow({ confirmTransactionPreview });
-  const { proofStep, generateDisclosureProof, reset: resetDisclosureProof } = useDisclosureProof();
+  const { proofStep, generateDisclosureProof, reset: resetDisclosureProof } = useMintDisclosureProof();
 
   const [consents, setConsents] = useState(defaultConsents);
   const [consentError, setConsentError] = useState<string | null>(null);
@@ -120,7 +116,6 @@ export function useMintNftModalController({
     address,
     endorsementReader,
   );
-  const allConsentsChecked = consents.public && consents.age && consents.legal;
   const hasPersonInfo = Boolean(safeCanonicalizeFullName(personInfo?.fullName || ""));
   const isDesktop = useResponsiveModalMode();
   const requestCancellation = useCallback(() => {
@@ -158,11 +153,13 @@ export function useMintNftModalController({
   const {
     register,
     handleSubmit,
+    trigger,
     formState: { errors },
     reset,
     setValue,
     watch,
   } = useForm<MintNFTFormValues>({
+    mode: "onChange",
     resolver: zodResolver(mintNFTSchema),
     defaultValues: {
       birthPlace: "",
@@ -173,9 +170,55 @@ export function useMintNftModalController({
       deathPlace: "",
       storyTitle: "",
       story: "",
-      tokenURI: "",
+      nickname: "",
+      disclosureMask: 0,
+      publishStory: false,
+      avatar: "0x",
+      avatarAccepted: false,
     },
   });
+
+  const resetDraft = useCallback(() => {
+    reset();
+    setPersonInfo(null);
+    setConsents(defaultConsents());
+    setConsentError(null);
+  }, [reset]);
+  const { resetUnlock, invalidate, ...editor } = useMintUnlock({
+    t, reader: endorsementReader, personCalcRef, targetPersonHash, resetDraft,
+  });
+  const draft = watch();
+  const unlocked = editor.history !== null && !!personInfo;
+  const avatarReady = draft.avatar === "0x" || (draft.avatar.length > 2 && draft.avatarAccepted);
+  const publication = useMemo(() => {
+    if (!unlocked || !personInfo) return null;
+    try { return mintPublication(personInfo, draft); }
+    catch { return null; } // A partial or invalid draft cannot be a public preview.
+  }, [draft, personInfo, unlocked]);
+  const allConsentsChecked = Boolean(publication) && avatarReady && consents.public && consents.age && consents.legal;
+  // A changed month, year, era or disclosure switch can change whether the day is valid.
+  useEffect(() => {
+    if (unlocked) void trigger(["deathYear", "deathMonth", "deathDay"]);
+  }, [unlocked, trigger, draft.disclosureMask, draft.isDeathBC, draft.deathYear, draft.deathMonth]);
+  useEffect(() => {
+    // Any edit after consent requires a fresh review before the proof can be created.
+    const subscription = watch(() => setConsents(defaultConsents()));
+    return () => subscription.unsubscribe();
+  }, [watch]);
+
+  const activeScope = useRef({ address, contract, endorsementReader });
+  useEffect(() => {
+    const previous = activeScope.current;
+    activeScope.current = { address, contract, endorsementReader };
+    if (previous.address === address && previous.contract === contract &&
+        previous.endorsementReader === endorsementReader) return;
+    submissionAttemptRef.current++;
+    decideTransactionPreview(false);
+    resetDisclosureProof();
+    resetMintNftFlow();
+    resetUnlock();
+    resetDraft();
+  }, [address, contract, endorsementReader, decideTransactionPreview, resetDisclosureProof, resetMintNftFlow, resetUnlock, resetDraft]);
 
   const isTransactionSubmitting =
     mintNftStatus === "validating" ||
@@ -211,6 +254,7 @@ export function useMintNftModalController({
   const resetBusinessState = useCallback(() => {
     submissionAttemptRef.current += 1;
     reset();
+    resetUnlock();
     seedTarget("", 1);
     setPersonInfo(null);
     setSuccessResult(null);
@@ -226,6 +270,7 @@ export function useMintNftModalController({
     didPatchCacheRef.current = false;
   }, [
     reset,
+    resetUnlock,
     resetDisclosureProof,
     resetMintNftFlow,
     resetTargetStatus,
@@ -279,6 +324,12 @@ export function useMintNftModalController({
       previousTargetRef.current.index !== targetVersionIndex;
     if (!changed) return;
 
+    if (unlocked || editor.pending || previousTargetRef.current.index > 0) {
+      resetUnlock();
+      resetDraft();
+    } else {
+      invalidate();
+    }
     previousTargetRef.current = { hash: targetPersonHash, index: targetVersionIndex };
     submissionAttemptRef.current += 1;
     decideTransactionPreview(false);
@@ -288,7 +339,7 @@ export function useMintNftModalController({
     setConsentError(null);
     didPatchCacheRef.current = false;
     resetMintNftFlow();
-  }, [decideTransactionPreview, isOpen, resetDisclosureProof, resetMintNftFlow, targetPersonHash, targetVersionIndex]);
+  }, [decideTransactionPreview, isOpen, resetDisclosureProof, resetMintNftFlow, targetPersonHash, targetVersionIndex, unlocked, editor.pending, resetUnlock, resetDraft, invalidate]);
 
   const toggleConsent = useCallback(
     (key: keyof MintConsents) => {
@@ -305,7 +356,8 @@ export function useMintNftModalController({
 
   const handlePassphraseChange = useCallback(() => {
     setConsentError(null);
-  }, []);
+    invalidate();
+  }, [invalidate]);
 
   const handleGoEndorse = useCallback(() => {
     if (!targetPersonHash || !isPersonHashFormatValid || !targetVersionIndex) {
@@ -323,6 +375,9 @@ export function useMintNftModalController({
     t,
     address,
     contract,
+    reader: endorsementReader,
+    history: editor.history ?? 0,
+    onProofReady: editor.lock,
     allConsentsChecked,
     hasValidTarget,
     isEndorsed,
@@ -355,6 +410,16 @@ export function useMintNftModalController({
       isDesktop,
       entered,
     },
+    editor: {
+      ...editor,
+      unlocked,
+      canUnlock: hasPersonInfo && isEndorsed && !isCheckingStatus && targetSelfSuiteId !== null && !!editor.computedHash,
+      publication,
+      personInfo,
+      mask: draft.disclosureMask,
+      allFilledMask: IDENTITY_MASK | filledSupplementMask(draft),
+      setMask: (value: number) => setValue("disclosureMask", value),
+    },
     form: {
       handleSubmit,
       onSubmit,
@@ -376,7 +441,11 @@ export function useMintNftModalController({
       // Only a complete hash selects an archive whose suite replaces the user's choice.
       hasTargetHash: isPersonHashFormatValid,
       targetSelfSuiteId,
-      onPersonInfoChange: setPersonInfo,
+      onComputedHashChange: editor.setComputedHash,
+      onPersonInfoChange: (info: MintPersonInfo) => {
+        invalidate();
+        setPersonInfo(info);
+      },
       onPassphraseChange: handlePassphraseChange,
     },
     supplementForm: {

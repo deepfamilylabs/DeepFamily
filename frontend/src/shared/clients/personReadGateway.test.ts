@@ -20,12 +20,13 @@ describe("personReadGateway", () => {
       hash, ethers.ZeroHash, ethers.ZeroHash, 2n, 0n, 0n, 7n, ethers.ZeroAddress, 123n,
     ];
     const core = [
-      [ethers.id("identity"), false, 1980, 1, 2, 0],
-      ["Alice", "HK", false, 0, 0, 0, ""],
+      "Ada", 63n, ["Alice", 2, false, 1980, 1, 2],
+      ["HK", false, 0, 0, 0, ""],
+      [ethers.ZeroHash, ethers.ZeroAddress, 0n, 0n],
     ];
     const gateway = createPersonReadGateway({
       getVersionDetails: async () => decode("getVersionDetails", [version, 42n, 3n, 41n]),
-      getNFTDetails: async () => decode("getNFTDetails", [version, core, "ipfs://earlier", 19n]),
+      getNFTDetails: async () => decode("getNFTDetails", [version, core, 19n]),
       listStoryRecords: async () => ({ records: [] }),
     }, new QueryCache());
 
@@ -34,7 +35,7 @@ describe("personReadGateway", () => {
     });
     await expect(gateway.getNFTDetails("41")).resolves.toMatchObject({
       personHash: hash, versionIndex: 2, endorsementCount: 7, cumulativeEndorsementCount: 19n,
-      core: { fullName: "Alice" }, nftTokenURI: "ipfs://earlier",
+      core: { nickname: "Ada", fullName: "Alice", disclosureMask: 63 },
     });
   });
 
@@ -160,10 +161,9 @@ describe("personReadGateway", () => {
         endorsementCount: 9n,
       },
       {
-        basicInfo: { gender: 2, birthYear: 1990, birthMonth: 5, birthDay: 10, isBirthBC: false },
-        supplementInfo: { fullName: "Alice", birthPlace: "HK", story: "hello" },
+        disclosureMask: 63n, identity: { fullName: "Alice", gender: 2, birthYear: 1990, birthMonth: 5, birthDay: 10, isBirthBC: false },
+        supplement: { birthPlace: "HK", story: "hello" },
       },
-      "ipfs://token",
       14n,
     ]);
 
@@ -185,7 +185,6 @@ describe("personReadGateway", () => {
         nftPublicStory: undefined,
       },
       endorsementCount: 9,
-      nftTokenURI: "ipfs://token",
       cumulativeEndorsementCount: 14n,
     });
   });
@@ -202,8 +201,8 @@ describe("personReadGateway", () => {
     const contract = {
       getNFTDetails: vi.fn().mockResolvedValue([
         { personHash: "0xabc", versionIndex: 2n, endorsementCount: 9n },
-        { basicInfo: {}, supplementInfo: { fullName: "Alice" } },
-        "ipfs://token", 14n,
+        { disclosureMask: 1n, identity: { fullName: "Alice" } },
+        14n,
       ]),
       runner: {
         getNetwork: async () => ({ chainId: 31337n }),
@@ -218,7 +217,7 @@ describe("personReadGateway", () => {
       const partial = await read();
       expect(partial).toMatchObject({
         core: { fullName: "Alice", biographyUnavailable: true },
-        versionIndex: 2, endorsementCount: 9, nftTokenURI: "ipfs://token", cumulativeEndorsementCount: 14n,
+        versionIndex: 2, endorsementCount: 9, cumulativeEndorsementCount: 14n,
       });
       expect(partial.core.nftPublicStory).toBeUndefined();
     }
@@ -235,7 +234,7 @@ describe("personReadGateway", () => {
   it("skips ordinary story payloads and propagates core read failures", async () => {
     const contract = {
       getNFTDetails: vi.fn().mockRejectedValueOnce(new Error("NFT missing")).mockResolvedValue([
-        { personHash: "0xabc", versionIndex: 1n }, { basicInfo: {}, supplementInfo: { fullName: "Alice" } },
+        { personHash: "0xabc", versionIndex: 1n }, { disclosureMask: 1n, identity: { fullName: "Alice" } },
       ]),
       listStoryRecords: vi.fn().mockResolvedValue({ records: [{ schemaId: STORY_ENVELOPE_SCHEMA_ID }] }),
       ARCHIVE: vi.fn(),
@@ -345,7 +344,7 @@ describe("personReadGateway", () => {
     expect(contract.getStoryRecordRef).toHaveBeenCalledTimes(1);
   });
 
-  it("parses endorsement/URI pages and preserves verified unknown Story schemas", async () => {
+  it("parses endorsement pages and preserves verified unknown Story schemas", async () => {
     const payload = "0x1234";
     const schemaId = ethers.id("future schema");
     const ref = {
@@ -363,7 +362,6 @@ describe("personReadGateway", () => {
       runner: { getNetwork: async () => ({ chainId: 31337n }), getCode: async () => "0x001234" },
       ARCHIVE: async () => "0x0000000000000000000000000000000000000022",
       listVersionEndorsements: vi.fn(async () => [[1n, 2n], [3n, 5n], [10n, 11n], 7n, true, 2n, [2n, 1n], [9n, 0n]]),
-      listTokenURIHistory: vi.fn(async () => [["ipfs://a", "ipfs://b"], 4n, true, 2n]),
       listStoryRecords: vi.fn(async () => ({
         records: [ref],
         totalRecords: 3n,
@@ -379,12 +377,6 @@ describe("personReadGateway", () => {
       displayTokenIds: [9, 11],
       tokenCounts: [2, 1],
       totalVersions: 7,
-      hasMore: true,
-      nextOffset: 2,
-    });
-    await expect(gateway.listTokenUriHistory("42", 0, 2)).resolves.toEqual({
-      uris: ["ipfs://a", "ipfs://b"],
-      totalCount: 4,
       hasMore: true,
       nextOffset: 2,
     });

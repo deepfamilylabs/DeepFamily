@@ -1,4 +1,6 @@
 import fs from "node:fs";
+import assert from "node:assert/strict";
+import { computeDisclosureBinding } from "@deepfamily/protocol-core";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -56,6 +58,20 @@ async function runPersonConstraintTests() {
   }
   console.log("PASS: PersonRelation valid four-signal proof");
 
+  const invalidDate = { birthYear: 1900, birthMonth: 2, birthDay: 29, isBirthBC: 0 };
+  await expectRejected("invalid birth date at registration", () =>
+    calculateWitnessIsolated({ ...personInput, ...invalidDate }),
+  );
+  for (const role of ["father", "mother"]) {
+    const withParent = withPresentParent(personInput, role);
+    await expectRejected("invalid " + role + " birth date", () =>
+      calculateWitnessIsolated({
+        ...withParent,
+        [role + "BirthMonth"]: 4,
+        [role + "BirthDay"]: 31,
+      }),
+    );
+  }
   const maximumPersonInput = {
     ...personInput,
     selfSuiteId: MAX_UINT32.toString(),
@@ -108,17 +124,61 @@ async function runPersonConstraintTests() {
 }
 
 async function runDisclosureConstraintTests() {
-  const disclosureInput = readFixture("disclosure_binding_input.json");
-  const disclosureResult = await calculateCircuitProofIsolated(
-    disclosureInput,
-    "disclosure_binding",
-  );
+  const disclosureInput = readFixture("mint_disclosure_input.json");
+  const disclosureResult = await calculateCircuitProofIsolated(disclosureInput, "mint_disclosure");
   if (disclosureResult.publicSignals.length !== 4) {
     throw new Error(
-      `DisclosureBinding must expose exactly 4 signals, got ${disclosureResult.publicSignals.length}`,
+      `MintDisclosure must expose exactly 4 signals, got ${disclosureResult.publicSignals.length}`,
     );
   }
-  console.log("PASS: DisclosureBinding valid four-signal proof");
+  console.log("PASS: MintDisclosure valid four-signal proof");
+
+  // Exercise the private birth gate with an all-hidden profile. A masked year must
+  // never become an "unknown year" exemption in the age proof.
+  const pack = (year, month, day, bc = 0) =>
+    String(year * 33554432 + month * 131072 + day * 512 + 2 + bc);
+  const hidden = {
+    ...disclosureInput,
+    disclosureMask: 0,
+    packedBirthGenderField: pack(2008, 1, 1),
+    birthCutoff: 20080101,
+  };
+  const prove = (input) => calculateCircuitProofIsolated(input, "mint_disclosure");
+  const onBirthday = await prove(hidden);
+  assert.equal(onBirthday.publicSignals[1], computeDisclosureBinding(hidden).toString());
+  for (const [label, packedBirthGenderField] of [
+    ["BCE", pack(2020, 2, 1, 1)],
+    ["unknown year", pack(0, 5, 17)],
+    ["unknown month", pack(2008, 0, 31)],
+    ["unknown day", pack(2008, 1, 0)],
+    ["leap day", pack(2000, 2, 29)],
+    ["unknown leap year", pack(0, 2, 29)],
+    ["1 BCE", pack(1, 2, 29, 1)],
+  ]) {
+    const result = await prove({ ...hidden, nameField: "77", packedBirthGenderField });
+    assert.notEqual(result.publicSignals[0], onBirthday.publicSignals[0], label);
+    assert.equal(result.publicSignals[1], onBirthday.publicSignals[1], label);
+  }
+  for (const [label, values] of [
+    ["invalid leap day", { packedBirthGenderField: pack(1900, 2, 29) }],
+    ["invalid BCE leap day", { packedBirthGenderField: pack(4, 2, 29, 1) }],
+    ["invalid short month", { packedBirthGenderField: pack(2000, 6, 31) }],
+    ["invalid unknown year", { packedBirthGenderField: pack(0, 2, 30) }],
+    ["hidden minor", { packedBirthGenderField: pack(2008, 1, 2) }],
+    ["non-canonical month", { packedBirthGenderField: pack(2007, 13, 1) }],
+    ["non-canonical day", { packedBirthGenderField: pack(2007, 1, 32) }],
+    ["unknown field bit", { disclosureMask: 1024 }],
+    ["zero derived secret", { derivedSecretField: 0 }],
+    ["cutoff overflow", { birthCutoff: "4294967296" }],
+  ]) {
+    await expectRejected(`MintDisclosure rejects ${label}`, () => prove({ ...hidden, ...values }));
+  }
+  for (const disclosureMask of [1, 2, 4, 8, 16, 1023]) {
+    const input = { ...hidden, disclosureMask, packedBirthGenderField: pack(1998, 4, 9, 1) };
+    const result = await prove(input);
+    assert.equal(result.publicSignals[1], computeDisclosureBinding(input).toString());
+  }
+  console.log("PASS: MintDisclosure private age gate and field projection");
 
   const maximumDisclosure = await calculateCircuitProofIsolated(
     {
@@ -126,26 +186,26 @@ async function runDisclosureConstraintTests() {
       minter: MAX_UINT160.toString(),
       selfSuiteId: MAX_UINT32.toString(),
     },
-    "disclosure_binding",
+    "mint_disclosure",
   );
   if (maximumDisclosure.publicSignals[2] !== MAX_UINT160.toString()) {
-    throw new Error("DisclosureBinding maximum uint160 minter changed");
+    throw new Error("MintDisclosure maximum uint160 minter changed");
   }
-  console.log("PASS: DisclosureBinding accepts exact uint160/uint32 maxima");
+  console.log("PASS: MintDisclosure accepts exact uint160/uint32 maxima");
 
-  await expectRejected("DisclosureBinding rejects selfSuiteId == 0", () =>
-    calculateCircuitProofIsolated({ ...disclosureInput, selfSuiteId: 0 }, "disclosure_binding"),
+  await expectRejected("MintDisclosure rejects selfSuiteId == 0", () =>
+    calculateCircuitProofIsolated({ ...disclosureInput, selfSuiteId: 0 }, "mint_disclosure"),
   );
-  await expectRejected("DisclosureBinding rejects a 33-bit selfSuiteId", () =>
+  await expectRejected("MintDisclosure rejects a 33-bit selfSuiteId", () =>
     calculateCircuitProofIsolated(
       { ...disclosureInput, selfSuiteId: (1n << 32n).toString() },
-      "disclosure_binding",
+      "mint_disclosure",
     ),
   );
-  await expectRejected("DisclosureBinding rejects a 161-bit minter", () =>
+  await expectRejected("MintDisclosure rejects a 161-bit minter", () =>
     calculateCircuitProofIsolated(
       { ...disclosureInput, minter: (1n << 160n).toString() },
-      "disclosure_binding",
+      "mint_disclosure",
     ),
   );
 }

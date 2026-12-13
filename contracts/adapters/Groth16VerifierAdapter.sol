@@ -15,7 +15,7 @@ interface IGroth16PersonRelationVerifier {
   ) external view returns (bool);
 }
 
-interface IGroth16DisclosureBindingVerifier {
+interface IGroth16MintDisclosureVerifier {
   function verifyProof(
     uint256[2] calldata a,
     uint256[2][2] calldata b,
@@ -80,7 +80,7 @@ contract Groth16VerifierAdapter is IShieldedPoolVerifierAdapter {
 
   // solhint-disable immutable-vars-naming
   address public immutable personVerifier;
-  address public immutable disclosureBindingVerifier;
+  address public immutable mintDisclosureVerifier;
   address public immutable shieldVerifier;
   address public immutable fundVerifier;
   address public immutable claimVerifier;
@@ -95,18 +95,18 @@ contract Groth16VerifierAdapter is IShieldedPoolVerifierAdapter {
   /// and Unshield4. A zero address disables the route.
   constructor(
     address _personVerifier,
-    address _disclosureBindingVerifier,
+    address _mintDisclosureVerifier,
     address[8] memory shieldedVerifiers
   ) {
     _validateVerifier(_personVerifier);
-    _validateVerifier(_disclosureBindingVerifier);
+    _validateVerifier(_mintDisclosureVerifier);
     for (uint256 i = 0; i < shieldedVerifiers.length; ++i) {
       _validateVerifier(shieldedVerifiers[i]);
     }
     if (shieldedVerifiers[5] != address(0) && shieldedVerifiers[2] == address(0))
       revert InvalidVerifier();
     personVerifier = _personVerifier;
-    disclosureBindingVerifier = _disclosureBindingVerifier;
+    mintDisclosureVerifier = _mintDisclosureVerifier;
     shieldVerifier = shieldedVerifiers[0];
     fundVerifier = shieldedVerifiers[1];
     claimVerifier = shieldedVerifiers[2];
@@ -120,8 +120,8 @@ contract Groth16VerifierAdapter is IShieldedPoolVerifierAdapter {
   /** @notice Returns a known route's verifier, or zero when the route was explicitly disabled. */
   function verifierForPurpose(uint8 purpose) public view returns (address) {
     if (purpose == ProofConstants.PROOF_PURPOSE_PERSON_RELATION) return personVerifier;
-    if (purpose == ProofConstants.PROOF_PURPOSE_DISCLOSURE_BINDING) {
-      return disclosureBindingVerifier;
+    if (purpose == ProofConstants.PROOF_PURPOSE_MINT_DISCLOSURE) {
+      return mintDisclosureVerifier;
     }
     if (purpose == ProofConstants.PROOF_PURPOSE_SHIELDED_SHIELD) return shieldVerifier;
     if (purpose == ProofConstants.PROOF_PURPOSE_SHIELDED_FUND) return fundVerifier;
@@ -194,12 +194,12 @@ contract Groth16VerifierAdapter is IShieldedPoolVerifierAdapter {
       return IGroth16PersonRelationVerifier(verifier).verifyProof(a, b, c, personSignals);
     }
 
-    if (purpose == ProofConstants.PROOF_PURPOSE_DISCLOSURE_BINDING) {
+    if (purpose == ProofConstants.PROOF_PURPOSE_MINT_DISCLOSURE) {
       uint256[4] memory disclosureSignals;
-      for (uint256 i = 0; i < ProofConstants.DISCLOSURE_BINDING_PUBLIC_SIGNALS_LEN; ++i) {
+      for (uint256 i = 0; i < ProofConstants.MINT_DISCLOSURE_PUBLIC_SIGNALS_LEN; ++i) {
         disclosureSignals[i] = publicSignals[i];
       }
-      return IGroth16DisclosureBindingVerifier(verifier).verifyProof(a, b, c, disclosureSignals);
+      return IGroth16MintDisclosureVerifier(verifier).verifyProof(a, b, c, disclosureSignals);
     }
 
     if (purpose == ProofConstants.PROOF_PURPOSE_SHIELDED_CLAIM && claim32Verifier != address(0)) {
@@ -249,8 +249,8 @@ contract Groth16VerifierAdapter is IShieldedPoolVerifierAdapter {
     if (purpose == ProofConstants.PROOF_PURPOSE_PERSON_RELATION) {
       return ProofConstants.PERSON_RELATION_PUBLIC_SIGNALS_LEN;
     }
-    if (purpose == ProofConstants.PROOF_PURPOSE_DISCLOSURE_BINDING) {
-      return ProofConstants.DISCLOSURE_BINDING_PUBLIC_SIGNALS_LEN;
+    if (purpose == ProofConstants.PROOF_PURPOSE_MINT_DISCLOSURE) {
+      return ProofConstants.MINT_DISCLOSURE_PUBLIC_SIGNALS_LEN;
     }
     if (purpose == ProofConstants.PROOF_PURPOSE_SHIELDED_SHIELD) {
       return ProofConstants.SHIELDED_SHIELD_PUBLIC_SIGNALS_LEN;

@@ -17,10 +17,10 @@ export const PERSON_RELATION_V1_PUBLIC_SIGNAL_SPEC = Object.freeze({
   length: 4,
 });
 
-export const DISCLOSURE_BINDING_V1_PUBLIC_SIGNAL_SPEC = Object.freeze({
-  name: "disclosure-binding-v1",
+export const MINT_DISCLOSURE_V1_PUBLIC_SIGNAL_SPEC = Object.freeze({
+  name: "mint-disclosure-v1",
   version: 1,
-  purpose: "DisclosureBinding",
+  purpose: "MintDisclosure",
   fieldOrder: Object.freeze([
     "identityCommitment",
     "disclosureBinding",
@@ -38,12 +38,12 @@ export const DISCLOSURE_BINDING_V1_PUBLIC_SIGNAL_SPEC = Object.freeze({
 
 export const PUBLIC_SIGNAL_SPECS = Object.freeze({
   [PERSON_RELATION_V1_PUBLIC_SIGNAL_SPEC.name]: PERSON_RELATION_V1_PUBLIC_SIGNAL_SPEC,
-  [DISCLOSURE_BINDING_V1_PUBLIC_SIGNAL_SPEC.name]: DISCLOSURE_BINDING_V1_PUBLIC_SIGNAL_SPEC,
+  [MINT_DISCLOSURE_V1_PUBLIC_SIGNAL_SPEC.name]: MINT_DISCLOSURE_V1_PUBLIC_SIGNAL_SPEC,
 });
 
 export const PUBLIC_SIGNAL_SPECS_BY_PURPOSE = Object.freeze({
   [PERSON_RELATION_V1_PUBLIC_SIGNAL_SPEC.purpose]: PERSON_RELATION_V1_PUBLIC_SIGNAL_SPEC,
-  [DISCLOSURE_BINDING_V1_PUBLIC_SIGNAL_SPEC.purpose]: DISCLOSURE_BINDING_V1_PUBLIC_SIGNAL_SPEC,
+  [MINT_DISCLOSURE_V1_PUBLIC_SIGNAL_SPEC.purpose]: MINT_DISCLOSURE_V1_PUBLIC_SIGNAL_SPEC,
 });
 
 function resolveSpecLabel(spec, label) {
@@ -100,9 +100,9 @@ export function decodePersonRelationPublicSignals(publicSignals, opts = {}) {
   });
 }
 
-export function decodeDisclosureBindingPublicSignals(publicSignals, opts = {}) {
-  return decodePublicSignals(publicSignals, DISCLOSURE_BINDING_V1_PUBLIC_SIGNAL_SPEC, {
-    label: "Disclosure binding",
+export function decodeMintDisclosurePublicSignals(publicSignals, opts = {}) {
+  return decodePublicSignals(publicSignals, MINT_DISCLOSURE_V1_PUBLIC_SIGNAL_SPEC, {
+    label: "Mint disclosure",
     ...opts,
   });
 }

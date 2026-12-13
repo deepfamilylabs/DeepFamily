@@ -9,7 +9,20 @@ suite is publicly readable through the lineage index.
 
 Anyone who knows or guesses identity fields can test passphrases offline by comparing person
 hashes. Empty and weak passphrases are easier to guess. Identity derivation still runs Argon2id
-with an empty passphrase. NFT minting separately publishes the chosen identity details and biography.
+with an empty passphrase.
+
+## NFT disclosure
+
+Unlock and proof generation run locally. Construct the public profile with `buildMintProfile`
+before simulation, gas estimation or submission. Masked fields must use empty strings, zero
+or false throughout the RPC request. A reverted transaction can still expose its input.
+Previously disclosed fields remain public across tokens. The person hash, wallet, version
+and token ID still link mints even with a zero mask.
+
+Review the public preview separately for the nickname, portrait and biography. Text and
+visible image content can identify a person even when all identity fields are hidden.
+Only the processed JPEG is sent. The proof checks registration consistency and binds
+the public submission. It cannot independently verify contributor-supplied claims.
 
 ## Secret handling
 

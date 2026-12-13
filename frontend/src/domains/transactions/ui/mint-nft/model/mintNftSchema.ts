@@ -1,63 +1,81 @@
 import { z } from "zod";
+import { isValidPartialDate, trimUnicodeWhiteSpace } from "@deepfamily/protocol-core";
+import { ALL_MASK, bitFor } from "./mintProfile";
 import type { MintNFTT } from "./mintNftTypes";
 
-export function isValidTokenUri(value: string) {
-  if (value === "") return true;
-  if (value.startsWith("ipfs://")) return value.length > "ipfs://".length;
-
-  try {
-    const url = new URL(value);
-    return url.protocol === "http:" || url.protocol === "https:";
-  } catch {
-    return false;
-  }
-}
+const byteLength = (s: string) => new TextEncoder().encode(s).length;
+const numberOrEmpty = z.union([z.number(), z.literal("")]);
 
 export const createMintNFTSchema = (t: MintNFTT) =>
   z
     .object({
-      birthPlace: z.string().max(256, t("mintNFT.validation.birthPlaceTooLong")),
+      nickname: z.string().refine(
+        (value) => {
+          try {
+            return byteLength(trimUnicodeWhiteSpace(value)) <= 128;
+          } catch {
+            return false;
+          }
+        },
+        t("mintNFT.validation.nickname", "Use at most 128 UTF-8 bytes for the nickname."),
+      ),
+      disclosureMask: z.number().int().min(0).max(ALL_MASK),
+      avatar: z.string(),
+      avatarAccepted: z.boolean(),
+      birthPlace: z.string(),
       isDeathBC: z.boolean(),
-      deathYear: z.union([z.number().int().min(0).max(9999), z.string()]).transform((value) => {
-        if (value === "" || value === undefined) return 0;
-        return typeof value === "string" ? (value === "" ? 0 : parseInt(value, 10)) : value;
-      }),
-      deathMonth: z.union([z.number().int().min(0).max(12), z.string()]).transform((value) => {
-        if (value === "" || value === undefined) return 0;
-        return typeof value === "string" ? (value === "" ? 0 : parseInt(value, 10)) : value;
-      }),
-      deathDay: z.union([z.number().int().min(0).max(31), z.string()]).transform((value) => {
-        if (value === "" || value === undefined) return 0;
-        return typeof value === "string" ? (value === "" ? 0 : parseInt(value, 10)) : value;
-      }),
-      deathPlace: z.string().max(256, t("mintNFT.validation.deathPlaceTooLong")),
+      deathYear: numberOrEmpty,
+      deathMonth: numberOrEmpty,
+      deathDay: numberOrEmpty,
+      deathPlace: z.string(),
+      publishStory: z.boolean(),
       storyTitle: z.string(),
       story: z.string(),
-      tokenURI: z
-        .string()
-        .max(256, t("mintNFT.validation.tokenURITooLong"))
-        .optional()
-        .or(z.literal(""))
-        .refine((value) => isValidTokenUri(value ?? ""), t("mintNFT.validation.invalidTokenURI")),
     })
-    .refine((data) => data.story !== "" || data.storyTitle.trim() === "", {
-      message: t(
-        "mintNFT.validation.storyRequiredForTitle",
-        "Add biography content before setting a title",
-      ),
-      path: ["story"],
-    })
-    .refine(
-      (data) => {
-        if (!data.isDeathBC && data.deathYear > new Date().getFullYear()) {
-          return false;
-        }
-        return true;
-      },
-      {
-        message: t("mintNFT.validation.yearExceedsCurrent"),
-        path: ["deathYear"],
-      },
-    );
+    .superRefine((data, ctx) => {
+      const issue = (field: keyof typeof data, message: string) =>
+        ctx.addIssue({ code: "custom", path: [field], message });
+      if (data.avatar !== "0x" && !data.avatarAccepted)
+        issue(
+          "avatarAccepted",
+          t("mintNFT.acceptAvatar", "Confirm publication or remove the portrait."),
+        );
+      if (data.publishStory && data.story === "" && data.storyTitle.trim())
+        issue(
+          "story",
+          t(
+            "mintNFT.validation.storyRequiredForTitle",
+            "Add biography content before setting a title",
+          ),
+        );
+      for (const field of ["birthPlace", "deathPlace"] as const) {
+        if (data.disclosureMask & bitFor(field) && byteLength(data[field]) > 256)
+          issue(field, t(`mintNFT.validation.${field}TooLong`, "Use at most 256 UTF-8 bytes."));
+      }
+      const visible = (field: "deathYear" | "deathMonth" | "deathDay") =>
+        data.disclosureMask & bitFor(field) ? Number(data[field]) : 0;
+      const maximum = {
+        deathYear: data.isDeathBC ? 9999 : new Date().getUTCFullYear(),
+        deathMonth: 12,
+        deathDay: 31,
+      };
+      for (const field of ["deathYear", "deathMonth", "deathDay"] as const) {
+        const value = Number(data[field]);
+        if (
+          data.disclosureMask & bitFor(field) &&
+          (!Number.isInteger(value) || value < 0 || value > maximum[field])
+        )
+          return issue(field, t("mintNFT.validation.invalidDate", "Check the date."));
+      }
+      if (
+        !isValidPartialDate(
+          visible("deathYear"),
+          visible("deathMonth"),
+          visible("deathDay"),
+          data.isDeathBC,
+        )
+      )
+        issue("deathDay", t("mintNFT.validation.invalidDate", "Check the date."));
+    });
 
 export type MintNFTSchema = ReturnType<typeof createMintNFTSchema>;

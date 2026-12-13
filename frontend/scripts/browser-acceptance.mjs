@@ -599,6 +599,20 @@ async function checkIdentitySuiteUpgrade({ env, baseline, address, reader, rootH
   });
 }
 
+async function unlockMintRecord(dialog) {
+  await click(dialog.getByRole("button", { name: "Unlock record", exact: true }));
+  await dialog.getByRole("button", { name: "Lock", exact: true }).waitFor();
+  const defaults = await dialog.getByRole("checkbox").all();
+  for (const field of defaults) assert.equal(await field.isChecked(), false);
+  await dialog.getByText("Proof only. No identity fields shown.", { exact: true }).waitFor();
+}
+
+async function confirmMintChoices(dialog) {
+  const consents = await dialog.getByRole("checkbox", { name: /^I (have reviewed|confirm)/ }).all();
+  assert.equal(consents.length, 3);
+  for (const checkbox of consents) await checkbox.check();
+}
+
 async function checkMintSuiteUpgrade({
   baseUrl, rpcUrl, baseline, address, reader, rootHash, child, deployed, signer, originalHash, upgradedHash,
 }) {
@@ -606,6 +620,7 @@ async function checkMintSuiteUpgrade({
   const familyAddress = await family.getAddress();
   const mintPath = "/create?tab=mint-nft";
   const tokenIds = [];
+  const initialTokenCount = await family.tokenCounter();
   for (const [suite, personHash, versionIndex] of [[2, upgradedHash, 1], [1, originalHash, 2]]) {
     assert.equal((await family.versionTokenSummary(personHash, versionIndex)).latestTokenId, 0n);
     if ((await family.endorsementOf(personHash, address)).versionIndex !== BigInt(versionIndex)) {
@@ -627,7 +642,34 @@ async function checkMintSuiteUpgrade({
     await dialog.getByText(`This record uses identity protocol ${suite}.`, { exact: false }).waitFor();
     assert.equal(await protocolButton(dialog).count(), 0);
     await dialog.getByTitle(personHash, { exact: true }).waitFor();
-    for (const checkbox of await dialog.getByRole("checkbox").all()) await checkbox.check();
+    await unlockMintRecord(dialog);
+    if (suite === 1) {
+      await dialog.getByRole("checkbox", { name: "Birth Year", exact: true }).check();
+      await dialog.getByLabel("Nickname (optional)", { exact: true }).fill("Public alias");
+      const imageInput = dialog.locator('input[type="file"]');
+      await imageInput.setInputFiles({ name: "portrait.svg", mimeType: "image/svg+xml", buffer: Buffer.from("<svg/>") });
+      await dialog.getByText(/Could not prepare the portrait/).waitFor();
+      await click(dialog.getByRole("button", { name: /Remove portrait/ }));
+      // A comment in the source JPEG must disappear during local rasterization.
+      const jpeg = await fs.readFile(path.join(root, "test/fixtures/avatar-256.jpg"));
+      const comment = Buffer.from("private camera annotation");
+      await imageInput.setInputFiles({
+        name: "portrait.jpg",
+        mimeType: "image/jpeg",
+        buffer: Buffer.concat([jpeg.subarray(0, 2), Buffer.from([255, 254, 0, comment.length + 2]), comment, jpeg.subarray(2)]),
+      });
+      const consent = dialog.getByRole("checkbox", { name: /I am authorized to publish this portrait/ });
+      await consent.check();
+      const portrait = dialog.getByRole("img", { name: "Public portrait" });
+      await portrait.waitFor();
+      await dialog.getByRole("slider", { name: "Zoom" }).press("ArrowRight");
+      await portrait.waitFor({ state: "hidden" });
+      await consent.waitFor();
+      assert.equal(await consent.isChecked(), false);
+      await consent.check();
+      await portrait.waitFor();
+    }
+    await confirmMintChoices(dialog);
     const before = report.transactions.length;
     await click(dialog.getByRole("button", { name: "Mint NFT", exact: true }));
     await click(dialog.getByRole("button", { name: "Continue to Wallet", exact: true }));
@@ -640,13 +682,57 @@ async function checkMintSuiteUpgrade({
     assert.equal(call.args.versionIndex, BigInt(versionIndex));
     assert.equal(call.args.publicSignals.suiteCommitment, poseidon4([DOMAIN_SUITE, BigInt(suite), 0n, 0n]));
     assert.equal(wrapIdentityCommitmentAsPersonHash(call.args.publicSignals.identityCommitment), personHash);
-    const tokenId = familyEvent(family, receipt, "PersonNFTMinted").tokenId;
+    const event = familyEvent(family, receipt, "PersonNFTMinted");
+    const tokenId = event.tokenId;
+    const mask = suite === 1 ? 4n : 0n;
+    assert.equal(event.disclosureMask, mask);
+    assert.equal(call.args.profile.disclosureMask, mask);
+    assert.equal(call.args.length, 8);
+    assert.equal(tokenId, initialTokenCount + BigInt(tokenIds.length + 1));
+    assert.equal(call.args.profile.nickname, suite === 1 ? "Public alias" : "");
+    assert.equal(call.args.profile.identity.fullName, "");
+    assert.equal(call.args.profile.identity.birthYear, suite === 1 ? BigInt(child.birthYear) : 0n);
+    assert.equal(call.args.profile.identity.birthMonth, 0n);
+    assert.equal(call.args.profile.identity.birthDay, 0n);
+    assert.equal(call.args.avatar.startsWith("0xffd8"), suite === 1);
+    assert.equal(call.args.storyPayload, "0x");
+    const profile = await family.getNFTProfile(tokenId);
+    assert.equal(profile.nickname, call.args.profile.nickname);
+    assert.equal(profile.disclosureMask, mask);
+    const metadata = JSON.parse(Buffer.from((await family.tokenURI(tokenId)).split(",")[1], "base64").toString());
+    assert.match(metadata.image, /^data:image\/svg\+xml;base64,/);
+    const svg = Buffer.from(metadata.image.split(",")[1], "base64").toString();
+    assert.equal(metadata.name, suite === 1 ? "Public alias" : `DeepFamily #${tokenId}`);
+    assert.deepEqual(metadata.attributes.map((attribute) => attribute.trait_type),
+      suite === 1 ? ["Token ID", "Nickname", "Birth Year"] : ["Token ID"]);
+    assert.deepEqual(Object.keys(metadata).sort(), ["attributes", "description", "image", "name"]);
+    assert.equal(svg.includes("Public alias"), false);
+    assert(svg.includes("Identity commitment verified"));
+    assert.equal(svg.includes("data:image/jpeg;base64,"), suite === 1);
+    assert(svg.includes(`DeepFamily #${tokenId}`));
+    if (suite === 1) {
+      const jpeg = Buffer.from(call.args.avatar.slice(2), "hex");
+      assert(jpeg.length <= 16384);
+      assert.equal(jpeg.includes("private camera annotation"), false);
+      assert(svg.includes(jpeg.toString("base64")));
+    }
+    assert.equal(svg.includes(child.fullName), false);
+    assert.equal(JSON.stringify(metadata).includes(child.fullName), false);
     assert(tokenId > 0n);
     assert.equal((await family.versionTokenSummary(personHash, versionIndex)).latestTokenId, tokenId);
     const record = await family.tokenRecord(tokenId);
     assert.equal(record.personHash, personHash);
     assert.equal(record.versionIndex, BigInt(versionIndex));
     assert.equal(await family.ownerOf(tokenId), address);
+    await page.goto(`${baseUrl}/person/${tokenId}`, { waitUntil: "domcontentloaded" });
+    const artwork = page.getByRole("img", { name: "NFT image", exact: true });
+    await artwork.waitFor({ state: "visible", timeout: 20_000 });
+    assert.equal(await artwork.getAttribute("src"), metadata.image);
+    await artwork.evaluate((img) => img.decode());
+    report.checks.push({
+      label: suite === 1 ? "uploaded-portrait-in-encyclopedia" : "generated-portrait-in-encyclopedia",
+      status: "passed",
+    });
     tokenIds.push(tokenId);
   }
   assert.notEqual(tokenIds[0], tokenIds[1]);
@@ -701,7 +787,10 @@ async function checkConcurrentVersionMints({ baseUrl, rpcUrl, reader, rootHash, 
     const dialog = page.getByRole("dialog", { name: "Mint NFT" });
     await fillIdentity(dialog, child);
     await dialog.getByText("This record uses identity protocol 1.", { exact: false }).waitFor();
-    for (const checkbox of await dialog.getByRole("checkbox").all()) await checkbox.check();
+    await unlockMintRecord(dialog);
+    await dialog.getByText("Already public", { exact: true }).waitFor();
+    await dialog.getByRole("checkbox", { name: "Full Name", exact: true }).check();
+    await confirmMintChoices(dialog);
     await click(dialog.getByRole("button", { name: "Mint NFT", exact: true }));
     const submit = dialog.getByRole("button", { name: "Continue to Wallet", exact: true });
     await submit.waitFor();

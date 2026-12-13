@@ -7,6 +7,7 @@ import { withTransactionHash } from "@deepfamily/chain-client";
 import {
   assertUnicodeScalarString,
   computeSuiteCommitment,
+  buildMintProfile,
 } from "@deepfamily/protocol-core";
 
 export type MintDisclosurePublicSignals = {
@@ -16,32 +17,15 @@ export type MintDisclosurePublicSignals = {
   suiteCommitment: bigint;
 };
 
-export type MintCoreInfo = {
-  basicInfo: {
-    identityCommitment: string;
-    isBirthBC: boolean;
-    birthYear: number;
-    birthMonth: number;
-    birthDay: number;
-    gender: number;
-  };
-  supplementInfo: {
-    fullName: string;
-    birthPlace: string;
-    isDeathBC: boolean;
-    deathYear: number;
-    deathMonth: number;
-    deathDay: number;
-    deathPlace: string;
-  };
-};
+export type MintProfile = ReturnType<typeof buildMintProfile>;
 
 export type MintPersonVersionNFTFn = (
   proof: any,
   publicSignals: MintDisclosurePublicSignals,
   versionIndex: number,
-  tokenURI: string,
-  coreInfo: MintCoreInfo,
+  birthCutoff: number,
+  profile: MintProfile,
+  avatar: string,
   storyPayload: string,
   expectedStoryPayloadHash: string,
 ) => Promise<ContractReceipt>;
@@ -51,7 +35,7 @@ export type MintReceiptEvent = {
   tokenId: string;
   owner: string;
   versionIndex: number;
-  tokenURI: string;
+  disclosureMask: number;
   timestamp: number;
 };
 
@@ -63,8 +47,9 @@ export type ExecuteMintFlowParams = {
   proofEnvelope: any;
   publicSignals: MintDisclosurePublicSignals;
   selfSuiteId: number;
-  tokenURI: string;
-  coreInfo: MintCoreInfo;
+  birthCutoff: number;
+  profile: MintProfile;
+  avatar: string;
   storyTitle?: string;
   story?: string;
   mintPersonVersionNFT: MintPersonVersionNFTFn;
@@ -89,6 +74,23 @@ export type ExecuteMintFlowResult =
       event: MintReceiptEvent;
     };
 
+export function encodeMintBiography(storyTitle: string, story: string) {
+  assertUnicodeScalarString(storyTitle, "Mint biography title");
+  if (story === "" && storyTitle.trim()) {
+    throw new Error("Add biography content before setting a title");
+  }
+  return story === ""
+      ? "0x"
+      : hexlify(
+          encodePublicStoryRecord({
+            title: storyTitle,
+            content: story,
+            recordType: 0,
+            attachmentURI: "",
+          }),
+        );
+}
+
 export async function executeMintFlow({
   contract,
   address,
@@ -97,8 +99,9 @@ export async function executeMintFlow({
   proofEnvelope,
   publicSignals,
   selfSuiteId,
-  tokenURI,
-  coreInfo,
+  birthCutoff,
+  profile,
+  avatar,
   storyTitle = "",
   story = "",
   mintPersonVersionNFT,
@@ -111,23 +114,10 @@ export async function executeMintFlow({
     throw new Error("Disclosure suite commitment does not match the registered identity suite");
   }
 
-  assertUnicodeScalarString(storyTitle, "Mint biography title");
-  if (story === "" && storyTitle.trim()) {
-    throw new Error("Add biography content before setting a title");
-  }
-  const payload =
-    story === ""
-      ? "0x"
-      : hexlify(
-          encodePublicStoryRecord({
-            title: storyTitle,
-            content: story,
-            recordType: 0,
-            attachmentURI: "",
-          }),
-        );
+  const payload = encodeMintBiography(storyTitle, story);
   const payloadHash = keccak256(payload);
-  const frozenCoreInfo = structuredClone(coreInfo);
+  // Apply the protocol allowlist again before any contract call.
+  const publicProfile = buildMintProfile(profile);
   const { versionIndex: endorsedIdx } = await endorsementReader.endorsementOf(personHash, address);
   if (Number(endorsedIdx) !== Number(versionIndex)) {
     return { requiresEndorsement: true };
@@ -138,8 +128,9 @@ export async function executeMintFlow({
     proofEnvelope,
     publicSignals,
     versionIndex,
-    tokenURI,
-    frozenCoreInfo,
+    birthCutoff,
+    publicProfile,
+    avatar,
     payload,
     payloadHash,
   );
@@ -150,7 +141,8 @@ export async function executeMintFlow({
       event.name === "PersonNFTMinted" &&
       String(event.args.personHash).toLowerCase() === personHash.toLowerCase() &&
       String(event.args.owner).toLowerCase() === address.toLowerCase() &&
-      BigInt(event.args.versionIndex) === BigInt(versionIndex),
+      BigInt(event.args.versionIndex) === BigInt(versionIndex) &&
+      Number(event.args.disclosureMask) === publicProfile.disclosureMask,
   );
   const transactionHash = receipt.hash || receipt.transactionHash || "";
   if (!mintedEvent) {
@@ -172,7 +164,7 @@ export async function executeMintFlow({
       tokenId,
       owner: mintedEvent.args.owner,
       versionIndex,
-      tokenURI: mintedEvent.args.tokenURI,
+      disclosureMask: Number(mintedEvent.args.disclosureMask),
       timestamp: Number(mintedEvent.args.timestamp),
     },
   };

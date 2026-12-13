@@ -2,17 +2,17 @@ import { expect } from "chai";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
-import disclosureBindingProof from "../lib/disclosureBindingProof.js";
+import mintDisclosureProof from "../lib/mintDisclosureProof.js";
 import {
-  buildDisclosureBindingTaskInput,
+  buildMintDisclosureTaskInput,
   normalizeNameForHash,
-  parseDisclosureBindingPersonArgs,
+  parseMintDisclosurePersonArgs,
   resolveExistingFile,
-} from "../tasks/zk-generate-disclosure-binding-proof.mjs";
+} from "../tasks/zk-generate-mint-disclosure-proof.mjs";
 
-const { buildDisclosureBindingInput } = disclosureBindingProof;
+const { buildMintDisclosureInput } = mintDisclosureProof;
 
-describe("zk-generate-disclosure-binding-proof helpers", function () {
+describe("zk-generate-mint-disclosure-proof helpers", function () {
   describe("normalizeNameForHash", function () {
     it("trims boundary whitespace and preserves the name's internal characters", function () {
       expect(normalizeNameForHash("\u0085  Ａlice　 Cafe\u0301  \u00a0")).to.equal(
@@ -25,9 +25,9 @@ describe("zk-generate-disclosure-binding-proof helpers", function () {
     });
   });
 
-  describe("parseDisclosureBindingPersonArgs", function () {
-    it("parses current disclosure-binding person fields", function () {
-      const person = parseDisclosureBindingPersonArgs({
+  describe("parseMintDisclosurePersonArgs", function () {
+    it("parses current mint-disclosure person fields", function () {
+      const person = parseMintDisclosurePersonArgs({
         fullname: "Alice Smith",
         derivedsecretfield: "7",
         birthbc: "false",
@@ -50,7 +50,7 @@ describe("zk-generate-disclosure-binding-proof helpers", function () {
 
     it("rejects invalid numeric ranges", function () {
       expect(() =>
-        parseDisclosureBindingPersonArgs({
+        parseMintDisclosurePersonArgs({
           fullname: "Alice Smith",
           birthyear: "70000",
           birthmonth: "5",
@@ -68,18 +68,21 @@ describe("zk-generate-disclosure-binding-proof helpers", function () {
         birthday: "15",
       };
 
-      expect(parseDisclosureBindingPersonArgs({ ...args, gender: "255" }).gender).to.equal(255);
-      expect(() => parseDisclosureBindingPersonArgs({ ...args, gender: "256" })).to.throw(
+      expect(parseMintDisclosurePersonArgs({ ...args, gender: "255" }).gender).to.equal(255);
+      expect(() => parseMintDisclosurePersonArgs({ ...args, gender: "256" })).to.throw(
         /gender must be an integer in \[0, 255\]/,
       );
     });
   });
 
-  describe("buildDisclosureBindingTaskInput", function () {
-    it("matches the active disclosure-binding helper output", function () {
+  describe("buildMintDisclosureTaskInput", function () {
+    it("matches the active mint-disclosure helper output", function () {
       const args = {
         fullname: "  Alice　Smith  ",
-        derivedsecretfield: "0",
+        derivedsecretfield: "9",
+        disclosuremask: "5",
+        birthcutoff: "20080101",
+        mintcontext: "42",
         birthbc: "false",
         birthyear: "1990",
         birthmonth: "5",
@@ -89,11 +92,11 @@ describe("zk-generate-disclosure-binding-proof helpers", function () {
         minter: "0x1234567890123456789012345678901234567890",
       };
 
-      const taskBuilt = buildDisclosureBindingTaskInput(args);
-      const expected = buildDisclosureBindingInput(
+      const taskBuilt = buildMintDisclosureTaskInput(args);
+      const expected = buildMintDisclosureInput(
         {
           fullName: "  Alice　Smith  ",
-          derivedSecretField: 0n,
+          derivedSecretField: 9n,
           isBirthBC: false,
           birthYear: 1990,
           birthMonth: 5,
@@ -101,7 +104,7 @@ describe("zk-generate-disclosure-binding-proof helpers", function () {
           gender: 1,
         },
         "0x1234567890123456789012345678901234567890",
-        { selfSuiteId: 2 },
+        { selfSuiteId: 2, disclosureMask: 5, birthCutoff: 20080101, mintContext: 42n },
       );
 
       expect(taskBuilt.built.input).to.deep.equal(expected.input);

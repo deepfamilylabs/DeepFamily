@@ -31,7 +31,7 @@ const PROOF_ROUTES = Object.freeze([
     proofEncodingId: 1,
   }),
   Object.freeze({
-    purpose: "DisclosureBinding",
+    purpose: "MintDisclosure",
     purposeOrdinal: 1,
     circuitId: 1,
     proofEncodingId: 1,
@@ -247,7 +247,7 @@ describe("planned production protocol deployment projection", function () {
         (manifest) =>
           (manifest.deployments.groth16VerifierAdapter.personVerifierImmutable = DEPLOYER),
         (manifest) =>
-          (manifest.deployments.groth16VerifierAdapter.disclosureBindingVerifierImmutable =
+          (manifest.deployments.groth16VerifierAdapter.mintDisclosureVerifierImmutable =
             DEPLOYER),
         ...Object.keys(SHIELDED_DEPLOYMENT_CIRCUITS).map(
           (action) => (manifest) =>

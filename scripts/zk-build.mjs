@@ -25,7 +25,7 @@ const SHIELDED_OUTPUT_DIRECTORY = path.join("zk-artifacts", "shielded");
 const INCLUDE_ARGUMENTS = Object.freeze(circomIncludeArguments());
 const CIRCUIT_SOURCES = Object.freeze({
   person: identityCircuitSource("person_commitment"),
-  disclosure: identityCircuitSource("disclosure_binding"),
+  disclosure: identityCircuitSource("mint_disclosure"),
 });
 
 const defaultRunner = ({ executable, args, cwd }) =>

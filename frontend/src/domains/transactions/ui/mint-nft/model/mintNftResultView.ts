@@ -10,7 +10,6 @@ interface BuildMintNFTSuccessResultArgs {
   result: SuccessfulMintResult;
   personHash: string;
   versionIndex: number;
-  tokenURI: string;
   owner?: string | null;
 }
 
@@ -31,7 +30,6 @@ export function buildMintNFTSuccessResultView({
   result,
   personHash,
   versionIndex,
-  tokenURI,
   owner,
 }: BuildMintNFTSuccessResultArgs): MintNFTSuccessResultView {
   const timestamp = Math.floor(Date.now() / 1000);
@@ -40,7 +38,6 @@ export function buildMintNFTSuccessResultView({
     tokenId: result.tokenId,
     personHash,
     versionIndex,
-    tokenURI,
     transactionHash: result.transactionHash,
     blockNumber: result.blockNumber,
     events: {
@@ -50,7 +47,7 @@ export function buildMintNFTSuccessResultView({
             tokenId: result.event.tokenId || result.tokenId,
             owner: result.event.owner || owner,
             versionIndex: result.event.versionIndex || versionIndex,
-            tokenURI: result.event.tokenURI || tokenURI,
+            disclosureMask: result.event.disclosureMask,
             timestamp: result.event.timestamp || timestamp,
           }
         : null,

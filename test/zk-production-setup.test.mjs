@@ -130,7 +130,7 @@ const installFirstSetupFixture = async (root) => {
       transcriptSha256: null,
     },
     circuits: Object.fromEntries(
-      ["person_commitment", "disclosure_binding"].map((name) => [
+      ["person_commitment", "mint_disclosure"].map((name) => [
         name,
         Object.fromEntries(
           [
@@ -148,7 +148,7 @@ const installFirstSetupFixture = async (root) => {
   const manifestRaw = `${JSON.stringify(manifest, null, 2)}\n`;
   await fs.writeFile(path.join(root, ZK_ARTIFACT_MANIFEST_PATH), manifestRaw);
   await installContributionHelperFixture(root);
-  const sourcePaths = ["person_commitment", "disclosure_binding"].map((name) =>
+  const sourcePaths = ["person_commitment", "mint_disclosure"].map((name) =>
     path.join(root, identityCircuitSource(name)),
   );
   for (const sourcePath of sourcePaths) {
@@ -212,7 +212,7 @@ const createCoreRecordFixture = async ({ root, stage }) => {
   const circuits = {};
   const reviewedCircuits = {};
   const stageBuild = path.join(stage, "build");
-  for (const circuitName of ["person_commitment", "disclosure_binding"]) {
+  for (const circuitName of ["person_commitment", "mint_disclosure"]) {
     const circuitDirectory = path.join(stage, circuitName);
     await fs.mkdir(circuitDirectory, { recursive: true });
     await fs.mkdir(path.join(stageBuild, `${circuitName}_js`), { recursive: true });
@@ -1050,7 +1050,7 @@ describe("single-operator production ZK setup safety", function () {
         r1cs: "person-r1cs\n",
         wasm: "person-wasm\n",
       },
-      disclosure_binding: {
+      mint_disclosure: {
         r1cs: "disclosure-r1cs\n",
         wasm: "tampered-disclosure-wasm\n",
       },
@@ -1072,8 +1072,8 @@ describe("single-operator production ZK setup safety", function () {
           r1csSha256: sha256Text(compiledBytes.person_commitment.r1cs),
           wasmSha256: sha256Text(compiledBytes.person_commitment.wasm),
         },
-        disclosure_binding: {
-          r1csSha256: sha256Text(compiledBytes.disclosure_binding.r1cs),
+        mint_disclosure: {
+          r1csSha256: sha256Text(compiledBytes.mint_disclosure.r1cs),
           wasmSha256: sha256Text("expected-disclosure-wasm\n"),
         },
       },
@@ -1178,12 +1178,12 @@ describe("single-operator production ZK setup safety", function () {
       }),
     );
 
-    expect(error?.message).to.include("disclosure_binding staged WASM SHA-256 mismatch");
+    expect(error?.message).to.include("mint_disclosure staged WASM SHA-256 mismatch");
     expect(cachedCompilerInspected).to.equal(false);
     expect(entropyRequested).to.equal(false);
     expect(runnerEvents.map(([kind, name]) => [kind, name])).to.deep.equal([
       ["compile", "person_commitment"],
-      ["compile", "disclosure_binding"],
+      ["compile", "mint_disclosure"],
     ]);
   });
 
@@ -1194,7 +1194,7 @@ describe("single-operator production ZK setup safety", function () {
     const ptauContents = "fixture ptau\n";
     const compiledBytes = {
       person_commitment: { r1cs: "person-r1cs\n", wasm: "person-wasm\n" },
-      disclosure_binding: { r1cs: "disclosure-r1cs\n", wasm: "disclosure-wasm\n" },
+      mint_disclosure: { r1cs: "disclosure-r1cs\n", wasm: "disclosure-wasm\n" },
     };
     const manifest = {
       schemaVersion: 1,
@@ -1635,7 +1635,7 @@ describe("single-operator production ZK setup safety", function () {
         finalZkey: "/stage/person.zkey",
         verificationKey: "/stage/person.vkey.json",
       },
-      disclosure_binding: {
+      mint_disclosure: {
         wasm: "/stage/disclosure.wasm",
         finalZkey: "/stage/disclosure.zkey",
         verificationKey: "/stage/disclosure.vkey.json",
@@ -1645,7 +1645,7 @@ describe("single-operator production ZK setup safety", function () {
     expect(commands).to.have.length(2);
     for (const [command, circuit] of [
       [commands[0], circuits.person_commitment],
-      [commands[1], circuits.disclosure_binding],
+      [commands[1], circuits.mint_disclosure],
     ]) {
       expect(command.executable).to.equal(process.execPath);
       expect(command.args[command.args.indexOf("--wasm") + 1]).to.equal(circuit.wasm);

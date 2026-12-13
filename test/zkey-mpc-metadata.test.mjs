@@ -14,7 +14,7 @@ import {
 const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 describe("zkey MPC metadata reader", function () {
-  for (const name of ["person_commitment", "disclosure_binding"]) {
+  for (const name of ["person_commitment", "mint_disclosure"]) {
     it(`reads the real committed ${name} Groth16 MPC section`, async function () {
       const manifest = JSON.parse(
         await fs.readFile(

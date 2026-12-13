@@ -70,16 +70,6 @@ export interface PersonReadGateway {
     hasMore: boolean;
     nextOffset: number;
   }>;
-  listTokenUriHistory: (
-    tokenId: string | number,
-    offset: number,
-    limit: number,
-  ) => Promise<{
-    uris: string[];
-    totalCount: number;
-    hasMore: boolean;
-    nextOffset: number;
-  }>;
   listStoryRecordsPage: (
     tokenId: string | number,
     offset: number,
@@ -330,16 +320,6 @@ export function createPersonReadGateway(
     };
   };
 
-  const listTokenUriHistory = async (tokenId: string | number, offset: number, limit: number) => {
-    const out = await contract.listTokenURIHistory(tokenId, offset, limit);
-    return {
-      uris: Array.from(out?.[0] || []).map(String),
-      totalCount: Number(out?.[1] || 0),
-      hasMore: Boolean(out?.[2]),
-      nextOffset: Number(out?.[3] || 0),
-    };
-  };
-
   const listStoryRecordsPage = async (tokenId: string | number, offset: number, limit: number) => {
     const out = await contract.listStoryRecords(tokenId, offset, limit);
     return {
@@ -358,7 +338,6 @@ export function createPersonReadGateway(
     getStoryRecords,
     listVersionEndorsements,
     listPersonVersionsPage,
-    listTokenUriHistory,
     listStoryRecordsPage,
   };
 }

@@ -25,8 +25,8 @@ import {
 } from "../../packages/protocol-core/constants.js";
 import { UNICODE_WHITE_SPACE_VERSION } from "../../packages/protocol-core/canonical.js";
 import {
-  DISCLOSURE_BINDING_PROOF_DEFINITION,
-  DISCLOSURE_BINDING_V1_PUBLIC_SIGNAL_SPEC,
+  MINT_DISCLOSURE_PROOF_DEFINITION,
+  MINT_DISCLOSURE_V1_PUBLIC_SIGNAL_SPEC,
   PERSON_RELATION_PROOF_DEFINITION,
   PERSON_RELATION_V1_PUBLIC_SIGNAL_SPEC,
 } from "@deepfamily/protocol-core";
@@ -49,7 +49,7 @@ import { contractArtifact, contractSource } from "../../lib/contractSources.js";
 
 export const GROTH16_ADAPTER_VERIFIER_BINDINGS = Object.freeze({
   personVerifier: "personCommitmentVerifier",
-  disclosureBindingVerifier: "disclosureBindingVerifier",
+  mintDisclosureVerifier: "mintDisclosureVerifier",
   ...Object.fromEntries(
     Object.entries(SHIELDED_DEPLOYMENT_CIRCUITS).map(([action, spec]) => [
       `${action}Verifier`,
@@ -352,8 +352,8 @@ const validateFrozenV1Constants = ({
     ],
     [
       disclosureRoute,
-      DISCLOSURE_BINDING_PROOF_DEFINITION,
-      DISCLOSURE_BINDING_V1_PUBLIC_SIGNAL_SPEC,
+      MINT_DISCLOSURE_PROOF_DEFINITION,
+      MINT_DISCLOSURE_V1_PUBLIC_SIGNAL_SPEC,
       1,
       "private nonzero uint32 selfIdentitySuiteId",
     ],
@@ -1420,10 +1420,10 @@ export const inspectProtocolReleaseManifest = ({
 
   const personRoute = manifest.proofRoutes?.find((route) => route.purpose === "PersonRelation");
   const disclosureRoute = manifest.proofRoutes?.find(
-    (route) => route.purpose === "DisclosureBinding",
+    (route) => route.purpose === "MintDisclosure",
   );
   assert(personRoute?.purposeOrdinal === 0, "PersonRelation purpose ordinal must be 0");
-  assert(disclosureRoute?.purposeOrdinal === 1, "DisclosureBinding purpose ordinal must be 1");
+  assert(disclosureRoute?.purposeOrdinal === 1, "MintDisclosure purpose ordinal must be 1");
   for (const route of [personRoute, disclosureRoute]) {
     assertExactKeys(
       route,
@@ -1732,7 +1732,7 @@ export const inspectProtocolReleaseManifest = ({
     );
     const zkRoutes = new Map([
       [personRoute, zkEvidence?.artifacts?.person_commitment],
-      [disclosureRoute, zkEvidence?.artifacts?.disclosure_binding],
+      [disclosureRoute, zkEvidence?.artifacts?.mint_disclosure],
     ]);
     const zkHashFields = [
       ["sourceSha256", "source"],
@@ -1827,7 +1827,7 @@ export const inspectProtocolReleaseManifest = ({
       assertAddress(adapter.address, "Groth16VerifierAdapter address"),
       assertAddress(adapter.personVerifierImmutable, "Groth16VerifierAdapter person verifier"),
       assertAddress(
-        adapter.disclosureBindingVerifierImmutable,
+        adapter.mintDisclosureVerifierImmutable,
         "Groth16VerifierAdapter disclosure verifier",
       ),
       assertAddress(archive.address, "DeepFamilyArchive address"),

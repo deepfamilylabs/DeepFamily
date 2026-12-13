@@ -21,7 +21,8 @@ const ARTIFACTS = [
   artifactOf("DeepFamilyArchive"),
   artifactOf("ArchiveData"),
   artifactOf("DeepFamilyReader"),
-  artifactOf("AdultAgeGate"),
+  artifactOf("NFTProfileLib"),
+  artifactOf("NFTArtworkRenderer"),
   ["PoseidonT3", "artifacts/poseidon-solidity/PoseidonT3.sol/PoseidonT3.json"],
   ["PoseidonT4", "artifacts/poseidon-solidity/PoseidonT4.sol/PoseidonT4.json"],
   ["PoseidonT5", "artifacts/poseidon-solidity/PoseidonT5.sol/PoseidonT5.json"],
@@ -34,7 +35,7 @@ const ARTIFACTS = [
   artifactOf("GovernanceTimelock"),
   artifactOf("Groth16VerifierAdapter"),
   artifactOf("PersonCommitmentVerifier"),
-  artifactOf("DisclosureBindingVerifier"),
+  artifactOf("MintDisclosureVerifier"),
 ];
 
 function getDeployedBytecodeSize(artifact) {

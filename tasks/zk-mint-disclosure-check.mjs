@@ -1,30 +1,37 @@
-/* DisclosureBinding v1 checker for the disclosure_binding circuit artifact. */
+/* MintDisclosure v1 checker for the mint_disclosure circuit artifact. */
 
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { poseidon4 } from "poseidon-lite";
-import { DISCLOSURE_BINDING_V1_PUBLIC_SIGNAL_SPEC } from "@deepfamily/protocol-core";
+import {
+  MINT_DISCLOSURE_V1_PUBLIC_SIGNAL_SPEC,
+  SNARK_SCALAR_FIELD,
+  computeDisclosureBinding,
+} from "@deepfamily/protocol-core";
 import { resolveDescriptorNodeArtifactCandidates } from "../lib/proofCommon.js";
-import { DISCLOSURE_BINDING_PROOF_DESCRIPTOR } from "../lib/proofDescriptors.js";
+import { MINT_DISCLOSURE_PROOF_DESCRIPTOR } from "../lib/proofDescriptors.js";
 import {
   DEFAULT_WASM_CANDIDATES,
   DEFAULT_ZKEY_CANDIDATES,
   resolveExistingFile,
-} from "./zk-generate-disclosure-binding-proof.mjs";
+} from "./zk-generate-mint-disclosure-proof.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const UINT32_MAX = (1n << 32n) - 1n;
 const UINT160_MAX = (1n << 160n) - 1n;
 const DEFAULT_VKEY_CANDIDATES = resolveDescriptorNodeArtifactCandidates(
   __dirname,
-  DISCLOSURE_BINDING_PROOF_DESCRIPTOR,
+  MINT_DISCLOSURE_PROOF_DESCRIPTOR,
   "vkey",
 );
 
 function normalizeBigIntField(value, label, { maximum } = {}) {
   if (value === undefined || value === null || value === "")
     throw new Error(`${label} is required`);
+  if (typeof value === "number" && !Number.isSafeInteger(value)) {
+    throw new Error(`${label} must use a decimal string for large integers`);
+  }
   let normalized;
   try {
     normalized = BigInt(value);
@@ -41,21 +48,36 @@ function normalizeBigIntField(value, label, { maximum } = {}) {
   return normalized;
 }
 
-function validateDisclosureBindingInput(raw) {
+function validateMintDisclosureInput(raw) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
-    throw new Error("Input JSON must be a DisclosureBinding v1 witness");
+    throw new Error("Input JSON must be a MintDisclosure v1 witness");
   }
   const input = {
-    nameField: normalizeBigIntField(raw.nameField, "nameField"),
-    derivedSecretField: normalizeBigIntField(raw.derivedSecretField, "derivedSecretField"),
+    nameField: normalizeBigIntField(raw.nameField, "nameField", {
+      maximum: SNARK_SCALAR_FIELD - 1n,
+    }),
+    derivedSecretField: normalizeBigIntField(raw.derivedSecretField, "derivedSecretField", {
+      maximum: SNARK_SCALAR_FIELD - 1n,
+    }),
     packedBirthGenderField: normalizeBigIntField(
       raw.packedBirthGenderField,
       "packedBirthGenderField",
+      { maximum: (1n << 41n) - 1n },
     ),
     minter: normalizeBigIntField(raw.minter, "minter", { maximum: UINT160_MAX }),
     selfSuiteId: normalizeBigIntField(raw.selfSuiteId, "selfSuiteId", { maximum: UINT32_MAX }),
+    disclosureMask: normalizeBigIntField(raw.disclosureMask, "disclosureMask", { maximum: 1023n }),
+    birthCutoff: normalizeBigIntField(raw.birthCutoff, "birthCutoff", { maximum: UINT32_MAX }),
+    mintContext: normalizeBigIntField(raw.mintContext, "mintContext", {
+      maximum: SNARK_SCALAR_FIELD - 1n,
+    }),
   };
   if (input.selfSuiteId === 0n) throw new Error("selfSuiteId must be nonzero");
+  if (input.derivedSecretField === 0n) throw new Error("derivedSecretField must be nonzero");
+  const packed = input.packedBirthGenderField;
+  if (((packed >> 17n) & 255n) > 12n || ((packed >> 9n) & 255n) > 31n) {
+    throw new Error("packedBirthGenderField contains an out-of-range month or day");
+  }
   return input;
 }
 
@@ -74,16 +96,11 @@ async function computeExpectedSignals(input) {
       input.packedBirthGenderField,
       suiteCommitment,
     ]),
-    disclosureBinding: poseidon4([
-      1003n,
-      input.nameField,
-      input.packedBirthGenderField,
-      suiteCommitment,
-    ]),
+    disclosureBinding: computeDisclosureBinding(input),
     minter: input.minter,
     suiteCommitment,
   };
-  return DISCLOSURE_BINDING_V1_PUBLIC_SIGNAL_SPEC.fieldOrder.map((name) => values[name].toString());
+  return MINT_DISCLOSURE_V1_PUBLIC_SIGNAL_SPEC.fieldOrder.map((name) => values[name].toString());
 }
 
 function loadJson(filePath) {
@@ -133,16 +150,16 @@ async function main(argv = process.argv.slice(2)) {
   const args = parseArgs(argv);
   if (args.help || !args.input) {
     console.log(
-      "Usage: node tasks/zk-disclosure-binding-check.mjs --input FILE [--public FILE] [--prove] [--wasm FILE] [--zkey FILE] [--vkey FILE]",
+      "Usage: node tasks/zk-mint-disclosure-check.mjs --input FILE [--public FILE] [--prove] [--wasm FILE] [--zkey FILE] [--vkey FILE]",
     );
     if (!args.help) process.exitCode = 1;
     return;
   }
 
-  const input = validateDisclosureBindingInput(loadJson(args.input));
+  const input = validateMintDisclosureInput(loadJson(args.input));
   const expectedSignals = await computeExpectedSignals(input);
-  console.log("DisclosureBinding v1 expected public signals:");
-  DISCLOSURE_BINDING_V1_PUBLIC_SIGNAL_SPEC.fieldOrder.forEach((name, index) => {
+  console.log("MintDisclosure v1 expected public signals:");
+  MINT_DISCLOSURE_V1_PUBLIC_SIGNAL_SPEC.fieldOrder.forEach((name, index) => {
     console.log(`  ${name}: ${expectedSignals[index]}`);
   });
 
@@ -156,17 +173,17 @@ async function main(argv = process.argv.slice(2)) {
 
   if (args.prove) {
     const wasmPath = resolveExistingFile(
-      "disclosure binding wasm",
+      "mint disclosure wasm",
       args.wasm,
       DEFAULT_WASM_CANDIDATES,
     );
     const zkeyPath = resolveExistingFile(
-      "disclosure binding zkey",
+      "mint disclosure zkey",
       args.zkey,
       DEFAULT_ZKEY_CANDIDATES,
     );
     const vkeyPath = resolveExistingFile(
-      "disclosure binding vkey",
+      "mint disclosure vkey",
       args.vkey,
       DEFAULT_VKEY_CANDIDATES,
     );
@@ -177,18 +194,16 @@ async function main(argv = process.argv.slice(2)) {
     const { proof, publicSignals } = await snarkjs.groth16.fullProve(witness, wasmPath, zkeyPath);
     const verificationKey = loadJson(vkeyPath);
     if (!(await snarkjs.groth16.verify(verificationKey, publicSignals, proof))) {
-      throw new Error("Generated DisclosureBinding proof failed verification");
+      throw new Error("Generated MintDisclosure proof failed verification");
     }
     const comparison = comparePublicSignals(expectedSignals, publicSignals);
     if (!comparison.match) {
-      throw new Error(
-        `Generated DisclosureBinding signals mismatch: ${JSON.stringify(comparison)}`,
-      );
+      throw new Error(`Generated MintDisclosure signals mismatch: ${JSON.stringify(comparison)}`);
     }
     const tampered = [...publicSignals];
     tampered[0] = (BigInt(tampered[0]) + 1n).toString();
     if (await snarkjs.groth16.verify(verificationKey, tampered, proof)) {
-      throw new Error("DisclosureBinding verifier accepted tampered public signals");
+      throw new Error("MintDisclosure verifier accepted tampered public signals");
     }
     console.log("Generated proof verifies; tampered public signals are rejected.");
   }
@@ -210,5 +225,5 @@ export {
   loadJson,
   loadPublicSignals,
   parseArgs,
-  validateDisclosureBindingInput,
+  validateMintDisclosureInput,
 };

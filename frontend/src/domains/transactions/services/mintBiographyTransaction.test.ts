@@ -13,12 +13,13 @@ import {
 import { mintBiographyTransaction } from "./mintBiographyTransaction";
 import { contractFeeReplacement } from "../test-helpers/contractReplacement";
 
-const mocks = vi.hoisted(() => ({ archive: vi.fn(), receipt: vi.fn() }));
+const mocks = vi.hoisted(() => ({ archive: vi.fn(), receipt: vi.fn(), family: vi.fn() }));
 vi.mock("../../../shared/clients/contractFactory", async () => ({
   ...(await vi.importActual<typeof import("../../../shared/clients/contractFactory")>(
     "../../../shared/clients/contractFactory",
   )),
   createArchiveContract: mocks.archive,
+  createDeepFamilyContract: mocks.family,
 }));
 const author = "0x1111111111111111111111111111111111111111";
 const main = "0x2222222222222222222222222222222222222222";
@@ -59,7 +60,7 @@ function setup(story = "  私密传记导入\r\n😀 e\u0301  ".repeat(100)) {
     1,
     author,
     1,
-    "",
+    31,
     100,
   ]);
   const storyEvent = archiveInterface.encodeEventLog(
@@ -108,18 +109,19 @@ function setup(story = "  私密传记导入\r\n😀 e\u0301  ".repeat(100)) {
     { circuitId: 1, proofEncodingId: 1, proofData: "0x" },
     { identityCommitment: 1n, disclosureBinding: 2n, minter: BigInt(author), suiteCommitment: 3n },
     1,
-    "",
+    20080101,
     {
-      basicInfo: {
-        identityCommitment: ethers.id("id"),
+      nickname: "",
+      disclosureMask: 31,
+      identity: {
+        fullName: "Original Name",
         isBirthBC: false,
         birthYear: 1900,
         birthMonth: 1,
         birthDay: 1,
         gender: 1,
       },
-      supplementInfo: {
-        fullName: "Original Name",
+      supplement: {
         birthPlace: "",
         isDeathBC: false,
         deathYear: 0,
@@ -128,16 +130,45 @@ function setup(story = "  私密传记导入\r\n😀 e\u0301  ".repeat(100)) {
         deathPlace: "",
       },
     },
+    "0x",
     payload,
     blob.payloadHash,
   ];
+  const storedProfile = {
+    ...structuredClone(args[4]),
+    avatar: { payloadHash: ethers.ZeroHash, pointer: ethers.ZeroAddress, payloadLength: 0n, segmentCount: 0n },
+  };
+  const getNFTProfile = vi.fn().mockResolvedValue(storedProfile);
+  mocks.family.mockReturnValue({ getNFTProfile });
   const confirm = vi.fn().mockResolvedValue(true);
   const run = (overrides: Partial<Parameters<typeof mintBiographyTransaction>[0]> = {}) =>
     mintBiographyTransaction({ contract, signer: signer as any, args, personHash, confirm, ...overrides });
-  return { run, args, method, confirm, signer, archive, ref, receipt, payload, contract };
+  return { run, args, getNFTProfile, storedProfile, method, confirm, signer, archive, ref, receipt, payload, contract };
 }
 describe("atomic mint biography transaction", () => {
   beforeEach(() => vi.clearAllMocks());
+  it.each(["nickname", "identity", "supplement", "avatar"])(
+    "detects a mismatched %s in the receipt block profile without a biography",
+    async (field) => {
+      const f = setup("");
+      if (field === "nickname") f.storedProfile.nickname = "Another alias";
+      if (field === "identity") f.storedProfile.identity.fullName = "Someone else";
+      if (field === "supplement") f.storedProfile.supplement.birthPlace = "Elsewhere";
+      if (field === "avatar") f.storedProfile.avatar.pointer = pointer;
+      await expect(f.run()).rejects.toMatchObject({ transactionConfirmed: true, verificationFailure: "mismatch" });
+      expect(f.getNFTProfile).toHaveBeenCalledWith(1n, { blockTag: 10 });
+    },
+  );
+
+  it("verifies the exact portrait bytes by their stored digest and length", async () => {
+    const f = setup("");
+    f.args[5] = "0xffd8ffd9";
+    f.storedProfile.avatar = { pointer, payloadHash: ethers.keccak256(f.args[5]), payloadLength: 4n, segmentCount: 1n };
+    await expect(f.run()).resolves.toBe(f.receipt);
+    f.storedProfile.avatar.payloadHash = ethers.ZeroHash;
+    await expect(f.run()).rejects.toMatchObject({ verificationFailure: "mismatch" });
+  });
+
   it("discovers a fee replacement through the real ethers contract response", async () => {
     const f = setup();
     const tracked = contractFeeReplacement({eventInterface: f.contract.interface,
@@ -151,14 +182,15 @@ describe("atomic mint biography transaction", () => {
   it("previews the complete mint, freezes nested fields, verifies compressed readback and preserves all text", async () => {
     const f = setup();
     f.confirm.mockImplementation(async () => {
-      f.args[4].supplementInfo.fullName = "Edited during preview";
+      f.args[4].identity.fullName = "Edited during preview";
       return true;
     });
     await expect(f.run()).resolves.toBe(f.receipt);
     expect(f.method.estimateGas).toHaveBeenCalledTimes(1);
-    expect(f.method.mock.calls[0][4].supplementInfo.fullName).toBe("Original Name");
-    expect(f.method.mock.calls[0][5]).toBe(f.payload);
-    expect(f.method.mock.calls[0][7]).toEqual({ gasLimit: 122n });
+    expect(f.method.mock.calls[0][4].identity.fullName).toBe("Original Name");
+    expect(f.method.mock.calls[0][6]).toBe(f.payload);
+    expect(f.method.mock.calls[0]).toHaveLength(9);
+    expect(f.method.mock.calls[0][8]).toEqual({ gasLimit: 122n });
     expect(f.signer.provider.getCode).toHaveBeenCalledWith(pointer, 10);
   });
   it("does not submit on preview cancellation or failed full-call estimation", async () => {

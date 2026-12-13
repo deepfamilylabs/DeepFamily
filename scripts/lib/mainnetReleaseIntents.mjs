@@ -6,9 +6,9 @@ import { MAINNET_DEPLOYMENT_NONCE_OFFSETS } from "./protocolDeploymentProjection
 import { SHIELDED_DEPLOYMENT_CIRCUITS, RECEIVE_DEPLOYMENT_CONTRACTS, receiveDeploymentConstructorArgs, receiveDeploymentLibraries } from "./zkDeploymentCatalog.mjs";
 
 const PERSON_RELATION_CIRCUIT_ID = 1;
-const DISCLOSURE_BINDING_CIRCUIT_ID = 1;
+const MINT_DISCLOSURE_CIRCUIT_ID = 1;
 const PROOF_PURPOSE_PERSON_RELATION = 0;
-const PROOF_PURPOSE_DISCLOSURE_BINDING = 1;
+const PROOF_PURPOSE_MINT_DISCLOSURE = 1;
 
 const requiredAddress = (ethers, name, value) => {
   if (!ethers.isAddress(value) || value === ethers.ZeroAddress) {
@@ -113,9 +113,10 @@ export const buildMainnetReleaseIntents = async ({
     "GovernanceTimelock",
     "DeepFamilyToken",
     "PoseidonT5",
-    "AdultAgeGate",
+    "NFTProfileLib",
+    "NFTArtworkRenderer",
     "PersonCommitmentVerifier",
-    "DisclosureBindingVerifier",
+    "MintDisclosureVerifier",
     "Groth16VerifierAdapter",
     "DeepFamily",
     "UUPSProxy",
@@ -161,7 +162,7 @@ export const buildMainnetReleaseIntents = async ({
     artifact: artifact.DeepFamily,
     libraries: {
       PoseidonT5: addresses.poseidonT5,
-      AdultAgeGate: addresses.adultAgeGate,
+      NFTProfileLib: addresses.nftProfileLib,
     },
   });
   const lineageIndexBytecode = linkBytecode({
@@ -179,15 +180,17 @@ export const buildMainnetReleaseIntents = async ({
   const proxyInitializeData = deepFamilyInterface.encodeFunctionData("initialize", [
     addresses.deepFamilyToken,
     normalizedDeployer,
+    addresses.nftArtworkRenderer,
   ]);
 
   const initialDeploymentSpecs = [
     ["governanceTimelock", "GovernanceTimelock", [delay, normalizedMultisig]],
     ["deepFamilyToken", "DeepFamilyToken", []],
     ["poseidonT5", "PoseidonT5", []],
-    ["adultAgeGate", "AdultAgeGate", []],
+    ["nftProfileLib", "NFTProfileLib", []],
+    ["nftArtworkRenderer", "NFTArtworkRenderer", []],
     ["personCommitmentVerifier", "PersonCommitmentVerifier", []],
-    ["disclosureBindingVerifier", "DisclosureBindingVerifier", []],
+    ["mintDisclosureVerifier", "MintDisclosureVerifier", []],
     ...Object.values(SHIELDED_DEPLOYMENT_CIRCUITS).map((spec) => [
       spec.verifierLabel,
       spec.verifierContractName,
@@ -198,7 +201,7 @@ export const buildMainnetReleaseIntents = async ({
       "Groth16VerifierAdapter",
       [
         addresses.personCommitmentVerifier,
-        addresses.disclosureBindingVerifier,
+        addresses.mintDisclosureVerifier,
         Object.values(SHIELDED_DEPLOYMENT_CIRCUITS).map((spec) => addresses[spec.verifierLabel]),
       ],
     ],
@@ -266,11 +269,11 @@ export const buildMainnetReleaseIntents = async ({
     ]),
   );
   pushCall(
-    "setDisclosureBindingVerifier",
+    "setMintDisclosureVerifier",
     addresses.deepFamilyProxy,
     deepFamilyInterface.encodeFunctionData("setCircuitVerifier", [
-      PROOF_PURPOSE_DISCLOSURE_BINDING,
-      DISCLOSURE_BINDING_CIRCUIT_ID,
+      PROOF_PURPOSE_MINT_DISCLOSURE,
+      MINT_DISCLOSURE_CIRCUIT_ID,
       addresses.groth16VerifierAdapter,
     ]),
   );

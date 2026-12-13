@@ -84,9 +84,10 @@ export const INTEGRATED_DEPLOYMENT_RECORDS = Object.freeze(
   [
     ["DeepFamilyToken", "token", "deepFamilyToken"],
     ["PoseidonT5", "poseidonT5", "poseidonT5"],
-    ["AdultAgeGate", "adultAgeGate", "adultAgeGate"],
+    ["NFTProfileLib", "nftProfileLib", "nftProfileLib"],
+    ["NFTArtworkRenderer", "nftArtworkRenderer", "nftArtworkRenderer"],
     ["PersonCommitmentVerifier", "personCommitmentVerifier", "personCommitmentVerifier"],
-    ["DisclosureBindingVerifier", "nameDisclosureVerifier", "disclosureBindingVerifier"],
+    ["MintDisclosureVerifier", "mintDisclosureVerifier", "mintDisclosureVerifier"],
     ...Object.values(SHIELDED_DEPLOYMENT_CIRCUITS).map((spec) => [
       spec.verifierContractName,
       `shieldedVerifiers.${spec.action}`,

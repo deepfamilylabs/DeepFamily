@@ -28,3 +28,4 @@ export * from "./shielded-value-capacity.js";
 export * from "./proofDefinitions.js";
 export * from "./proofEnvelopeCodec.js";
 export * from "./publicSignalSpecs.js";
+export * from "./mint.js";

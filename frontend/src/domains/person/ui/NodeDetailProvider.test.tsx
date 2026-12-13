@@ -150,7 +150,6 @@ describe("NodeDetailProvider", () => {
             nftPublicStory: "Public NFT story",
           },
           endorsementCount: 9,
-          nftTokenURI: "ipfs://token",
         },
         loading: false,
         error: "nft warning",
@@ -229,7 +228,7 @@ describe("NodeDetailProvider", () => {
       expect.objectContaining({
         nftDetails: {
           tokenId: "42",
-          parsed: expect.objectContaining({ nftTokenURI: "ipfs://token" }),
+          parsed: expect.objectContaining({ personHash: "0xperson", versionIndex: 2 }),
         },
         storyData: expect.objectContaining({
           metadata: expect.objectContaining({ totalRecords: 1 }),

@@ -5,13 +5,13 @@ import { expect } from "chai";
 import {
   DEFAULT_PROOF_ENCODING_ID,
   PROOF_ENCODING_ID_ABI_GROTH16_ABC,
-  DISCLOSURE_BINDING_CIRCUIT_ID_V1,
-  DISCLOSURE_BINDING_V1_PUBLIC_SIGNAL_SPEC,
+  MINT_DISCLOSURE_CIRCUIT_ID_V1,
+  MINT_DISCLOSURE_V1_PUBLIC_SIGNAL_SPEC,
   PERSON_RELATION_CIRCUIT_ID_V1,
   PERSON_RELATION_V1_PUBLIC_SIGNAL_SPEC,
 } from "@deepfamily/protocol-core";
 import {
-  DISCLOSURE_BINDING_PROOF_DESCRIPTOR,
+  MINT_DISCLOSURE_PROOF_DESCRIPTOR,
   PERSON_RELATION_PROOF_DESCRIPTOR,
 } from "../lib/proofDescriptors.js";
 
@@ -46,7 +46,7 @@ describe("ProofConstants consistency tests", () => {
     ),
     disclosureBindingPurpose: extractUintConstant(
       proofConstantsSource,
-      "PROOF_PURPOSE_DISCLOSURE_BINDING",
+      "PROOF_PURPOSE_MINT_DISCLOSURE",
     ),
     personSignalsLength: extractUintConstant(
       proofConstantsSource,
@@ -54,7 +54,7 @@ describe("ProofConstants consistency tests", () => {
     ),
     disclosureSignalsLength: extractUintConstant(
       proofConstantsSource,
-      "DISCLOSURE_BINDING_PUBLIC_SIGNALS_LEN",
+      "MINT_DISCLOSURE_PUBLIC_SIGNALS_LEN",
     ),
   };
 
@@ -70,21 +70,21 @@ describe("ProofConstants consistency tests", () => {
     expect(PERSON_RELATION_PROOF_DESCRIPTOR.proofEncodingId).to.equal(
       solidityConstants.proofEncodingId,
     );
-    expect(DISCLOSURE_BINDING_PROOF_DESCRIPTOR.proofEncodingId).to.equal(
+    expect(MINT_DISCLOSURE_PROOF_DESCRIPTOR.proofEncodingId).to.equal(
       solidityConstants.proofEncodingId,
     );
     expect(PERSON_RELATION_PROOF_DESCRIPTOR.circuitId).to.equal(PERSON_RELATION_CIRCUIT_ID_V1);
-    expect(DISCLOSURE_BINDING_PROOF_DESCRIPTOR.circuitId).to.equal(
-      DISCLOSURE_BINDING_CIRCUIT_ID_V1,
+    expect(MINT_DISCLOSURE_PROOF_DESCRIPTOR.circuitId).to.equal(
+      MINT_DISCLOSURE_CIRCUIT_ID_V1,
     );
     expect(PERSON_RELATION_CIRCUIT_ID_V1).to.be.greaterThan(0);
-    expect(DISCLOSURE_BINDING_CIRCUIT_ID_V1).to.be.greaterThan(0);
+    expect(MINT_DISCLOSURE_CIRCUIT_ID_V1).to.be.greaterThan(0);
   });
 
   it("keeps proof-purpose ids aligned with DeepFamily.ProofPurpose", () => {
     expect(proofPurposeMembers[solidityConstants.personRelationPurpose]).to.equal("PersonRelation");
     expect(proofPurposeMembers[solidityConstants.disclosureBindingPurpose]).to.equal(
-      "DisclosureBinding",
+      "MintDisclosure",
     );
   });
 
@@ -99,14 +99,14 @@ describe("ProofConstants consistency tests", () => {
       PERSON_RELATION_V1_PUBLIC_SIGNAL_SPEC.name,
     );
 
-    expect(DISCLOSURE_BINDING_V1_PUBLIC_SIGNAL_SPEC.length).to.equal(
+    expect(MINT_DISCLOSURE_V1_PUBLIC_SIGNAL_SPEC.length).to.equal(
       solidityConstants.disclosureSignalsLength,
     );
-    expect(DISCLOSURE_BINDING_V1_PUBLIC_SIGNAL_SPEC.fieldOrder).to.have.length(
+    expect(MINT_DISCLOSURE_V1_PUBLIC_SIGNAL_SPEC.fieldOrder).to.have.length(
       solidityConstants.disclosureSignalsLength,
     );
-    expect(DISCLOSURE_BINDING_PROOF_DESCRIPTOR.publicSignalSpec).to.equal(
-      DISCLOSURE_BINDING_V1_PUBLIC_SIGNAL_SPEC.name,
+    expect(MINT_DISCLOSURE_PROOF_DESCRIPTOR.publicSignalSpec).to.equal(
+      MINT_DISCLOSURE_V1_PUBLIC_SIGNAL_SPEC.name,
     );
 
   });

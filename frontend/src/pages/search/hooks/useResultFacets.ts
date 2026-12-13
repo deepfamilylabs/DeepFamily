@@ -139,7 +139,7 @@ export type PersonNftRow = {
   tokenId: number;
   versionIndex: number;
   cumulativeEndorsementCount: bigint;
-  /** Full identity revealed at mint; absent when the details read fails. */
+  /** Individual disclosed profile; absent when the details read fails. */
   core?: ParsedNftDetails["core"];
 };
 

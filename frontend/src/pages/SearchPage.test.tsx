@@ -18,7 +18,6 @@ const mocks = vi.hoisted(() => ({
   personGateway: {
     listVersionEndorsements: vi.fn(),
     listVersionTokens: vi.fn(),
-    listTokenUriHistory: vi.fn(),
     listStoryRecordsPage: vi.fn(),
     getStoryMetadata: vi.fn(),
     getNFTDetails: vi.fn(),
@@ -66,6 +65,8 @@ vi.mock("../shared/ui", async (importOriginal) => {
     }),
   };
 });
+
+vi.mock("../domains/config", () => ({ useConfig: () => ({}) }));
 
 vi.mock("../domains/tree", () => ({
   useTreeGateway: () => mocks.treeGateway,
@@ -153,7 +154,6 @@ describe("SearchPage", () => {
     mocks.toastError.mockReset();
     mocks.personGateway.listVersionEndorsements.mockReset();
     mocks.personGateway.listVersionTokens.mockReset();
-    mocks.personGateway.listTokenUriHistory.mockReset();
     mocks.personGateway.listStoryRecordsPage.mockReset();
     mocks.personGateway.getStoryMetadata.mockReset();
     mocks.personGateway.getStoryMetadata.mockResolvedValue({
@@ -320,27 +320,30 @@ describe("SearchPage", () => {
     expect(screen.getByText("#128")).toBeTruthy();
   });
 
-  it("changes an automatically selected NFT with the wallet and discards stale URI results", async () => {
+  it("changes an automatically selected NFT with the wallet and discards stale story results", async () => {
     mocks.treeGateway.listPersonVersionsPage.mockResolvedValue(versionsPage1);
     mocks.personGateway.listVersionEndorsements
       .mockResolvedValueOnce({ versionIndices: [2], displayTokenIds: [91] })
       .mockResolvedValue({ versionIndices: [2], displayTokenIds: [128] });
-    const page = (uri: string) => ({ uris: [uri], totalCount: 1, hasMore: false, nextOffset: 1 });
+    const page = (content: string) => ({
+      records: [{ title: "", content, recordType: 1, recordIndex: 0, payloadHash: "0x1234", author: "0x9876" }],
+      totalRecords: 1, hasMore: false, nextOffset: 1,
+    });
     let resolveOld!: (data: ReturnType<typeof page>) => void;
-    mocks.personGateway.listTokenUriHistory
+    mocks.personGateway.listStoryRecordsPage
       .mockReturnValueOnce(new Promise((resolve) => { resolveOld = resolve; }))
-      .mockResolvedValue(page("ipfs://latest"));
+      .mockResolvedValue(page("Latest story"));
     const view = renderPage();
     submitQuery(personHashA);
     await screen.findByText("NFT #91");
-    fireEvent.click(screen.getByRole("tab", { name: /URI history/ }));
-    await waitFor(() => expect(mocks.personGateway.listTokenUriHistory).toHaveBeenCalledWith(91, 0, 100));
+    fireEvent.click(screen.getByRole("tab", { name: /Story records/ }));
+    await waitFor(() => expect(mocks.personGateway.listStoryRecordsPage).toHaveBeenCalledWith(91, 0, 100));
     switchViewer(view);
     expect(await screen.findByText("#128")).toBeTruthy();
-    await waitFor(() => expect(mocks.personGateway.listTokenUriHistory).toHaveBeenLastCalledWith(128, 0, 100));
-    await act(async () => { resolveOld(page("ipfs://old")); });
-    expect(screen.getByText("ipfs://latest")).toBeTruthy();
-    expect(screen.queryByText("ipfs://old")).toBeNull();
+    await waitFor(() => expect(mocks.personGateway.listStoryRecordsPage).toHaveBeenLastCalledWith(128, 0, 100));
+    await act(async () => { resolveOld(page("Previous story")); });
+    expect(screen.getByText("Latest story")).toBeTruthy();
+    expect(screen.queryByText("Previous story")).toBeNull();
   });
 
   it("pages by NFT across version pages, skips empty versions and returns from a short page", async () => {
@@ -373,7 +376,7 @@ describe("SearchPage", () => {
     expect(result.current.state.offset).toBe(2);
   });
 
-  it("keeps the chosen older submission across its story and URI history tabs", async () => {
+  it("keeps the chosen older submission across wallet switches on the story tab", async () => {
     mocks.treeGateway.listPersonVersionsPage.mockResolvedValue(versionsPage1);
     mocks.personGateway.listVersionEndorsements.mockResolvedValue({
       versionIndices: [2], displayTokenIds: [128], tokenCounts: [2], hasMore: false,
@@ -386,9 +389,6 @@ describe("SearchPage", () => {
     });
     mocks.personGateway.listStoryRecordsPage.mockResolvedValue({
       records: [], totalRecords: 0, hasMore: false, nextOffset: 0,
-    });
-    mocks.personGateway.listTokenUriHistory.mockResolvedValue({
-      uris: ["ipfs://old"], totalCount: 1, hasMore: false, nextOffset: 1,
     });
 
     const view = renderPage();
@@ -404,10 +404,6 @@ describe("SearchPage", () => {
     );
     expect(screen.getByText("#91")).toBeTruthy();
     switchViewer(view);
-    fireEvent.click(screen.getByRole("tab", { name: /URI history/ }));
-    await waitFor(() =>
-      expect(mocks.personGateway.listTokenUriHistory).toHaveBeenCalledWith(91, 0, 100),
-    );
     expect(screen.getByText("#91")).toBeTruthy();
   });
 

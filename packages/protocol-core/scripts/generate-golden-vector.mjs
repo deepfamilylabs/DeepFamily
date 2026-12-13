@@ -1,13 +1,17 @@
+import { keccak256 } from "ethers";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  DISCLOSURE_BINDING_V1_PUBLIC_SIGNAL_SPEC,
+  MINT_DISCLOSURE_V1_PUBLIC_SIGNAL_SPEC,
   PERSON_RELATION_V1_PUBLIC_SIGNAL_SPEC,
   buildIdentityPasswordBytes,
   bytesToHex,
   computeDisclosureBinding,
+  buildMintProfile,
+  computeMintContext,
+  mintBirthCutoff,
   computeVersionHash,
   deriveIdentityMaterial,
   normalizePassphrase,
@@ -53,10 +57,24 @@ const context = {
   motherVersionIndex: 0n,
 };
 const packedSubmitter = packSubmitterAndSelfSuiteId(submitter, identitySuiteId);
+const profile = buildMintProfile({ identity, disclosureMask: 5, nickname: "River" });
+const mint = {
+  chainId: 31337,
+  contractAddress: "0x1111111111111111111111111111111111111111",
+  versionIndex: 1,
+  profile,
+  avatar: "0x",
+  storyPayloadHash: keccak256("0x"),
+};
+const mintInputs = {
+  disclosureMask: profile.disclosureMask,
+  birthCutoff: mintBirthCutoff(1767225600),
+  mintContext: decimal(computeMintContext(mint)),
+};
 const disclosureBinding = computeDisclosureBinding({
   nameField: material.nameField,
   packedBirthGenderField: material.packedBirthGenderField,
-  suiteCommitment: material.suiteCommitment,
+  ...mintInputs,
 });
 const personRelationValues = {
   identityCommitment: material.identityCommitment,
@@ -135,6 +153,8 @@ const vector = {
     submitterAndSelfSuiteId: decimal(packedSubmitter),
     versionHash: computeVersionHash(context),
   },
+  mint,
+  mintInputs,
   zkPublicSignals: {
     personRelation: {
       purpose: PERSON_RELATION_V1_PUBLIC_SIGNAL_SPEC.purpose,
@@ -142,14 +162,11 @@ const vector = {
       publicSignalOrder: [...PERSON_RELATION_V1_PUBLIC_SIGNAL_SPEC.fieldOrder],
       publicSignals: orderedSignals(PERSON_RELATION_V1_PUBLIC_SIGNAL_SPEC, personRelationValues),
     },
-    disclosureBinding: {
-      purpose: DISCLOSURE_BINDING_V1_PUBLIC_SIGNAL_SPEC.purpose,
+    mintDisclosure: {
+      purpose: MINT_DISCLOSURE_V1_PUBLIC_SIGNAL_SPEC.purpose,
       circuitId: 1,
-      publicSignalOrder: [...DISCLOSURE_BINDING_V1_PUBLIC_SIGNAL_SPEC.fieldOrder],
-      publicSignals: orderedSignals(
-        DISCLOSURE_BINDING_V1_PUBLIC_SIGNAL_SPEC,
-        disclosureBindingValues,
-      ),
+      publicSignalOrder: [...MINT_DISCLOSURE_V1_PUBLIC_SIGNAL_SPEC.fieldOrder],
+      publicSignals: orderedSignals(MINT_DISCLOSURE_V1_PUBLIC_SIGNAL_SPEC, disclosureBindingValues),
     },
   },
 };

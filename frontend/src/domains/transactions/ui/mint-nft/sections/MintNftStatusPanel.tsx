@@ -35,7 +35,7 @@ export function MintNftStatusPanel({
           preview: transactionPreview,
           description: t(
             "mintNFT.transactionPreviewDescription",
-            "The proof, core info and biography are frozen. The NFT and its biography are minted in this one transaction; confirm these exact details before continuing.",
+            "Review the public profile and the network fee for this mint before signing.",
           ),
         },
         timeline,

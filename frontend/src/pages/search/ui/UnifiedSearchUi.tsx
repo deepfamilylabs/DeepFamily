@@ -1,3 +1,5 @@
+import { TokenArtwork } from "../../../domains/person";
+import { NftProofNote } from "../../../shared/ui/NftArtwork";
 import type { CoreInfoFields } from "../../../shared/model/personDetailParsers";
 import {
   AlertCircle,
@@ -13,7 +15,7 @@ import {
   X,
 } from "lucide-react";
 import React, { type ReactNode } from "react";
-import { formatYMD, genderText, placesLine, shortAddress } from "../../../shared/model";
+import { nftLifeFacts, genderText, nftDisplayName, shortAddress } from "../../../shared/model";
 import { ActionCard, CopyIconButton, EmptyState } from "../../../shared/ui";
 import { MAX_SEARCH_PAGE_SIZE, type SearchPageT } from "../model/searchPageModel";
 import { detectSearchSubject, type SearchSubject } from "../model/searchSubject";
@@ -239,10 +241,7 @@ function DetectionHint({ t, subject }: { t: T; subject: SearchSubject }) {
   return null;
 }
 
-/**
- * Identity behind a minted NFT. Minting publishes PersonCoreInfo on-chain, so a
- * token-id search can name the person instead of echoing the number back.
- */
+/** Only this token's own profile, even when other tokens share its person hash. */
 export function NftIdentityCard({
   t,
   tokenId,
@@ -262,15 +261,15 @@ export function NftIdentityCard({
   onSearchPerson?: (personHash: string) => void;
   action?: ReactNode;
 }) {
-  const birth = formatYMD(core?.birthYear, core?.birthMonth, core?.birthDay, core?.isBirthBC);
-  const death = formatYMD(core?.deathYear, core?.deathMonth, core?.deathDay, core?.isDeathBC);
+  const { birth, death } = nftLifeFacts(core, t("search.hashCalculator.genderOptions.unknown", "Unknown"));
   const gender = genderText(core?.gender, t as any);
 
   const facts = [
+    { label: t("familyTree.nodeDetail.nickname"), value: core?.nickname },
+    { label: t("familyTree.nodeDetail.fullName"), value: core?.nickname && core?.fullName },
     { label: t("familyTree.nodeDetail.gender"), value: gender },
     { label: t("familyTree.nodeDetail.birth"), value: birth },
     { label: t("familyTree.nodeDetail.death"), value: death },
-    { label: t("common.places", "Places"), value: placesLine(core) },
   ].filter((fact) => Boolean(fact.value));
 
   return (
@@ -310,11 +309,10 @@ export function NftIdentityCard({
               </span>
             ) : null}
           </div>
-          <h2 className="mb-2 text-2xl text-ink">
-            {core?.fullName || (
-              <span className="text-ink-subtle">{t("search.versionsQuery.unknown")}</span>
-            )}
+          <h2 className="mb-2 break-words text-2xl text-ink">
+            <bdi>{nftDisplayName(core, tokenId)}</bdi>
           </h2>
+          {core?.disclosureMask !== undefined && <NftProofNote />}
           {facts.length > 0 ? (
             <dl className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-sm">
               {facts.map((fact) => (
@@ -326,6 +324,7 @@ export function NftIdentityCard({
             </dl>
           ) : null}
         </div>
+        {core?.disclosureMask !== undefined && <TokenArtwork tokenId={tokenId} />}
         {action}
       </div>
 
@@ -654,7 +653,7 @@ export function EntryCards({ t }: { t: T }) {
       title: t("search.unified.detected.tokenId", "Token ID"),
       description: t(
         "search.unified.entry.tokenIdDesc",
-        "Opens that NFT's story records and URI history.",
+        "Opens this NFT’s disclosed information and stories.",
       ),
       tone: "info" as const,
     },

@@ -1,5 +1,5 @@
 import {
-  DISCLOSURE_BINDING_PROOF_DEFINITION,
+  MINT_DISCLOSURE_PROOF_DEFINITION,
   PERSON_RELATION_PROOF_DEFINITION,
   type ProofDefinition,
 } from "@deepfamily/protocol-core";
@@ -37,18 +37,18 @@ export const PERSON_RELATION_PROOF_DESCRIPTOR = defineBrowserDescriptor(
   },
 );
 
-export const DISCLOSURE_BINDING_PROOF_DESCRIPTOR = defineBrowserDescriptor(
-  DISCLOSURE_BINDING_PROOF_DEFINITION,
+export const MINT_DISCLOSURE_PROOF_DESCRIPTOR = defineBrowserDescriptor(
+  MINT_DISCLOSURE_PROOF_DEFINITION,
   {
-    wasm: "/zk/identity/disclosure_binding.wasm",
-    zkey: "/zk/identity/disclosure_binding_final.zkey",
-    vkey: "/zk/identity/disclosure_binding.vkey.json",
+    wasm: "/zk/identity/mint_disclosure.wasm",
+    zkey: "/zk/identity/mint_disclosure_final.zkey",
+    vkey: "/zk/identity/mint_disclosure.vkey.json",
   },
 );
 
 export const PROOF_DESCRIPTORS_BY_PURPOSE = Object.freeze({
   [PERSON_RELATION_PROOF_DESCRIPTOR.purpose]: PERSON_RELATION_PROOF_DESCRIPTOR,
-  [DISCLOSURE_BINDING_PROOF_DESCRIPTOR.purpose]: DISCLOSURE_BINDING_PROOF_DESCRIPTOR,
+  [MINT_DISCLOSURE_PROOF_DESCRIPTOR.purpose]: MINT_DISCLOSURE_PROOF_DESCRIPTOR,
 });
 
 export function getProofDescriptorByPurpose(purpose: string): ProofDescriptor {

@@ -52,6 +52,24 @@ describe("PersonHashCalculator accessibility", () => {
     expect(screen.queryByRole("combobox")).toBeNull();
   });
 
+  it("blocks an impossible birth date before identity lookup and clears the error on correction", async () => {
+    vi.useFakeTimers();
+    render(
+      <ToastProvider>
+        <PersonHashCalculator
+          initialValues={{ fullName: "Alice", birthYear: 1900, birthMonth: 2, birthDay: 29 }}
+        />
+      </ToastProvider>,
+    );
+    await act(async () => vi.advanceTimersByTimeAsync(500));
+    expect(screen.getByText("Check the birth date.")).toBeTruthy();
+    expect(workerCall).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByDisplayValue("1900"), { target: { value: "2000" } });
+    await act(async () => vi.advanceTimersByTimeAsync(500));
+    expect(screen.queryByText("Check the birth date.")).toBeNull();
+    expect(workerCall).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps a manual selection made during discovery and reuses candidates when switching back", async () => {
     release.suites = [2, 1];
     vi.useFakeTimers();

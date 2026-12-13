@@ -3,6 +3,8 @@
   "description": "American political dynasty - public domain historical figures with simulated descendants",
   "source": "Public historical records (Generations 1-4), Simulated data (Generation 5+)",
   "note": "Not all members will have NFTs minted - controlled by mintNFT flag",
+  "disclosureMask": 1023,
+  "publishStory": true,
   "members": [
     {
       "fullName": "Patrick Joseph Kennedy",

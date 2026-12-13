@@ -3,24 +3,28 @@ import type { TFunction } from "i18next";
 import type { FriendlyError } from "../../../../../shared/lib/errors";
 import type {
   ExecuteMintFlowResult,
-  MintCoreInfo,
+  MintProfile,
   MintDisclosurePublicSignals,
 } from "../../../services/mintNftService";
 
-export type { ExecuteMintFlowResult, MintCoreInfo, MintDisclosurePublicSignals };
+export type { ExecuteMintFlowResult, MintProfile, MintDisclosurePublicSignals };
 
 export type MintNFTT = TFunction;
 
 export interface MintNFTFormValues {
   birthPlace: string;
   isDeathBC: boolean;
-  deathYear: number | string;
-  deathMonth: number | string;
-  deathDay: number | string;
+  deathYear: number | "";
+  deathMonth: number | "";
+  deathDay: number | "";
   deathPlace: string;
   storyTitle: string;
   story: string;
-  tokenURI?: string;
+  nickname: string;
+  disclosureMask: number;
+  publishStory: boolean;
+  avatar: string;
+  avatarAccepted: boolean;
 }
 
 export interface MintPersonInfo {
@@ -39,13 +43,15 @@ export interface MintConsents {
 }
 
 export interface MintNftFlowArgs {
+  history: number;
   personHash: string;
   versionIndex: number;
   selfSuiteId: number;
   proofEnvelope: any;
   publicSignals: MintDisclosurePublicSignals;
-  tokenURI: string;
-  coreInfo: MintCoreInfo;
+  birthCutoff: number;
+  profile: MintProfile;
+  avatar: string;
   storyTitle?: string;
   story?: string;
   onTransactionSubmitted?: (transactionHash: string) => void;
@@ -55,7 +61,6 @@ export interface MintNFTSuccessResultView {
   tokenId: string;
   personHash: string;
   versionIndex: number;
-  tokenURI: string;
   transactionHash: string;
   blockNumber: number;
   events: { PersonNFTMinted: any };

@@ -7,10 +7,10 @@ import { sortRecordsForReading } from "../config/recordTypeGroups";
 import {
   NodeData,
   hasDetailedStory as hasDetailedStoryFn,
-  birthDateString,
-  deathDateString,
+  nftLifeFacts,
   genderText as genderTextFn,
   isMinted,
+  nftDisplayName,
   getStoryPresentation,
 } from "../../../shared/model";
 import { ResponsiveModalFrame, useResponsiveModalMode, useToast } from "../../../shared/ui";
@@ -124,14 +124,7 @@ export default function PersonStoryModal({
   const recordsCount = presentation.totalRecords;
   const lengthBytes = presentation.totalPayloadLength;
 
-  // Format dates
-  const formatDate = useMemo(
-    () => ({
-      birth: birthDateString(person),
-      death: deathDateString(person),
-    }),
-    [person],
-  );
+  const lifeFacts = nftLifeFacts(person, t("search.hashCalculator.genderOptions.unknown", "Unknown"));
 
   // Gender text
   const genderText = useMemo(() => genderTextFn(person.gender, t as any), [person.gender, t]);
@@ -312,7 +305,7 @@ export default function PersonStoryModal({
         ref={nameTextRef}
         className={`inline-block pr-8 ${marquee ? "will-change-transform animate-[marquee_15s_linear_infinite]" : ""}`}
       >
-        {person.fullName || `Person ${person.personHash.slice(0, 8)}...`}
+        {isMinted(person) ? nftDisplayName(person, person.tokenId!) : person.fullName || `Person ${person.personHash.slice(0, 8)}...`}
       </span>
       {marquee && (
         <span className="pointer-events-none absolute inset-y-0 right-0 w-16 bg-linear-to-l from-white dark:from-gray-950 to-transparent" />
@@ -374,7 +367,7 @@ export default function PersonStoryModal({
       isOpen={isOpen}
       onClose={onClose}
       isDesktop={isDesktop}
-      ariaLabel={person.fullName || `Person ${person.personHash.slice(0, 8)}...`}
+      ariaLabel={isMinted(person) ? nftDisplayName(person, person.tokenId!) : person.fullName || `Person ${person.personHash.slice(0, 8)}...`}
       icon={<User className="w-[18px] h-[18px]" strokeWidth={1.75} />}
       title={modalTitle}
       description={modalDescription}
@@ -411,13 +404,7 @@ export default function PersonStoryModal({
       />
       <div className="flex-1 overflow-y-auto overscroll-contain overflow-x-hidden min-h-0 touch-pan-y">
         <div className="p-5 space-y-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
-          <StoryLifeEventsSection
-            t={t}
-            birth={formatDate.birth}
-            birthPlace={person.birthPlace}
-            death={formatDate.death}
-            deathPlace={person.deathPlace}
-          />
+          <StoryLifeEventsSection t={t} {...lifeFacts} />
 
           <StoryIdentitySection t={t} person={person} owner={owner} copyText={copyText} />
 

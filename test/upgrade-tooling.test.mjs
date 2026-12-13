@@ -65,8 +65,8 @@ describe("Upgrade tooling & governance deploy path", function () {
         },
       });
 
-      expect(Object.keys(deployed.transactionReceipts)).to.have.length(36);
-      expect(observed.size).to.equal(36);
+      expect(Object.keys(deployed.transactionReceipts)).to.have.length(37);
+      expect(observed.size).to.equal(37);
       for (const [label, receipt] of Object.entries(deployed.transactionReceipts)) {
         expect(observed.get(label)).to.equal(receipt.hash);
       }
@@ -84,8 +84,9 @@ describe("Upgrade tooling & governance deploy path", function () {
           deploymentDirectory,
         });
         const files = (await fs.readdir(deploymentDirectory)).sort();
-        expect(files).to.have.length(31);
+        expect(files).to.have.length(32);
         expect(files).to.include.members([
+          "NFTArtworkRenderer.json",
           "DeepFamilyArchive.json",
           "DeepFamilyReader.json",
           "DeepFamilyLineageIndex.json",
@@ -112,6 +113,10 @@ describe("Upgrade tooling & governance deploy path", function () {
           deployed.deepFamilyImplementationAddress,
         );
         expect(deepFamilyMetadata.abi).to.be.an("array").that.is.not.empty;
+        const rendererMetadata = JSON.parse(
+          await fs.readFile(path.join(deploymentDirectory, "NFTArtworkRenderer.json"), "utf8"),
+        );
+        expect(rendererMetadata.address).to.equal(await deployed.deepFamily.artworkRenderer());
         for (const [name, contract, label] of [
           ["ShieldedErc20Pool", deployed.shieldedErc20Pool, "shieldedPoolFactory"],
           ["ShieldedNativePool", deployed.shieldedNativePool, "shieldedNativePool"],
@@ -271,7 +276,7 @@ describe("Upgrade tooling & governance deploy path", function () {
     });
 
     it("rejects an address whose bytecode does not match the artifact", async () => {
-      const wrong = await (await hre.ethers.getContractFactory("AdultAgeGate")).deploy();
+      const wrong = await (await hre.ethers.getContractFactory("NFTProfileLib")).deploy();
       await wrong.waitForDeployment();
       let err;
       try {
@@ -695,6 +700,9 @@ describe("Upgrade tooling & governance deploy path", function () {
           artifacts: hre.artifacts,
         });
         const originalAddress = await deployed.deepFamily.getAddress();
+        const nextRenderer = await hre.ethers.deployContract("NFTArtworkRenderer");
+        const nextAddress = await nextRenderer.getAddress();
+        await deployed.deepFamily.setArtworkRenderer(nextAddress);
 
         const reused = await ensureIntegratedSystem(connection, {
           writeDeployments: true,
@@ -702,6 +710,11 @@ describe("Upgrade tooling & governance deploy path", function () {
         });
 
         expect(await reused.deepFamily.getAddress()).to.equal(originalAddress);
+        expect(await reused.nftArtworkRenderer.getAddress()).to.equal(nextAddress);
+        const metadata = JSON.parse(
+          await fs.readFile("deployments/localhost/NFTArtworkRenderer.json", "utf8"),
+        );
+        expect(metadata.address).to.equal(nextAddress);
       } finally {
         process.chdir(originalCwd);
         await fs.rm(tmpDir, { recursive: true, force: true });

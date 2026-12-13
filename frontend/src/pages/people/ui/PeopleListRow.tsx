@@ -7,6 +7,7 @@ import {
   getStoryPresentation,
   hasDetailedStory,
   isMinted,
+  nftDisplayName,
   lifeSpanYears,
   placesLine,
   shortAddress,
@@ -107,7 +108,7 @@ export function PeopleListRow({
             <User className="w-3 h-3 text-white" strokeWidth={2} />
           </div>
           <span className="text-[13.5px] font-semibold text-ink truncate">
-            {person.fullName || `Person #${shortHash(person.personHash)}`}
+            {isMinted(person) ? nftDisplayName(person, person.tokenId!) : person.fullName || `Person #${shortHash(person.personHash)}`}
           </span>
           {person.gender !== undefined && (
             <span className="hidden sm:inline-flex items-center h-[19px] px-[7px] shrink-0 rounded-full bg-surface-muted text-[11px] text-ink-muted">

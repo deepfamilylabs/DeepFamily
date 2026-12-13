@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
-  DISCLOSURE_BINDING_V1_PUBLIC_SIGNAL_SPEC,
+  MINT_DISCLOSURE_V1_PUBLIC_SIGNAL_SPEC,
   PERSON_RELATION_V1_PUBLIC_SIGNAL_SPEC,
   CANDIDATE_ARGON2ID_PROFILE,
   PROTOCOL_IMPLEMENTATION_STATUS,
@@ -13,6 +13,7 @@ import {
   bytesToHex,
   canonicalizeFullName,
   computeDisclosureBinding,
+  computeMintContext,
   computeVersionHash,
   computeIdentityFromDerivedSecret,
   deriveIdentityMaterial,
@@ -110,12 +111,12 @@ test("golden text vectors preserve original Unicode and converge only across edg
   assert.equal(new Set([exact, ...different].map((entry) => entry.personHash)).size, 4);
 });
 
-test("golden vector freezes every PersonRelation and DisclosureBinding public signal in order", () => {
+test("golden vector freezes every PersonRelation and MintDisclosure public signal in order", () => {
   const relation = vector.zkPublicSignals.personRelation;
-  const disclosure = vector.zkPublicSignals.disclosureBinding;
+  const disclosure = vector.zkPublicSignals.mintDisclosure;
   const relationManifest = manifest.proofRoutes.find((route) => route.purpose === "PersonRelation");
   const disclosureManifest = manifest.proofRoutes.find(
-    (route) => route.purpose === "DisclosureBinding",
+    (route) => route.purpose === "MintDisclosure",
   );
 
   assert.equal(relation.purpose, PERSON_RELATION_V1_PUBLIC_SIGNAL_SPEC.purpose);
@@ -133,21 +134,23 @@ test("golden vector freezes every PersonRelation and DisclosureBinding public si
   assert.equal(relation.publicSignals[2], "0");
   assert.equal(relation.publicSignals[3], vector.context.submitterAndSelfSuiteId);
 
+  assert.equal(computeMintContext(vector.mint).toString(), vector.mintInputs.mintContext);
+  assert.equal(vector.mint.profile.disclosureMask, vector.mintInputs.disclosureMask);
   const expectedDisclosureBinding = computeDisclosureBinding({
     nameField: vector.identity.nameField,
     packedBirthGenderField: vector.identity.packedBirthGenderField,
-    suiteCommitment: vector.identity.suiteCommitment,
+    ...vector.mintInputs,
   });
-  assert.equal(disclosure.purpose, DISCLOSURE_BINDING_V1_PUBLIC_SIGNAL_SPEC.purpose);
+  assert.equal(disclosure.purpose, MINT_DISCLOSURE_V1_PUBLIC_SIGNAL_SPEC.purpose);
   assert.equal(disclosure.circuitId, 1);
   assert.deepEqual(disclosure.publicSignalOrder, [
-    ...DISCLOSURE_BINDING_V1_PUBLIC_SIGNAL_SPEC.fieldOrder,
+    ...MINT_DISCLOSURE_V1_PUBLIC_SIGNAL_SPEC.fieldOrder,
   ]);
   assert.deepEqual(
     disclosure.publicSignalOrder,
     disclosureManifest.publicSignals.map(({ name }) => name),
   );
-  assert.equal(disclosure.publicSignals.length, DISCLOSURE_BINDING_V1_PUBLIC_SIGNAL_SPEC.length);
+  assert.equal(disclosure.publicSignals.length, MINT_DISCLOSURE_V1_PUBLIC_SIGNAL_SPEC.length);
   assert.equal(disclosure.publicSignals[0], vector.identity.identityCommitment);
   assert.equal(disclosure.publicSignals[1], expectedDisclosureBinding.toString());
   assert.equal(disclosure.publicSignals[2], BigInt(vector.context.submitter).toString());

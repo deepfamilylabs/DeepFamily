@@ -261,7 +261,7 @@ describe("parameterized ZK command wrappers", function () {
         ["run", "shielded:unshield4"],
       ]);
       expect(commands[1].args[0]).to.equal(
-        path.join("circuits", "identity", "disclosure_binding.circom"),
+        path.join("circuits", "identity", "mint_disclosure.circom"),
       );
       expect(commands[2].args[0]).to.equal(
         path.join("circuits", "shielded", "shielded_receive_credential.circom"),
@@ -456,14 +456,14 @@ describe("parameterized ZK command wrappers", function () {
           check: "proof",
           executable: process.execPath,
           args: [
-            path.join(fixtureRoot, "tasks", "zk-disclosure-binding-check.mjs"),
+            path.join(fixtureRoot, "tasks", "zk-mint-disclosure-check.mjs"),
             "--prove",
             "--wasm",
-            "./frontend/public/zk/identity/disclosure_binding.wasm",
+            "./frontend/public/zk/identity/mint_disclosure.wasm",
             "--zkey",
-            "./frontend/public/zk/identity/disclosure_binding_final.zkey",
+            "./frontend/public/zk/identity/mint_disclosure_final.zkey",
             "--input",
-            "./circuits/test/proof/disclosure_binding_input.json",
+            "./circuits/test/proof/mint_disclosure_input.json",
           ],
           cwd: fixtureRoot,
         },

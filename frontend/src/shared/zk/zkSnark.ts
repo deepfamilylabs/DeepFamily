@@ -1,4 +1,4 @@
-// Fresh-v1 PersonRelation / DisclosureBinding proof generation and verification.
+// Fresh-v1 PersonRelation / MintDisclosure proof generation and verification.
 
 import { canonicalizeFullName } from "@deepfamily/protocol-core";
 import type { Groth16Proof, PersonData } from "./zk";
@@ -10,17 +10,16 @@ import {
   normalizeIdentitySuiteId,
 } from "./zk";
 import {
-  decodeDisclosureBindingPublicSignals,
+  decodeMintDisclosurePublicSignals,
   decodePersonRelationPublicSignals,
 } from "./publicSignalSpecs";
 import {
-  DISCLOSURE_BINDING_PROOF_DESCRIPTOR,
+  MINT_DISCLOSURE_PROOF_DESCRIPTOR,
   PERSON_RELATION_PROOF_DESCRIPTOR,
 } from "./proofDescriptors";
 import { fetchZkAsset } from "./zkAssets";
 // @ts-ignore snarkjs does not publish complete browser typings.
 import * as snarkjs from "snarkjs";
-
 
 export type PersonRelationProofParameters = {
   person: PersonData;
@@ -32,9 +31,12 @@ export type PersonRelationProofParameters = {
   motherSuiteId: number;
 };
 
-export type DisclosureBindingProofParameters = {
+export type MintDisclosureProofParameters = {
   person: PersonData;
   minterAddress: string;
+  disclosureMask: number;
+  birthCutoff: number;
+  mintContext: bigint;
   selfSuiteId: number;
 };
 
@@ -205,27 +207,27 @@ export function assertPersonRelationPublicSignalsMatch(
   return decoded;
 }
 
-export function assertDisclosureBindingPublicSignalsMatch(
+export function assertMintDisclosurePublicSignalsMatch(
   publicSignals: ReadonlyArray<string | number | bigint>,
-  parameters: DisclosureBindingProofParameters,
+  parameters: MintDisclosureProofParameters,
 ) {
   assertCanonicalPerson(parameters.person, "person");
   const selfSuiteId = normalizeIdentitySuiteId(parameters.selfSuiteId, { label: "selfSuiteId" });
   const minter = normalizeAddressField(parameters.minterAddress, "minterAddress");
   const identity = computePersonHashFromData(parameters.person, selfSuiteId);
-  const decoded = decodeDisclosureBindingPublicSignals(publicSignals);
+  const decoded = decodeMintDisclosurePublicSignals(publicSignals);
   const expected = {
     identityCommitment: identity.identityCommitment,
     disclosureBinding: computeDisclosureBinding(
       identity.nameField,
       identity.packedBirthGenderField,
-      identity.suiteCommitment,
+      parameters,
     ),
     minter,
     suiteCommitment: identity.suiteCommitment,
   };
   for (const fieldName of Object.keys(expected) as Array<keyof typeof expected>) {
-    assertSignalMatches("Disclosure binding", fieldName, decoded[fieldName], expected[fieldName]);
+    assertSignalMatches("Mint disclosure", fieldName, decoded[fieldName], expected[fieldName]);
   }
   return decoded;
 }
@@ -284,10 +286,13 @@ export async function verifyPersonRelationProof(
   return await verifyWithDescriptor(PERSON_RELATION_PROOF_DESCRIPTOR, proof, publicSignals);
 }
 
-export async function generateDisclosureBindingProof(
-  parameters: DisclosureBindingProofParameters,
+export async function generateMintDisclosureProof(
+  parameters: MintDisclosureProofParameters,
 ): Promise<{ proof: Groth16Proof; publicSignals: string[] }> {
   assertCanonicalPerson(parameters.person, "person");
+  if (parameters.person.derivedSecretField === 0n) {
+    throw new Error("derivedSecretField must be nonzero");
+  }
   const selfSuiteId = normalizeIdentitySuiteId(parameters.selfSuiteId, { label: "selfSuiteId" });
   const minter = normalizeAddressField(parameters.minterAddress, "minterAddress");
   const identity = computePersonHashFromData(parameters.person, selfSuiteId);
@@ -295,17 +300,20 @@ export async function generateDisclosureBindingProof(
     nameField: identity.nameField.toString(),
     derivedSecretField: parameters.person.derivedSecretField.toString(),
     packedBirthGenderField: identity.packedBirthGenderField.toString(),
+    disclosureMask: parameters.disclosureMask.toString(),
+    birthCutoff: parameters.birthCutoff.toString(),
+    mintContext: parameters.mintContext.toString(),
     minter: minter.toString(),
     selfSuiteId: selfSuiteId.toString(),
   };
-  const result = await fullProveWithDescriptor(DISCLOSURE_BINDING_PROOF_DESCRIPTOR, input);
-  assertDisclosureBindingPublicSignalsMatch(result.publicSignals, parameters);
+  const result = await fullProveWithDescriptor(MINT_DISCLOSURE_PROOF_DESCRIPTOR, input);
+  assertMintDisclosurePublicSignalsMatch(result.publicSignals, parameters);
   return result;
 }
 
-export async function verifyDisclosureBindingProof(
+export async function verifyMintDisclosureProof(
   proof: Groth16Proof,
   publicSignals: string[],
 ): Promise<boolean> {
-  return await verifyWithDescriptor(DISCLOSURE_BINDING_PROOF_DESCRIPTOR, proof, publicSignals);
+  return await verifyWithDescriptor(MINT_DISCLOSURE_PROOF_DESCRIPTOR, proof, publicSignals);
 }

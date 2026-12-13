@@ -148,14 +148,6 @@ export function useUnifiedSearch() {
         await search.storyRecords.actions.query({ tokenId: id, pageSize: size }, 0);
         return;
       }
-      if (key === "uri") {
-        const id = ctx.tokenId;
-        if (id === undefined || !Number.isFinite(id)) return;
-        search.uri.form.setValue("tokenId", id);
-        search.uri.form.setValue("pageSize", size);
-        await search.uri.actions.query({ tokenId: id, pageSize: size }, 0);
-        return;
-      }
       if (key === "personNfts" && target.kind === "personHash") {
         await personNfts.actions.query(target.personHash, size, 0);
         return;
@@ -187,12 +179,11 @@ export function useUnifiedSearch() {
       if (tokenChoice.fromVersion) {
         setTokenChoice({ fromVersion: true });
         search.storyRecords.actions.reset();
-        search.uri.actions.reset();
       }
       return;
     }
     if (!tokenChoice.fromVersion || tokenId !== undefined || submitted?.kind !== "personHash") return;
-    if (activeFacet !== "storyRecords" && activeFacet !== "uri") return;
+    if (activeFacet !== "storyRecords") return;
     const id = tokenForVersion(versionIndex);
     if (id === undefined) return;
     setTokenChoice({ id, fromVersion: true });
@@ -205,7 +196,6 @@ export function useUnifiedSearch() {
     search.trustedEndorsers.actions.reset();
     search.children.actions.reset();
     search.storyRecords.actions.reset();
-    search.uri.actions.reset();
     accountFacets.versions.actions.reset();
     accountFacets.endorsements.actions.reset();
     accountFacets.nfts.actions.reset();
@@ -244,7 +234,7 @@ export function useUnifiedSearch() {
       let effectiveVersion = versionIndex;
       let effectiveToken = tokenId;
 
-      // Keep an explicitly chosen older NFT when switching between its story and URI.
+      // Keep an explicitly chosen older NFT when returning to its story.
       if (descriptor.scope === "token" && submitted.kind === "personHash" && effectiveToken === undefined) {
         effectiveToken = tokenForVersion(effectiveVersion);
         if (effectiveToken === undefined && tokenOptions.length > 0) {
@@ -526,7 +516,7 @@ export function useUnifiedSearch() {
         const details = await personGateway.getNFTDetails(String(submitted.tokenId));
         if (!cancelled) setNftIdentity(details);
       } catch {
-        // Supplementary: the story/URI facets still work without the identity.
+        // Supplementary: the story query still works without the identity.
         if (!cancelled) setNftIdentity(null);
       }
     })();
@@ -549,8 +539,6 @@ export function useUnifiedSearch() {
         return search.children.state;
       case "storyRecords":
         return search.storyRecords.state;
-      case "uri":
-        return search.uri.state;
       case "personNfts":
         return personNfts.state;
       case "accountVersions":
@@ -570,7 +558,6 @@ export function useUnifiedSearch() {
     search.endorsement.state,
     search.storyRecords.state,
     search.trustedEndorsers.state,
-    search.uri.state,
     search.versions.state,
   ]);
 
@@ -586,8 +573,6 @@ export function useUnifiedSearch() {
         return search.children.actions;
       case "storyRecords":
         return search.storyRecords.actions;
-      case "uri":
-        return search.uri.actions;
       case "personNfts":
         return personNfts.actions;
       case "accountVersions":
@@ -607,7 +592,6 @@ export function useUnifiedSearch() {
     search.endorsement.actions,
     search.storyRecords.actions,
     search.trustedEndorsers.actions,
-    search.uri.actions,
     search.versions.actions,
   ]);
 

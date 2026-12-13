@@ -475,20 +475,22 @@ describe("acceptance command wrapper", function () {
       ts.forEachChild(node, visit);
     };
     visit(parsed);
-    expect(mintCalls).to.have.lengthOf(1);
+    expect(mintCalls).to.have.lengthOf(2);
     const archive = Object.freeze({ address: "deployed archive" });
     const deepFamily = Object.freeze({ address: "deployed family" });
     const runDeployer = Object.freeze({ address: "run deployer" });
-    const input = vm.runInNewContext(mintCalls[0].getText(parsed), {
-      mintPersonVersionNFT: (args) => args,
-      archive, deepFamily, runDeployer,
-      personHash: "test person hash", person: { fullName: "Acceptance test" },
-      config: { runId: "test" }, CHAIN_PROFILE: { displayName: "Test chain" },
-      disclosureProofArtifactPaths: {},
-    });
-    expect(input.archive).to.equal(archive);
-    expect(input.deepFamily).to.equal(deepFamily);
-    expect(input.signer).to.equal(runDeployer);
+    for (const call of mintCalls) {
+      const input = vm.runInNewContext(call.getText(parsed), {
+        mintPersonVersionNFT: (args) => args,
+        archive, deepFamily, runDeployer,
+        personHash: "test person hash", person: { fullName: "Acceptance test" },
+        config: { runId: "test" }, CHAIN_PROFILE: { displayName: "Test chain" },
+        disclosureProofArtifactPaths: {},
+      });
+      expect(input.archive).to.equal(archive);
+      expect(input.deepFamily).to.equal(deepFamily);
+      expect(input.signer).to.equal(runDeployer);
+    }
   });
 
   it("waits for configured confirmations before recording a helper's receipt", async function () {

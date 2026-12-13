@@ -9,6 +9,7 @@ import {
 import {
   createArchiveContract,
   createArchiveInterface,
+  createDeepFamilyContract,
   createDeepFamilyInterface,
 } from "../../../shared/clients/contractFactory";
 import { parseReceiptEvents } from "../api/txGateway";
@@ -35,10 +36,10 @@ export async function mintBiographyTransaction(input: {
 }) {
   const { contract, signer } = input;
   const readbackProvider = input.readbackProvider ?? signer.provider;
-  // Clone nested proof/core-info data too; edits during the preview cannot alter the call.
+  // Clone nested proof/profile data too; edits during the preview cannot alter the call.
   const args = structuredClone(input.args);
-  const payload = String(args[5]);
-  if (ethers.keccak256(payload) !== args[6])
+  const payload = String(args[6]);
+  if (ethers.keccak256(payload) !== args[7])
     throw archiveValidationError("Mint biography hash mismatch", {
       key: "archive.errors.encodingMismatch",
     });
@@ -106,7 +107,7 @@ export async function mintBiographyTransaction(input: {
       String(receipt.hash ?? receipt.transactionHash).toLowerCase() !== transactionHash.toLowerCase() ||
       mints.length !== 1 ||
       String(mint.personHash).toLowerCase() !== input.personHash.toLowerCase() ||
-      String(mint.tokenURI) !== args[3] ||
+      Number(mint.disclosureMask) !== (args[4] as { disclosureMask: number }).disclosureMask ||
       String(mint.owner).toLowerCase() !== author.toLowerCase() ||
       BigInt(mint.versionIndex) !== BigInt(args[2] as number)
     )
@@ -117,7 +118,34 @@ export async function mintBiographyTransaction(input: {
     input.onConfirmed?.(transactionHash, receipt);
     const archive = createArchiveContract(archiveAddress, readbackProvider);
     const blockTag = receipt.blockNumber;
-    const state = await readDetails(() => archive.storyState(mint.tokenId, { blockTag }));
+    const family = createDeepFamilyContract(contractAddress, readbackProvider);
+    const [profile, state] = await readDetails(() => Promise.all([
+      family.getNFTProfile(mint.tokenId, { blockTag }),
+      archive.storyState(mint.tokenId, { blockTag }),
+    ]));
+    // The event identifies the token and mask. Compare the entire immutable profile
+    // at the receipt block, including the nickname and both groups of public fields.
+    const { nickname, disclosureMask, identity, supplement, avatar } = profile;
+    const profileType = createDeepFamilyInterface().getFunction("mintPersonVersionNFT")!.inputs[4];
+    const encode = (value: unknown) => ethers.AbiCoder.defaultAbiCoder().encode([profileType], [value]);
+    if (encode({ nickname, disclosureMask, identity, supplement }) !== encode(args[4])) {
+      throw archiveValidationError("Mint profile does not match the reviewed fields", {
+        key: "archive.errors.confirmationMismatch",
+      });
+    }
+    const avatarBytes = ethers.getBytes(String(args[5]));
+    if (avatarBytes.length) {
+      assertBlobRefMatches(avatar, {
+        payloadHash: ethers.keccak256(avatarBytes),
+        payloadLength: avatarBytes.length,
+        segmentCount: 1,
+      });
+    } else if (avatar.pointer !== ethers.ZeroAddress || BigInt(avatar.payloadLength) !== 0n ||
+      BigInt(avatar.segmentCount) !== 0n || avatar.payloadHash !== ethers.ZeroHash) {
+      throw archiveValidationError("Mint unexpectedly included a portrait", {
+        key: "archive.errors.confirmationMismatch",
+      });
+    }
     const events = parseReceiptEvents(receipt, createArchiveInterface(), archiveAddress).filter(
       (event) =>
         event.name === "StoryRecordAppended" &&

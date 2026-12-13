@@ -214,7 +214,7 @@ const createProductionFixture = async () => {
       sequence: index + 1,
       participantId: `participant-${index + 1}`,
       personCommitmentContributionHash: `${String(index + 1).padStart(2, "0")}`.repeat(64),
-      disclosureBindingContributionHash: `${String(index + 11).padStart(2, "0")}`.repeat(64),
+      mintDisclosureContributionHash: `${String(index + 11).padStart(2, "0")}`.repeat(64),
     }),
   );
   const beacon = {
@@ -223,7 +223,7 @@ const createProductionFixture = async () => {
     numIterationsExp: 10,
     source: "public-randomness-round-12345",
     personCommitmentContributionHash: "aa".repeat(64),
-    disclosureBindingContributionHash: "bb".repeat(64),
+    mintDisclosureContributionHash: "bb".repeat(64),
   };
   const compilerTarget = resolveLocalCircomTarget({
     platform: "linux",

@@ -10,24 +10,26 @@
 
 | Constant               | Value | Purpose and impact                                        |
 | ---------------------- | ----- | --------------------------------------------------------- |
-| `MAX_LONG_TEXT_LENGTH` | 256   | Maximum bytes per full name, birth or death place, or URI |
 | `PROTOCOL_FEE_BPS_MAX` | 2000  | Maximum protocol endorsement fee (20%)                    |
 | `FEE_BPS_DENOMINATOR`  | 10000 | Basis-point denominator                                   |
 
 ### Core Data Structures
 
-#### PersonBasicInfo
+#### NFTTypes.DisclosedIdentity
 
 ```solidity
-struct PersonBasicInfo {
-  bytes32 identityCommitment; // bytes32 form of IdentityCommitment
-  bool isBirthBC; // Birth era flag
-  uint16 birthYear; // Birth year (0=unknown)
-  uint8 birthMonth; // Birth month (1-12, 0=unknown)
-  uint8 birthDay; // Birth day (1-31, 0=unknown)
-  uint8 gender; // Gender code (0=unknown, 1=male, 2=female, 3=other, 4-255=custom)
+struct DisclosedIdentity {
+  string fullName;
+  uint8 gender;
+  bool isBirthBC;
+  uint16 birthYear;
+  uint8 birthMonth;
+  uint8 birthDay;
 }
 ```
+
+Only the selected fields enter this public tuple. A cleared bit requires an empty string,
+zero or false. A set bit with a numeric value of zero denotes a disclosed unknown value.
 
 `identityCommitment` is the contract-facing identity anchor. It is derived off-chain from:
 
@@ -65,7 +67,7 @@ The lineage index stores the identity suite for the registered version.
 ```solidity
 enum ProofPurpose {
   PersonRelation,
-  DisclosureBinding
+  MintDisclosure
 }
 
 struct ProofEnvelope {
@@ -81,7 +83,7 @@ struct PersonProofPublicSignals {
   uint256 submitterAndSelfSuiteId;
 }
 
-struct DisclosureBindingPublicSignals {
+struct MintDisclosurePublicSignals {
   uint256 identityCommitment;
   uint256 disclosureBinding;
   uint256 minter;
@@ -93,24 +95,29 @@ struct DisclosureBindingPublicSignals {
 `circuitId` chooses one exact permanent verifier route under that purpose, and `proofEncodingId`
 only describes the bytes encoding understood by the adapter.
 
-#### PersonCoreInfo
+#### NFT profiles
 
 ```solidity
-struct PersonCoreInfo {
-  PersonBasicInfo basicInfo; // Hash-based identity
-  PersonSupplementInfo supplementInfo; // Human-readable data
+struct MintProfile {
+  string nickname;
+  uint256 disclosureMask;
+  DisclosedIdentity identity;
+  NFTSupplement supplement;
 }
 
-struct PersonSupplementInfo {
-  string fullName; // Full name (revealed for NFT)
-  string birthPlace; // Birth place
-  bool isDeathBC; // Death era flag
-  uint16 deathYear; // Death year (0=unknown)
-  uint8 deathMonth; // Death month (0-12, 0=unknown)
-  uint8 deathDay; // Death day (0-31, 0=unknown)
-  string deathPlace; // Death place
+struct NFTSupplement {
+  string birthPlace;
+  bool isDeathBC;
+  uint16 deathYear;
+  uint8 deathMonth;
+  uint8 deathDay;
+  string deathPlace;
 }
 ```
+
+The [stored NFTProfile](../contracts/family/NFTTypes.sol) adds an
+`IDeepFamilyArchive.BlobRef avatar` to these fields. An empty reference selects generated art.
+Each token keeps its own immutable snapshot.
 
 #### Story Archive Structures
 
@@ -124,8 +131,9 @@ The active system derives person hashes as follows:
 2. The contract derives `personHash` as `keccak256(bytes32(identityCommitment))`
 3. Parent references are validated against wrapped parent commitments
 
-The mint flow computes a separate `disclosureBinding` from the intentionally disclosed canonical
-full name, packed birth/gender fields, and the proof's `suiteCommitment`.
+The [mint proof](zk-proofs.md) binds the disclosed subset of the original identity, the
+ten-bit mask, age cutoff and mint context. The context includes chain ID, proxy address,
+version, profile hash, avatar hash and biography payload hash.
 
 ### Core Functions
 
@@ -197,34 +205,80 @@ window.
 ```solidity
 function mintPersonVersionNFT(
     ProofEnvelope calldata proof,
-    DisclosureBindingPublicSignals calldata publicSignals,
+    MintDisclosurePublicSignals calldata publicSignals,
     uint256 versionIndex,
-    string calldata _tokenURI,
-    PersonCoreInfo calldata coreInfo,
+    uint32 birthCutoff,
+    NFTTypes.MintProfile calldata profile,
+    bytes calldata avatar,
     bytes calldata storyPayload,
     bytes32 expectedStoryPayloadHash
 ) external nonReentrant
 ```
 
-**Minting Requirements**:
+The caller must endorse this version of the person derived from the proven identity
+commitment. The client reads the registered suite from
+`DeepFamilyLineageIndex.versionParents(personHash, versionIndex)`. The verifier checks
+knowledge of the identity inputs, the disclosed registration fields and the submitting
+wallet. The linked `NFTProfileLib` validates the public projection and reconstructs the
+binding. The private birth date is checked even with all fields hidden. The latest permitted
+cutoff is the block's UTC date less 18 years as YYYYMMDD. BCE and unknown years are exempt.
 
-1. Caller must have endorsed this version
-2. The permanent `verifierRegistry[DisclosureBinding][proof.circuitId]` route must accept the proof
-3. `publicSignals.identityCommitment` must match `coreInfo.basicInfo.identityCommitment`
-4. `publicSignals.disclosureBinding` must match the contract's recomputed disclosure binding
-5. `publicSignals.minter` must equal `uint256(uint160(msg.sender))`
-6. `personHash` is derived from `publicSignals.identityCommitment`
-7. `publicSignals.suiteCommitment` is used in the contract's disclosure-binding recomputation
-8. Linked `AdultAgeGate` age validation must pass
+The same wallet may submit the same proof again for the same version and unchanged
+content while it still endorses that version. Each successful transaction creates
+a new token ID. Minting another NFT leaves previously prepared proofs valid.
 
-The frontend and CLI read the registered suite from
-`DeepFamilyLineageIndex.versionParents(personHash, versionIndex)`. Mint initializes the public
-Story Archive and verifies the biography payload hash before the ERC721 receiver callback.
-An empty payload creates no biography entry.
+Dates follow the proleptic Gregorian calendar, with 1 BCE treated as astronomical year 0.
+An unknown year permits February 29. February 30 and April 31 are always invalid.
+A hidden birth component remains part of the private calendar check. For a self-reported
+death date, only the disclosed components are available to the contract.
 
-An eligible account can mint repeatedly for a version. Every successful mint gets a separate token
-ID, core info, URI history and Story. Version queries use the most recent mint as the default
-display, and the mint receipt identifies the NFT created by that particular transaction.
+| Bit | Value | Field | Source |
+| ---: | ---: | --- | --- |
+| 0 | 1 | Full name | Registration |
+| 1 | 2 | Gender | Registration |
+| 2 | 4 | Birth year and era | Registration |
+| 3 | 8 | Birth month | Registration |
+| 4 | 16 | Birth day | Registration |
+| 5 | 32 | Birthplace | Minter |
+| 6 | 64 | Death year and era | Minter |
+| 7 | 128 | Death month | Minter |
+| 8 | 256 | Death day | Minter |
+| 9 | 512 | Place of death | Minter |
+
+Each mint starts with mask zero. The client constructs the public tuple before any
+simulation or submission. The first five bits accumulate in
+`cumulativeDisclosureMaskByPerson(personHash)` across versions as a reminder. A new
+mint never removes a previous disclosure. Earlier values are never merged into this NFT.
+Nickname, avatar, supplemental facts and biography are public, self-reported content
+when supplied. Binding them to the proof prevents substitution. It gives no independent
+assurance of their real-world accuracy.
+
+A nickname can be shared by many tokens and takes up to 128 UTF-8 bytes. The name and
+each place allow 256 bytes. A custom portrait is a 256 × 256 JPEG up to 16 KiB stored in
+one `ArchiveData` segment. Without a portrait, the SVG uses a pattern seeded by
+`keccak256(abi.encode("DeepFamily:Avatar:v1", tokenId))`. The only text below the portrait
+is the NFT serial number and the identity commitment verification statement.
+`tokenURI(tokenId)` builds a Base64 JSON data URI
+on demand. Its `image` contains a Base64 SVG, its attributes include the selected fields
+and its title uses the nickname, disclosed name or `DeepFamily #<id>` in that order.
+A selected unknown gender or date component is displayed as `Unknown`. Hidden fields
+are absent from the attributes.
+The contract stores no separate SVG field. The proxy calls its active
+[`INFTArtworkRenderer`](../contracts/interfaces/INFTArtworkRenderer.sol) through
+`NFTProfileLib` with only the token ID and optional JPEG reference.
+The renderer returns raw SVG bytes. `NFTMetadataRenderer` encodes those bytes and builds
+the JSON, including the name and attributes from the token's own profile. Governance can
+[replace the renderer](#changing-the-nft-artwork) for the entire collection.
+
+The public Story is initialized before the ERC-721 receiver callback. Empty payloads
+create no biography entry. Story appends and sealing are independent of the profile.
+Each mint receives its own token ID in the receipt. Version views default to the latest one.
+
+The Hardhat `mint-nft` task accepts `--mask` (default 0), `--nickname`, and `--avatar`
+for a prepared JPEG file. For example, `--mask 6` selects gender and birth year only.
+Use synthetic credentials for command-line demos because arguments can enter shell history.
+This pre-release ABI and storage layout require a fresh deployment with the matching
+verifier, Reader and clients.
 
 #### Personal display preferences
 
@@ -235,8 +289,7 @@ later mints, transfers, and changes to endorsements. Pass zero to follow the lat
 Each successful write emits `PinnedTokenChanged(personHash, versionIndex, account, tokenId)`.
 The first three event fields are indexed.
 
-Upgrade the DeepFamily proxy implementation before deploying the matching Reader and updating
-client addresses and ABIs. Existing accounts start with zero pins. No initializer is required.
+New accounts start with zero pins.
 
 #### Version, endorsement and NFT queries
 
@@ -245,6 +298,8 @@ client addresses and ABIs. Existing accounts start with zero pins. No initialize
 | `personVersionAt(personHash, arrayIndex)` | The full `PersonVersion` at a zero-based array index. Its `versionIndex` is one-based. |
 | `versionEndorsementCount(personHash, arrayIndex)` | Active endorsements at a zero-based array index. Returns zero for an out-of-range index. |
 | `endorsementOf(personHash, endorser)` | The active `(versionIndex, tokenId)`. A zero version means no endorsement. A nonzero version with token ID zero selects the contributor. |
+| `getNFTProfile(tokenId)` | The token's public snapshot and optional avatar reference. |
+| `cumulativeDisclosureMaskByPerson(personHash)` | Previously disclosed registration fields, bits 0 through 4. |
 | `tokenRecord(tokenId)` | The NFT's `(personHash, versionIndex, cumulativeEndorsementCount)`. An unknown ID returns zero for all three fields. |
 | `versionTokenSummary(personHash, versionIndex)` | The latest minted NFT and the number of NFTs as `(latestTokenId, tokenCount)`. Both are zero before the first mint. |
 | `pinnedTokenIdOf(personHash, versionIndex, account)` | The wallet’s pinned NFT, or zero to follow the latest mint. |
@@ -281,6 +336,11 @@ The append index must equal `totalRecords`, which includes the mint biography wh
 `--storytitle <title>` alongside `--story <text>`; a nonblank biography title requires biography
 content. Both titles are encoded in the archived payload without changing the Solidity ABI or
 contract storage layout.
+
+Historical imports default to `disclosureMask: 0` and `publishStory: false`. File-level values
+apply to each member unless overridden for that member. Only enable `publishStory` to
+publish the biography. A supplied `nickname`, `avatarHex` or separate `storyData` record
+is public independently of these switches. The bundled examples opt in explicitly.
 
 Historical imports accept `person.storyTitle` for the mint biography and `{ "title": "...",
 "content": "..." }` entries within `storyData`. String entries use an empty title. If a long
@@ -352,10 +412,13 @@ function listChildren(bytes32 parentHash, uint256 parentVersionIndex, uint256 of
 
 ```solidity
 function getNFTDetails(uint256 tokenId)
-  external view returns (PersonVersion memory version, PersonCoreInfo memory coreInfo, string memory nftTokenURI, uint256 cumulativeEndorsementCount)
+  external view returns (PersonVersion memory version, NFTTypes.NFTProfile memory profile, uint256 cumulativeEndorsementCount)
 function listVersionTokens(bytes32 personHash, uint256 versionIndex, uint256 offset, uint256 limit)
   external view returns (uint256[] memory tokenIds, address[] memory owners, uint256[] memory cumulativeEndorsementCounts, uint256 totalCount, bool hasMore, uint256 nextOffset)
 ```
+
+The Reader returns the profile and avatar reference without rendering a data URI.
+Call `DeepFamily.tokenURI(tokenId)` separately when a detail view needs the image.
 
 The version's active count can decrease on cancellation. The NFT's `cumulativeEndorsementCount`
 keeps all successful selections of that NFT and is also available through `DeepFamily.tokenRecord`.
@@ -420,7 +483,7 @@ event PersonNFTMinted(
   uint256 indexed tokenId,
   address indexed owner,
   uint256 versionIndex,
-  string tokenURI,
+  uint256 disclosureMask,
   uint256 timestamp
 );
 
@@ -432,8 +495,6 @@ event TokenRewardDistributed(
   uint256 indexed versionIndex,
   uint256 reward
 );
-
-event TokenURIUpdated(uint256 indexed tokenId, address indexed owner, string oldURI, string newURI);
 
 event EndorsementFeeUpdated(uint256 previousBps, uint256 newBps);
 
@@ -453,7 +514,8 @@ mapping(bytes32 => mapping(bytes32 => bool)) public versionExists;            //
 mapping(bytes32 => mapping(address => Endorsement)) private _endorsements;     // Active version, chosen NFT and list position
 mapping(bytes32 => mapping(uint256 => ChildRef[])) public childrenOf;         // Parent-child relationships
 mapping(uint256 => TokenRecord) private _tokens;                             // Person, version and cumulative endorsements
-mapping(uint256 => PersonCoreInfo) public nftCoreInfo;                        // NFT core data
+mapping(uint256 => NFTTypes.NFTProfile) private _nftProfiles;
+mapping(bytes32 => uint256) public cumulativeDisclosureMaskByPerson;
 mapping(bytes32 => mapping(uint256 => uint256[])) private _versionTokens;      // Version NFTs in mint order
 mapping(uint8 => mapping(uint32 => address)) public verifierRegistry;         // purpose => circuitId => adapter
 address public archive; // One-time protocol binding
@@ -476,7 +538,7 @@ Story references and state live in the private `_storyRecords` and `_storyStates
 
 - **Open Submission**: Anyone can add person versions with valid ZK proofs
 - Paid endorsements require sufficient DEEP balance and allowance. A zero fee requires neither.
-- **NFT Holder Rights**: Exclusive story management and tokenURI updates
+- **NFT Holder Rights**: Append or seal Story records. Token profiles have no edit method.
 - **Immutability**: Sealed public stories cannot be modified
 
 #### Security Features
@@ -503,9 +565,9 @@ verifiers, the verifier adapter, and the libraries.
 - The proxy is a thin `ERC1967Proxy` wrapper (`contracts/proxy/UUPSProxy.sol`).
 - The implementation disables initializers in its constructor (`_disableInitializers()`), so the
   logic contract can never be initialized directly — only the proxy is, exactly once.
-- `DeepFamily.initialize(token, initialOwner)` replaces the constructor. The token address is plain
-  storage written once in `initialize` with no setter (effectively immutable; `immutable` is
-  unusable behind a proxy).
+- `DeepFamily.initialize(token, initialOwner, initialArtworkRenderer)` binds the token once
+  and installs the first artwork renderer. Each renderer is a standalone contract. The proxy
+  owner can change the renderer address through `setArtworkRenderer`.
 
 ### Upgrade Authorization & Governance
 
@@ -548,9 +610,10 @@ A fresh deployment wires protocol components in this order:
 
 ```text
 Token
-→ Poseidon/age-gate libraries, both Groth16 verifiers, and their adapter
+→ PoseidonT5, NFTProfileLib and NFTArtworkRenderer
+→ Groth16 verifiers and their adapter
 → DeepFamily implementation and ERC-1967 proxy
-→ initialize proxy and perform the one-time Token/DeepFamily binding
+→ initialize proxy with the token, owner and renderer, then bind the Token to DeepFamily
 → DeepFamilyArchive(proxy)
 → proxy.setArchive(archive) exactly once
 → DeepFamilyReader(proxy), after Archive binding
@@ -560,7 +623,7 @@ Token
 → ShieldedNativePool(lineage index, shared verifier adapter)
 → ShieldedPoolFactory(DEEP token, lineage index, adapter, native pool), creating ShieldedErc20Pool for DEEP
 → transfer DeepFamily ownership to the validated governance Timelock on live networks
-→ verify proxy/implementation slot, Archive reverse binding, Reader immutables, routes,
+→ verify proxy/implementation slot, active renderer, Archive reverse binding, Reader immutables, routes,
   parameterized runtimes, and release-manifest hashes
 ```
 
@@ -844,6 +907,44 @@ When the configured CLI signer has the required Timelock role, the task sends th
 the role belongs to a multisig—or no local private key is configured—it prints `to`, `value`, `data`,
 and `operation` for submission through that wallet. The delay starts when the Timelock schedule
 transaction is mined, not when the multisig transaction is first proposed.
+
+#### Changing the NFT artwork
+
+Changing the renderer affects **all existing and future NFTs**. No tokens are reissued.
+The proxy address, implementation, profile data, JPEG bytes and ownership stay in place.
+There is one active renderer for the collection. Record the previous `artworkRenderer()`
+address so governance can switch back if needed.
+
+After testing the updated [renderer](../contracts/family/NFTArtworkRenderer.sol), deploy
+the candidate on the same network as the proxy. This command leaves the active renderer
+unchanged and prints the verification command for the new address.
+
+```bash
+npm run deploy:artwork --net=confluxTestnet
+```
+
+Verify the candidate and check both generated and uploaded images. The proxy checks the
+ERC-165 interface on installation. A renderer that reverts during `image` can still interrupt
+`tokenURI` reads. Minting and `getNFTProfile` work independently of rendering.
+
+Set `RENDERER` to the verified candidate address and use the normal governance flow.
+
+```bash
+args="[\"${RENDERER:?Set RENDERER to the verified renderer address}\"]"
+npx hardhat --config hardhat.config.mjs governance-schedule --network confluxTestnet \
+  --target main --function setArtworkRenderer --args "$args"
+
+# Execute after the schedule is confirmed and the delay has elapsed.
+npx hardhat --config hardhat.config.mjs governance-execute --network confluxTestnet \
+  --target main --function setArtworkRenderer --args "$args"
+```
+
+Submit the printed calls through the governance Safe when it holds the required roles.
+Check `artworkRenderer()` and a sample `tokenURI` after execution. A switch emits
+`ArtworkRendererUpdated` and, for a nonempty collection, the ERC-4906 event
+`BatchMetadataUpdate(1, tokenCounter)`. Indexers decide when to refresh cached images.
+Deployment reuse reads the active address from the proxy and checks it against the local
+renderer artifact before refreshing the address book.
 
 #### Protocol treasury
 
@@ -1428,12 +1529,12 @@ Localhost, testnet acceptance and guarded Mainnet release use the same integrate
 `motherIdentityCommitment`, `submitterAndSelfSuiteId`)
 **Verification**: Groth16 proof with circuit `person_commitment.circom`
 
-### DisclosureBindingVerifier.sol
+### MintDisclosureVerifier.sol
 
 **Purpose**: Validates mint disclosure binding for `mintPersonVersionNFT()`
 **Public Signals**: 4 values (`identityCommitment`, `disclosureBinding`, `minter`,
 `suiteCommitment`)
-**Verification**: Groth16 proof with circuit `disclosure_binding.circom`
+**Verification**: Groth16 proof with circuit `mint_disclosure.circom`
 
 ### Shielded action verifiers
 
@@ -1451,7 +1552,7 @@ function verifyProof(
   uint256[5] calldata publicSignals
 ) external view returns (bool);
 
-// DisclosureBindingVerifier (4 public signals)
+// MintDisclosureVerifier (4 public signals)
 function verifyProof(
   uint256[2] calldata a,
   uint256[2][2] calldata b,
@@ -1472,7 +1573,12 @@ All contracts implement extensive custom error types for precise debugging:
 // Input validation errors
 error InvalidPersonHash();
 error InvalidVersionIndex();
-error InvalidFullName();
+// NFTProfileLib validation
+error InvalidDisclosure();
+error InvalidBirthCutoff();
+error InvalidNickname();
+error InvalidAvatar();
+error InvalidArtworkRenderer();
 error InvalidZKProof();
 
 // Business logic errors

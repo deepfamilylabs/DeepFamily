@@ -112,7 +112,7 @@ export default function TreePage() {
   // The bar names the genealogy you are looking at. Until the root's public NFT details are available that name
   // is still a hash — the same thing the node cards fall back to.
   const rootLabel = useMemo(() => {
-    const fullName = (rootId ? nodesData[rootId]?.fullName : "")?.trim();
+    const fullName = (rootId ? nodesData[rootId]?.nickname || nodesData[rootId]?.fullName : "")?.trim();
     if (fullName) return fullName;
     const hash = (rootHash || "").trim();
     return hash.length > 12 ? `${hash.slice(0, 6)}…${hash.slice(-4)}` : hash;

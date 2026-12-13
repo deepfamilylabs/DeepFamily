@@ -3,6 +3,7 @@ import { poseidon4 } from "poseidon-lite";
 import {
   DEFAULT_IDENTITY_SUITE_ID,
   canonicalizeFullName,
+  computeDisclosureBinding as protocolDisclosureBinding,
   packGroth16ProofEnvelope,
   type ProofEnvelope as CodecProofEnvelope,
 } from "@deepfamily/protocol-core";
@@ -26,7 +27,6 @@ export const DOMAIN_NAME_PREHASH = "deepfamily:name-prehash:v1";
 export const DOMAIN_SUITE = 1000n;
 export const DOMAIN_NAME_SECRET = 1001n;
 export const DOMAIN_IDENTITY = 1002n;
-export const DOMAIN_DISCLOSURE = 1003n;
 
 const UINT32_MAX = (1n << 32n) - 1n;
 
@@ -121,9 +121,15 @@ export function computeIdentityCommitment(
 export function computeDisclosureBinding(
   nameField: bigint,
   packedBirthGenderField: bigint,
-  suiteCommitment: bigint,
+  context: { disclosureMask: number; birthCutoff: number; mintContext: bigint },
 ): bigint {
-  return poseidon4([DOMAIN_DISCLOSURE, nameField, packedBirthGenderField, suiteCommitment]);
+  return protocolDisclosureBinding({
+    nameField,
+    packedBirthGenderField,
+    disclosureMask: context.disclosureMask,
+    birthCutoff: context.birthCutoff,
+    mintContext: context.mintContext,
+  });
 }
 
 export function wrapIdentityCommitmentAsPersonHash(identityCommitment: bigint): string {

@@ -16,7 +16,7 @@ import { storyKey } from "../../../shared/cache/queryKeys";
 import { getNetworkName } from "../../../shared/config";
 import {
   getStoryPresentation,
-  type NodeData,
+  nftDisplayName,
   type StoryRecord,
   type StoryRecordCreateData,
   type StoryMetadata,
@@ -59,7 +59,8 @@ export function useStoryEditorController() {
   const accessRef = useRef(access);
   accessRef.current = access;
 
-  const prefetched = (location.state as PrefetchedStoryState | undefined)?.prefetchedStory;
+  const stateStory = (location.state as PrefetchedStoryState | undefined)?.prefetchedStory;
+  const prefetched = stateStory?.tokenId === validTokenId ? stateStory : undefined;
   const prefetchedRecords = useMemo(
     () => normalizeStoryRecords(prefetched?.storyRecords),
     [prefetched?.storyRecords],
@@ -148,8 +149,6 @@ export function useStoryEditorController() {
   const [sealError, setSealError] = useState<string | null>(null);
   const [showSealConfirm, setShowSealConfirm] = useState(false);
   const [expandedRecords, setExpandedRecords] = useState<Set<number>>(new Set());
-  const [personName, setPersonName] = useState<string | null>(prefetched?.fullName || null);
-  const [nodeDetails, setNodeDetails] = useState<NodeData | null>(null);
   const [showRecordTypeDropdown, setShowRecordTypeDropdown] = useState(false);
   const [runExpanded, setRunExpanded] = useState(false);
   // Shared with the person story modal: one remembered choice for both.
@@ -168,6 +167,11 @@ export function useStoryEditorController() {
   const addStoryRecordFlow = useAddStoryRecordFlow();
   const sealStoryFlow = useSealStoryFlow();
   const nftQuery = useNFTDetails(validTokenId);
+  const nodeDetails = useMemo(
+    () => nftQuery.data ? buildNodeDetailsFromNft(nftQuery.data, validTokenId) : null,
+    [nftQuery.data, validTokenId],
+  );
+  const personName = validTokenId ? nftDisplayName(nodeDetails ?? prefetched, validTokenId) : null;
   const storyQuery = useStoryData(validTokenId);
   const refetchStory = storyQuery.refetch;
   const recheckAccess = access.recheck;
@@ -286,19 +290,6 @@ export function useStoryEditorController() {
       return () => document.removeEventListener("mousedown", handleClickOutside);
     }
   }, [showRecordTypeDropdown]);
-
-  useEffect(() => {
-    if (prefetched?.fullName) {
-      setPersonName(prefetched.fullName);
-    }
-  }, [prefetched?.fullName]);
-
-  useEffect(() => {
-    if (!nftQuery.data) return;
-    const core = nftQuery.data.core;
-    if (core?.fullName) setPersonName(core.fullName);
-    setNodeDetails(buildNodeDetailsFromNft(nftQuery.data, validTokenId));
-  }, [nftQuery.data, validTokenId]);
 
   const sortedRecords = presentation.records;
   // The manuscript and Contents list records in the order the writer picked;

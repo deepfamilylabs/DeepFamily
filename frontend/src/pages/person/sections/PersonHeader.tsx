@@ -1,6 +1,8 @@
+import { TokenArtwork } from "../../../domains/person";
+import { NftProofNote } from "../../../shared/ui/NftArtwork";
 import type { CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
-import { formatYMD, genderText, getStoryPresentation } from "../../../shared/model";
+import { nftLifeFacts, genderText, getStoryPresentation, nftDisplayName } from "../../../shared/model";
 import { UnsupportedStoryRecord } from "../../../shared/ui/UnsupportedStoryRecord";
 import { BIOGRAPHY_SECTION, type PersonPageController } from "../hooks/usePersonPageController";
 
@@ -17,25 +19,16 @@ export function PersonHeader({ person }: { person: PersonPageController }) {
 
   const core = data.nftCoreInfo;
   const facts: { key: string; label: string; value: string }[] = [];
-  if (core && (core.birthYear || core.birthPlace)) {
-    facts.push({
-      key: "birth",
-      label: t("familyTree.nodeDetail.birth", "Birth"),
-      value: [formatYMD(core.birthYear, core.birthMonth, core.birthDay, core.isBirthBC), core.birthPlace]
-        .filter(Boolean)
-        .join(" · "),
-    });
+  if (data.nickname) {
+    facts.push({ key: "nickname", label: t("familyTree.nodeDetail.nickname"), value: data.nickname });
   }
-  if (core && (core.deathYear || core.deathPlace)) {
-    facts.push({
-      key: "death",
-      label: t("familyTree.nodeDetail.death", "Death"),
-      value: [formatYMD(core.deathYear, core.deathMonth, core.deathDay, core.isDeathBC), core.deathPlace]
-        .filter(Boolean)
-        .join(" · "),
-    });
+  if (data.nickname && data.fullName) {
+    facts.push({ key: "name", label: t("familyTree.nodeDetail.fullName"), value: data.fullName });
   }
-  if (core?.gender !== undefined && core.gender > 0) {
+  const { birth, death } = nftLifeFacts(core, t("search.hashCalculator.genderOptions.unknown", "Unknown"));
+  if (birth) facts.push({ key: "birth", label: t("familyTree.nodeDetail.birth", "Birth"), value: birth });
+  if (death) facts.push({ key: "death", label: t("familyTree.nodeDetail.death", "Death"), value: death });
+  if (core?.gender !== undefined) {
     facts.push({
       key: "gender",
       label: t("familyTree.nodeDetail.gender", "Gender"),
@@ -43,7 +36,7 @@ export function PersonHeader({ person }: { person: PersonPageController }) {
     });
   }
 
-  const name = data.fullName || `Token #${data.tokenId}`;
+  const name = nftDisplayName(data, data.tokenId);
 
   return (
     <header className="flex flex-col">
@@ -51,14 +44,20 @@ export function PersonHeader({ person }: { person: PersonPageController }) {
         {t("person.encyclopedia", "Encyclopedia")}
       </span>
 
-      <h1 className="page-title mt-2 break-words text-[1.75rem] text-ink sm:text-[2.25rem]">{name}</h1>
+      <div className="mt-2 flex flex-wrap items-center gap-4">
+        <TokenArtwork tokenId={data.tokenId} />
+        <div className="min-w-44 flex-1 space-y-2">
+          <h1 className="page-title break-words text-[1.75rem] text-ink sm:text-[2.25rem]"><bdi>{name}</bdi></h1>
+          {data.disclosureMask !== undefined && <NftProofNote />}
+        </div>
+      </div>
 
       {facts.length > 0 && (
-        <dl className="mt-4 border-t border-hairline sm:mt-5 sm:flex sm:border-b">
+        <dl className="mt-4 border-t border-hairline sm:mt-5 sm:flex sm:flex-wrap sm:border-b">
           {facts.map((fact, index) => (
             <div
               key={fact.key}
-              className={`flex items-baseline gap-3 border-b border-hairline py-2.5 sm:block sm:border-b-0 sm:py-3.5 sm:pr-7 ${
+              className={`flex items-baseline gap-3 border-b border-hairline py-2.5 sm:block sm:max-w-full sm:border-b-0 sm:py-3.5 sm:pr-7 ${
                 index > 0 ? "sm:border-l sm:pl-7" : ""
               }`}
             >

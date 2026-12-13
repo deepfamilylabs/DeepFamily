@@ -55,7 +55,7 @@ describe("trusted Git in ZK setup source evidence", function () {
     write(".gitignore", "node_modules/\ncriteria.untracked.json\n");
     write("contracts/Reviewed.sol", "contract Reviewed {}\n");
     write("docs/notes.md", "reviewed source\n");
-    for (const name of ["person_commitment", "disclosure_binding"]) {
+    for (const name of ["person_commitment", "mint_disclosure"]) {
       write("circuits/identity/" + name + ".circom", "pragma circom 2.2.3;\n");
     }
     manifestRaw = fs.readFileSync(path.join(ROOT, "circuits/zk-artifacts-manifest.json"), "utf8");

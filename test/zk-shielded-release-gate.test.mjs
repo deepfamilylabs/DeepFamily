@@ -392,10 +392,10 @@ describe("shielded release source digest", function () {
     ];
     const generated = [
       "frontend/public/zk/identity/person_commitment.wasm",
-      "frontend/public/zk/identity/disclosure_binding_final.zkey",
+      "frontend/public/zk/identity/mint_disclosure_final.zkey",
       "frontend/public/zk/shielded/shielded_shield.wasm",
       "contracts/verifiers/PersonCommitmentVerifier.sol",
-      "contracts/verifiers/DisclosureBindingVerifier.sol",
+      "contracts/verifiers/MintDisclosureVerifier.sol",
       "contracts/verifiers/ShieldedShieldVerifier.sol",
     ];
     try {

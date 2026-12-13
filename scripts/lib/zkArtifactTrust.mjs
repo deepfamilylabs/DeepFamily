@@ -49,13 +49,13 @@ export const ZK_RELEASE_ARTIFACTS = Object.freeze({
     verificationKey: "frontend/public/zk/identity/person_commitment.vkey.json",
     solidityVerifier: verifierSource("PersonCommitmentVerifier"),
   }),
-  disclosure_binding: Object.freeze({
-    source: identityCircuitSource("disclosure_binding"),
-    builtR1cs: "zk-artifacts/circuits/disclosure_binding.r1cs",
-    wasm: "frontend/public/zk/identity/disclosure_binding.wasm",
-    zkey: "frontend/public/zk/identity/disclosure_binding_final.zkey",
-    verificationKey: "frontend/public/zk/identity/disclosure_binding.vkey.json",
-    solidityVerifier: verifierSource("DisclosureBindingVerifier"),
+  mint_disclosure: Object.freeze({
+    source: identityCircuitSource("mint_disclosure"),
+    builtR1cs: "zk-artifacts/circuits/mint_disclosure.r1cs",
+    wasm: "frontend/public/zk/identity/mint_disclosure.wasm",
+    zkey: "frontend/public/zk/identity/mint_disclosure_final.zkey",
+    verificationKey: "frontend/public/zk/identity/mint_disclosure.vkey.json",
+    solidityVerifier: verifierSource("MintDisclosureVerifier"),
   }),
 });
 
@@ -65,9 +65,9 @@ export const ZK_CEREMONY_CIRCUIT_FIELDS = Object.freeze({
     contributionHash: "personCommitmentContributionHash",
     zkeySha256: "personCommitmentZkeySha256",
   }),
-  disclosure_binding: Object.freeze({
-    contributionHash: "disclosureBindingContributionHash",
-    zkeySha256: "disclosureBindingZkeySha256",
+  mint_disclosure: Object.freeze({
+    contributionHash: "mintDisclosureContributionHash",
+    zkeySha256: "mintDisclosureZkeySha256",
   }),
 });
 const CONTRIBUTION_HASH_FIELDS = Object.freeze(

@@ -357,7 +357,7 @@ describe("unified ZK command entrypoints", function () {
       coreVerifier: async (args) => {
         calls.push(["core", args]);
         return {
-          circuits: ["person_commitment", "disclosure_binding"],
+          circuits: ["person_commitment", "mint_disclosure"],
           manifestSha256: "11".repeat(32),
         };
       },
@@ -374,7 +374,7 @@ describe("unified ZK command entrypoints", function () {
       ["receive", { root: options.root, requireProduction: true }],
     ]);
     expect(result.circuitCount).to.equal(15);
-    expect(result.core.circuits).to.deep.equal(["person_commitment", "disclosure_binding"]);
+    expect(result.core.circuits).to.deep.equal(["person_commitment", "mint_disclosure"]);
     expect(Object.keys(result)).to.deep.equal(["core", "shielded", "receive", "circuitCount"]);
     await assert.rejects(
       () =>
@@ -409,7 +409,7 @@ describe("unified ZK command entrypoints", function () {
               manifestSha256: "33".repeat(32),
             };
           },
-          coreVerifier: async () => ({ circuits: ["person_commitment", "disclosure_binding"] }),
+          coreVerifier: async () => ({ circuits: ["person_commitment", "mint_disclosure"] }),
           shieldedVerifier: async () => ({ circuitCount: 13, manifestSha256: "44".repeat(32) }),
         }),
       /Verified shielded ceremony does not match the receive presentation manifest/u,
@@ -441,7 +441,7 @@ describe("unified ZK command entrypoints", function () {
             },
             coreVerifier: async () => {
               calls.push("core");
-              return { circuits: ["person_commitment", "disclosure_binding"] };
+              return { circuits: ["person_commitment", "mint_disclosure"] };
             },
             shieldedVerifier: async () => {
               calls.push("shielded");
@@ -460,7 +460,7 @@ describe("unified ZK command entrypoints", function () {
       root: fixture.root,
       coreVerifier: async () => {
         otherVerifiersCalled = true;
-        return { circuits: ["person_commitment", "disclosure_binding"] };
+        return { circuits: ["person_commitment", "mint_disclosure"] };
       },
       shieldedVerifier: async () => {
         otherVerifiersCalled = true;

@@ -111,7 +111,7 @@ describe("Unified Archive and Reader integration", function () {
     await expect(reader.getNFTDetails(999n))
       .to.be.revertedWithCustomError(deepFamily, "ERC721NonexistentToken")
       .withArgs(999n);
-    await expect(reader.listTokenURIHistory(999n, 0n, 1n))
+    await expect(deepFamily.getNFTProfile(999n))
       .to.be.revertedWithCustomError(deepFamily, "ERC721NonexistentToken")
       .withArgs(999n);
   });

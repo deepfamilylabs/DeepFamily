@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  DISCLOSURE_BINDING_PROOF_DESCRIPTOR,
+  MINT_DISCLOSURE_PROOF_DESCRIPTOR,
   PERSON_RELATION_PROOF_DESCRIPTOR,
   getProofDescriptorByPurpose,
 } from "./proofDescriptors";
@@ -21,12 +21,12 @@ describe("browser proof descriptors", () => {
         },
       },
     });
-    expect(DISCLOSURE_BINDING_PROOF_DESCRIPTOR.files).not.toHaveProperty("node");
+    expect(MINT_DISCLOSURE_PROOF_DESCRIPTOR.files).not.toHaveProperty("node");
   });
 
   it("resolves browser descriptors by purpose", () => {
-    expect(getProofDescriptorByPurpose("DisclosureBinding")).toBe(
-      DISCLOSURE_BINDING_PROOF_DESCRIPTOR,
+    expect(getProofDescriptorByPurpose("MintDisclosure")).toBe(
+      MINT_DISCLOSURE_PROOF_DESCRIPTOR,
     );
   });
 });

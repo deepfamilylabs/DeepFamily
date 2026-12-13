@@ -28,7 +28,6 @@ import {
   type EndorsementStatsForm,
   type PersonVersionsForm,
   type StoryRecordsForm,
-  type TokenURIHistoryForm,
   type TrustedEndorsersForm,
   type TrustedEndorsersPageData,
 } from "../model/searchPageModel";
@@ -63,19 +62,6 @@ export function useSearchPageController() {
           .string()
           .min(1, t("search.validation.hashRequired"))
           .regex(/^0x[a-fA-F0-9]{64}$/, t("search.validation.hashInvalid")),
-        pageSize: z
-          .number()
-          .int({ message: t("search.validation.pageSizeRange", { max: MAX_SEARCH_PAGE_SIZE }) })
-          .min(1, { message: t("search.validation.pageSizeRange", { max: MAX_SEARCH_PAGE_SIZE }) })
-          .max(MAX_SEARCH_PAGE_SIZE, {
-            message: t("search.validation.pageSizeRange", { max: MAX_SEARCH_PAGE_SIZE }),
-          }),
-      }),
-      tokenURIHistory: z.object({
-        tokenId: z
-          .number({ message: t("search.validation.tokenIdRequired") })
-          .int({ message: t("search.validation.tokenIdRequired") })
-          .min(1, { message: t("search.validation.tokenIdRequired") }),
         pageSize: z
           .number()
           .int({ message: t("search.validation.pageSizeRange", { max: MAX_SEARCH_PAGE_SIZE }) })
@@ -206,14 +192,6 @@ export function useSearchPageController() {
   const [endorsementHasMore, setEndorsementHasMore] = useState<boolean>(false);
   const [endorsementQueried, setEndorsementQueried] = useState<boolean>(false);
 
-  const [uriPage, setUriPage] = useState(firstPage);
-  const [uriLoading, setUriLoading] = useState<boolean>(false);
-  const [uriError, setUriError] = useState<string | null>(null);
-  const [uriData, setUriData] = useState<string[]>([]);
-  const [uriTotal, setUriTotal] = useState<number>(0);
-  const [uriHasMore, setUriHasMore] = useState<boolean>(false);
-  const [uriQueried, setUriQueried] = useState<boolean>(false);
-
   const [versionsPage, setVersionsPage] = useState(firstPage);
   const [versionsLoading, setVersionsLoading] = useState<boolean>(false);
   const [versionsError, setVersionsError] = useState<string | null>(null);
@@ -255,10 +233,6 @@ export function useSearchPageController() {
     resolver: zodResolver(schemas.endorsementStats),
     defaultValues: { personHash: "", pageSize: MAX_SEARCH_PAGE_SIZE },
   });
-  const uriForm = useForm<TokenURIHistoryForm>({
-    resolver: zodResolver(schemas.tokenURIHistory),
-    defaultValues: { tokenId: undefined as any, pageSize: MAX_SEARCH_PAGE_SIZE },
-  });
   const versionsForm = useForm<PersonVersionsForm>({
     resolver: zodResolver(schemas.personVersions),
     defaultValues: { personHash: "", pageSize: MAX_SEARCH_PAGE_SIZE },
@@ -285,7 +259,6 @@ export function useSearchPageController() {
   });
 
   const endorsementPageSize = Number(endorsementForm.watch("pageSize") || MAX_SEARCH_PAGE_SIZE);
-  const uriPageSize = Number(uriForm.watch("pageSize") || MAX_SEARCH_PAGE_SIZE);
   const versionsPageSize = Number(versionsForm.watch("pageSize") || MAX_SEARCH_PAGE_SIZE);
   const trustedEndorsersPageSize = Number(
     trustedEndorsersForm.watch("pageSize") || MAX_SEARCH_PAGE_SIZE,
@@ -373,60 +346,6 @@ export function useSearchPageController() {
       { personHash: endorsementForm.watch("personHash") || "", pageSize: endorsementPageSize },
       offset,
     );
-  });
-
-  const uriRequest = useRef(0);
-  const onQueryTokenURIHistory = useCallback(
-    async (data: TokenURIHistoryForm, offset = 0) => {
-      const request = ++uriRequest.current;
-      setUriQueried(true);
-      if (offset === 0) {
-        setUriData([]);
-        setUriTotal(0);
-        setUriHasMore(false);
-        setUriPage(firstPage);
-      }
-      setUriLoading(true);
-      setUriError(null);
-      try {
-        if (!personGateway) throw new Error(t("search.queryFailed"));
-        if (data.tokenId === undefined || !Number.isFinite(data.tokenId)) {
-          throw new Error(t("search.validation.tokenIdRequired"));
-        }
-        const out = await personGateway.listTokenUriHistory(data.tokenId, offset, data.pageSize);
-        const { uris, totalCount, hasMore, nextOffset } = out;
-        if (request !== uriRequest.current) return;
-        setUriData(uris);
-        setUriTotal(totalCount);
-        setUriHasMore(hasMore);
-        setUriPage({ offset, nextOffset });
-      } catch (error: any) {
-        if (request === uriRequest.current) setUriError(getQueryErrorMessage(error));
-      } finally {
-        if (request === uriRequest.current) setUriLoading(false);
-      }
-    },
-    [getQueryErrorMessage, personGateway, t],
-  );
-
-  const onResetUriQuery = useCallback(() => {
-    uriRequest.current++;
-    setUriLoading(false);
-    setUriData([]);
-    setUriTotal(0);
-    setUriHasMore(false);
-    setUriPage(firstPage);
-    setUriError(null);
-    setUriQueried(false);
-  }, []);
-
-  const uriActions = pageActions(uriPage, uriPageSize, async (offset) => {
-    const tokenId = getWatchedNumber(uriForm.watch("tokenId"));
-    if (tokenId === undefined) {
-      setUriError(t("search.validation.tokenIdRequired"));
-      return;
-    }
-    await onQueryTokenURIHistory({ tokenId, pageSize: uriPageSize }, offset);
   });
 
   const onQueryPersonVersions = useCallback(
@@ -767,23 +686,6 @@ export function useSearchPageController() {
         query: onQueryStoryRecords,
         reset: onResetStoryRecordsQuery,
         ...storyRecordsActions,
-      },
-    },
-    uri: {
-      form: uriForm,
-      state: {
-        data: uriData,
-        total: uriTotal,
-        offset: uriPage.offset,
-        loading: uriLoading,
-        error: uriError,
-        queried: uriQueried,
-        hasMore: uriHasMore,
-      },
-      actions: {
-        query: onQueryTokenURIHistory,
-        reset: onResetUriQuery,
-        ...uriActions,
       },
     },
   };

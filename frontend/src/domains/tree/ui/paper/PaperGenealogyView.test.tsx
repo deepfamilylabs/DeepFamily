@@ -2298,6 +2298,7 @@ describe("paper spine title override", () => {
 
   it("shows the auto-generated spine title when no override is provided", () => {
     const linear = makeNamedLinear();
+    linear.nodesData[linear.rootId!].nickname = "小鱼";
     render(
       <PaperGenealogyView
         style="ou"
@@ -2308,6 +2309,24 @@ describe("paper spine title override", () => {
       />,
     );
     expect(screen.getByTestId("paper-ou-spine-1-1").textContent).toContain("贾氏族谱");
+  });
+
+  it("does not infer a family surname from a nickname when the name is hidden", () => {
+    const linear = makeNamedLinear();
+    const person = linear.nodesData[linear.rootId!];
+    person.nickname = "小鱼";
+    person.fullName = undefined;
+    person.disclosureMask = 0;
+    render(
+      <PaperGenealogyView
+        style="ou"
+        graph={linear.graph}
+        rootId={linear.rootId}
+        nodesData={linear.nodesData}
+        hasRoot
+      />,
+    );
+    expect(screen.getByTestId("paper-ou-spine-1-1").textContent).not.toContain("小氏族谱");
   });
 
   it("uses the override spine title when provided", () => {

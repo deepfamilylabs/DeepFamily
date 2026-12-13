@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { encodeStoryRecord } from "@deepfamily/protocol-core";
 import "../hardhat-test-setup.mjs";
 import { expect } from "chai";
@@ -7,130 +8,41 @@ import {
   setupStubVerifiers,
   addPerson,
   mintPerson,
-  computePersonHash,
+  stubMintArgs,
   computeDisclosureBinding,
   computeIdentityCommitment,
-  computeSuiteCommitment,
-  makeStubProof,
   makeTestPerson,
   packBirthGenderField,
 } from "./helpers/testHelper.mjs";
 
-const toTimestamp = (year, month, day) => Math.floor(Date.UTC(year, month - 1, day) / 1000);
+const avatar = readFileSync(new URL("./fixtures/avatar-256.jpg", import.meta.url));
+const decodeUri = (uri) => Buffer.from(uri.split(",")[1], "base64").toString("utf8");
+const readMetadata = async (family, id) => JSON.parse(decodeUri(await family.tokenURI(id)));
 
 describe("Mint NFT Tests", function () {
   this.timeout(60_000);
 
-  async function mintPersonVersionNFT(
-    deepFamily,
-    signer,
-    _personHash,
-    proof,
-    ps,
-    versionIndex,
-    tokenURI,
-    coreInfo,
-  ) {
-    return deepFamily
-      .connect(signer)
-      .mintPersonVersionNFT(
-        proof,
-        ps,
-        versionIndex,
-        tokenURI,
-        coreInfo,
-        "0x",
-        hre.ethers.keccak256("0x"),
-      );
-  }
-
   async function baseSetup() {
-    const { deepFamily, deepFamilyReader: reader } = await hre.networkHelpers.loadFixture(deployIntegratedFixture);
+    const { deepFamily, deepFamilyReader: reader } =
+      await hre.networkHelpers.loadFixture(deployIntegratedFixture);
     const [signer] = await hre.ethers.getSigners();
     await setupStubVerifiers(hre.ethers, deepFamily);
     return { deepFamily, reader, signer };
   }
 
-  async function prepareMintBase() {
-    const { deepFamily, signer } = await baseSetup();
-    const FULLNAME = "Mint Subject";
-    const person = makeTestPerson(FULLNAME, {
-      isBirthBC: false,
-      birthYear: 1999,
-      birthMonth: 0,
-      birthDay: 0,
-      gender: 1,
-    });
-    const identityCommitment = computeIdentityCommitment(hre.ethers, FULLNAME, person, 1);
-    const personHash = await addPerson(hre.ethers, deepFamily, signer, identityCommitment, {
-      person,
-    });
-    await deepFamily.connect(signer).endorseVersion(personHash, 1, 0, 0);
-    return { deepFamily, signer, FULLNAME, personHash, identityCommitment };
-  }
-
-  async function prepareBasicInfoMintAttempt(
-    fullName,
-    personOverrides = {},
-    basicInfoOverrides = {},
-  ) {
-    const { deepFamily, signer } = await baseSetup();
-    const person = makeTestPerson(fullName, {
-      isBirthBC: false,
-      birthYear: 1999,
-      birthMonth: 1,
-      birthDay: 1,
-      gender: 1,
-      ...personOverrides,
-    });
-    const identityCommitment = computeIdentityCommitment(hre.ethers, fullName, person, 1);
-    const personHash = await addPerson(hre.ethers, deepFamily, signer, identityCommitment, {
-      person,
-    });
-    await deepFamily.connect(signer).endorseVersion(personHash, 1, 0, 0);
-
-    const basicInfo = {
-      identityCommitment: hre.ethers.zeroPadValue(hre.ethers.toBeHex(identityCommitment), 32),
-      isBirthBC: person.isBirthBC,
-      birthYear: person.birthYear,
-      birthMonth: person.birthMonth,
-      birthDay: person.birthDay,
-      gender: person.gender,
-      ...basicInfoOverrides,
-    };
-    const publicSignals = {
-      identityCommitment: BigInt(identityCommitment),
-      disclosureBinding: computeDisclosureBinding(hre.ethers, fullName, basicInfo, 1),
-      minter: BigInt(await signer.getAddress()),
-      suiteCommitment: computeSuiteCommitment(1),
-    };
-    const coreInfo = {
-      basicInfo,
-      supplementInfo: {
-        fullName,
-        birthPlace: "",
-        isDeathBC: false,
-        deathYear: 0,
-        deathMonth: 0,
-        deathDay: 0,
-        deathPlace: "",
-        story: "",
-      },
-    };
-
-    return {
-      deepFamily,
-      signer,
-      personHash,
-      identityCommitment,
-      publicSignals,
-      coreInfo,
-    };
+  async function prepare(endorse = true) {
+    const setup = await baseSetup();
+    const { deepFamily, signer } = setup;
+    const person = makeTestPerson("Mint Subject", { birthMonth: 3, birthDay: 5, gender: 255 });
+    const personHash = await addPerson(hre.ethers, deepFamily, signer, null, { person });
+    if (endorse) await deepFamily.connect(signer).endorseVersion(personHash, 1, 0, 0);
+    const args = (options = {}, caller = signer.address) =>
+      stubMintArgs(hre.ethers, deepFamily, caller, person, options);
+    return { ...setup, person, personHash, args };
   }
 
   it("initializes biography before the receiver callback and rolls it back on rejection", async () => {
-    const { deepFamily, signer, personHash, publicSignals, coreInfo } =
-      await prepareBasicInfoMintAttempt("Receiver Biography");
+    const { deepFamily, signer, personHash, args } = await prepare();
     const archive = await hre.ethers.getContractAt("DeepFamilyArchive", await deepFamily.archive());
     const receiver = await (
       await hre.ethers.getContractFactory("MintBiographyReceiver")
@@ -159,21 +71,17 @@ describe("Mint NFT Tests", function () {
       recordType: 0,
       attachmentURI: "",
     });
-    const data = deepFamily.interface.encodeFunctionData("mintPersonVersionNFT", [
-      makeStubProof(),
-      { ...publicSignals, minter: BigInt(address) },
-      1,
-      "",
-      coreInfo,
-      payload,
-      hre.ethers.keccak256(payload),
-    ]);
+    const data = deepFamily.interface.encodeFunctionData(
+      "mintPersonVersionNFT",
+      await args({ storyPayload: payload, avatar }, address),
+    );
     await receiver.setRejectReceipt(true);
     await expect(receiver.execute(await deepFamily.getAddress(), data)).to.be.revertedWith(
       "receiver rejected mint",
     );
     expect(await deepFamily.tokenCounter()).to.equal(0n);
     expect((await archive.storyState(1n)).totalRecords).to.equal(0n);
+    expect(await deepFamily.cumulativeDisclosureMaskByPerson(personHash)).to.equal(0n);
     await receiver.setRejectReceipt(false);
     await receiver.execute(await deepFamily.getAddress(), data);
     expect(await receiver.recordsAtReceipt()).to.equal(1n);
@@ -182,56 +90,11 @@ describe("Mint NFT Tests", function () {
   });
 
   it("fails mint before endorsement", async () => {
-    const { deepFamily, signer } = await baseSetup();
-    const FULLNAME = "No Endorse";
-    const person = makeTestPerson(FULLNAME, {
-      isBirthBC: false,
-      birthYear: 1999,
-      birthMonth: 0,
-      birthDay: 0,
-      gender: 1,
-    });
-    const identityCommitment = computeIdentityCommitment(hre.ethers, FULLNAME, person, 1);
-    const personHash = await addPerson(hre.ethers, deepFamily, signer, identityCommitment, {
-      person,
-    });
-
-    const basicInfo = {
-      identityCommitment: hre.ethers.zeroPadValue(hre.ethers.toBeHex(identityCommitment), 32),
-      isBirthBC: false,
-      birthYear: 1999,
-      birthMonth: 0,
-      birthDay: 0,
-      gender: 1,
-    };
-    const disclosureBindingValue = computeDisclosureBinding(hre.ethers, FULLNAME, basicInfo, 1);
-    const signerAddr = await signer.getAddress();
-
-    const proof = makeStubProof();
-    const publicSignals = {
-      identityCommitment: BigInt(identityCommitment),
-      disclosureBinding: disclosureBindingValue,
-      minter: BigInt(signerAddr),
-      suiteCommitment: computeSuiteCommitment(1),
-    };
-
-    const coreInfo = {
-      basicInfo,
-      supplementInfo: {
-        fullName: FULLNAME,
-        birthPlace: "",
-        isDeathBC: false,
-        deathYear: 0,
-        deathMonth: 0,
-        deathDay: 0,
-        deathPlace: "",
-        story: "",
-      },
-    };
-
-    await expect(
-      mintPersonVersionNFT(deepFamily, signer, personHash, proof, publicSignals, 1, "", coreInfo),
-    ).to.be.revertedWithCustomError(deepFamily, "MustEndorseVersionFirst");
+    const { deepFamily, args } = await prepare(false);
+    await expect(deepFamily.mintPersonVersionNFT(...(await args()))).to.be.revertedWithCustomError(
+      deepFamily,
+      "MustEndorseVersionFirst",
+    );
   });
 
   it("mints NFT and sets mappings", async () => {
@@ -253,7 +116,7 @@ describe("Mint NFT Tests", function () {
       identityCommitment,
       FULLNAME,
       {
-        tokenURI: "ipfs://meta2",
+        disclosureMask: 63,
         birthPlace: "City",
         story: "Story",
       },
@@ -268,55 +131,29 @@ describe("Mint NFT Tests", function () {
   it("mints repeatedly on the same version and reads its NFTs in mint order", async () => {
     const { deepFamily, reader, signer } = await baseSetup();
     const [, second] = await hre.ethers.getSigners();
-    const FULLNAME = "Double Mint";
-    const identityCommitment = computeIdentityCommitment(
+    const { person, personHash } = await mintPerson(
       hre.ethers,
-      FULLNAME,
-      { isBirthBC: false, birthYear: 1999, birthMonth: 0, birthDay: 0, gender: 1 },
-      1,
+      deepFamily,
+      signer,
+      null,
+      "Double Mint",
+      { disclosureMask: 2 },
     );
-
-    await mintPerson(hre.ethers, deepFamily, signer, identityCommitment, FULLNAME);
-
-    const personHash = computePersonHash(hre.ethers, identityCommitment);
-    const basicInfo = {
-      identityCommitment: hre.ethers.zeroPadValue(hre.ethers.toBeHex(identityCommitment), 32),
-      isBirthBC: false,
-      birthYear: 1999,
-      birthMonth: 0,
-      birthDay: 0,
-      gender: 1,
-    };
-    const disclosureBindingValue = computeDisclosureBinding(hre.ethers, FULLNAME, basicInfo, 1);
-    const signerAddr = await signer.getAddress();
-
-    const proof = makeStubProof();
-    const publicSignals = {
-      identityCommitment: BigInt(identityCommitment),
-      disclosureBinding: disclosureBindingValue,
-      minter: BigInt(signerAddr),
-      suiteCommitment: computeSuiteCommitment(1),
-    };
-    const coreInfo = {
-      basicInfo,
-      supplementInfo: {
-        fullName: FULLNAME,
-        birthPlace: "",
-        isDeathBC: false,
-        deathYear: 0,
-        deathMonth: 0,
-        deathDay: 0,
-        deathPlace: "",
-        story: "",
-      },
-    };
-
-    await mintPersonVersionNFT(deepFamily, signer, personHash, proof, publicSignals, 1, "ipfs://second", coreInfo);
+    await deepFamily.connect(signer).mintPersonVersionNFT(
+      ...(await stubMintArgs(hre.ethers, deepFamily, signer.address, person, {
+        disclosureMask: 33,
+        birthPlace: "Shenzhen",
+      })),
+    );
     await deepFamily.connect(second).endorseVersion(personHash, 1, 0, 0);
-    await mintPersonVersionNFT(
-      deepFamily, second, personHash, proof, { ...publicSignals, minter: BigInt(second.address) },
-      1, "ipfs://third", coreInfo,
+    await deepFamily.connect(second).mintPersonVersionNFT(
+      ...(await stubMintArgs(hre.ethers, deepFamily, second.address, person, {
+        disclosureMask: 0,
+      })),
     );
+    expect(await deepFamily.cumulativeDisclosureMaskByPerson(personHash)).to.equal(3n);
+    expect((await deepFamily.getNFTProfile(3)).disclosureMask).to.equal(0n);
+    expect((await readMetadata(deepFamily, 3)).name).to.equal("DeepFamily #3");
 
     const details = await reader.getVersionDetails(personHash, 1);
     expect(details.latestTokenId).to.equal(3n);
@@ -337,96 +174,318 @@ describe("Mint NFT Tests", function () {
     expect(nft.version).to.deep.equal(details.version);
     expect(nft.version.personHash).to.equal(personHash);
     expect(nft.version.versionIndex).to.equal(1n);
-    expect(nft.coreInfo.supplementInfo.fullName).to.equal(FULLNAME);
-    expect(nft.nftTokenURI).to.equal("ipfs://second");
+    expect(nft.profile.identity.fullName).to.equal("Double Mint");
+    expect(nft).to.have.length(3);
+    expect((await readMetadata(deepFamily, 2)).name).to.equal("Double Mint");
     expect(nft.cumulativeEndorsementCount).to.equal(0n);
     const empty = await reader.listVersionTokens(personHash, 1, 3, 2);
     expect(empty.totalCount).to.equal(3n);
     expect(empty.tokenIds).to.deep.equal([]);
-    await expect(reader.listVersionTokens(personHash, 1, 0, 201))
-      .to.be.revertedWithCustomError(reader, "PageSizeExceedsLimit");
+    await expect(reader.listVersionTokens(personHash, 1, 0, 201)).to.be.revertedWithCustomError(
+      reader,
+      "PageSizeExceedsLimit",
+    );
   });
 
-  it("rejects empty fullName in supplementInfo", async () => {
-    const { deepFamily, signer, personHash, identityCommitment, FULLNAME } =
-      await prepareMintBase();
-
-    const basicInfo = {
-      identityCommitment: hre.ethers.zeroPadValue(hre.ethers.toBeHex(identityCommitment), 32),
-      isBirthBC: false,
-      birthYear: 1999,
-      birthMonth: 0,
-      birthDay: 0,
-      gender: 1,
-    };
-    const disclosureBindingValue = computeDisclosureBinding(hre.ethers, FULLNAME, basicInfo, 1);
-    const signerAddr = await signer.getAddress();
-
-    const proof = makeStubProof();
-    const publicSignals = {
-      identityCommitment: BigInt(identityCommitment),
-      disclosureBinding: disclosureBindingValue,
-      minter: BigInt(signerAddr),
-      suiteCommitment: computeSuiteCommitment(1),
-    };
-    const coreInfo = {
-      basicInfo,
-      supplementInfo: {
-        fullName: "",
-        birthPlace: "",
-        isDeathBC: false,
-        deathYear: 0,
-        deathMonth: 0,
-        deathDay: 0,
-        deathPlace: "",
-        story: "",
-      },
-    };
-
-    await expect(
-      mintPersonVersionNFT(deepFamily, signer, personHash, proof, publicSignals, 1, "", coreInfo),
-    ).to.be.revertedWithCustomError(deepFamily, "InvalidFullName");
+  it("checks Gregorian dates on the public tuple and accepts partial dates", async () => {
+    const { deepFamily, args } = await prepare();
+    for (const [deathYear, deathMonth, deathDay, isDeathBC] of [
+      [2001, 2, 29, false],
+      [1900, 2, 29, false],
+      [2000, 2, 30, false],
+      [0, 2, 30, false],
+      [0, 11, 31, false],
+      [4, 2, 29, true],
+    ]) {
+      const input = await args({ disclosureMask: 448 });
+      Object.assign(input[4].supplement, { deathYear, deathMonth, deathDay, isDeathBC });
+      await expect(deepFamily.mintPersonVersionNFT(...input)).to.be.revertedWithCustomError(
+        deepFamily,
+        "InvalidDisclosure",
+      );
+    }
+    const invalidBirth = await args({ disclosureMask: 28 });
+    Object.assign(invalidBirth[4].identity, { birthYear: 2001, birthMonth: 2, birthDay: 29 });
+    await expect(deepFamily.mintPersonVersionNFT(...invalidBirth)).to.be.revertedWithCustomError(
+      deepFamily,
+      "InvalidDisclosure",
+    );
+    for (const [disclosureMask, deathYear, deathMonth, deathDay, isDeathBC] of [
+      [448, 2000, 2, 29, false],
+      [448, 1, 2, 29, true],
+      [384, 2001, 2, 29, false],
+      [256, 2001, 4, 31, false],
+    ]) {
+      await deepFamily.mintPersonVersionNFT(
+        ...(await args({ disclosureMask, deathYear, deathMonth, deathDay, isDeathBC })),
+      );
+    }
+    expect((await deepFamily.getNFTProfile(3)).supplement.deathYear).to.equal(0n);
+    expect((await deepFamily.getNFTProfile(4)).supplement.deathMonth).to.equal(0n);
   });
 
-  it("rejects mismatched supplement fullName and proof-bound fullName", async () => {
-    const { deepFamily, signer, personHash, identityCommitment, FULLNAME } =
-      await prepareMintBase();
+  it("keeps names in metadata and labels both portrait styles with the serial and proof", async () => {
+    const { deepFamily, args, reader } = await prepare();
+    await deepFamily.mintPersonVersionNFT(...(await args({ disclosureMask: 992 })));
+    const unknown = await readMetadata(deepFamily, 1);
+    expect(unknown.name).to.equal("DeepFamily #1");
+    expect(unknown.attributes.slice(1).map(({ value }) => value)).to.deep.equal(
+      Array(5).fill("Unknown"),
+    );
+    await deepFamily.mintPersonVersionNFT(...(await args({ disclosureMask: 1 })));
+    const named = await readMetadata(deepFamily, 2);
+    expect(named.name).to.equal("Mint Subject");
+    expect(named.attributes[1]).to.deep.equal({ trait_type: "Full Name", value: "Mint Subject" });
+    await deepFamily.mintPersonVersionNFT(
+      ...(await args({ disclosureMask: 0, nickname: "海棠", avatar })),
+    );
+    const alias = await readMetadata(deepFamily, 3);
+    expect(alias.name).to.equal("海棠");
+    expect(alias.attributes[1]).to.deep.equal({ trait_type: "Nickname", value: "海棠" });
+    await deepFamily.mintPersonVersionNFT(...(await args({ disclosureMask: 0, nickname: "海棠" })));
+    const generated = await readMetadata(deepFamily, 4);
+    expect(generated.name).to.equal("海棠");
+    for (const [index, metadata] of [unknown, named, alias, generated].entries()) {
+      expect(metadata).to.have.all.keys("name", "description", "image", "attributes");
+      const svg = decodeUri(metadata.image);
+      expect(svg).to.include(metadata === alias ? "data:image/jpeg;base64," : "<ellipse");
+      expect(svg).not.to.include("Mint Subject").and.not.to.include("海棠");
+      expect(
+        Array.from(svg.matchAll(/<text\b[^>]*>([^<]*)<\/text>/g), (match) => match[1]),
+      ).to.deep.equal([`DeepFamily #${index + 1}`, "Identity commitment verified"]);
+    }
+    const details = await reader.getNFTDetails(3);
+    expect(details).not.to.have.property("nftTokenURI");
+    expect(details.profile.avatar.payloadHash).to.equal(hre.ethers.keccak256(avatar));
+    expect(await reader.getNFTDetails.estimateGas(3)).to.be.lessThan(150000n);
+  });
 
-    const basicInfo = {
-      identityCommitment: hre.ethers.zeroPadValue(hre.ethers.toBeHex(identityCommitment), 32),
-      isBirthBC: false,
-      birthYear: 1999,
-      birthMonth: 0,
-      birthDay: 0,
-      gender: 1,
-    };
-    const disclosureBindingValue = computeDisclosureBinding(hre.ethers, FULLNAME, basicInfo, 1);
-    const signerAddr = await signer.getAddress();
+  it("only accepts a renderer implementing the artwork interface", async () => {
+    const { deepFamily, nftArtworkRenderer, deepFamilyReader } =
+      await hre.networkHelpers.loadFixture(deployIntegratedFixture);
+    const [owner, other] = await hre.ethers.getSigners();
+    const initial = await nftArtworkRenderer.getAddress();
+    expect(await deepFamily.artworkRenderer()).to.equal(initial);
+    expect(await deepFamily.supportsInterface("0x49064906")).to.equal(true);
+    expect(await deepFamily.supportsInterface("0x80ac58cd")).to.equal(true);
+    for (const candidate of [
+      hre.ethers.ZeroAddress,
+      owner.address,
+      await deepFamilyReader.getAddress(),
+      await deepFamily.archive(),
+    ]) {
+      await expect(deepFamily.setArtworkRenderer(candidate)).to.be.revertedWithCustomError(
+        deepFamily,
+        "InvalidArtworkRenderer",
+      );
+    }
+    const replacement = await hre.ethers.deployContract("NFTArtworkRendererMock");
+    const next = await replacement.getAddress();
+    await expect(deepFamily.connect(other).setArtworkRenderer(next)).to.be.revertedWithCustomError(
+      deepFamily,
+      "OwnableUnauthorizedAccount",
+    );
+    expect(await deepFamily.artworkRenderer()).to.equal(initial);
+    await expect(deepFamily.setArtworkRenderer(next))
+      .to.emit(deepFamily, "ArtworkRendererUpdated")
+      .withArgs(initial, next)
+      .and.not.to.emit(deepFamily, "BatchMetadataUpdate");
+    await expect(deepFamily.setArtworkRenderer(next)).not.to.emit(
+      deepFamily,
+      "ArtworkRendererUpdated",
+    );
+  });
 
-    const proof = makeStubProof();
-    const publicSignals = {
-      identityCommitment: BigInt(identityCommitment),
-      disclosureBinding: disclosureBindingValue,
-      minter: BigInt(signerAddr),
-      suiteCommitment: computeSuiteCommitment(1),
-    };
-    const coreInfo = {
-      basicInfo,
-      supplementInfo: {
-        fullName: "Different Name",
-        birthPlace: "",
-        isDeathBC: false,
-        deathYear: 0,
-        deathMonth: 0,
-        deathDay: 0,
-        deathPlace: "",
-        story: "",
-      },
-    };
+  it("changes only the image through multisig and timelock for existing and future NFTs", async () => {
+    const { deepFamily, args } = await prepare();
+    await deepFamily.mintPersonVersionNFT(...(await args({ disclosureMask: 0 })));
+    await deepFamily.mintPersonVersionNFT(
+      ...(await args({ disclosureMask: 1, nickname: "海棠", avatar })),
+    );
+    const ids = [1, 2];
+    const snapshots = await Promise.all(
+      ids.map(async (id) => ({
+        owner: await deepFamily.ownerOf(id),
+        profile: await deepFamily.getNFTProfile(id),
+        metadata: await readMetadata(deepFamily, id),
+      })),
+    );
+    const initial = await deepFamily.artworkRenderer();
+    const next = await (await hre.ethers.deployContract("NFTArtworkRendererMock")).getAddress();
+    const [, a, b] = await hre.ethers.getSigners();
+    const multisig = await hre.ethers.deployContract("TwoOfTwoMultisigMock", [
+      a.address,
+      b.address,
+    ]);
+    const delay = 3600;
+    const timelock = await hre.ethers.deployContract("GovernanceTimelock", [
+      delay,
+      await multisig.getAddress(),
+    ]);
+    const governance = await timelock.getAddress();
+    await deepFamily.transferOwnership(governance);
+    await expect(deepFamily.setArtworkRenderer(next)).to.be.revertedWithCustomError(
+      deepFamily,
+      "OwnableUnauthorizedAccount",
+    );
+    const operation = [
+      await deepFamily.getAddress(),
+      0,
+      deepFamily.interface.encodeFunctionData("setArtworkRenderer", [next]),
+      hre.ethers.ZeroHash,
+      hre.ethers.id("replace-artwork"),
+    ];
+    const schedule = timelock.interface.encodeFunctionData("schedule", [...operation, delay]);
+    await multisig.connect(a).submit(governance, 0, schedule);
+    await multisig.connect(b).approveAndExecute(0);
+    const execute = timelock.interface.encodeFunctionData("execute", operation);
+    await multisig.connect(a).submit(governance, 0, execute);
+    await expect(multisig.connect(b).approveAndExecute(1)).to.be.revertedWithCustomError(
+      multisig,
+      "TransactionFailed",
+    );
+    expect(await deepFamily.artworkRenderer()).to.equal(initial);
+    await hre.networkHelpers.time.increase(delay);
+    await expect(multisig.connect(b).approveAndExecute(1))
+      .to.emit(deepFamily, "ArtworkRendererUpdated")
+      .withArgs(initial, next)
+      .and.to.emit(deepFamily, "BatchMetadataUpdate")
+      .withArgs(1, 2);
+    expect(await deepFamily.artworkRenderer()).to.equal(next);
+    for (const [index, id] of ids.entries()) {
+      const before = snapshots[index];
+      const after = await readMetadata(deepFamily, id);
+      expect(after.image).not.to.equal(before.metadata.image);
+      expect(decodeUri(after.image)).to.include(id === 1 ? ">generated<" : ">uploaded<");
+      expect(after).to.deep.equal({ ...before.metadata, image: after.image });
+      expect(await deepFamily.ownerOf(id)).to.equal(before.owner);
+      expect(await deepFamily.getNFTProfile(id)).to.deep.equal(before.profile);
+    }
+    await deepFamily.mintPersonVersionNFT(...(await args({ disclosureMask: 0 })));
+    const minted = await readMetadata(deepFamily, 3);
+    expect(minted.name).to.equal("DeepFamily #3");
+    expect(decodeUri(minted.image)).to.include(">generated<");
+  });
 
+  it("rejects invalid masks, noncanonical hidden values and missing public names", async () => {
+    const { deepFamily, args } = await prepare();
+    for (const [path, value] of [
+      ["disclosureMask", 1024],
+      ["disclosureMask", 1],
+      ["identity.fullName", "Leak"],
+      ["identity.gender", 1],
+      ["identity.isBirthBC", true],
+      ["identity.birthDay", 1],
+      ["identity.birthMonth", 1],
+      ["identity.birthYear", 2020],
+      ["supplement.birthPlace", "test"],
+      ["supplement.deathYear", 1990],
+      ["supplement.deathMonth", 2],
+      ["supplement.deathDay", 1],
+      ["supplement.isDeathBC", true],
+      ["supplement.deathPlace", "test"],
+    ]) {
+      const a = await args({ disclosureMask: 0 });
+      const [key, prop] = path.split(".");
+      if (prop) a[4][key][prop] = value;
+      else a[4][key] = value;
+      await expect(deepFamily.mintPersonVersionNFT(...a), path).to.be.revertedWithCustomError(
+        deepFamily,
+        "InvalidDisclosure",
+      );
+    }
+    for (const [key, v] of [
+      ["birthMonth", 13],
+      ["birthDay", 32],
+    ]) {
+      const a = await args();
+      a[4].identity[key] = v;
+      await expect(deepFamily.mintPersonVersionNFT(...a)).to.be.revertedWithCustomError(
+        deepFamily,
+        "InvalidDisclosure",
+      );
+    }
+  });
+
+  it("rejects a changed profile, biography, minter or future cutoff", async () => {
+    const { deepFamily, args } = await prepare();
+    const a = await args({ disclosureMask: 1023, nickname: "A" });
+    for (const change of [
+      (p) => (p.identity.fullName = "other"),
+      (p) => (p.nickname = "B"),
+      (p) => (p.supplement.deathYear = 2000),
+      (p) => (p.disclosureMask = 511),
+    ]) {
+      const altered = structuredClone(a);
+      change(altered[4]);
+      await expect(deepFamily.mintPersonVersionNFT(...altered)).to.be.revertedWithCustomError(
+        deepFamily,
+        "BasicInfoMismatch",
+      );
+    }
+    const future = structuredClone(a);
+    future[3] += 10000;
+    await expect(deepFamily.mintPersonVersionNFT(...future)).to.be.revertedWithCustomError(
+      deepFamily,
+      "InvalidBirthCutoff",
+    );
+    const [, other] = await hre.ethers.getSigners();
     await expect(
-      mintPersonVersionNFT(deepFamily, signer, personHash, proof, publicSignals, 1, "", coreInfo),
-    ).to.be.revertedWithCustomError(deepFamily, "BasicInfoMismatch");
+      deepFamily.connect(other).mintPersonVersionNFT(...a),
+    ).to.be.revertedWithCustomError(deepFamily, "CallerMismatch");
+    const changedStory = structuredClone(a);
+    changedStory[6] = encodeStoryRecord({
+      title: "",
+      content: "Different biography",
+      recordType: 0,
+      attachmentURI: "",
+    });
+    changedStory[7] = hre.ethers.keccak256(changedStory[6]);
+    await expect(deepFamily.mintPersonVersionNFT(...changedStory)).to.be.revertedWithCustomError(
+      deepFamily,
+      "BasicInfoMismatch",
+    );
+    await deepFamily.mintPersonVersionNFT(...a);
+  });
+
+  it("escapes self-reported text, embeds the submitted JPEG and freezes the profile across transfer", async () => {
+    const { deepFamily, args, signer } = await prepare();
+    const nickname = '山&<script>"🚀';
+    const a = await args({ nickname, avatar, disclosureMask: 0 });
+    await deepFamily.mintPersonVersionNFT(...a);
+    const profile = await deepFamily.getNFTProfile(1);
+    expect(profile.avatar.payloadHash).to.equal(hre.ethers.keccak256(avatar));
+    expect(await hre.ethers.provider.getCode(profile.avatar.pointer)).to.equal(
+      "0x00" + avatar.toString("hex"),
+    );
+    const meta = await readMetadata(deepFamily, 1);
+    expect(meta.name).to.equal(nickname);
+    const svg = decodeUri(meta.image);
+    expect(svg).to.include("data:image/jpeg;base64," + avatar.toString("base64"));
+    expect(svg).not.to.include("山").and.not.to.include("<script>");
+    const [, other] = await hre.ethers.getSigners();
+    await deepFamily.transferFrom(signer.address, other.address, 1);
+    expect(await readMetadata(deepFamily, 1)).to.deep.equal(meta);
+    expect(deepFamily.interface.hasFunction("updateTokenURI")).to.equal(false);
+  });
+
+  it("enforces UTF-8 byte lengths and avatar restrictions before saving a profile", async () => {
+    const { deepFamily, args } = await prepare();
+    const a = await args();
+    a[4].nickname = "云".repeat(43);
+    await expect(deepFamily.mintPersonVersionNFT(...a)).to.be.revertedWithCustomError(
+      deepFamily,
+      "InvalidNickname",
+    );
+    for (const image of [
+      hre.ethers.toUtf8Bytes("<svg onload='bad'/>"),
+      new Uint8Array(16385),
+      Buffer.concat([Buffer.from("ffd8ffe10004abcd", "hex"), avatar.subarray(2)]),
+    ]) {
+      await expect(
+        deepFamily.mintPersonVersionNFT(...(await args({ avatar: image }))),
+      ).to.be.revertedWithCustomError(deepFamily, "InvalidAvatar");
+    }
   });
 
   it("mints successfully with consistent inputs", async () => {
@@ -477,48 +536,6 @@ describe("Mint NFT Tests", function () {
     expect(await deepFamily.tokenCounter()).to.equal(1n);
   });
 
-  it("reverts when proof minter does not match caller", async () => {
-    const { deepFamily, signer, personHash, identityCommitment, FULLNAME } =
-      await prepareMintBase();
-    const [, otherSigner] = await hre.ethers.getSigners();
-    const otherAddr = await otherSigner.getAddress();
-
-    const basicInfo = {
-      identityCommitment: hre.ethers.zeroPadValue(hre.ethers.toBeHex(identityCommitment), 32),
-      isBirthBC: false,
-      birthYear: 1999,
-      birthMonth: 0,
-      birthDay: 0,
-      gender: 1,
-    };
-    const disclosureBindingValue = computeDisclosureBinding(hre.ethers, FULLNAME, basicInfo, 1);
-
-    const proof = makeStubProof();
-    const publicSignals = {
-      identityCommitment: BigInt(identityCommitment),
-      disclosureBinding: disclosureBindingValue,
-      minter: BigInt(otherAddr),
-      suiteCommitment: computeSuiteCommitment(1),
-    };
-    const coreInfo = {
-      basicInfo,
-      supplementInfo: {
-        fullName: FULLNAME,
-        birthPlace: "",
-        isDeathBC: false,
-        deathYear: 0,
-        deathMonth: 0,
-        deathDay: 0,
-        deathPlace: "",
-        story: "",
-      },
-    };
-
-    await expect(
-      mintPersonVersionNFT(deepFamily, signer, personHash, proof, publicSignals, 1, "", coreInfo),
-    ).to.be.revertedWithCustomError(deepFamily, "CallerMismatch");
-  });
-
   it("allows another supported nonzero identity suite on mint", async () => {
     const { deepFamily, signer } = await baseSetup();
 
@@ -531,50 +548,11 @@ describe("Mint NFT Tests", function () {
   });
 
   describe("Birth field canonical encoding", () => {
-    function submitMint(attempt) {
-      const { deepFamily, signer, personHash, publicSignals, coreInfo } = attempt;
-      return mintPersonVersionNFT(
-        deepFamily,
-        signer,
-        personHash,
-        makeStubProof(),
-        publicSignals,
-        1,
-        "",
-        coreInfo,
-      );
-    }
-
-    async function expectMintToRevert(attempt, errorName) {
-      await expect(submitMint(attempt)).to.be.revertedWithCustomError(
-        attempt.deepFamily,
-        errorName,
-      );
-    }
-
-    it("rejects birthMonth above 12", async () => {
-      const attempt = await prepareBasicInfoMintAttempt(
-        "Invalid Birth Month",
-        {},
-        { birthMonth: 13 },
-      );
-
-      await expectMintToRevert(attempt, "InvalidBirthMonth");
-    });
-
-    it("rejects birthDay above 31", async () => {
-      const attempt = await prepareBasicInfoMintAttempt("Invalid Birth Day", {}, { birthDay: 32 });
-
-      await expectMintToRevert(attempt, "InvalidBirthDay");
-    });
-
-    for (const gender of [4, 255]) {
-      it(`allows gender ${gender} as a full uint8 value`, async () => {
-        const attempt = await prepareBasicInfoMintAttempt(`Gender ${gender}`, { gender });
-
-        await submitMint(attempt);
-
-        expect(await attempt.deepFamily.tokenCounter()).to.equal(1n);
+    for (const gender of [0, 1, 2, 128, 255]) {
+      it("accepts uint8 gender " + gender, async () => {
+        const { deepFamily, signer } = await baseSetup();
+        await mintPerson(hre.ethers, deepFamily, signer, null, "Person", { gender });
+        expect((await deepFamily.getNFTProfile(1)).identity.gender).to.equal(BigInt(gender));
       });
     }
 
@@ -602,114 +580,6 @@ describe("Mint NFT Tests", function () {
       expect(computeIdentityCommitment(hre.ethers, fullName, canonicalBasicInfo, 1)).to.not.equal(
         computeIdentityCommitment(hre.ethers, fullName, collidingCandidateBasicInfo, 1),
       );
-    });
-  });
-
-  describe("Age gate", () => {
-    async function setNextBlockTimestamp(ts) {
-      const { timestamp: latestTs } = await hre.ethers.provider.getBlock("latest");
-      const next = Math.max(Number(latestTs) + 1, ts);
-      await hre.ethers.provider.send("evm_setNextBlockTimestamp", [next]);
-      await hre.ethers.provider.send("evm_mine");
-      return next;
-    }
-
-    async function planMintDate() {
-      const { timestamp: latestTs } = await hre.ethers.provider.getBlock("latest");
-      const baseYear = new Date(latestTs * 1000).getUTCFullYear();
-      const mintYear = baseYear + 1;
-      const mintMonth = 6;
-      const mintDay = 15;
-      const mintTs = toTimestamp(mintYear, mintMonth, mintDay);
-      return { mintYear, mintMonth, mintDay, mintTs };
-    }
-
-    it("reverts when age is 18 but birth month not reached", async () => {
-      const { mintYear, mintMonth, mintDay, mintTs } = await planMintDate();
-      const { deepFamily, signer } = await baseSetup();
-      const FULLNAME = "Young Month";
-      const ic = computeIdentityCommitment(
-        hre.ethers,
-        FULLNAME,
-        {
-          isBirthBC: false,
-          birthYear: mintYear - 18,
-          birthMonth: mintMonth + 1,
-          birthDay: mintDay,
-          gender: 1,
-        },
-        1,
-      );
-      const person = makeTestPerson(FULLNAME, {
-        isBirthBC: false,
-        birthYear: mintYear - 18,
-        birthMonth: mintMonth + 1,
-        birthDay: mintDay,
-        gender: 1,
-      });
-      const personHash = await addPerson(hre.ethers, deepFamily, signer, ic, { person });
-      await deepFamily.connect(signer).endorseVersion(personHash, 1, 0, 0);
-
-      await setNextBlockTimestamp(mintTs);
-
-      const basicInfo = {
-        identityCommitment: hre.ethers.zeroPadValue(hre.ethers.toBeHex(ic), 32),
-        isBirthBC: false,
-        birthYear: mintYear - 18,
-        birthMonth: mintMonth + 1,
-        birthDay: mintDay,
-        gender: 1,
-      };
-      const dbVal = computeDisclosureBinding(hre.ethers, FULLNAME, basicInfo, 1);
-      const signerAddr = await signer.getAddress();
-
-      const publicSignals = {
-        identityCommitment: BigInt(ic),
-        disclosureBinding: dbVal,
-        minter: BigInt(signerAddr),
-        suiteCommitment: computeSuiteCommitment(1),
-      };
-      const coreInfo = {
-        basicInfo,
-        supplementInfo: {
-          fullName: FULLNAME,
-          birthPlace: "",
-          isDeathBC: false,
-          deathYear: 0,
-          deathMonth: 0,
-          deathDay: 0,
-          deathPlace: "",
-          story: "",
-        },
-      };
-
-      await expect(
-        mintPersonVersionNFT(
-          deepFamily,
-          signer,
-          personHash,
-          makeStubProof(),
-          publicSignals,
-          1,
-          "",
-          coreInfo,
-        ),
-      ).to.be.revertedWithCustomError(deepFamily, "MustBeAdult");
-    });
-
-    it("allows mint when birth year is unknown (0)", async () => {
-      const { deepFamily, signer } = await baseSetup();
-      const FULLNAME = "Unknown Year";
-      const ic = null;
-
-      await mintPerson(hre.ethers, deepFamily, signer, ic, FULLNAME, {
-        birthYear: 0,
-        birthMonth: 0,
-        birthDay: 0,
-      });
-
-      const tokenCounter = await deepFamily.tokenCounter();
-      expect(tokenCounter).to.equal(1n);
     });
   });
 });

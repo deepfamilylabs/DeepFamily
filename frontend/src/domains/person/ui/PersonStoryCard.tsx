@@ -8,6 +8,7 @@ import {
   placesLine,
   genderText as genderTextFn,
   isMinted,
+  nftDisplayName,
 } from "../../../shared/model";
 import { shortHash } from "../../../shared/model";
 import EndorseCompactModal from "./EndorseCompactModal";
@@ -93,7 +94,7 @@ function PersonStoryCard({
 
         <div className="flex-1 min-w-0">
           <h3 className="text-base font-bold leading-[1.35] text-ink line-clamp-2 group-hover:text-primary transition-colors duration-300">
-            {person.fullName || `Person #${shortHash(person.personHash)}`}
+            {isMinted(person) ? nftDisplayName(person, person.tokenId!) : person.fullName || `Person #${shortHash(person.personHash)}`}
           </h3>
           {identityLine && (
             <div className="mt-0.5 text-xs text-ink-muted tabular-nums truncate">

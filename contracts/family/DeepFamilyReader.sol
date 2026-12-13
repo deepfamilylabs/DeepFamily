@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.28;
 
+import {NFTTypes} from "./NFTTypes.sol";
+
 import {DeepFamily} from "./DeepFamily.sol";
 import {IDeepFamilyArchive} from "../interfaces/IDeepFamilyArchive.sol";
 import {ERC165Checker} from "@openzeppelin/contracts/utils/introspection/ERC165Checker.sol";
@@ -135,18 +137,16 @@ contract DeepFamilyReader {
     view
     returns (
       DeepFamily.PersonVersion memory version,
-      DeepFamily.PersonCoreInfo memory coreInfo,
-      string memory nftTokenURI,
+      NFTTypes.NFTProfile memory profile,
       uint256 cumulativeEndorsementCount
     )
   {
-    // tokenURI checks that the NFT exists before reading its version index.
-    nftTokenURI = DEEP_FAMILY.tokenURI(tokenId);
+    // Validate token existence first. Artwork is fetched separately via tokenURI.
+    profile = DEEP_FAMILY.getNFTProfile(tokenId);
     bytes32 personHash;
     uint256 versionIndex;
     (personHash, versionIndex, cumulativeEndorsementCount) = DEEP_FAMILY.tokenRecord(tokenId);
     version = DEEP_FAMILY.personVersionAt(personHash, versionIndex - 1);
-    (coreInfo.basicInfo, coreInfo.supplementInfo) = DEEP_FAMILY.nftCoreInfo(tokenId);
   }
 
   function getStoryState(
@@ -355,25 +355,6 @@ contract DeepFamilyReader {
       if (endorsedVersion == versionIndex) return true;
     }
     return false;
-  }
-
-  function listTokenURIHistory(
-    uint256 tokenId,
-    uint256 offset,
-    uint256 limit
-  )
-    external
-    view
-    returns (string[] memory uris, uint256 totalCount, bool hasMore, uint256 nextOffset)
-  {
-    totalCount = DEEP_FAMILY.tokenURIHistoryCount(tokenId);
-    PaginationResult memory page = _getPaginationParams(totalCount, offset, limit);
-
-    uris = new string[](page.resultLength);
-    for (uint256 i = 0; i < page.resultLength; i++) {
-      uris[i] = DEEP_FAMILY.tokenURIHistory(tokenId, page.startIndex + i);
-    }
-    return (uris, totalCount, page.hasMore, page.nextOffset);
   }
 
   function listStoryRecords(

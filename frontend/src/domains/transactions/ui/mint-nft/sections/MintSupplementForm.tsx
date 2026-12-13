@@ -2,16 +2,14 @@ import { useId } from "react";
 import type { FieldErrors, UseFormRegister, UseFormSetValue, UseFormWatch } from "react-hook-form";
 import {
   MODAL_FIELD,
-  MODAL_FIELD_SM,
   MODAL_LABEL,
   MODAL_TEXTAREA,
   ModalSectionHeading,
   getFieldErrorA11y,
 } from "../../../../../shared/ui";
-import { ThemedSelect } from "../../../../../shared/ui/ThemedSelect";
+import { SUPPLEMENT_FIELDS, bitFor } from "../model/mintProfile";
 import type { MintNFTFormValues, MintNFTT } from "../model/mintNftTypes";
-
-const FIELD_LABEL = `${MODAL_LABEL} mb-1`;
+import { fieldLabels } from "./MintDisclosureSection";
 
 export interface MintSupplementFormProps {
   t: MintNFTT;
@@ -28,120 +26,97 @@ export function MintSupplementForm({
   setValue,
   watch,
 }: MintSupplementFormProps) {
-  const birthPlaceId = useId();
-  const deathPlaceId = useId();
-  const storyId = useId();
-  const tokenUriId = useId();
-  const isDeathBC = Boolean(watch("isDeathBC"));
-  const currentYear = new Date().getFullYear();
-  const storyErrorId = "mint-nft-story-error";
-  const tokenUriErrorId = "mint-nft-token-uri-error";
+  const id = useId();
+  const mask = watch("disclosureMask");
+  const labels = fieldLabels(t);
   const storyA11y = getFieldErrorA11y({
     invalid: Boolean(errors.story),
-    errorId: storyErrorId,
-  });
-  const tokenUriA11y = getFieldErrorA11y({
-    invalid: Boolean(errors.tokenURI),
-    errorId: tokenUriErrorId,
+    errorId: "mint-nft-story-error",
   });
   return (
-    <div className="space-y-4">
+    <section className="space-y-3">
       <ModalSectionHeading>
-        {t("mintNFT.supplementalInfo", "Supplemental Information")}
+        {t("mintNFT.supplementalInfo", "Contributor details")}
       </ModalSectionHeading>
-
-      <div className="space-y-5">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div>
-            <label htmlFor={birthPlaceId} className={FIELD_LABEL}>
-              {t("mintNFT.birthPlace", "Birth Place")}
-            </label>
-            <input
-              id={birthPlaceId}
-              {...register("birthPlace")}
-              className={MODAL_FIELD}
-              placeholder={t("mintNFT.birthPlacePlaceholder", "e.g. Shaoxing, Zhejiang")}
-            />
-          </div>
-
-          <div>
-            <label htmlFor={deathPlaceId} className={FIELD_LABEL}>
-              {t("mintNFT.deathPlace", "Death Place")}
-            </label>
-            <input
-              id={deathPlaceId}
-              {...register("deathPlace")}
-              className={MODAL_FIELD}
-              placeholder={t("mintNFT.deathPlacePlaceholder", "e.g. Beijing")}
-            />
-          </div>
-        </div>
-
-        {/* Laid out like the birth date in the identity fields: era, year, month, day. */}
-        <div className="flex flex-nowrap items-start gap-1">
-          <div className="flex items-start gap-1">
-            <div className="w-20 relative">
-              <label className={FIELD_LABEL}>{t("search.hashCalculator.isBirthBC")}</label>
-              <ThemedSelect
-                value={isDeathBC ? 1 : 0}
-                onChange={(value) => setValue("isDeathBC", value === 1)}
-                options={[
-                  { value: 0, label: t("search.hashCalculator.bcOptions.ad") },
-                  { value: 1, label: t("search.hashCalculator.bcOptions.bc") },
-                ]}
-              />
+      <p className="text-xs text-ink-muted">
+        {t(
+          "mintNFT.unverified",
+          "These details are supplied by the minter. They are not verified against the identity record.",
+        )}
+      </p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {SUPPLEMENT_FIELDS.map((field) => {
+          const bit = bitFor(field);
+          const enabled = !!(mask & bit);
+          const isText = field === "birthPlace" || field === "deathPlace";
+          const error = errors[field];
+          const a11y = getFieldErrorA11y({ invalid: !!error, errorId: id + field });
+          return (
+            <div key={field} className="space-y-1">
+              <label className="flex items-center gap-2 text-sm text-ink">
+                <input
+                  type="checkbox"
+                  className="rounded text-primary border-hairline-strong"
+                  checked={enabled}
+                  onChange={() => setValue("disclosureMask", mask ^ bit)}
+                />
+                {labels[field]}
+              </label>
+              {enabled && (
+                <>
+                  <input
+                    type={isText ? "text" : "number"}
+                    aria-label={labels[field]}
+                    placeholder={
+                      field === "birthPlace"
+                        ? t("mintNFT.birthPlacePlaceholder", "e.g. Shaoxing, Zhejiang")
+                        : field === "deathPlace"
+                          ? t("mintNFT.deathPlacePlaceholder", "e.g. Beijing")
+                          : "0"
+                    }
+                    {...register(
+                      field,
+                      isText ? {} : { setValueAs: (value) => (value === "" ? "" : Number(value)) },
+                    )}
+                    {...a11y.fieldProps}
+                    className={MODAL_FIELD}
+                  />
+                  {field === "deathYear" && (
+                    <label className="flex items-center gap-2 text-xs text-ink-muted">
+                      <input
+                        type="checkbox"
+                        className="rounded text-primary"
+                        {...register("isDeathBC")}
+                      />
+                      {t("search.hashCalculator.bcOptions.bc", "BC")}
+                    </label>
+                  )}
+                  {error && (
+                    <p {...a11y.errorProps} className="text-xs text-danger">
+                      {String(error.message)}
+                    </p>
+                  )}
+                </>
+              )}
             </div>
-
-            <div className="w-20 sm:w-[120px]">
-              <label className={FIELD_LABEL}>{t("mintNFT.deathYear", "Death Year")}</label>
-              <input
-                type="number"
-                min="0"
-                max={isDeathBC ? 9999 : currentYear}
-                placeholder={isDeathBC ? "<10000" : "<=" + currentYear}
-                className={MODAL_FIELD_SM}
-                {...register("deathYear", {
-                  setValueAs: (value) => (value === "" ? "" : parseInt(value, 10)),
-                })}
-              />
-            </div>
-          </div>
-
-          <div className="w-24">
-            <label className={FIELD_LABEL}>{t("search.hashCalculator.birthMonthLabel")}</label>
-            <input
-              type="number"
-              min="0"
-              max="12"
-              placeholder={t("search.hashCalculator.birthMonth")}
-              className={MODAL_FIELD_SM}
-              {...register("deathMonth", {
-                setValueAs: (value) => (value === "" ? "" : parseInt(value, 10)),
-              })}
-            />
-          </div>
-
-          <div className="w-24">
-            <label className={FIELD_LABEL}>{t("search.hashCalculator.birthDayLabel")}</label>
-            <input
-              type="number"
-              min="0"
-              max="31"
-              placeholder={t("search.hashCalculator.birthDay")}
-              className={MODAL_FIELD_SM}
-              {...register("deathDay", {
-                setValueAs: (value) => (value === "" ? "" : parseInt(value, 10)),
-              })}
-            />
-          </div>
-        </div>
-
+          );
+        })}
+        <label className="flex items-center self-start gap-2 text-sm text-ink">
+          <input
+            type="checkbox"
+            className="rounded text-primary border-hairline-strong"
+            {...register("publishStory")}
+          />
+          {t("mintNFT.publishStory", "Publish a biography")}
+        </label>
+      </div>
+      {watch("publishStory") && (
         <div>
-          <label htmlFor={storyId} className={FIELD_LABEL}>
-            {t("mintNFT.story", "Life Story Summary")}
+          <label htmlFor={id + "story"} className={MODAL_LABEL}>
+            {t("mintNFT.story", "Public biography")}
           </label>
           <textarea
-            id={storyId}
+            id={id + "story"}
             {...register("story")}
             rows={4}
             {...storyA11y.fieldProps}
@@ -149,30 +124,12 @@ export function MintSupplementForm({
             placeholder={t("mintNFT.storyPlaceholder", "Enter a brief life story summary...")}
           />
           {errors.story && (
-            <p {...storyA11y.errorProps} className="mt-1 text-xs text-danger font-bold">
+            <p {...storyA11y.errorProps} className="mt-1 text-xs text-danger">
               {String(errors.story.message)}
             </p>
           )}
         </div>
-
-        <div>
-          <label htmlFor={tokenUriId} className={FIELD_LABEL}>
-            {t("mintNFT.tokenURI", "Token URI")}
-          </label>
-          <input
-            id={tokenUriId}
-            {...register("tokenURI")}
-            {...tokenUriA11y.fieldProps}
-            className={MODAL_FIELD}
-            placeholder="https://... or ipfs://..."
-          />
-          {errors.tokenURI && (
-            <p {...tokenUriA11y.errorProps} className="mt-1 text-xs text-danger font-bold">
-              {String(errors.tokenURI.message)}
-            </p>
-          )}
-        </div>
-      </div>
-    </div>
+      )}
+    </section>
   );
 }

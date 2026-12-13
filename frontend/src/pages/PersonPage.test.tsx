@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   getOwnerOf: vi.fn(),
   storyAccess: { canEdit: false, checking: false },
   configUpdate: vi.fn(),
+  tokenURI: vi.fn(),
   toastShow: vi.fn(),
   toastSuccess: vi.fn(),
   toastError: vi.fn(),
@@ -44,8 +45,20 @@ vi.mock("react-i18next", () => ({
 vi.mock("../domains/config", () => ({
   useConfig: () => ({
     update: mocks.configUpdate,
+    contractAddress: "0x1111111111111111111111111111111111111111",
+    chainId: 31337,
+    rpcUrl: "http://localhost:8545",
   }),
 }));
+
+vi.mock("../shared/clients/contractFactory", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../shared/clients/contractFactory")>()),
+  createDeepFamilyContract: () => ({
+    tokenURI: mocks.tokenURI,
+    artworkRenderer: async () => "0x01",
+  }),
+}));
+vi.mock("../shared/clients/providerRegistry", () => ({ getReadonlyProvider: () => ({}) }));
 
 vi.mock("../domains/person", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../domains/person")>()),
@@ -109,6 +122,7 @@ function makePerson(overrides: Partial<NodeData>): NodeData {
     id: makeNodeId(personHash, versionIndex),
     tokenId: "42",
     fullName: "Ada Lovelace",
+    disclosureMask: 1,
     owner: "0x00000000000000000000000000000000000000aa",
     storyMetadata: makeMetadata(),
     storyRecords: [
@@ -161,6 +175,33 @@ describe("PersonPage", () => {
     expect(screen.getAllByText(/hello/).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/world/).length).toBeGreaterThan(0);
     expect(mocks.getStoryData).not.toHaveBeenCalled();
+    expect(mocks.getNodeByTokenId).not.toHaveBeenCalled();
+  });
+
+  it("shows the nickname as the title and the public name as a separate fact", async () => {
+    const person = makePerson({ nickname: "小鱼" });
+    mocks.nodesData = { [person.id]: person };
+    renderPersonPage("/person/42");
+    expect(await screen.findByRole("heading", { name: "小鱼", level: 1 })).toBeTruthy();
+    expect(screen.getByText("Ada Lovelace")).toBeTruthy();
+  });
+
+  it("shows the serial, embedded art and verification when all fields are hidden", async () => {
+    const image = "data:image/svg+xml;base64," + btoa("<svg/>");
+    mocks.tokenURI.mockResolvedValue(
+      "data:application/json;base64," + btoa(JSON.stringify({ image })),
+    );
+    const person = makePerson({
+      fullName: undefined,
+      disclosureMask: 0,
+    });
+    mocks.nodesData = { [person.id]: person };
+    renderPersonPage("/person/42");
+    expect(await screen.findByRole("heading", { name: "DeepFamily #42", level: 1 })).toBeTruthy();
+    expect((await screen.findByRole("img", { name: "NFT image" })).getAttribute("src")).toBe(image);
+    expect(mocks.tokenURI).toHaveBeenCalledWith("42");
+    expect(screen.getByText("familyTree.nodeDetail.identityVerified")).toBeTruthy();
+    expect(screen.queryByText("Ada Lovelace")).toBeNull();
     expect(mocks.getNodeByTokenId).not.toHaveBeenCalled();
   });
 

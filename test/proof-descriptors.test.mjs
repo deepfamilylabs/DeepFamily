@@ -2,13 +2,13 @@ import { expect } from "chai";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  DISCLOSURE_BINDING_PROOF_DESCRIPTOR,
+  MINT_DISCLOSURE_PROOF_DESCRIPTOR,
   PERSON_RELATION_PROOF_DESCRIPTOR,
   getProofDescriptor,
   getProofDescriptorByPurpose,
 } from "../lib/proofDescriptors.js";
 import {
-  DISCLOSURE_BINDING_PROOF_DEFINITION,
+  MINT_DISCLOSURE_PROOF_DEFINITION,
   PERSON_RELATION_PROOF_DEFINITION,
   getProofDefinitionByPurpose,
 } from "@deepfamily/protocol-core";
@@ -20,7 +20,7 @@ const __dirname = path.dirname(__filename);
 describe("proof descriptors", function () {
   it("keeps shared proof definitions free of environment-specific artifact paths", function () {
     expect(PERSON_RELATION_PROOF_DEFINITION).not.to.have.property("files");
-    expect(DISCLOSURE_BINDING_PROOF_DEFINITION).not.to.have.property("files");
+    expect(MINT_DISCLOSURE_PROOF_DEFINITION).not.to.have.property("files");
     expect(getProofDefinitionByPurpose("PersonRelation")).to.equal(
       PERSON_RELATION_PROOF_DEFINITION,
     );
@@ -38,13 +38,13 @@ describe("proof descriptors", function () {
       proofPacker: "abi-groth16-abc",
     });
 
-    expect(DISCLOSURE_BINDING_PROOF_DESCRIPTOR).to.include({
-      key: "disclosure-binding-groth16-bn254-v1",
-      purpose: "DisclosureBinding",
+    expect(MINT_DISCLOSURE_PROOF_DESCRIPTOR).to.include({
+      key: "mint-disclosure-groth16-bn254-v1",
+      purpose: "MintDisclosure",
       circuitId: 1,
       proofEncodingId: 1,
       backend: "groth16-bn254",
-      publicSignalSpec: "disclosure-binding-v1",
+      publicSignalSpec: "mint-disclosure-v1",
       proverDriver: "snarkjs-groth16",
       proofPacker: "abi-groth16-abc",
     });
@@ -55,8 +55,8 @@ describe("proof descriptors", function () {
     expect(getProofDescriptor(PERSON_RELATION_PROOF_DESCRIPTOR.key)).to.equal(
       PERSON_RELATION_PROOF_DESCRIPTOR,
     );
-    expect(getProofDescriptorByPurpose("DisclosureBinding")).to.equal(
-      DISCLOSURE_BINDING_PROOF_DESCRIPTOR,
+    expect(getProofDescriptorByPurpose("MintDisclosure")).to.equal(
+      MINT_DISCLOSURE_PROOF_DESCRIPTOR,
     );
   });
 
@@ -75,7 +75,7 @@ describe("proof descriptors", function () {
     );
     const vkeyCandidates = resolveDescriptorNodeArtifactCandidates(
       path.join(__dirname, "../lib"),
-      DISCLOSURE_BINDING_PROOF_DESCRIPTOR,
+      MINT_DISCLOSURE_PROOF_DESCRIPTOR,
       "vkey",
     );
 
@@ -83,7 +83,7 @@ describe("proof descriptors", function () {
       path.resolve(__dirname, "../frontend/public/zk/identity/person_commitment.wasm"),
     );
     expect(vkeyCandidates[0]).to.equal(
-      path.resolve(__dirname, "../frontend/public/zk/identity/disclosure_binding.vkey.json"),
+      path.resolve(__dirname, "../frontend/public/zk/identity/mint_disclosure.vkey.json"),
     );
   });
 });

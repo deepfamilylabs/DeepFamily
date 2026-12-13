@@ -5,7 +5,7 @@ import { isPublicStateSyncProgress, publishPublicStateSyncProgress, type PublicS
 import type { ShieldedReceiveCodeCheck } from "../zk/shieldedReceiveCode";
 import type { IdentityFields } from "@deepfamily/protocol-core";
 import type {
-  DisclosureBindingProofParameters,
+  MintDisclosureProofParameters,
   PersonRelationProofParameters,
 } from "../zk/zkSnark";
 
@@ -18,11 +18,11 @@ type ZkWorkerCallMap = {
     params: { proof: Groth16Proof; publicSignals: string[] };
     result: { ok: boolean };
   };
-  generateDisclosureBindingProof: {
-    params: DisclosureBindingProofParameters;
+  generateMintDisclosureProof: {
+    params: MintDisclosureProofParameters;
     result: { proof: Groth16Proof; publicSignals: string[] };
   };
-  verifyDisclosureBindingProof: {
+  verifyMintDisclosureProof: {
     params: { proof: Groth16Proof; publicSignals: string[] };
     result: { ok: boolean };
   };

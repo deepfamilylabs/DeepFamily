@@ -64,7 +64,7 @@ async function deployStubAdapter() {
   await personVerifier.waitForDeployment();
 
   const DisclosureVerifier = await hre.ethers.getContractFactory(
-    "contracts/test/StubDisclosureBindingVerifier.sol:StubDisclosureBindingVerifier",
+    "contracts/test/StubMintDisclosureVerifier.sol:StubMintDisclosureVerifier",
   );
   const disclosureVerifier = await DisclosureVerifier.deploy(true);
   await disclosureVerifier.waitForDeployment();
@@ -374,12 +374,11 @@ describe("fresh-v1 contract edge regressions", function () {
 
       const nftDetails = abiEntry(readerArtifact.abi, "function", "getNFTDetails");
       expect(nftDetails.outputs.map(({ name }) => name)).to.deep.equal([
-        "version", "coreInfo", "nftTokenURI", "cumulativeEndorsementCount",
+        "version", "profile", "cumulativeEndorsementCount",
       ]);
       expect(nftDetails.outputs[0]).to.deep.equal(details.outputs[0]);
-      expect(nftDetails.outputs[1].internalType).to.equal("struct DeepFamily.PersonCoreInfo");
+      expect(nftDetails.outputs[1].internalType).to.equal("struct NFTTypes.NFTProfile");
       expect(nftDetails.outputs.slice(2).map(parameterSnapshot)).to.deep.equal([
-        scalar("nftTokenURI", "string"),
         scalar("cumulativeEndorsementCount", "uint256"),
       ]);
     });

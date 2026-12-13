@@ -419,10 +419,9 @@ git diff -- \
 npm run zk:check
 ```
 
-Review the large binary assets by comparing their hashes with the manifest rather than attempting
-to render their bytes. Publish the browser WASM/zkey files to R2, then commit the manifest,
-transcript, verifiers, verification keys and the refreshed Brotli copies (`frontend/public/zk/**/*.br`)
-together:
+Compare the SHA-256 digests of the uncompressed proving files with the manifest.
+Publish the Brotli copies to R2 before committing the manifests, transcripts, verifiers
+and verification keys. Keep the WASM, zkey and Brotli files out of Git.
 
 ```bash
 npm run zk:assets:publish
@@ -436,9 +435,7 @@ git add \
   contracts/libraries/LinkedGroth16Verifier.sol \
   frontend/public/zk/shielded/receive-link-keys.json \
   'frontend/public/zk/identity/*.vkey.json' \
-  'frontend/public/zk/shielded/*.vkey.json' \
-  'frontend/public/zk/identity/*.br' \
-  'frontend/public/zk/shielded/*.br'
+  'frontend/public/zk/shielded/*.vkey.json'
 
 git commit -m "chore: install production zk artifacts"
 ```

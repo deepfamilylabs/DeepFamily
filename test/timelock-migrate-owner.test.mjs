@@ -69,7 +69,7 @@ describe("timelock-migrate-owner task", function () {
       ["DeepFamily", deployed.deepFamily],
       ["DeepFamilyToken", deployed.token],
       ["PoseidonT5", deployed.poseidonT5],
-      ["AdultAgeGate", deployed.adultAgeGate],
+      ["NFTProfileLib", deployed.nftProfileLib],
     ]) {
       await fs.writeFile(
         path.join(deploymentDirectory, `${contractName}.json`),

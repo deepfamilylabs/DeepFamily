@@ -1,3 +1,4 @@
+import { parseNftProfile } from "../model/personDetailParsers";
 import type { QueryCache } from "../cache/QueryCache";
 import { getEventScanConfig } from "../config/env";
 
@@ -20,7 +21,7 @@ export type AccountNftRow = {
   tokenId: number;
   personHash: string;
   versionIndex: number;
-  /** Revealed on mint; absent if the core-info read fails. */
+  nickname?: string;
   fullName?: string;
 };
 
@@ -33,7 +34,7 @@ export type AccountPage<T> = {
   truncated: boolean;
 };
 
-export type MintedIdentity = { tokenId: number; fullName?: string };
+export type MintedIdentity = { tokenId: number; nickname?: string; fullName?: string };
 
 /** Key for a (personHash, versionIndex) pair. */
 export function identityKey(personHash: string, versionIndex: number): string {
@@ -76,14 +77,10 @@ function toNumber(value: unknown): number {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
-/**
- * `nftCoreInfo` is a public mapping of a struct-of-structs, so its auto-getter
- * returns (basicInfo, supplementInfo). Named access first, positional fallback.
- */
-function readFullName(coreInfo: any): string | undefined {
-  const supplement = coreInfo?.supplementInfo ?? coreInfo?.[1];
-  const name = supplement?.fullName ?? supplement?.[0];
-  return typeof name === "string" && name.length > 0 ? name : undefined;
+function readNames(profile: unknown) {
+  if (!profile) return {};
+  const { nickname, fullName } = parseNftProfile(profile);
+  return { nickname, fullName };
 }
 
 function paginate<T>(
@@ -250,17 +247,15 @@ export function createAccountReadGateway(
     );
     const rows = await Promise.all(
       tokenIds.map(async (tokenId) => {
-        const [record, coreInfo] = await Promise.all([
+        const [record, profile] = await Promise.all([
           contract.tokenRecord(tokenId),
-          // A minted NFT reveals its person on-chain; a bare token id is not
-          // useful on its own, so surface the name with the row.
-          Promise.resolve(contract.nftCoreInfo?.(tokenId)).catch(() => undefined),
+          Promise.resolve(contract.getNFTProfile(tokenId)).catch(() => undefined),
         ]);
         return {
           tokenId,
           personHash: String(record.personHash),
           versionIndex: toNumber(record.versionIndex),
-          fullName: readFullName(coreInfo),
+          ...readNames(profile),
         };
       }),
     );
@@ -286,13 +281,13 @@ export function createAccountReadGateway(
           const pinned = viewer ? await contract.pinnedTokenIdOf(personHash, versionIndex, viewer) : 0n;
           const tokenId = toNumber(pinned || (await contract.versionTokenSummary(personHash, versionIndex)).latestTokenId);
           if (tokenId <= 0) return;
-          let fullName: string | undefined;
+          let names = {};
           try {
-            fullName = readFullName(await contract.nftCoreInfo?.(tokenId));
+            names = readNames(await contract.getNFTProfile(tokenId));
           } catch {
             // Minted but unreadable: still worth showing the token.
           }
-          resolved[identityKey(personHash, versionIndex)] = { tokenId, fullName };
+          resolved[identityKey(personHash, versionIndex)] = { tokenId, ...names };
         } catch {
           // A single unreadable pair must not blank the whole list.
         }

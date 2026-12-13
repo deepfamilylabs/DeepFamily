@@ -142,7 +142,7 @@ describe("treeInvalidation buildTreeTxInvalidation", () => {
       88n,
       "0x00000000000000000000000000000000000000bb",
       2,
-      "ipfs://token-uri",
+      2n,
       456n,
     ]);
 

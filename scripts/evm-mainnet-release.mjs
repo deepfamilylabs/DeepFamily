@@ -298,18 +298,19 @@ const buildFingerprint = ({
     constructorRelationships: {
       groth16VerifierAdapter: [
         plannedAddresses.personCommitmentVerifier,
-        plannedAddresses.disclosureBindingVerifier,
+        plannedAddresses.mintDisclosureVerifier,
         Object.values(SHIELDED_DEPLOYMENT_CIRCUITS).map(
           (spec) => plannedAddresses[spec.verifierLabel],
         ),
       ],
       deepFamilyImplementationLibraries: {
         PoseidonT5: plannedAddresses.poseidonT5,
-        AdultAgeGate: plannedAddresses.adultAgeGate,
+        NFTProfileLib: plannedAddresses.nftProfileLib,
       },
       deepFamilyProxyInitializer: {
         token: plannedAddresses.token,
         initialOwner: config.expectedDeployer,
+        initialArtworkRenderer: plannedAddresses.nftArtworkRenderer,
       },
       deepFamilyArchive: [plannedAddresses.deepFamily],
       deepFamilyArchiveBinding: plannedAddresses.deepFamilyArchive,
@@ -525,9 +526,10 @@ const assertProtocolTerminalState = async ({
     ["GovernanceTimelock", timelockAddress, { needsLibraries: false }],
     ["DeepFamilyToken", addresses.token, { needsLibraries: false }],
     ["PoseidonT5", addresses.poseidonT5, { needsLibraries: false, librarySelfAddress: true }],
-    ["AdultAgeGate", addresses.adultAgeGate, { needsLibraries: false }],
+    ["NFTProfileLib", addresses.nftProfileLib, { needsLibraries: false }],
+    ["NFTArtworkRenderer", addresses.nftArtworkRenderer, { needsLibraries: false }],
     ["PersonCommitmentVerifier", addresses.personCommitmentVerifier, { needsLibraries: false }],
-    ["DisclosureBindingVerifier", addresses.disclosureBindingVerifier, { needsLibraries: false }],
+    ["MintDisclosureVerifier", addresses.mintDisclosureVerifier, { needsLibraries: false }],
     ["Groth16VerifierAdapter", addresses.groth16VerifierAdapter, { needsLibraries: false }],
     [
       "DeepFamily",
@@ -536,7 +538,7 @@ const assertProtocolTerminalState = async ({
         needsLibraries: true,
         libraryAddresses: {
           PoseidonT5: addresses.poseidonT5,
-          AdultAgeGate: addresses.adultAgeGate,
+          NFTProfileLib: addresses.nftProfileLib,
         },
       },
     ],
@@ -617,7 +619,7 @@ const assertProtocolTerminalState = async ({
     deepFamily.verifierRegistry(0, 1),
     deepFamily.verifierRegistry(1, 1),
     groth16VerifierAdapter.personVerifier(),
-    groth16VerifierAdapter.disclosureBindingVerifier(),
+    groth16VerifierAdapter.mintDisclosureVerifier(),
     implementationAddress(ethers, ethers.provider, addresses.deepFamily),
     deepFamily.totalPersonsCount(),
     deepFamily.tokenCounter(),
@@ -648,7 +650,7 @@ const assertProtocolTerminalState = async ({
       "person verifier backend mismatch",
     ],
     [
-      sameAddress(disclosureBackend, addresses.disclosureBindingVerifier),
+      sameAddress(disclosureBackend, addresses.mintDisclosureVerifier),
       "disclosure verifier backend mismatch",
     ],
     [
@@ -657,6 +659,8 @@ const assertProtocolTerminalState = async ({
     ],
   ];
   for (const [passed, message] of invariants) if (!passed) throw new Error(message);
+  if (!sameAddress(await deepFamily.artworkRenderer(), addresses.nftArtworkRenderer))
+    throw new Error("DeepFamily artwork renderer binding mismatch");
   if (!sameAddress(await deepFamily.lineageIndex(), addresses.deepFamilyLineageIndex))
     throw new Error("DeepFamily lineage index binding mismatch");
   const lineageIndex = instrumentChainContract(await ethers.getContractAt(
@@ -1452,9 +1456,9 @@ export const main = async (chainProfile) => {
       timelock: timelockAddress,
       token: await deployed.token.getAddress(),
       poseidonT5: await deployed.poseidonT5.getAddress(),
-      adultAgeGate: await deployed.adultAgeGate.getAddress(),
+      nftProfileLib: await deployed.nftProfileLib.getAddress(),
       personCommitmentVerifier: await deployed.personCommitmentVerifier.getAddress(),
-      disclosureBindingVerifier: await deployed.nameDisclosureVerifier.getAddress(),
+      mintDisclosureVerifier: await deployed.mintDisclosureVerifier.getAddress(),
       groth16VerifierAdapter: await deployed.groth16VerifierAdapter.getAddress(),
       deepFamily: await deployed.deepFamily.getAddress(),
       deepFamilyImplementation: deployed.deepFamilyImplementationAddress,
@@ -1473,11 +1477,12 @@ export const main = async (chainProfile) => {
 
     const deepFamilyFactory = await ethers.getContractFactory("DeepFamily", {
       signer: deployer,
-      libraries: { PoseidonT5: addresses.poseidonT5, AdultAgeGate: addresses.adultAgeGate },
+      libraries: { PoseidonT5: addresses.poseidonT5, NFTProfileLib: addresses.nftProfileLib },
     });
     const proxyInitData = deepFamilyFactory.interface.encodeFunctionData("initialize", [
       addresses.token,
       deployerAddress,
+      addresses.nftArtworkRenderer,
     ]);
     const verificationEntries = [
       await verificationEntry(hre.artifacts, "GovernanceTimelock", timelockAddress, [
@@ -1486,7 +1491,8 @@ export const main = async (chainProfile) => {
       ]),
       await verificationEntry(hre.artifacts, "DeepFamilyToken", addresses.token),
       await verificationEntry(hre.artifacts, "PoseidonT5", addresses.poseidonT5),
-      await verificationEntry(hre.artifacts, "AdultAgeGate", addresses.adultAgeGate),
+      await verificationEntry(hre.artifacts, "NFTProfileLib", addresses.nftProfileLib),
+      await verificationEntry(hre.artifacts, "NFTArtworkRenderer", addresses.nftArtworkRenderer),
       await verificationEntry(
         hre.artifacts,
         "PersonCommitmentVerifier",
@@ -1494,8 +1500,8 @@ export const main = async (chainProfile) => {
       ),
       await verificationEntry(
         hre.artifacts,
-        "DisclosureBindingVerifier",
-        addresses.disclosureBindingVerifier,
+        "MintDisclosureVerifier",
+        addresses.mintDisclosureVerifier,
       ),
       await verificationEntry(
         hre.artifacts,
@@ -1503,13 +1509,13 @@ export const main = async (chainProfile) => {
         addresses.groth16VerifierAdapter,
         [
           addresses.personCommitmentVerifier,
-          addresses.disclosureBindingVerifier,
+          addresses.mintDisclosureVerifier,
           Object.values(SHIELDED_DEPLOYMENT_CIRCUITS).map((spec) => addresses[spec.verifierLabel]),
         ],
       ),
       await verificationEntry(hre.artifacts, "DeepFamily", addresses.deepFamilyImplementation, [], {
         PoseidonT5: addresses.poseidonT5,
-        AdultAgeGate: addresses.adultAgeGate,
+        NFTProfileLib: addresses.nftProfileLib,
       }),
       await verificationEntry(hre.artifacts, "UUPSProxy", addresses.deepFamily, [
         addresses.deepFamilyImplementation,

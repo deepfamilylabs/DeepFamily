@@ -1,12 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { computeDisclosureBinding, computePersonHashFromData, type PersonData } from "./zk";
 import {
-  computeDisclosureBinding,
-  computePersonHashFromData,
-  type PersonData,
-} from "./zk";
-import {
-  assertDisclosureBindingPublicSignalsMatch,
+  assertMintDisclosurePublicSignalsMatch,
   assertPersonRelationPublicSignalsMatch,
+  generateMintDisclosureProof,
   generatePersonRelationProof,
   type PersonRelationProofParameters,
 } from "./zkSnark";
@@ -176,30 +173,70 @@ describe("fresh-v1 ZK public-signal assertions", () => {
     ).toThrow(/fatherSuiteId must be nonzero exactly when its role is present/);
   });
 
-  it("rejects every mismatched DisclosureBinding signal", () => {
+  it("rejects every mismatched MintDisclosure signal", () => {
     const identity = computePersonHashFromData(person, 2);
+    const params = { disclosureMask: 5, birthCutoff: 20080101, mintContext: 42n };
     const expectedSignals = [
       identity.identityCommitment,
-      computeDisclosureBinding(
-        identity.nameField,
-        identity.packedBirthGenderField,
-        identity.suiteCommitment,
-      ),
+      computeDisclosureBinding(identity.nameField, identity.packedBirthGenderField, params),
       BigInt(submitterAddress),
       identity.suiteCommitment,
     ];
-    const parameters = { person, minterAddress: submitterAddress, selfSuiteId: 2 };
+    const parameters = { person, minterAddress: submitterAddress, selfSuiteId: 2, ...params };
     const fieldNames = ["identityCommitment", "disclosureBinding", "minter", "suiteCommitment"];
 
-    expect(() =>
-      assertDisclosureBindingPublicSignalsMatch(expectedSignals, parameters),
-    ).not.toThrow();
+    expect(() => assertMintDisclosurePublicSignalsMatch(expectedSignals, parameters)).not.toThrow();
     fieldNames.forEach((fieldName, index) => {
       const mismatched = [...expectedSignals];
       mismatched[index] += 1n;
-      expect(() => assertDisclosureBindingPublicSignalsMatch(mismatched, parameters)).toThrow(
+      expect(() => assertMintDisclosurePublicSignalsMatch(mismatched, parameters)).toThrow(
         `${fieldName} public signal mismatch`,
       );
     });
+  });
+
+  it("proves the full private identity even with no public profile fields", async () => {
+    const params = {
+      person,
+      minterAddress: submitterAddress,
+      selfSuiteId: 1,
+      disclosureMask: 0,
+      birthCutoff: 20080101,
+      mintContext: 123n,
+    };
+    const identity = computePersonHashFromData(person, params.selfSuiteId);
+    await expect(
+      generateMintDisclosureProof({
+        ...params,
+        person: { ...person, derivedSecretField: 0n },
+      }),
+    ).rejects.toThrow("derivedSecretField must be nonzero");
+    const signals = [
+      identity.identityCommitment,
+      computeDisclosureBinding(identity.nameField, identity.packedBirthGenderField, params),
+      BigInt(submitterAddress),
+      identity.suiteCommitment,
+    ].map(String);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: true,
+        status: 200,
+        arrayBuffer: async () => new ArrayBuffer(8),
+      })),
+    );
+    snarkMocks.fullProve.mockResolvedValue({ proof: {}, publicSignals: signals });
+    const result = await generateMintDisclosureProof(params);
+    expect(snarkMocks.fullProve.mock.calls[0]?.[0]).toEqual({
+      nameField: identity.nameField.toString(),
+      derivedSecretField: person.derivedSecretField.toString(),
+      packedBirthGenderField: identity.packedBirthGenderField.toString(),
+      disclosureMask: "0",
+      birthCutoff: "20080101",
+      mintContext: "123",
+      minter: BigInt(submitterAddress).toString(),
+      selfSuiteId: "1",
+    });
+    expect(result).toEqual({ proof: {}, publicSignals: signals });
   });
 });

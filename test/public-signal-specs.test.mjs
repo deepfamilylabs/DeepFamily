@@ -1,8 +1,8 @@
 import { expect } from "chai";
 import {
-  DISCLOSURE_BINDING_V1_PUBLIC_SIGNAL_SPEC,
+  MINT_DISCLOSURE_V1_PUBLIC_SIGNAL_SPEC,
   PERSON_RELATION_V1_PUBLIC_SIGNAL_SPEC,
-  decodeDisclosureBindingPublicSignals,
+  decodeMintDisclosurePublicSignals,
   decodePersonRelationPublicSignals,
   getPublicSignalSpec,
   getPublicSignalSpecByPurpose,
@@ -24,13 +24,13 @@ describe("fresh-v1 public signal specs", function () {
     ]);
   });
 
-  it("freezes the DisclosureBinding four-signal ABI", function () {
-    expect(DISCLOSURE_BINDING_V1_PUBLIC_SIGNAL_SPEC).to.include({
-      name: "disclosure-binding-v1",
-      purpose: "DisclosureBinding",
+  it("freezes the MintDisclosure four-signal ABI", function () {
+    expect(MINT_DISCLOSURE_V1_PUBLIC_SIGNAL_SPEC).to.include({
+      name: "mint-disclosure-v1",
+      purpose: "MintDisclosure",
       length: 4,
     });
-    expect(DISCLOSURE_BINDING_V1_PUBLIC_SIGNAL_SPEC.fieldOrder).to.deep.equal([
+    expect(MINT_DISCLOSURE_V1_PUBLIC_SIGNAL_SPEC.fieldOrder).to.deep.equal([
       "identityCommitment",
       "disclosureBinding",
       "minter",
@@ -42,8 +42,8 @@ describe("fresh-v1 public signal specs", function () {
     expect(getPublicSignalSpec("person-relation-v1")).to.equal(
       PERSON_RELATION_V1_PUBLIC_SIGNAL_SPEC,
     );
-    expect(getPublicSignalSpecByPurpose("DisclosureBinding")).to.equal(
-      DISCLOSURE_BINDING_V1_PUBLIC_SIGNAL_SPEC,
+    expect(getPublicSignalSpecByPurpose("MintDisclosure")).to.equal(
+      MINT_DISCLOSURE_V1_PUBLIC_SIGNAL_SPEC,
     );
     expect(() => getPublicSignalSpec("person-commitment-v2")).to.throw(
       /Unknown public signal spec/,
@@ -70,7 +70,7 @@ describe("fresh-v1 public signal specs", function () {
       motherIdentityCommitment: 33n,
       submitterAndSelfSuiteId: 44n,
     });
-    expect(decodeDisclosureBindingPublicSignals(["11", "22", "33", "44"])).to.deep.equal({
+    expect(decodeMintDisclosurePublicSignals(["11", "22", "33", "44"])).to.deep.equal({
       identityCommitment: 11n,
       disclosureBinding: 22n,
       minter: 33n,

@@ -21,7 +21,7 @@ const PROOF = hre.ethers.AbiCoder.defaultAbiCoder().encode(
 describe("Unified Groth16 verifier adapter", function () {
   async function setup() {
     const person = await hre.ethers.deployContract("StubPersonCommitmentVerifier", [true]);
-    const disclosure = await hre.ethers.deployContract("StubDisclosureBindingVerifier", [false]);
+    const disclosure = await hre.ethers.deployContract("StubMintDisclosureVerifier", [false]);
     const verifiers = { person, disclosure };
     for (const [index, action] of ACTIONS.entries()) {
       const verifier = await hre.ethers.deployContract("ShieldedGroth16VerifierMock");
@@ -40,7 +40,7 @@ describe("Unified Groth16 verifier adapter", function () {
       expect(await adapter.verifierForPurpose(index)).to.equal(await verifiers[route].getAddress());
     }
     expect(await adapter.personVerifier()).to.equal(await verifiers.person.getAddress());
-    expect(await adapter.disclosureBindingVerifier()).to.equal(
+    expect(await adapter.mintDisclosureVerifier()).to.equal(
       await verifiers.disclosure.getAddress(),
     );
     for (const [index, action] of ACTIONS.entries()) {

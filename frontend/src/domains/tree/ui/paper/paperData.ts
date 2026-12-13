@@ -238,7 +238,7 @@ function addBirthRankRelations(params: {
     if (!sameGender.length) continue;
 
     const ranked = sortNodeIdsByBirthOrder(sameGender, nodesData);
-    const parentName = nodesData[parentId]?.fullName;
+    const parentName = nodesData[parentId]?.nickname || nodesData[parentId]?.fullName;
     ranked.forEach((id, siblingIndex) => {
       relationByChild.set(id, {
         parentId,

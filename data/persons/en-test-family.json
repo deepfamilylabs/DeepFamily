@@ -1,6 +1,8 @@
 {
   "familyName": "Whitaker Test Family",
   "description": "Fictional six-generation minimal test genealogy: names, birth years, genders and parent links only, no biographies.",
+  "disclosureMask": 7,
+  "publishStory": false,
   "members": [
     {"fullName": "Henry Whitaker", "birthYear": 1870, "gender": 1, "fatherName": null, "motherName": null},
     {"fullName": "Margaret Ellis", "birthYear": 1873, "gender": 2, "fatherName": null, "motherName": null},

@@ -18,20 +18,20 @@
   },
   "circuits": {
     "person_commitment": {
-      "sourceSha256": "a80fa2d7164f09c4b44257ca4306daceb1e1625bf3ca3e1ca5f4a3afd3ae8e1f",
-      "r1csSha256": "91b6460a88611ab73215c7e958e74f05e38d07a423be60c13c060ee24413189d",
-      "wasmSha256": "da1824ef4b2b3745cb3b6e99a0a0a98eab942696f144d56aad119c31e06d7b1f",
-      "zkeySha256": "d1baf35279b32911fa62a993981dfbf384af1bffdf4876755854f50a1fcf1b62",
-      "verificationKeySha256": "24b9e0880c93b9fab27e7117470dc687a3bb89407d188bfc181c89a72925aecd",
-      "solidityVerifierSha256": "5e0a65a45070f2476985b75a9fe31448c4df6d5cdd51a73dd2a988b6cd7db2b3"
+      "sourceSha256": "169142fe0e2d86bb21a9e65b92fd4cdc39e1a76330149ead30abfffd1ac4f337",
+      "r1csSha256": "c3e85e93df920c54d046e84e9fcce40e98708e22ffae1104799df973e14e6bb0",
+      "wasmSha256": "d4320886811cd3b3d2f40c710d4b47bbb1bec3247d756c3243a29c849d3293ec",
+      "zkeySha256": "6929c20d80e6396843d92de12f703c9836cd25f74e2498131e9c69288e7c433e",
+      "verificationKeySha256": "47bdd3bd44ba55451a4f207cfb11ee6f272c19a3b9e67d48c9b5321d0178d018",
+      "solidityVerifierSha256": "b4ac1d413c74cf2fbf32db69fd7b431db52c877123c2c53a3c6a01fb57202823"
     },
-    "disclosure_binding": {
-      "sourceSha256": "ce0308ca6af430da7dc09720659465b5d750153e755508f8d654c90ba898ccdb",
-      "r1csSha256": "b7e51378ad88bc98239e404d848c893cc286ed489fc54f995fa54e3daa8eea99",
-      "wasmSha256": "550466e9c9f1f5dfe71b8d2e0fd04a092f3736504463c4844c4f038ac153ee12",
-      "zkeySha256": "9372a40e94723e2dd2584f56b942602c7dd4c9e08e0097e06815f7020af126a7",
-      "verificationKeySha256": "fda4c3242b7ab94b8d02614c2f302e8752cdfaa4d79119dc6c2382d00a3a6014",
-      "solidityVerifierSha256": "7559a48162334d077c4b3ced4b3dd25a0e83615e273001874069379c0093cc46"
+    "mint_disclosure": {
+      "sourceSha256": "bb95d598d6af04bba2040244cd3ac8a90d7cb03a58481a47ba5b92ad73673279",
+      "r1csSha256": "54c4e2437caf29385c95ff669afddf6ce97fb3e55a1aad036ed6dbc666eaee08",
+      "wasmSha256": "ba352f3d978a58d315a370cb03504ba7ad82544264519c5460b481e3a6fb6199",
+      "zkeySha256": "88876f794f826674e7d8274318d64778cee0933d176d0354b150a8cc47faef2f",
+      "verificationKeySha256": "89f8c245aa70c903e05a4485be6c40c3ec7e97b48c718304ecbf1464e474567a",
+      "solidityVerifierSha256": "93fc53c8aa6287587c4ae6a38a6851da95c0852ae9ef13819720f09d72f49713"
     }
   }
 }

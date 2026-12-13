@@ -1,15 +1,15 @@
 {
   "storage": [
     {
-      "astId": 19295,
+      "astId": 10743,
       "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
       "label": "personVersions",
       "offset": 0,
       "slot": "0",
-      "type": "t_mapping(t_bytes32,t_array(t_struct(PersonVersion)19220_storage)dyn_storage)"
+      "type": "t_mapping(t_bytes32,t_array(t_struct(PersonVersion)10690_storage)dyn_storage)"
     },
     {
-      "astId": 19297,
+      "astId": 10745,
       "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
       "label": "totalPersonsCount",
       "offset": 0,
@@ -17,7 +17,7 @@
       "type": "t_uint256"
     },
     {
-      "astId": 19303,
+      "astId": 10751,
       "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
       "label": "versionExists",
       "offset": 0,
@@ -25,15 +25,15 @@
       "type": "t_mapping(t_bytes32,t_mapping(t_bytes32,t_bool))"
     },
     {
-      "astId": 19310,
+      "astId": 10758,
       "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
       "label": "_endorsements",
       "offset": 0,
       "slot": "3",
-      "type": "t_mapping(t_bytes32,t_mapping(t_address,t_struct(Endorsement)19234_storage))"
+      "type": "t_mapping(t_bytes32,t_mapping(t_address,t_struct(Endorsement)10704_storage))"
     },
     {
-      "astId": 19312,
+      "astId": 10760,
       "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
       "label": "tokenCounter",
       "offset": 0,
@@ -41,140 +41,140 @@
       "type": "t_uint256"
     },
     {
-      "astId": 19317,
+      "astId": 10765,
       "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
       "label": "_tokens",
       "offset": 0,
       "slot": "5",
-      "type": "t_mapping(t_uint256,t_struct(TokenRecord)19227_storage)"
+      "type": "t_mapping(t_uint256,t_struct(TokenRecord)10697_storage)"
     },
     {
-      "astId": 19322,
+      "astId": 10770,
       "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
-      "label": "nftCoreInfo",
+      "label": "_nftProfiles",
       "offset": 0,
       "slot": "6",
-      "type": "t_mapping(t_uint256,t_struct(PersonCoreInfo)19256_storage)"
+      "type": "t_mapping(t_uint256,t_struct(NFTProfile)16716_storage)"
     },
     {
-      "astId": 19326,
+      "astId": 10774,
       "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
-      "label": "_tokenURIs",
+      "label": "cumulativeDisclosureMaskByPerson",
       "offset": 0,
       "slot": "7",
-      "type": "t_mapping(t_uint256,t_string_storage)"
+      "type": "t_mapping(t_bytes32,t_uint256)"
     },
     {
-      "astId": 19331,
-      "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
-      "label": "tokenURIHistory",
-      "offset": 0,
-      "slot": "8",
-      "type": "t_mapping(t_uint256,t_array(t_string_storage)dyn_storage)"
-    },
-    {
-      "astId": 19338,
+      "astId": 10781,
       "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
       "label": "_versionTokens",
       "offset": 0,
-      "slot": "9",
+      "slot": "8",
       "type": "t_mapping(t_bytes32,t_mapping(t_uint256,t_array(t_uint256)dyn_storage))"
     },
     {
-      "astId": 19340,
+      "astId": 10783,
       "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
       "label": "protocolEndorsementFeeBps",
       "offset": 0,
-      "slot": "10",
+      "slot": "9",
       "type": "t_uint256"
     },
     {
-      "astId": 19348,
+      "astId": 10791,
       "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
       "label": "childrenOf",
       "offset": 0,
-      "slot": "11",
-      "type": "t_mapping(t_bytes32,t_mapping(t_uint256,t_array(t_struct(ChildRef)19289_storage)dyn_storage))"
+      "slot": "10",
+      "type": "t_mapping(t_bytes32,t_mapping(t_uint256,t_array(t_struct(ChildRef)10737_storage)dyn_storage))"
     },
     {
-      "astId": 19353,
+      "astId": 10796,
       "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
       "label": "userEndorsedPersons",
       "offset": 0,
-      "slot": "12",
+      "slot": "11",
       "type": "t_mapping(t_address,t_array(t_bytes32)dyn_storage)"
     },
     {
-      "astId": 19375,
+      "astId": 10809,
       "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
       "label": "DEEP_FAMILY_TOKEN_CONTRACT",
+      "offset": 0,
+      "slot": "12",
+      "type": "t_address"
+    },
+    {
+      "astId": 10811,
+      "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
+      "label": "archive",
       "offset": 0,
       "slot": "13",
       "type": "t_address"
     },
     {
-      "astId": 19377,
-      "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
-      "label": "archive",
-      "offset": 0,
-      "slot": "14",
-      "type": "t_address"
-    },
-    {
-      "astId": 19383,
+      "astId": 10817,
       "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
       "label": "verifierRegistry",
       "offset": 0,
-      "slot": "15",
+      "slot": "14",
       "type": "t_mapping(t_uint8,t_mapping(t_uint32,t_address))"
     },
     {
-      "astId": 19391,
+      "astId": 10825,
       "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
       "label": "trustedEndorserOf",
       "offset": 0,
-      "slot": "16",
+      "slot": "15",
       "type": "t_mapping(t_bytes32,t_mapping(t_uint256,t_mapping(t_address,t_bool)))"
     },
     {
-      "astId": 19398,
+      "astId": 10832,
       "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
       "label": "trustedEndorsers",
       "offset": 0,
-      "slot": "17",
+      "slot": "16",
       "type": "t_mapping(t_bytes32,t_mapping(t_uint256,t_array(t_address)dyn_storage))"
     },
     {
-      "astId": 19406,
+      "astId": 10840,
       "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
       "label": "trustedEndorserIndex",
       "offset": 0,
-      "slot": "18",
+      "slot": "17",
       "type": "t_mapping(t_bytes32,t_mapping(t_uint256,t_mapping(t_address,t_uint256)))"
     },
     {
-      "astId": 19410,
+      "astId": 10844,
       "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
       "label": "rewardClaimedByPerson",
       "offset": 0,
-      "slot": "19",
+      "slot": "18",
       "type": "t_mapping(t_bytes32,t_bool)"
     },
     {
-      "astId": 19412,
+      "astId": 10846,
       "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
       "label": "lineageIndex",
       "offset": 0,
-      "slot": "20",
+      "slot": "19",
       "type": "t_address"
     },
     {
-      "astId": 19421,
+      "astId": 10854,
       "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
       "label": "pinnedTokenIdOf",
       "offset": 0,
-      "slot": "21",
+      "slot": "20",
       "type": "t_mapping(t_bytes32,t_mapping(t_uint256,t_mapping(t_address,t_uint256)))"
+    },
+    {
+      "astId": 10857,
+      "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
+      "label": "artworkRenderer",
+      "offset": 0,
+      "slot": "21",
+      "type": "t_contract(INFTArtworkRenderer)17208"
     }
   ],
   "types": {
@@ -195,20 +195,14 @@
       "label": "bytes32[]",
       "numberOfBytes": "32"
     },
-    "t_array(t_string_storage)dyn_storage": {
-      "base": "t_string_storage",
-      "encoding": "dynamic_array",
-      "label": "string[]",
-      "numberOfBytes": "32"
-    },
-    "t_array(t_struct(ChildRef)19289_storage)dyn_storage": {
-      "base": "t_struct(ChildRef)19289_storage",
+    "t_array(t_struct(ChildRef)10737_storage)dyn_storage": {
+      "base": "t_struct(ChildRef)10737_storage",
       "encoding": "dynamic_array",
       "label": "struct DeepFamily.ChildRef[]",
       "numberOfBytes": "32"
     },
-    "t_array(t_struct(PersonVersion)19220_storage)dyn_storage": {
-      "base": "t_struct(PersonVersion)19220_storage",
+    "t_array(t_struct(PersonVersion)10690_storage)dyn_storage": {
+      "base": "t_struct(PersonVersion)10690_storage",
       "encoding": "dynamic_array",
       "label": "struct DeepFamily.PersonVersion[]",
       "numberOfBytes": "32"
@@ -229,6 +223,11 @@
       "label": "bytes32",
       "numberOfBytes": "32"
     },
+    "t_contract(INFTArtworkRenderer)17208": {
+      "encoding": "inplace",
+      "label": "contract INFTArtworkRenderer",
+      "numberOfBytes": "20"
+    },
     "t_mapping(t_address,t_array(t_bytes32)dyn_storage)": {
       "encoding": "mapping",
       "key": "t_address",
@@ -243,12 +242,12 @@
       "numberOfBytes": "32",
       "value": "t_bool"
     },
-    "t_mapping(t_address,t_struct(Endorsement)19234_storage)": {
+    "t_mapping(t_address,t_struct(Endorsement)10704_storage)": {
       "encoding": "mapping",
       "key": "t_address",
       "label": "mapping(address => struct DeepFamily.Endorsement)",
       "numberOfBytes": "32",
-      "value": "t_struct(Endorsement)19234_storage"
+      "value": "t_struct(Endorsement)10704_storage"
     },
     "t_mapping(t_address,t_uint256)": {
       "encoding": "mapping",
@@ -257,12 +256,12 @@
       "numberOfBytes": "32",
       "value": "t_uint256"
     },
-    "t_mapping(t_bytes32,t_array(t_struct(PersonVersion)19220_storage)dyn_storage)": {
+    "t_mapping(t_bytes32,t_array(t_struct(PersonVersion)10690_storage)dyn_storage)": {
       "encoding": "mapping",
       "key": "t_bytes32",
       "label": "mapping(bytes32 => struct DeepFamily.PersonVersion[])",
       "numberOfBytes": "32",
-      "value": "t_array(t_struct(PersonVersion)19220_storage)dyn_storage"
+      "value": "t_array(t_struct(PersonVersion)10690_storage)dyn_storage"
     },
     "t_mapping(t_bytes32,t_bool)": {
       "encoding": "mapping",
@@ -271,12 +270,12 @@
       "numberOfBytes": "32",
       "value": "t_bool"
     },
-    "t_mapping(t_bytes32,t_mapping(t_address,t_struct(Endorsement)19234_storage))": {
+    "t_mapping(t_bytes32,t_mapping(t_address,t_struct(Endorsement)10704_storage))": {
       "encoding": "mapping",
       "key": "t_bytes32",
       "label": "mapping(bytes32 => mapping(address => struct DeepFamily.Endorsement))",
       "numberOfBytes": "32",
-      "value": "t_mapping(t_address,t_struct(Endorsement)19234_storage)"
+      "value": "t_mapping(t_address,t_struct(Endorsement)10704_storage)"
     },
     "t_mapping(t_bytes32,t_mapping(t_bytes32,t_bool))": {
       "encoding": "mapping",
@@ -292,12 +291,12 @@
       "numberOfBytes": "32",
       "value": "t_mapping(t_uint256,t_array(t_address)dyn_storage)"
     },
-    "t_mapping(t_bytes32,t_mapping(t_uint256,t_array(t_struct(ChildRef)19289_storage)dyn_storage))": {
+    "t_mapping(t_bytes32,t_mapping(t_uint256,t_array(t_struct(ChildRef)10737_storage)dyn_storage))": {
       "encoding": "mapping",
       "key": "t_bytes32",
       "label": "mapping(bytes32 => mapping(uint256 => struct DeepFamily.ChildRef[]))",
       "numberOfBytes": "32",
-      "value": "t_mapping(t_uint256,t_array(t_struct(ChildRef)19289_storage)dyn_storage)"
+      "value": "t_mapping(t_uint256,t_array(t_struct(ChildRef)10737_storage)dyn_storage)"
     },
     "t_mapping(t_bytes32,t_mapping(t_uint256,t_array(t_uint256)dyn_storage))": {
       "encoding": "mapping",
@@ -320,6 +319,13 @@
       "numberOfBytes": "32",
       "value": "t_mapping(t_uint256,t_mapping(t_address,t_uint256))"
     },
+    "t_mapping(t_bytes32,t_uint256)": {
+      "encoding": "mapping",
+      "key": "t_bytes32",
+      "label": "mapping(bytes32 => uint256)",
+      "numberOfBytes": "32",
+      "value": "t_uint256"
+    },
     "t_mapping(t_uint256,t_array(t_address)dyn_storage)": {
       "encoding": "mapping",
       "key": "t_uint256",
@@ -327,19 +333,12 @@
       "numberOfBytes": "32",
       "value": "t_array(t_address)dyn_storage"
     },
-    "t_mapping(t_uint256,t_array(t_string_storage)dyn_storage)": {
-      "encoding": "mapping",
-      "key": "t_uint256",
-      "label": "mapping(uint256 => string[])",
-      "numberOfBytes": "32",
-      "value": "t_array(t_string_storage)dyn_storage"
-    },
-    "t_mapping(t_uint256,t_array(t_struct(ChildRef)19289_storage)dyn_storage)": {
+    "t_mapping(t_uint256,t_array(t_struct(ChildRef)10737_storage)dyn_storage)": {
       "encoding": "mapping",
       "key": "t_uint256",
       "label": "mapping(uint256 => struct DeepFamily.ChildRef[])",
       "numberOfBytes": "32",
-      "value": "t_array(t_struct(ChildRef)19289_storage)dyn_storage"
+      "value": "t_array(t_struct(ChildRef)10737_storage)dyn_storage"
     },
     "t_mapping(t_uint256,t_array(t_uint256)dyn_storage)": {
       "encoding": "mapping",
@@ -362,26 +361,19 @@
       "numberOfBytes": "32",
       "value": "t_mapping(t_address,t_uint256)"
     },
-    "t_mapping(t_uint256,t_string_storage)": {
+    "t_mapping(t_uint256,t_struct(NFTProfile)16716_storage)": {
       "encoding": "mapping",
       "key": "t_uint256",
-      "label": "mapping(uint256 => string)",
+      "label": "mapping(uint256 => struct NFTTypes.NFTProfile)",
       "numberOfBytes": "32",
-      "value": "t_string_storage"
+      "value": "t_struct(NFTProfile)16716_storage"
     },
-    "t_mapping(t_uint256,t_struct(PersonCoreInfo)19256_storage)": {
-      "encoding": "mapping",
-      "key": "t_uint256",
-      "label": "mapping(uint256 => struct DeepFamily.PersonCoreInfo)",
-      "numberOfBytes": "32",
-      "value": "t_struct(PersonCoreInfo)19256_storage"
-    },
-    "t_mapping(t_uint256,t_struct(TokenRecord)19227_storage)": {
+    "t_mapping(t_uint256,t_struct(TokenRecord)10697_storage)": {
       "encoding": "mapping",
       "key": "t_uint256",
       "label": "mapping(uint256 => struct DeepFamily.TokenRecord)",
       "numberOfBytes": "32",
-      "value": "t_struct(TokenRecord)19227_storage"
+      "value": "t_struct(TokenRecord)10697_storage"
     },
     "t_mapping(t_uint32,t_address)": {
       "encoding": "mapping",
@@ -402,12 +394,51 @@
       "label": "string",
       "numberOfBytes": "32"
     },
-    "t_struct(ChildRef)19289_storage": {
+    "t_struct(BlobRef)16732_storage": {
+      "encoding": "inplace",
+      "label": "struct IDeepFamilyArchive.BlobRef",
+      "members": [
+        {
+          "astId": 16725,
+          "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
+          "label": "payloadHash",
+          "offset": 0,
+          "slot": "0",
+          "type": "t_bytes32"
+        },
+        {
+          "astId": 16727,
+          "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
+          "label": "pointer",
+          "offset": 0,
+          "slot": "1",
+          "type": "t_address"
+        },
+        {
+          "astId": 16729,
+          "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
+          "label": "payloadLength",
+          "offset": 20,
+          "slot": "1",
+          "type": "t_uint64"
+        },
+        {
+          "astId": 16731,
+          "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
+          "label": "segmentCount",
+          "offset": 28,
+          "slot": "1",
+          "type": "t_uint32"
+        }
+      ],
+      "numberOfBytes": "64"
+    },
+    "t_struct(ChildRef)10737_storage": {
       "encoding": "inplace",
       "label": "struct DeepFamily.ChildRef",
       "members": [
         {
-          "astId": 19286,
+          "astId": 10734,
           "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
           "label": "childHash",
           "offset": 0,
@@ -415,7 +446,7 @@
           "type": "t_bytes32"
         },
         {
-          "astId": 19288,
+          "astId": 10736,
           "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
           "label": "childVersionIndex",
           "offset": 0,
@@ -425,12 +456,67 @@
       ],
       "numberOfBytes": "64"
     },
-    "t_struct(Endorsement)19234_storage": {
+    "t_struct(DisclosedIdentity)16678_storage": {
+      "encoding": "inplace",
+      "label": "struct NFTTypes.DisclosedIdentity",
+      "members": [
+        {
+          "astId": 16667,
+          "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
+          "label": "fullName",
+          "offset": 0,
+          "slot": "0",
+          "type": "t_string_storage"
+        },
+        {
+          "astId": 16669,
+          "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
+          "label": "gender",
+          "offset": 0,
+          "slot": "1",
+          "type": "t_uint8"
+        },
+        {
+          "astId": 16671,
+          "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
+          "label": "isBirthBC",
+          "offset": 1,
+          "slot": "1",
+          "type": "t_bool"
+        },
+        {
+          "astId": 16673,
+          "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
+          "label": "birthYear",
+          "offset": 2,
+          "slot": "1",
+          "type": "t_uint16"
+        },
+        {
+          "astId": 16675,
+          "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
+          "label": "birthMonth",
+          "offset": 4,
+          "slot": "1",
+          "type": "t_uint8"
+        },
+        {
+          "astId": 16677,
+          "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
+          "label": "birthDay",
+          "offset": 5,
+          "slot": "1",
+          "type": "t_uint8"
+        }
+      ],
+      "numberOfBytes": "64"
+    },
+    "t_struct(Endorsement)10704_storage": {
       "encoding": "inplace",
       "label": "struct DeepFamily.Endorsement",
       "members": [
         {
-          "astId": 19229,
+          "astId": 10699,
           "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
           "label": "versionIndex",
           "offset": 0,
@@ -438,7 +524,7 @@
           "type": "t_uint64"
         },
         {
-          "astId": 19231,
+          "astId": 10701,
           "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
           "label": "tokenId",
           "offset": 8,
@@ -446,7 +532,7 @@
           "type": "t_uint64"
         },
         {
-          "astId": 19233,
+          "astId": 10703,
           "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
           "label": "listPosition",
           "offset": 16,
@@ -456,153 +542,114 @@
       ],
       "numberOfBytes": "32"
     },
-    "t_struct(PersonBasicInfo)19201_storage": {
+    "t_struct(NFTProfile)16716_storage": {
       "encoding": "inplace",
-      "label": "struct DeepFamily.PersonBasicInfo",
+      "label": "struct NFTTypes.NFTProfile",
       "members": [
         {
-          "astId": 19190,
+          "astId": 16704,
           "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
-          "label": "identityCommitment",
-          "offset": 0,
-          "slot": "0",
-          "type": "t_bytes32"
-        },
-        {
-          "astId": 19192,
-          "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
-          "label": "isBirthBC",
-          "offset": 0,
-          "slot": "1",
-          "type": "t_bool"
-        },
-        {
-          "astId": 19194,
-          "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
-          "label": "birthYear",
-          "offset": 1,
-          "slot": "1",
-          "type": "t_uint16"
-        },
-        {
-          "astId": 19196,
-          "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
-          "label": "birthMonth",
-          "offset": 3,
-          "slot": "1",
-          "type": "t_uint8"
-        },
-        {
-          "astId": 19198,
-          "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
-          "label": "birthDay",
-          "offset": 4,
-          "slot": "1",
-          "type": "t_uint8"
-        },
-        {
-          "astId": 19200,
-          "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
-          "label": "gender",
-          "offset": 5,
-          "slot": "1",
-          "type": "t_uint8"
-        }
-      ],
-      "numberOfBytes": "64"
-    },
-    "t_struct(PersonCoreInfo)19256_storage": {
-      "encoding": "inplace",
-      "label": "struct DeepFamily.PersonCoreInfo",
-      "members": [
-        {
-          "astId": 19252,
-          "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
-          "label": "basicInfo",
-          "offset": 0,
-          "slot": "0",
-          "type": "t_struct(PersonBasicInfo)19201_storage"
-        },
-        {
-          "astId": 19255,
-          "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
-          "label": "supplementInfo",
-          "offset": 0,
-          "slot": "2",
-          "type": "t_struct(PersonSupplementInfo)19249_storage"
-        }
-      ],
-      "numberOfBytes": "192"
-    },
-    "t_struct(PersonSupplementInfo)19249_storage": {
-      "encoding": "inplace",
-      "label": "struct DeepFamily.PersonSupplementInfo",
-      "members": [
-        {
-          "astId": 19236,
-          "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
-          "label": "fullName",
+          "label": "nickname",
           "offset": 0,
           "slot": "0",
           "type": "t_string_storage"
         },
         {
-          "astId": 19238,
+          "astId": 16706,
+          "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
+          "label": "disclosureMask",
+          "offset": 0,
+          "slot": "1",
+          "type": "t_uint256"
+        },
+        {
+          "astId": 16709,
+          "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
+          "label": "identity",
+          "offset": 0,
+          "slot": "2",
+          "type": "t_struct(DisclosedIdentity)16678_storage"
+        },
+        {
+          "astId": 16712,
+          "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
+          "label": "supplement",
+          "offset": 0,
+          "slot": "4",
+          "type": "t_struct(NFTSupplement)16691_storage"
+        },
+        {
+          "astId": 16715,
+          "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
+          "label": "avatar",
+          "offset": 0,
+          "slot": "7",
+          "type": "t_struct(BlobRef)16732_storage"
+        }
+      ],
+      "numberOfBytes": "288"
+    },
+    "t_struct(NFTSupplement)16691_storage": {
+      "encoding": "inplace",
+      "label": "struct NFTTypes.NFTSupplement",
+      "members": [
+        {
+          "astId": 16680,
           "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
           "label": "birthPlace",
           "offset": 0,
-          "slot": "1",
+          "slot": "0",
           "type": "t_string_storage"
         },
         {
-          "astId": 19240,
+          "astId": 16682,
           "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
           "label": "isDeathBC",
           "offset": 0,
-          "slot": "2",
+          "slot": "1",
           "type": "t_bool"
         },
         {
-          "astId": 19242,
+          "astId": 16684,
           "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
           "label": "deathYear",
           "offset": 1,
-          "slot": "2",
+          "slot": "1",
           "type": "t_uint16"
         },
         {
-          "astId": 19244,
+          "astId": 16686,
           "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
           "label": "deathMonth",
           "offset": 3,
-          "slot": "2",
+          "slot": "1",
           "type": "t_uint8"
         },
         {
-          "astId": 19246,
+          "astId": 16688,
           "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
           "label": "deathDay",
           "offset": 4,
-          "slot": "2",
+          "slot": "1",
           "type": "t_uint8"
         },
         {
-          "astId": 19248,
+          "astId": 16690,
           "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
           "label": "deathPlace",
           "offset": 0,
-          "slot": "3",
+          "slot": "2",
           "type": "t_string_storage"
         }
       ],
-      "numberOfBytes": "128"
+      "numberOfBytes": "96"
     },
-    "t_struct(PersonVersion)19220_storage": {
+    "t_struct(PersonVersion)10690_storage": {
       "encoding": "inplace",
       "label": "struct DeepFamily.PersonVersion",
       "members": [
         {
-          "astId": 19203,
+          "astId": 10673,
           "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
           "label": "personHash",
           "offset": 0,
@@ -610,7 +657,7 @@
           "type": "t_bytes32"
         },
         {
-          "astId": 19205,
+          "astId": 10675,
           "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
           "label": "fatherHash",
           "offset": 0,
@@ -618,7 +665,7 @@
           "type": "t_bytes32"
         },
         {
-          "astId": 19207,
+          "astId": 10677,
           "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
           "label": "motherHash",
           "offset": 0,
@@ -626,7 +673,7 @@
           "type": "t_bytes32"
         },
         {
-          "astId": 19209,
+          "astId": 10679,
           "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
           "label": "versionIndex",
           "offset": 0,
@@ -634,7 +681,7 @@
           "type": "t_uint64"
         },
         {
-          "astId": 19211,
+          "astId": 10681,
           "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
           "label": "fatherVersionIndex",
           "offset": 8,
@@ -642,7 +689,7 @@
           "type": "t_uint64"
         },
         {
-          "astId": 19213,
+          "astId": 10683,
           "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
           "label": "motherVersionIndex",
           "offset": 16,
@@ -650,7 +697,7 @@
           "type": "t_uint64"
         },
         {
-          "astId": 19215,
+          "astId": 10685,
           "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
           "label": "endorsementCount",
           "offset": 24,
@@ -658,7 +705,7 @@
           "type": "t_uint64"
         },
         {
-          "astId": 19217,
+          "astId": 10687,
           "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
           "label": "addedBy",
           "offset": 0,
@@ -666,7 +713,7 @@
           "type": "t_address"
         },
         {
-          "astId": 19219,
+          "astId": 10689,
           "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
           "label": "timestamp",
           "offset": 20,
@@ -676,12 +723,12 @@
       ],
       "numberOfBytes": "160"
     },
-    "t_struct(TokenRecord)19227_storage": {
+    "t_struct(TokenRecord)10697_storage": {
       "encoding": "inplace",
       "label": "struct DeepFamily.TokenRecord",
       "members": [
         {
-          "astId": 19222,
+          "astId": 10692,
           "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
           "label": "personHash",
           "offset": 0,
@@ -689,7 +736,7 @@
           "type": "t_bytes32"
         },
         {
-          "astId": 19224,
+          "astId": 10694,
           "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
           "label": "versionIndex",
           "offset": 0,
@@ -697,7 +744,7 @@
           "type": "t_uint64"
         },
         {
-          "astId": 19226,
+          "astId": 10696,
           "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
           "label": "cumulativeEndorsementCount",
           "offset": 8,

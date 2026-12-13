@@ -3,25 +3,25 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { ArgumentType } from "hardhat/types/arguments";
-import disclosureBindingProof from "../lib/disclosureBindingProof.js";
-import { DISCLOSURE_BINDING_PROOF_DESCRIPTOR } from "../lib/proofDescriptors.js";
+import mintDisclosureProof from "../lib/mintDisclosureProof.js";
+import { MINT_DISCLOSURE_PROOF_DESCRIPTOR } from "../lib/proofDescriptors.js";
 import { resolveDescriptorNodeArtifactCandidates } from "../lib/proofCommon.js";
 import { canonicalizeFullName } from "@deepfamily/protocol-core";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const { buildDisclosureBindingInput: buildProofInput, generateDisclosureBindingProof } =
-  disclosureBindingProof;
+const { buildMintDisclosureInput: buildProofInput, generateMintDisclosureProof } =
+  mintDisclosureProof;
 
 export const DEFAULT_WASM_CANDIDATES = resolveDescriptorNodeArtifactCandidates(
   __dirname,
-  DISCLOSURE_BINDING_PROOF_DESCRIPTOR,
+  MINT_DISCLOSURE_PROOF_DESCRIPTOR,
   "wasm",
 );
 export const DEFAULT_ZKEY_CANDIDATES = resolveDescriptorNodeArtifactCandidates(
   __dirname,
-  DISCLOSURE_BINDING_PROOF_DESCRIPTOR,
+  MINT_DISCLOSURE_PROOF_DESCRIPTOR,
   "zkey",
 );
 
@@ -29,7 +29,7 @@ export function normalizeNameForHash(value) {
   return canonicalizeFullName(value);
 }
 
-export function parseDisclosureBindingPersonArgs(args) {
+export function parseMintDisclosurePersonArgs(args) {
   const fullName = String(args.fullname ?? "");
   const birthYear = Number(args.birthyear ?? 0);
   const birthMonth = Number(args.birthmonth ?? 0);
@@ -101,24 +101,23 @@ export function resolveExistingFile(label, explicitPath, candidates) {
   );
 }
 
-export function buildDisclosureBindingTaskInput(args, defaultMinter = "") {
-  const person = parseDisclosureBindingPersonArgs(args);
+export function buildMintDisclosureTaskInput(args, defaultMinter = "") {
+  const person = parseMintDisclosurePersonArgs(args);
   const minter = args.minter || defaultMinter;
   const opts = {
     selfSuiteId: Number(args.selfsuiteid ?? 1),
+    disclosureMask: Number(args.disclosuremask ?? 0),
+    birthCutoff: Number(args.birthcutoff),
+    mintContext: BigInt(args.mintcontext),
   };
 
   const built = buildProofInput(person, minter, opts);
   return {
     person,
+    opts,
     built,
     minter: built.input.minter,
   };
-}
-
-export function formatBytePreview(value) {
-  const rendered = String(value);
-  return rendered.length > 24 ? `${rendered.slice(0, 24)}...` : rendered;
 }
 
 export function logPublicSignals(publicSignals) {
@@ -133,7 +132,7 @@ export function logPublicSignals(publicSignals) {
 }
 
 const action = async (args, hre) => {
-  console.log("Generating disclosure-binding ZK proof");
+  console.log("Generating mint-disclosure ZK proof");
   console.log("========================================\n");
 
   const connection = await hre.network.create();
@@ -141,36 +140,22 @@ const action = async (args, hre) => {
   const signer = (await ethers.getSigners())[0];
   const defaultMinter = signer ? await signer.getAddress() : "";
 
-  const { person, built, minter } = buildDisclosureBindingTaskInput(args, defaultMinter);
-
-  console.log("Input data:");
-  console.log("  Full name:", person.fullName);
-  console.log("  Canonical full name:", built.canonicalFullName);
-  console.log("  nameField:", formatBytePreview(built.input.nameField));
-  console.log("  packedBirthGenderField:", built.input.packedBirthGenderField);
-  console.log("  derivedSecretField:", built.input.derivedSecretField);
-  console.log("  minter (decimal):", minter);
-
+  const { person, built, minter, opts } = buildMintDisclosureTaskInput(args, defaultMinter);
+  // Never write the witness or derived secret to logs or disk.
+  if (args.skipProof) {
+    console.log("Validated mint disclosure input. No proof was written.");
+    return { disclosureBinding: built.disclosureBinding, minter };
+  }
   const outputDir = path.resolve(process.cwd(), args.output);
   ensureDirectory(outputDir);
-
-  const inputPath = path.join(outputDir, "disclosure_binding_input.json");
-  writeJson(inputPath, built.input);
-  console.log("Input file written to:", inputPath);
-
-  if (args.skipProof) {
-    console.log("Skipping proof generation (--skip-proof flag supplied).");
-    return built;
-  }
-
-  const result = await generateDisclosureBindingProof(person, minter, {
+  const result = await generateMintDisclosureProof(person, minter, {
+    ...opts,
     wasm: args.wasm,
     zkey: args.zkey,
-    selfSuiteId: Number(args.selfsuiteid ?? 1),
   });
 
-  const proofPath = path.join(outputDir, "disclosure_binding_proof.json");
-  const publicPath = path.join(outputDir, "disclosure_binding_public.json");
+  const proofPath = path.join(outputDir, "mint_disclosure_proof.json");
+  const publicPath = path.join(outputDir, "mint_disclosure_public.json");
 
   writeJson(proofPath, result.proof);
   writeJson(publicPath, { publicSignals: result.publicSignals.map(String) });
@@ -180,8 +165,8 @@ const action = async (args, hre) => {
 
   logPublicSignals(result.publicSignals);
 
-  console.log("\nDisclosure-binding proof generation complete!");
-  return result;
+  console.log("\nMint disclosure proof generation complete!");
+  return { proofEnvelope: result.proofEnvelope, publicSignals: result.publicSignals };
 };
 
 function applyTaskOptions(builder) {
@@ -194,9 +179,9 @@ function applyTaskOptions(builder) {
     })
     .addOption({
       name: "derivedsecretfield",
-      description: "Derived secret field element used by identity commitment",
-      type: ArgumentType.STRING,
-      defaultValue: "0",
+      description: "Nonzero private field element for a synthetic proof fixture",
+      type: ArgumentType.STRING_WITHOUT_DEFAULT,
+      defaultValue: undefined,
     })
     .addOption({
       name: "birthbc",
@@ -235,6 +220,24 @@ function applyTaskOptions(builder) {
       defaultValue: "1",
     })
     .addOption({
+      name: "disclosuremask",
+      description: "10-bit field selection, defaults to fully private",
+      type: ArgumentType.STRING,
+      defaultValue: "0",
+    })
+    .addOption({
+      name: "birthcutoff",
+      description: "YYYYMMDD adult cutoff from chain time",
+      type: ArgumentType.STRING_WITHOUT_DEFAULT,
+      defaultValue: undefined,
+    })
+    .addOption({
+      name: "mintcontext",
+      description: "Mint context field computed from chain, contract, version and public payload",
+      type: ArgumentType.STRING_WITHOUT_DEFAULT,
+      defaultValue: undefined,
+    })
+    .addOption({
       name: "output",
       description: "Output directory for proof files",
       type: ArgumentType.STRING,
@@ -242,13 +245,13 @@ function applyTaskOptions(builder) {
     })
     .addOption({
       name: "wasm",
-      description: "Override path to disclosure binding circuit wasm",
+      description: "Override path to mint disclosure circuit wasm",
       type: ArgumentType.STRING,
       defaultValue: "",
     })
     .addOption({
       name: "zkey",
-      description: "Override path to disclosure binding circuit zkey",
+      description: "Override path to mint disclosure circuit zkey",
       type: ArgumentType.STRING,
       defaultValue: "",
     })
@@ -260,12 +263,12 @@ function applyTaskOptions(builder) {
     })
     .addFlag({
       name: "skipProof",
-      description: "Only emit input JSON without running snarkjs",
+      description: "Validate input without proving or writing the witness",
     });
 }
 
 export default applyTaskOptions(
-  task("generate-disclosure-binding-proof", "Generate a disclosure-binding ZK proof"),
+  task("generate-mint-disclosure-proof", "Generate a mint-disclosure ZK proof"),
 )
   .setAction(() => Promise.resolve({ default: action }))
   .build();

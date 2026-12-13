@@ -166,11 +166,26 @@
         {
           "components": [
             {
+              "internalType": "string",
+              "name": "nickname",
+              "type": "string"
+            },
+            {
+              "internalType": "uint256",
+              "name": "disclosureMask",
+              "type": "uint256"
+            },
+            {
               "components": [
                 {
-                  "internalType": "bytes32",
-                  "name": "identityCommitment",
-                  "type": "bytes32"
+                  "internalType": "string",
+                  "name": "fullName",
+                  "type": "string"
+                },
+                {
+                  "internalType": "uint8",
+                  "name": "gender",
+                  "type": "uint8"
                 },
                 {
                   "internalType": "bool",
@@ -191,24 +206,14 @@
                   "internalType": "uint8",
                   "name": "birthDay",
                   "type": "uint8"
-                },
-                {
-                  "internalType": "uint8",
-                  "name": "gender",
-                  "type": "uint8"
                 }
               ],
-              "internalType": "struct DeepFamily.PersonBasicInfo",
-              "name": "basicInfo",
+              "internalType": "struct NFTTypes.DisclosedIdentity",
+              "name": "identity",
               "type": "tuple"
             },
             {
               "components": [
-                {
-                  "internalType": "string",
-                  "name": "fullName",
-                  "type": "string"
-                },
                 {
                   "internalType": "string",
                   "name": "birthPlace",
@@ -240,19 +245,41 @@
                   "type": "string"
                 }
               ],
-              "internalType": "struct DeepFamily.PersonSupplementInfo",
-              "name": "supplementInfo",
+              "internalType": "struct NFTTypes.NFTSupplement",
+              "name": "supplement",
+              "type": "tuple"
+            },
+            {
+              "components": [
+                {
+                  "internalType": "bytes32",
+                  "name": "payloadHash",
+                  "type": "bytes32"
+                },
+                {
+                  "internalType": "address",
+                  "name": "pointer",
+                  "type": "address"
+                },
+                {
+                  "internalType": "uint64",
+                  "name": "payloadLength",
+                  "type": "uint64"
+                },
+                {
+                  "internalType": "uint32",
+                  "name": "segmentCount",
+                  "type": "uint32"
+                }
+              ],
+              "internalType": "struct IDeepFamilyArchive.BlobRef",
+              "name": "avatar",
               "type": "tuple"
             }
           ],
-          "internalType": "struct DeepFamily.PersonCoreInfo",
-          "name": "coreInfo",
+          "internalType": "struct NFTTypes.NFTProfile",
+          "name": "profile",
           "type": "tuple"
-        },
-        {
-          "internalType": "string",
-          "name": "nftTokenURI",
-          "type": "string"
         },
         {
           "internalType": "uint256",
@@ -709,50 +736,6 @@
         {
           "internalType": "uint256",
           "name": "totalRecords",
-          "type": "uint256"
-        },
-        {
-          "internalType": "bool",
-          "name": "hasMore",
-          "type": "bool"
-        },
-        {
-          "internalType": "uint256",
-          "name": "nextOffset",
-          "type": "uint256"
-        }
-      ],
-      "stateMutability": "view",
-      "type": "function"
-    },
-    {
-      "inputs": [
-        {
-          "internalType": "uint256",
-          "name": "tokenId",
-          "type": "uint256"
-        },
-        {
-          "internalType": "uint256",
-          "name": "offset",
-          "type": "uint256"
-        },
-        {
-          "internalType": "uint256",
-          "name": "limit",
-          "type": "uint256"
-        }
-      ],
-      "name": "listTokenURIHistory",
-      "outputs": [
-        {
-          "internalType": "string[]",
-          "name": "uris",
-          "type": "string[]"
-        },
-        {
-          "internalType": "uint256",
-          "name": "totalCount",
           "type": "uint256"
         },
         {

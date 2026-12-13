@@ -239,8 +239,6 @@ function facetCount(
           ? search.endorsement.state
           : key === "children"
             ? search.children.state
-            : key === "storyRecords"
-              ? search.storyRecords.state
-              : search.uri.state;
+            : search.storyRecords.state;
   return state.queried && !state.loading ? state.total : undefined;
 }

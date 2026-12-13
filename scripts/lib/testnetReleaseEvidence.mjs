@@ -748,9 +748,9 @@ const requireTerminalGovernanceEvidence = ({
     addresses.personCommitmentVerifier,
     "addresses.personCommitmentVerifier",
   );
-  const disclosureBindingVerifierAddress = requireAddress(
-    addresses.disclosureBindingVerifier,
-    "addresses.disclosureBindingVerifier",
+  const mintDisclosureVerifierAddress = requireAddress(
+    addresses.mintDisclosureVerifier,
+    "addresses.mintDisclosureVerifier",
   );
   const archiveAddress = requireAddress(addresses.archive, "addresses.archive");
   const deepFamily = requireExactRecordKeys(
@@ -758,7 +758,7 @@ const requireTerminalGovernanceEvidence = ({
     "terminalGovernanceState.deepFamily",
     [
       "address",
-      "disclosureBindingVerifier",
+      "mintDisclosureVerifier",
       "implementation",
       "archive",
       "owner",
@@ -783,9 +783,9 @@ const requireTerminalGovernanceEvidence = ({
     "terminalGovernanceState.deepFamily.personCommitmentVerifier",
   );
   requireSameAddress(
-    deepFamily.disclosureBindingVerifier,
+    deepFamily.mintDisclosureVerifier,
     verifierAdapterAddress,
-    "terminalGovernanceState.deepFamily.disclosureBindingVerifier",
+    "terminalGovernanceState.deepFamily.mintDisclosureVerifier",
   );
   requireSameAddress(
     deepFamily.archive,
@@ -837,9 +837,9 @@ const requireTerminalGovernanceEvidence = ({
     "terminalGovernanceState.verifierAdapter.personVerifier",
   );
   requireSameAddress(
-    verifierAdapter.disclosureBindingVerifier,
-    disclosureBindingVerifierAddress,
-    "terminalGovernanceState.verifierAdapter.disclosureBindingVerifier",
+    verifierAdapter.mintDisclosureVerifier,
+    mintDisclosureVerifierAddress,
+    "terminalGovernanceState.verifierAdapter.mintDisclosureVerifier",
   );
   for (const [getter, label] of Object.entries(GROTH16_ADAPTER_VERIFIER_BINDINGS)) {
     requireSameAddress(

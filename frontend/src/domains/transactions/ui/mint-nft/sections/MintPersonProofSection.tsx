@@ -11,6 +11,7 @@ export interface MintPersonProofSectionProps {
   personInfo: MintPersonInfo | null;
   hasTargetHash: boolean;
   targetSelfSuiteId: number | null;
+  onComputedHashChange: (value: string) => void;
   onPersonInfoChange: (value: MintPersonInfo) => void;
   onPassphraseChange: (risk: ProtocolPassphraseRisk) => void;
 }
@@ -21,6 +22,7 @@ export function MintPersonProofSection({
   personInfo,
   hasTargetHash,
   targetSelfSuiteId,
+  onComputedHashChange,
   onPersonInfoChange,
   onPassphraseChange,
 }: MintPersonProofSectionProps) {
@@ -33,7 +35,7 @@ export function MintPersonProofSection({
             ? t("mintNFT.targetProtocolHint", { suite: targetSelfSuiteId })
             : t(
                 "mintNFT.basicInfoMustMatch",
-                "Must match the target version's data exactly; the contract verifies this on chain before minting.",
+                "Enter the original identity details and passphrase to unlock this record locally. Only selected fields will be made public.",
               )}
         </p>
 
@@ -48,6 +50,8 @@ export function MintPersonProofSection({
           computeHash={!hasTargetHash || targetSelfSuiteId !== null}
           requirePassphraseConfirmation
           onPassphraseChange={onPassphraseChange}
+          onComputedHashChange={onComputedHashChange}
+          onPassphraseConfirmationChange={() => onPassphraseChange("empty")}
           initialValues={
             personInfo
               ? {

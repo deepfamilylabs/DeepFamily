@@ -173,7 +173,7 @@ export default function NodeDetailModal({
     ? t("familyTree.nodeDetail.pinnedSubmission", "Pinned NFT")
     : t("familyTree.nodeDetail.latestSubmission", "Latest submission");
   const summaryParts = [
-    nodeData?.fullName,
+    nodeData?.nickname || nodeData?.fullName,
     nodeData?.versionIndex !== undefined
       ? `${t("familyTree.nodeDetail.versionLabel", "Version")} ${nodeData.versionIndex}`
       : undefined,

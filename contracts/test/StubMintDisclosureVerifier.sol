@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.28;
 
-contract StubDisclosureBindingVerifier {
+contract StubMintDisclosureVerifier {
   bool private immutable shouldVerify;
 
   constructor(bool _shouldVerify) {

@@ -3,5 +3,8 @@
   "derivedSecretField": "11",
   "packedBirthGenderField": "66773982722",
   "minter": "103929005307130220006098923584552504982110632080",
-  "selfSuiteId": 2
+  "selfSuiteId": 2,
+  "disclosureMask": 5,
+  "birthCutoff": 20080101,
+  "mintContext": "42"
 }

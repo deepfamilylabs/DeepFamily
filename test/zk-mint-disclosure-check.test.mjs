@@ -3,48 +3,73 @@ import path from "node:path";
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
-  validateDisclosureBindingInput,
+  validateMintDisclosureInput,
   computeExpectedSignals,
   comparePublicSignals,
   parseArgs,
   loadPublicSignals,
   loadJson,
-} from "../tasks/zk-disclosure-binding-check.mjs";
-import disclosureBindingProof from "../lib/disclosureBindingProof.js";
+} from "../tasks/zk-mint-disclosure-check.mjs";
+import mintDisclosureProof from "../lib/mintDisclosureProof.js";
+import { SNARK_SCALAR_FIELD } from "@deepfamily/protocol-core";
 
-const { buildDisclosureBindingInput } = disclosureBindingProof;
+const { buildMintDisclosureInput } = mintDisclosureProof;
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-describe("zk-disclosure-binding-check helpers", function () {
-  describe("validateDisclosureBindingInput", function () {
-    it("normalizes current disclosure-binding input shape", function () {
+describe("zk-mint-disclosure-check helpers", function () {
+  describe("validateMintDisclosureInput", function () {
+    it("normalizes current mint-disclosure input shape", function () {
       const raw = {
         nameField: "123",
-        derivedSecretField: 0,
+        derivedSecretField: 9,
+        disclosureMask: "5",
+        birthCutoff: "20080101",
+        mintContext: 42,
         packedBirthGenderField: "456",
         minter: "4660",
         selfSuiteId: 2,
       };
-      const validated = validateDisclosureBindingInput(raw);
+      const validated = validateMintDisclosureInput(raw);
       expect(validated.nameField).to.equal(123n);
-      expect(validated.derivedSecretField).to.equal(0n);
+      expect(validated.derivedSecretField).to.equal(9n);
+      expect(validated.disclosureMask).to.equal(5n);
+      expect(validated.birthCutoff).to.equal(20080101n);
+      expect(validated.mintContext).to.equal(42n);
       expect(validated.packedBirthGenderField).to.equal(456n);
       expect(validated.minter).to.equal(4660n);
     });
 
     it("rejects malformed objects", function () {
-      expect(() => validateDisclosureBindingInput(null)).to.throw(/Input JSON/);
-      expect(() => validateDisclosureBindingInput({})).to.throw(/nameField/);
+      expect(() => validateMintDisclosureInput(null)).to.throw(/Input JSON/);
+      expect(() => validateMintDisclosureInput({})).to.throw(/nameField/);
+    });
+
+    it("rejects truncated field elements and out-of-range private field encodings", function () {
+      const raw = loadJson(
+        path.join(__dirname, "../circuits/test/proof/mint_disclosure_input.json"),
+      );
+      for (const patch of [
+        { nameField: Number.MAX_SAFE_INTEGER + 1 },
+        { derivedSecretField: SNARK_SCALAR_FIELD.toString() },
+        { nameField: SNARK_SCALAR_FIELD.toString() },
+        { packedBirthGenderField: 1n << 41n },
+        { packedBirthGenderField: 13n << 17n },
+        { packedBirthGenderField: 32n << 9n },
+      ]) {
+        expect(() => validateMintDisclosureInput({ ...raw, ...patch })).to.throw(
+          Object.keys(patch)[0],
+        );
+      }
     });
   });
 
   describe("computeExpectedSignals", function () {
-    it("matches the active disclosure-binding helper semantics", async function () {
-      const built = buildDisclosureBindingInput(
+    it("matches the active mint-disclosure helper semantics", async function () {
+      const built = buildMintDisclosureInput(
         {
           fullName: "  Alice　Smith  ",
-          derivedSecretField: 0n,
+          derivedSecretField: 9n,
           isBirthBC: false,
           birthYear: 1990,
           birthMonth: 5,
@@ -52,10 +77,10 @@ describe("zk-disclosure-binding-check helpers", function () {
           gender: 1,
         },
         "0x1234567890123456789012345678901234567890",
-        { selfSuiteId: 2 },
+        { selfSuiteId: 2, disclosureMask: 5, birthCutoff: 20080101, mintContext: 42n },
       );
 
-      const expected = await computeExpectedSignals(validateDisclosureBindingInput(built.input));
+      const expected = await computeExpectedSignals(validateMintDisclosureInput(built.input));
       expect(expected).to.deep.equal([
         built.person.identityCommitment.toString(),
         built.disclosureBinding.toString(),

@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ethers } from "ethers";
+import { keccak256, type Contract } from "ethers";
+import { computeMintContext, mintBirthCutoff } from "@deepfamily/protocol-core";
+import { encodeMintBiography } from "../../../services/mintNftService";
+import { mintPublication } from "../model/mintProfile";
 import { useTranslation } from "react-i18next";
 import {
   computeDisclosureBinding,
   formatGroth16ProofForContract,
   type PersonData,
 } from "../../../../../shared/zk/zk";
-import { DISCLOSURE_BINDING_PROOF_DESCRIPTOR } from "../../../../../shared/zk/proofDescriptors";
-import { decodeDisclosureBindingPublicSignals } from "../../../../../shared/zk/publicSignalSpecs";
+import { MINT_DISCLOSURE_PROOF_DESCRIPTOR } from "../../../../../shared/zk/proofDescriptors";
+import { decodeMintDisclosurePublicSignals } from "../../../../../shared/zk/publicSignalSpecs";
 import { cryptoWorkerCall } from "../../../../../shared/workers/cryptoWorkerClient";
 import { zkWorkerCall } from "../../../../../shared/workers/zkWorkerClient";
 import { safeCanonicalizeFullName } from "../../../../../shared/identity/fullName";
@@ -15,6 +18,8 @@ import { ARCHIVE_PREVIEW_REJECTED } from "../../../../../shared/lib/errors";
 import type { MintNFTFormValues, MintPersonInfo } from "../model/mintNftTypes";
 
 interface GenerateDisclosureProofArgs {
+  reader: Contract;
+  versionIndex: number;
   address: string;
   personInfo: MintPersonInfo;
   formData: MintNFTFormValues;
@@ -23,14 +28,10 @@ interface GenerateDisclosureProofArgs {
   getPassphrase: () => string;
 }
 
-function toNumberOrZero(value: number | string | undefined) {
-  return value === "" || value === undefined ? 0 : Number(value);
-}
-
 /** Where proof generation is, as a step the timeline can place. */
 export type DisclosureProofStep = "" | "preparing" | "generating" | "verifying" | "verified";
 
-export function useDisclosureProof() {
+export function useMintDisclosureProof() {
   const { t } = useTranslation();
   const [proofStep, setProofStep] = useState<DisclosureProofStep>("");
   const generationRef = useRef(0);
@@ -52,6 +53,8 @@ export function useDisclosureProof() {
   const generateDisclosureProof = useCallback(
     async ({
       address,
+      versionIndex,
+      reader,
       personInfo,
       formData,
       targetPersonHash,
@@ -119,39 +122,36 @@ export function useDisclosureProof() {
         identitySuiteId: selfSuiteId,
       };
 
-      const processedData = {
-        ...formData,
-        deathYear: toNumberOrZero(formData.deathYear),
-        deathMonth: toNumberOrZero(formData.deathMonth),
-        deathDay: toNumberOrZero(formData.deathDay),
-      };
-
-      const coreInfo = {
-        basicInfo: {
-          identityCommitment: ethers.zeroPadValue(ethers.toBeHex(identityCommitment), 32),
-          isBirthBC: personInfo.isBirthBC,
-          birthYear: personInfo.birthYear,
-          birthMonth: personInfo.birthMonth,
-          birthDay: personInfo.birthDay,
-          gender: personInfo.gender,
-        },
-        supplementInfo: {
-          fullName: canonicalFullName,
-          birthPlace: processedData.birthPlace,
-          isDeathBC: processedData.isDeathBC,
-          deathYear: processedData.deathYear,
-          deathMonth: processedData.deathMonth,
-          deathDay: processedData.deathDay,
-          deathPlace: processedData.deathPlace,
-        },
-      };
+      const publication = mintPublication({ ...personInfo, fullName: canonicalFullName }, formData);
+      const { profile, avatar, storyTitle, story } = publication;
+      const provider = reader.runner?.provider;
+      if (!provider) throw new Error(t("wallet.notConnected", "Please connect your wallet"));
+      const [network, contractAddress, block] = await Promise.all([
+        provider.getNetwork(),
+        reader.getAddress(),
+        provider.getBlock("latest"),
+      ]);
+      assertCurrent();
+      if (!block)
+        throw new Error(t("mintNFT.contextUnavailable", "Could not read the current block."));
+      const birthCutoff = mintBirthCutoff(block.timestamp);
+      const mintContext = computeMintContext({
+        chainId: network.chainId,
+        contractAddress,
+        versionIndex,
+        profile,
+        avatar,
+        storyPayloadHash: keccak256(encodeMintBiography(storyTitle, story)),
+      });
+      const disclosure = { disclosureMask: profile.disclosureMask, birthCutoff, mintContext };
 
       setProofStep("generating");
       const { proof: generatedProof, publicSignals } = await zkWorkerCall(
-        "generateDisclosureBindingProof",
+        "generateMintDisclosureProof",
         {
           person: personData,
           minterAddress: address,
+          ...disclosure,
           selfSuiteId,
         },
         { timeoutMs: 240_000 },
@@ -160,7 +160,7 @@ export function useDisclosureProof() {
       assertCurrent();
       setProofStep("verifying");
       const { ok: isProofValid } = await zkWorkerCall(
-        "verifyDisclosureBindingProof",
+        "verifyMintDisclosureProof",
         { proof: generatedProof, publicSignals },
         { timeoutMs: 120_000 },
       );
@@ -172,17 +172,23 @@ export function useDisclosureProof() {
       }
 
       const proofEnvelope = formatGroth16ProofForContract(generatedProof, {
-        circuitId: DISCLOSURE_BINDING_PROOF_DESCRIPTOR.circuitId,
-        proofEncodingId: DISCLOSURE_BINDING_PROOF_DESCRIPTOR.proofEncodingId,
+        circuitId: MINT_DISCLOSURE_PROOF_DESCRIPTOR.circuitId,
+        proofEncodingId: MINT_DISCLOSURE_PROOF_DESCRIPTOR.proofEncodingId,
       });
-      const publicSignalsStruct = decodeDisclosureBindingPublicSignals(publicSignals);
+      const publicSignalsStruct = decodeMintDisclosurePublicSignals(publicSignals);
       const disclosureBindingValue = computeDisclosureBinding(
         nameField,
         packedBirthGenderField,
-        suiteCommitment,
+        disclosure,
       );
+      if (
+        publicSignalsStruct.identityCommitment !== identityCommitment ||
+        publicSignalsStruct.minter !== BigInt(address)
+      ) {
+        throw new Error("Mint identity or minter mismatch");
+      }
       if (publicSignalsStruct.disclosureBinding !== disclosureBindingValue) {
-        throw new Error("Disclosure binding mismatch");
+        throw new Error("Mint disclosure mismatch");
       }
       if (publicSignalsStruct.suiteCommitment !== suiteCommitment) {
         throw new Error("Disclosure suite commitment mismatch");
@@ -194,8 +200,8 @@ export function useDisclosureProof() {
         computedPersonHash,
         proofEnvelope,
         publicSignals: publicSignalsStruct,
-        coreInfo,
-        tokenURI: processedData.tokenURI || "",
+        ...publication,
+        birthCutoff,
       };
     },
     [t],

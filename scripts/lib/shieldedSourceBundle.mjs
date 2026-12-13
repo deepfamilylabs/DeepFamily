@@ -29,7 +29,7 @@ const SOURCE_SINGLETONS = new Set(["package.json", "package-lock.json", "hardhat
 const REQUIRED_SOURCES = new Set([
   ...SOURCE_SINGLETONS,
   identityCircuitSource("person_commitment"),
-  identityCircuitSource("disclosure_binding"),
+  identityCircuitSource("mint_disclosure"),
   ...Object.values(SHIELDED_CIRCUITS).map(shieldedCircuitSource),
 ]);
 // Setup outputs, which the source bundle cannot bind. Every generated verifier lives in
@@ -40,11 +40,15 @@ const SOURCE_EXCLUSIONS = new Set([
   "circuits/zk-artifacts-manifest.json",
   "circuits/zk-ceremony-transcript.json",
   "frontend/public/zk/identity/person_commitment.wasm",
+  "frontend/public/zk/identity/person_commitment.wasm.br",
+  "frontend/public/zk/identity/person_commitment_final.zkey.br",
   "frontend/public/zk/identity/person_commitment_final.zkey",
   "frontend/public/zk/identity/person_commitment.vkey.json",
-  "frontend/public/zk/identity/disclosure_binding.wasm",
-  "frontend/public/zk/identity/disclosure_binding_final.zkey",
-  "frontend/public/zk/identity/disclosure_binding.vkey.json",
+  "frontend/public/zk/identity/mint_disclosure.wasm",
+  "frontend/public/zk/identity/mint_disclosure_final.zkey",
+  "frontend/public/zk/identity/mint_disclosure.wasm.br",
+  "frontend/public/zk/identity/mint_disclosure_final.zkey.br",
+  "frontend/public/zk/identity/mint_disclosure.vkey.json",
   "frontend/public/zk/shielded/receive-link-keys.json",
   ...Object.values(SHIELDED_CIRCUITS).flatMap((source) => [
     `frontend/public/zk/shielded/${source}.wasm`,

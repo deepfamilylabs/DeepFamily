@@ -8,10 +8,13 @@ import "@openzeppelin/contracts-upgradeable/proxy/utils/UUPSUpgradeable.sol";
 import "poseidon-solidity/PoseidonT5.sol";
 import {IDeepFamilyArchive} from "../interfaces/IDeepFamilyArchive.sol";
 import {IDeepFamilyLineageIndex} from "../interfaces/IDeepFamilyLineageIndex.sol";
+import {INFTArtworkRenderer} from "../interfaces/INFTArtworkRenderer.sol";
+import {IERC4906} from "@openzeppelin/contracts/interfaces/IERC4906.sol";
 import {ERC165Checker} from "@openzeppelin/contracts/utils/introspection/ERC165Checker.sol";
 import {SafeCast} from "@openzeppelin/contracts/utils/math/SafeCast.sol";
 import {IProofVerifierAdapter} from "../interfaces/IProofVerifierAdapter.sol";
-import {AdultAgeGate} from "./AdultAgeGate.sol";
+import {NFTTypes} from "./NFTTypes.sol";
+import {NFTProfileLib} from "./NFTProfileLib.sol";
 import {ProofConstants} from "../libraries/ProofConstants.sol";
 import {ReentrancyGuardTransient} from "@openzeppelin/contracts/utils/ReentrancyGuardTransient.sol";
 
@@ -24,6 +27,7 @@ interface IDeepFamilyToken {
 
 contract DeepFamily is
   Initializable,
+  IERC4906,
   ERC721EnumerableUpgradeable,
   OwnableUpgradeable,
   ReentrancyGuardTransient,
@@ -35,15 +39,11 @@ contract DeepFamily is
   error InvalidFatherVersionIndex();
   error InvalidMotherVersionIndex();
   error InvalidVersionIndex();
-  error InvalidFullName();
-  error InvalidBirthPlace();
-  error InvalidDeathPlace();
-  error InvalidDeathMonth();
-  error InvalidDeathDay();
-  error InvalidBirthMonth();
-  error InvalidBirthDay();
-  error InvalidBirthYear();
-  error InvalidTokenURI();
+  error InvalidDisclosure();
+  error InvalidBirthCutoff();
+  error InvalidNickname();
+  error InvalidAvatar();
+  error InvalidArtworkRenderer();
   error InvalidZKProof();
   error InvalidVerifierAddress();
   error InvalidCircuitId();
@@ -57,7 +57,6 @@ contract DeepFamily is
   error BasicInfoMismatch();
   error CallerMismatch();
   error InvalidParentHash();
-  error MustBeAdult();
   error InvalidArchive();
   error ArchiveAlreadySet();
   error ArchiveNotSet();
@@ -80,16 +79,6 @@ contract DeepFamily is
   error TrustedEndorserNotFound();
   error MustBeTrustedEndorserManager();
   error DirectNativeCurrencyNotAccepted();
-  error MustBeNFTHolder();
-
-  struct PersonBasicInfo {
-    bytes32 identityCommitment;
-    bool isBirthBC;
-    uint16 birthYear;
-    uint8 birthMonth;
-    uint8 birthDay;
-    uint8 gender;
-  }
 
   struct PersonVersion {
     bytes32 personHash;
@@ -115,24 +104,9 @@ contract DeepFamily is
     uint64 listPosition; // One-based position in userEndorsedPersons.
   }
 
-  struct PersonSupplementInfo {
-    string fullName;
-    string birthPlace;
-    bool isDeathBC;
-    uint16 deathYear;
-    uint8 deathMonth;
-    uint8 deathDay;
-    string deathPlace;
-  }
-
-  struct PersonCoreInfo {
-    PersonBasicInfo basicInfo;
-    PersonSupplementInfo supplementInfo;
-  }
-
   enum ProofPurpose {
     PersonRelation,
-    DisclosureBinding
+    MintDisclosure
   }
 
   struct ProofEnvelope {
@@ -148,7 +122,7 @@ contract DeepFamily is
     uint256 submitterAndSelfSuiteId;
   }
 
-  struct DisclosureBindingPublicSignals {
+  struct MintDisclosurePublicSignals {
     uint256 identityCommitment;
     uint256 disclosureBinding;
     uint256 minter;
@@ -167,20 +141,16 @@ contract DeepFamily is
 
   uint256 public tokenCounter;
   mapping(uint256 tokenId => TokenRecord) private _tokens;
-  mapping(uint256 => PersonCoreInfo) public nftCoreInfo;
-  mapping(uint256 => string) private _tokenURIs;
-  mapping(uint256 => string[]) public tokenURIHistory;
+  mapping(uint256 tokenId => NFTTypes.NFTProfile) private _nftProfiles;
+  mapping(bytes32 personHash => uint256) public cumulativeDisclosureMaskByPerson;
   mapping(bytes32 personHash => mapping(uint256 versionIndex => uint256[])) private _versionTokens;
 
   uint256 public protocolEndorsementFeeBps;
   mapping(bytes32 => mapping(uint256 => ChildRef[])) public childrenOf;
   mapping(address => bytes32[]) private userEndorsedPersons;
 
-  uint256 public constant MAX_LONG_TEXT_LENGTH = 256;
   uint256 public constant PROTOCOL_FEE_BPS_MAX = 2000;
   uint256 public constant FEE_BPS_DENOMINATOR = 10_000;
-  uint256 private constant DOMAIN_DISCLOSURE = 1003;
-  string private constant DOMAIN_NAME_PREHASH = "deepfamily:name-prehash:v1";
   bytes32 internal constant VERSION_HASH_DOMAIN = keccak256("DeepFamily:VersionHash:v1");
 
   address public DEEP_FAMILY_TOKEN_CONTRACT;
@@ -194,6 +164,7 @@ contract DeepFamily is
 
   mapping(bytes32 personHash => mapping(uint256 versionIndex => mapping(address account => uint256 tokenId)))
     public pinnedTokenIdOf;
+  INFTArtworkRenderer public artworkRenderer;
 
   // Append new proxy storage here. Existing slots must stay in place.
 
@@ -242,15 +213,8 @@ contract DeepFamily is
     uint256 indexed tokenId,
     address indexed owner,
     uint256 versionIndex,
-    string tokenURI,
+    uint256 disclosureMask,
     uint256 timestamp
-  );
-
-  event TokenURIUpdated(
-    uint256 indexed tokenId,
-    address indexed owner,
-    string oldURI,
-    string newURI
   );
 
   event TokenRewardDistributed(
@@ -269,6 +233,7 @@ contract DeepFamily is
   );
   event ArchiveSet(address indexed archive);
   event LineageIndexSet(address indexed lineageIndex);
+  event ArtworkRendererUpdated(address indexed previousRenderer, address indexed newRenderer);
 
   event TrustedEndorserAdded(
     bytes32 indexed personHash,
@@ -305,71 +270,12 @@ contract DeepFamily is
     return keccak256(abi.encodePacked(bytes32(identityCommitment)));
   }
 
-  function _packBirthGenderField(
-    PersonBasicInfo calldata basicInfo
-  ) internal pure returns (uint256) {
-    return
-      (uint256(basicInfo.birthYear) << 25) |
-      (uint256(basicInfo.birthMonth) << 17) |
-      (uint256(basicInfo.birthDay) << 9) |
-      (uint256(basicInfo.gender) << 1) |
-      (basicInfo.isBirthBC ? 1 : 0);
-  }
-
-  function _computeNameField(string memory fullName) internal pure returns (uint256) {
-    uint256 fieldModulus = 21888242871839275222246405745257275088548364400416034343698204186575808495617;
-    bytes32 namePrehash = keccak256(abi.encodePacked(DOMAIN_NAME_PREHASH, bytes(fullName)));
-    return uint256(namePrehash) % fieldModulus;
-  }
-
-  function _computeDisclosureBinding(
-    string memory fullName,
-    PersonBasicInfo calldata basicInfo,
-    uint256 suiteCommitment
-  ) internal pure returns (bytes32) {
-    uint256[4] memory inputs;
-    inputs[0] = DOMAIN_DISCLOSURE;
-    inputs[1] = _computeNameField(fullName);
-    inputs[2] = _packBirthGenderField(basicInfo);
-    inputs[3] = suiteCommitment;
-
-    uint256 disclosurePoseidon = PoseidonT5.hash(inputs);
-    return bytes32(disclosurePoseidon);
-  }
-
-  function _validateMintInput(
-    bytes32 personHash,
-    uint256 versionIndex,
-    string calldata _tokenURI,
-    PersonCoreInfo calldata coreInfo
-  ) internal view {
-    if (_endorsements[personHash][msg.sender].versionIndex != versionIndex) {
-      revert MustEndorseVersionFirst();
-    }
-
-    if (bytes(_tokenURI).length > MAX_LONG_TEXT_LENGTH) revert InvalidTokenURI();
-    if (bytes(coreInfo.supplementInfo.fullName).length == 0) revert InvalidFullName();
-    if (bytes(coreInfo.supplementInfo.fullName).length > MAX_LONG_TEXT_LENGTH) {
-      revert InvalidFullName();
-    }
-    if (bytes(coreInfo.supplementInfo.birthPlace).length > MAX_LONG_TEXT_LENGTH) {
-      revert InvalidBirthPlace();
-    }
-    if (bytes(coreInfo.supplementInfo.deathPlace).length > MAX_LONG_TEXT_LENGTH) {
-      revert InvalidDeathPlace();
-    }
-    if (coreInfo.basicInfo.birthMonth > 12) revert InvalidBirthMonth();
-    if (coreInfo.basicInfo.birthDay > 31) revert InvalidBirthDay();
-    if (coreInfo.supplementInfo.deathMonth > 12) revert InvalidDeathMonth();
-    if (coreInfo.supplementInfo.deathDay > 31) revert InvalidDeathDay();
-  }
-
   function _verifyMintProof(
     ProofEnvelope calldata proof,
-    DisclosureBindingPublicSignals calldata publicSignals
+    MintDisclosurePublicSignals calldata publicSignals
   ) internal view {
-    address adapter = _getVerifier(proof.circuitId, ProofPurpose.DisclosureBinding);
-    uint256[] memory ps = new uint256[](ProofConstants.DISCLOSURE_BINDING_PUBLIC_SIGNALS_LEN);
+    address adapter = _getVerifier(proof.circuitId, ProofPurpose.MintDisclosure);
+    uint256[] memory ps = new uint256[](ProofConstants.MINT_DISCLOSURE_PUBLIC_SIGNALS_LEN);
     ps[0] = publicSignals.identityCommitment;
     ps[1] = publicSignals.disclosureBinding;
     ps[2] = publicSignals.minter;
@@ -377,7 +283,7 @@ contract DeepFamily is
 
     if (
       !IProofVerifierAdapter(adapter).verifyProof(
-        uint8(ProofPurpose.DisclosureBinding),
+        uint8(ProofPurpose.MintDisclosure),
         proof.proofEncodingId,
         proof.proofData,
         ps
@@ -387,58 +293,16 @@ contract DeepFamily is
     }
   }
 
-  // The full name must match the proof byte for byte. Unicode normalization happens off-chain.
-  function _validateMintBindings(
-    DisclosureBindingPublicSignals calldata publicSignals,
-    PersonCoreInfo calldata coreInfo
-  ) internal pure {
-    if (bytes32(publicSignals.identityCommitment) != coreInfo.basicInfo.identityCommitment) {
-      revert BasicInfoMismatch();
-    }
-
-    bytes32 computedDisclosureBinding = _computeDisclosureBinding(
-      coreInfo.supplementInfo.fullName,
-      coreInfo.basicInfo,
-      publicSignals.suiteCommitment
-    );
-    if (bytes32(publicSignals.disclosureBinding) != computedDisclosureBinding) {
-      revert BasicInfoMismatch();
-    }
-  }
-
-  function _mintInternal(
-    bytes32 personHash,
-    uint256 versionIndex,
-    string calldata _tokenURI,
-    PersonCoreInfo calldata coreInfo,
-    bytes calldata storyPayload,
-    bytes32 expectedStoryPayloadHash
-  ) internal returns (uint256 newTokenId) {
-    // Every minted token must fit in an endorsement record.
-    newTokenId = (tokenCounter + 1).toUint64();
-    tokenCounter = newTokenId;
-
-    _tokens[newTokenId] = TokenRecord(personHash, versionIndex.toUint64(), 0);
-    _versionTokens[personHash][versionIndex].push(newTokenId);
-    nftCoreInfo[newTokenId] = coreInfo;
-    _tokenURIs[newTokenId] = _tokenURI;
-
-    if (archive == address(0)) revert ArchiveNotSet();
-    IDeepFamilyArchive(archive).initializeStory(
-      newTokenId,
-      msg.sender,
-      storyPayload,
-      expectedStoryPayloadHash
-    );
-    _safeMint(msg.sender, newTokenId);
-  }
-
   /// @custom:oz-upgrades-unsafe-allow constructor
   constructor() {
     _disableInitializers();
   }
 
-  function initialize(address _deepFamilyTokenContract, address initialOwner) public initializer {
+  function initialize(
+    address _deepFamilyTokenContract,
+    address initialOwner,
+    address initialArtworkRenderer
+  ) public initializer {
     if (_deepFamilyTokenContract == address(0) || _deepFamilyTokenContract.code.length == 0)
       revert TokenContractNotSet();
 
@@ -448,10 +312,27 @@ contract DeepFamily is
 
     DEEP_FAMILY_TOKEN_CONTRACT = _deepFamilyTokenContract;
     protocolEndorsementFeeBps = 500;
+    _setArtworkRenderer(initialArtworkRenderer);
   }
 
   // solhint-disable-next-line no-empty-blocks
   function _authorizeUpgrade(address newImplementation) internal override onlyOwner {}
+
+  /// @notice Changes the artwork for all existing and future tokens.
+  function setArtworkRenderer(address candidate) external onlyProxy onlyOwner {
+    _setArtworkRenderer(candidate);
+  }
+
+  function _setArtworkRenderer(address candidate) private {
+    if (!ERC165Checker.supportsInterface(candidate, type(INFTArtworkRenderer).interfaceId)) {
+      revert InvalidArtworkRenderer();
+    }
+    address previous = address(artworkRenderer);
+    if (previous == candidate) return;
+    artworkRenderer = INFTArtworkRenderer(candidate);
+    emit ArtworkRendererUpdated(previous, candidate);
+    if (tokenCounter != 0) emit BatchMetadataUpdate(1, tokenCounter);
+  }
 
   /// @notice Verifier routes cannot be replaced or cleared once registered.
   function setCircuitVerifier(
@@ -862,64 +743,72 @@ contract DeepFamily is
 
   function mintPersonVersionNFT(
     ProofEnvelope calldata proof,
-    DisclosureBindingPublicSignals calldata publicSignals,
+    MintDisclosurePublicSignals calldata publicSignals,
     uint256 versionIndex,
-    string calldata _tokenURI,
-    PersonCoreInfo calldata coreInfo,
+    uint32 birthCutoff,
+    NFTTypes.MintProfile calldata profile,
+    bytes calldata avatar,
     bytes calldata storyPayload,
     bytes32 expectedStoryPayloadHash
   ) external nonReentrant {
     bytes32 personHash = _wrapIdentityCommitmentAsPersonHash(publicSignals.identityCommitment);
     if (personHash == bytes32(0)) revert InvalidPersonHash();
-    if (versionIndex == 0 || versionIndex > personVersions[personHash].length) {
+    if (versionIndex == 0 || versionIndex > personVersions[personHash].length)
       revert InvalidVersionIndex();
-    }
     if (publicSignals.minter != uint256(uint160(msg.sender))) revert CallerMismatch();
-
-    _validateMintInput(personHash, versionIndex, _tokenURI, coreInfo);
+    if (_endorsements[personHash][msg.sender].versionIndex != versionIndex)
+      revert MustEndorseVersionFirst();
+    if (archive == address(0)) revert ArchiveNotSet();
     _verifyMintProof(proof, publicSignals);
-    _validateMintBindings(publicSignals, coreInfo);
-    AdultAgeGate.enforceAdult(
-      coreInfo.basicInfo.isBirthBC,
-      coreInfo.basicInfo.birthYear,
-      coreInfo.basicInfo.birthMonth,
-      coreInfo.basicInfo.birthDay
-    );
 
-    uint256 newTokenId = _mintInternal(
-      personHash,
+    // Initialize the full profile and biography before the receiver callback.
+    uint256 tokenId = (tokenCounter + 1).toUint64();
+    uint256[4] memory inputs = NFTProfileLib.store(
+      _nftProfiles[tokenId],
+      profile,
+      avatar,
       versionIndex,
-      _tokenURI,
-      coreInfo,
+      birthCutoff,
+      expectedStoryPayloadHash
+    );
+    if (publicSignals.disclosureBinding != PoseidonT5.hash(inputs)) revert BasicInfoMismatch();
+
+    tokenCounter = tokenId;
+    _tokens[tokenId] = TokenRecord(personHash, versionIndex.toUint64(), 0);
+    _versionTokens[personHash][versionIndex].push(tokenId);
+    cumulativeDisclosureMaskByPerson[personHash] |= profile.disclosureMask & NFTTypes.IDENTITY_MASK;
+    IDeepFamilyArchive(archive).initializeStory(
+      tokenId,
+      msg.sender,
       storyPayload,
       expectedStoryPayloadHash
     );
-
+    _safeMint(msg.sender, tokenId);
     emit PersonNFTMinted(
       personHash,
-      newTokenId,
+      tokenId,
       msg.sender,
       versionIndex,
-      _tokenURI,
+      profile.disclosureMask,
       block.timestamp
     );
   }
 
-  function tokenURI(uint256 tokenId) public view virtual override returns (string memory) {
+  function getNFTProfile(uint256 tokenId) external view returns (NFTTypes.NFTProfile memory) {
     _requireOwned(tokenId);
-    return _tokenURIs[tokenId];
+    return _nftProfiles[tokenId];
   }
 
-  function updateTokenURI(uint256 tokenId, string calldata newURI) external {
-    if (_ownerOf(tokenId) != msg.sender) revert MustBeNFTHolder();
-    if (bytes(newURI).length > MAX_LONG_TEXT_LENGTH) revert InvalidTokenURI();
+  function supportsInterface(
+    bytes4 interfaceId
+  ) public view override(ERC721EnumerableUpgradeable, IERC165) returns (bool) {
+    // ERC-4906 specifies a fixed interface ID for its metadata update events.
+    return interfaceId == 0x49064906 || super.supportsInterface(interfaceId);
+  }
 
-    string memory oldURI = _tokenURIs[tokenId];
-    if (bytes(oldURI).length > 0) {
-      tokenURIHistory[tokenId].push(oldURI);
-    }
-    _tokenURIs[tokenId] = newURI;
-    emit TokenURIUpdated(tokenId, msg.sender, oldURI, newURI);
+  function tokenURI(uint256 tokenId) public view virtual override returns (string memory) {
+    _requireOwned(tokenId);
+    return NFTProfileLib.render(tokenId, _nftProfiles[tokenId], artworkRenderer);
   }
 
   function updateEndorsementFee(uint256 newBps) external onlyOwner {
@@ -1001,11 +890,6 @@ contract DeepFamily is
     uint256 parentVersionIndex
   ) external view returns (uint256) {
     return childrenOf[parentHash][parentVersionIndex].length;
-  }
-
-  function tokenURIHistoryCount(uint256 tokenId) external view returns (uint256) {
-    _requireOwned(tokenId);
-    return tokenURIHistory[tokenId].length;
   }
 
   function userEndorsedPersonsCount(address user) external view returns (uint256) {

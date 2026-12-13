@@ -1,7 +1,7 @@
 import { expect } from "chai";
 import { poseidon4 } from "poseidon-lite";
 import * as personRelationProof from "../lib/personCommitmentProof.js";
-import disclosureBindingProof from "../lib/disclosureBindingProof.js";
+import mintDisclosureProof from "../lib/mintDisclosureProof.js";
 
 const {
   assertPersonRelationPublicSignalsMatch,
@@ -9,8 +9,7 @@ const {
   computeAtomicSuiteCommitment,
   computePersonHashFromInput,
 } = personRelationProof;
-const { assertDisclosureBindingPublicSignalsMatch, buildDisclosureBindingInput } =
-  disclosureBindingProof;
+const { assertMintDisclosurePublicSignalsMatch, buildMintDisclosureInput } = mintDisclosureProof;
 
 const submitter = "0x1234567890123456789012345678901234567890";
 const child = {
@@ -161,15 +160,19 @@ describe("fresh-v1 proof helpers", function () {
         fatherSuiteId: 0,
       }),
     ).to.throw(/fatherSuiteId must be a nonzero uint32/);
-    expect(() =>
-      buildPersonRelationInput(child, null, null, 1n << 160n, {
-      }),
-    ).to.throw(/submitter must be a uint160/);
+    expect(() => buildPersonRelationInput(child, null, null, 1n << 160n, {})).to.throw(
+      /submitter must be a uint160/,
+    );
     expect(() => computePersonHashFromInput({ ...child, gender: 256 })).to.throw(/gender/);
   });
 
-  it("builds and validates DisclosureBinding with the same role suite commitment", function () {
-    const built = buildDisclosureBindingInput(child, submitter, { selfSuiteId: 2 });
+  it("builds and validates MintDisclosure with the same role suite commitment", function () {
+    const built = buildMintDisclosureInput(child, submitter, {
+      selfSuiteId: 2,
+      disclosureMask: 5,
+      birthCutoff: 20080101,
+      mintContext: 42n,
+    });
     const expected = [
       built.person.identityCommitment,
       built.disclosureBinding,
@@ -179,13 +182,13 @@ describe("fresh-v1 proof helpers", function () {
     expect(built).to.include({ circuitId: 1, proofEncodingId: 1 });
     expect(built.input.selfSuiteId).to.equal("2");
     expect(built.suiteCommitment).to.equal(poseidon4([1000n, 2n, 0n, 0n]));
-    expect(() => assertDisclosureBindingPublicSignalsMatch(built, expected)).not.to.throw();
+    expect(() => assertMintDisclosurePublicSignalsMatch(built, expected)).not.to.throw();
 
     ["identityCommitment", "disclosureBinding", "minter", "suiteCommitment"].forEach(
       (name, index) => {
         const mismatched = [...expected];
         mismatched[index] += 1n;
-        expect(() => assertDisclosureBindingPublicSignalsMatch(built, mismatched)).to.throw(
+        expect(() => assertMintDisclosurePublicSignalsMatch(built, mismatched)).to.throw(
           `${name} public signal mismatch`,
         );
       },

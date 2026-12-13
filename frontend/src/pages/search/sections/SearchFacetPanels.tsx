@@ -4,7 +4,6 @@ import {
   BookOpen,
   FileText,
   Image as ImageIcon,
-  Link2,
   Star,
   Users,
 } from "lucide-react";
@@ -12,6 +11,7 @@ import { Link } from "react-router-dom";
 import {
   formatUnixSeconds,
   formatYMD,
+  nftDisplayName,
   genderText,
   matchesStoryRecordSearch,
 } from "../../../shared/model";
@@ -38,8 +38,6 @@ export function FacetPanel({ unified }: { unified: UnifiedSearch }) {
       return <ChildrenPanel unified={unified} />;
     case "storyRecords":
       return <StoryRecordsPanel unified={unified} />;
-    case "uri":
-      return <UriPanel unified={unified} />;
     case "personNfts":
       return <PersonNftsPanel unified={unified} />;
     case "accountVersions":
@@ -335,12 +333,6 @@ function EndorsementPanel({ unified }: { unified: UnifiedSearch }) {
                 >
                   {t(FACET_LABELS.storyRecords.key, FACET_LABELS.storyRecords.fallback)}
                 </RowAction>
-                <RowAction
-                  onClick={() => unified.focusToken(tokenId, "uri", Number(versionIndex))}
-                  icon={<Link2 size={12} aria-hidden="true" />}
-                >
-                  {t(FACET_LABELS.uri.key, FACET_LABELS.uri.fallback)}
-                </RowAction>
                 <EncyclopediaLink unified={unified} tokenId={tokenId} />
               </div>
             ) : null}
@@ -386,9 +378,9 @@ function ChildrenPanel({ unified }: { unified: UnifiedSearch }) {
               title={t("search.unified.searchThis", "Search this")}
               className="min-w-0 flex-1 cursor-pointer text-left transition-colors hover:text-primary"
             >
-              {identity?.fullName ? (
+              {identity?.nickname || identity?.fullName ? (
                 <span className="mb-1 block truncate text-sm font-semibold text-ink">
-                  {identity.fullName}
+                  {identity.nickname || identity.fullName}
                 </span>
               ) : (
                 <span className="mb-1 block text-xs text-ink-subtle">
@@ -545,35 +537,7 @@ function DataRow({
   );
 }
 
-function UriPanel({ unified }: { unified: UnifiedSearch }) {
-  const { t, search } = unified;
-  const uris = search.uri.state.data ?? [];
-
-  if (uris.length === 0) {
-    return <NoRows unified={unified} icon={<Link2 size={22} aria-hidden="true" />} />;
-  }
-
-  return (
-    <div className="divide-y divide-hairline">
-      {uris.map((uri, index) => (
-        <div key={index} className={ROW}>
-          <div className="flex items-center gap-2 rounded-lg bg-surface-muted px-3 py-2">
-            <span className="flex-1 truncate font-mono text-sm text-ink-muted" title={uri}>
-              {uri}
-            </span>
-            <CopyIconButton
-              onClick={() => unified.onCopy(uri)}
-              label={t("search.copy", "Copy") as string}
-              size="sm"
-            />
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-/** NFTs minted from this person's versions — the mint reveals the identity. */
+/** NFTs minted from this person's versions — each mint has its own disclosures. */
 function PersonNftsPanel({ unified }: { unified: UnifiedSearch }) {
   const { t } = unified;
   const rows = unified.personNfts.state.data;
@@ -627,11 +591,7 @@ function PersonNftsPanel({ unified }: { unified: UnifiedSearch }) {
                 v{row.versionIndex}
               </span>
               <span className="truncate text-sm font-semibold text-ink">
-                {core?.fullName || (
-                  <span className="font-normal text-ink-subtle">
-                    {t("search.versionsQuery.unknown")}
-                  </span>
-                )}
+                {nftDisplayName(core, row.tokenId)}
               </span>
               <div className="flex-1" />
               {row.cumulativeEndorsementCount > 0n ? (
@@ -649,12 +609,6 @@ function PersonNftsPanel({ unified }: { unified: UnifiedSearch }) {
                   icon={<FileText size={12} aria-hidden="true" />}
                 >
                   {t(FACET_LABELS.storyRecords.key, FACET_LABELS.storyRecords.fallback)}
-                </RowAction>
-                <RowAction
-                  onClick={() => unified.focusToken(row.tokenId, "uri", row.versionIndex)}
-                  icon={<Link2 size={12} aria-hidden="true" />}
-                >
-                  {t(FACET_LABELS.uri.key, FACET_LABELS.uri.fallback)}
                 </RowAction>
                 <EncyclopediaLink unified={unified} tokenId={row.tokenId} />
               </div>
@@ -720,8 +674,8 @@ function MintedName({
   if (!identity) return null;
   return (
     <>
-      {identity.fullName ? (
-        <span className="truncate text-sm font-medium text-ink">{identity.fullName}</span>
+      {identity.nickname || identity.fullName ? (
+        <span className="truncate text-sm font-medium text-ink">{identity.nickname || identity.fullName}</span>
       ) : null}
       <button
         type="button"
@@ -859,8 +813,8 @@ function AccountNftsPanel({ unified }: { unified: UnifiedSearch }) {
           <span className="rounded-full bg-primary/15 px-2.5 py-0.5 text-xs font-medium text-primary">
             v{row.versionIndex}
           </span>
-          {row.fullName ? (
-            <span className="truncate text-sm font-medium text-ink">{row.fullName}</span>
+          {row.nickname || row.fullName ? (
+            <span className="truncate text-sm font-medium text-ink">{row.nickname || row.fullName}</span>
           ) : null}
           <PersonHashCell unified={unified} personHash={row.personHash} />
           <div className="flex-1" />
@@ -881,7 +835,6 @@ export const FACET_LABELS: Record<SearchFacetKey, { key: string; fallback: strin
   children: { key: "search.unified.facets.children", fallback: "Children" },
   personNfts: { key: "search.unified.facets.personNfts", fallback: "NFTs" },
   storyRecords: { key: "search.unified.facets.storyRecords", fallback: "Story records" },
-  uri: { key: "search.unified.facets.uri", fallback: "URI history" },
   accountVersions: { key: "search.unified.facets.accountVersions", fallback: "Versions created" },
   accountEndorsements: {
     key: "search.unified.facets.accountEndorsements",
@@ -897,7 +850,6 @@ export const FACET_TOTAL_LABEL_KEYS: Record<SearchFacetKey, string> = {
   children: "search.childrenQuery.totalChildren",
   personNfts: "search.totalResults",
   storyRecords: "search.storyRecordsQuery.totalRecords",
-  uri: "search.totalResults",
   accountVersions: "search.totalResults",
   accountEndorsements: "search.totalResults",
   accountNfts: "search.totalResults",

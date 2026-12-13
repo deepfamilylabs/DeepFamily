@@ -18,7 +18,6 @@ describe("tokenNode", () => {
         gender: 2,
       },
       endorsementCount: 7,
-      nftTokenURI: "ipfs://token",
     });
 
     expect(node).toMatchObject({
@@ -27,7 +26,6 @@ describe("tokenNode", () => {
       fullName: "Alice",
       fatherHash: "0xfather",
       endorsementCount: 7,
-      nftTokenURI: "ipfs://token",
     });
   });
 

@@ -82,9 +82,9 @@ const SETUP_CIRCUITS = Object.freeze({
     ...ZK_RELEASE_ARTIFACTS.person_commitment,
     contractName: "PersonCommitmentVerifier",
   }),
-  disclosure_binding: Object.freeze({
-    ...ZK_RELEASE_ARTIFACTS.disclosure_binding,
-    contractName: "DisclosureBindingVerifier",
+  mint_disclosure: Object.freeze({
+    ...ZK_RELEASE_ARTIFACTS.mint_disclosure,
+    contractName: "MintDisclosureVerifier",
   }),
 });
 
@@ -1325,16 +1325,16 @@ export const buildStagedProofValidationCommands = ({ root, circuits }) =>
     Object.freeze({
       executable: process.execPath,
       args: Object.freeze([
-        path.join(root, "tasks", "zk-disclosure-binding-check.mjs"),
+        path.join(root, "tasks", "zk-mint-disclosure-check.mjs"),
         "--prove",
         "--wasm",
-        circuits.disclosure_binding.wasm,
+        circuits.mint_disclosure.wasm,
         "--zkey",
-        circuits.disclosure_binding.finalZkey,
+        circuits.mint_disclosure.finalZkey,
         "--vkey",
-        circuits.disclosure_binding.verificationKey,
+        circuits.mint_disclosure.verificationKey,
         "--input",
-        path.join(root, "circuits", "test", "proof", "disclosure_binding_input.json"),
+        path.join(root, "circuits", "test", "proof", "mint_disclosure_input.json"),
       ]),
     }),
   ]);
