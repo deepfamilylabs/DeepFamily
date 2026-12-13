@@ -1,5 +1,4 @@
 import React from "react";
-import { User } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { type NodeData, type PinChange, isMinted } from "../../../shared/model";
 import { useNavigate } from "react-router-dom";
@@ -10,7 +9,7 @@ import {
   useToast,
 } from "../../../shared/ui";
 import { useEndorseModal } from "./EndorseModalProvider";
-import { NodeDetailVersionTokens } from "./NodeDetailVersionTokens";
+import { PersonModalIcon } from "./TokenArtwork";
 import { useNftStoryAccess } from "../queries/useNftStoryAccess";
 import {
   NodeDetailHeaderActions,
@@ -28,7 +27,6 @@ interface NodeDetailModalProps {
   fallback: { hash: string; versionIndex?: number };
   loading?: boolean;
   error?: string | null;
-  getOwnerOf?: (tokenId: string) => Promise<string | null | undefined>;
   trustedEndorserAccess?: TrustedEndorserAccess;
   onPinConfirmed?: (change: PinChange) => Promise<void>;
 }
@@ -40,7 +38,6 @@ export default function NodeDetailModal({
   fallback,
   loading,
   error,
-  getOwnerOf,
   trustedEndorserAccess,
   onPinConfirmed,
 }: NodeDetailModalProps) {
@@ -77,9 +74,7 @@ export default function NodeDetailModal({
   const isDesktop = useResponsiveModalMode();
   const navigate = useNavigate();
   const { openEndorse } = useEndorseModal();
-  const [ownerLookup, setOwnerLookup] = React.useState<{ tokenId: string; owner?: string }>();
   const tokenId = nodeData?.tokenId;
-  const owner = storyAccess.owner ?? (ownerLookup?.tokenId === tokenId ? ownerLookup?.owner : undefined) ?? nodeData?.owner;
   const [endorsementCount, setEndorsementCount] = React.useState<number>(
     nodeData?.endorsementCount ?? 0,
   );
@@ -126,17 +121,6 @@ export default function NodeDetailModal({
   React.useEffect(() => {
     setEndorsementCount(nodeData?.endorsementCount ?? 0);
   }, [nodeData?.endorsementCount, nodeData?.personHash, nodeData?.versionIndex]);
-  React.useEffect(() => {
-    if (!open || !tokenId || tokenId === "0" || !getOwnerOf) return;
-    let cancelled = false;
-    setOwnerLookup(undefined);
-    void getOwnerOf(tokenId).then((address) => {
-      if (!cancelled) setOwnerLookup({ tokenId, owner: address || undefined });
-    }, () => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [open, tokenId, getOwnerOf]);
   if (!open) return null;
 
   const hasNFT = isMinted(nodeData);
@@ -167,19 +151,12 @@ export default function NodeDetailModal({
     window.open(`/editor/${nodeData.tokenId}`, "_blank", "noopener,noreferrer");
   };
 
-  // Minted status is metadata about the record, so it sits with the name and
-  // version rather than among the toolbar actions.
-  const submissionLabel = nodeData?.pinnedTokenId && nodeData.pinnedTokenId !== "0"
-    ? t("familyTree.nodeDetail.pinnedSubmission", "Pinned NFT")
-    : t("familyTree.nodeDetail.latestSubmission", "Latest submission");
   const summaryParts = [
     nodeData?.nickname || nodeData?.fullName,
     nodeData?.versionIndex !== undefined
       ? `${t("familyTree.nodeDetail.versionLabel", "Version")} ${nodeData.versionIndex}`
       : undefined,
-    hasNFT && nodeData?.tokenId
-      ? `${submissionLabel} #${nodeData.tokenId}`
-      : undefined,
+    hasNFT ? `NFT #${tokenId}` : undefined,
   ].filter(Boolean);
   const personSummary = summaryParts.length ? summaryParts.join(" · ") : undefined;
 
@@ -211,7 +188,7 @@ export default function NodeDetailModal({
       onClose={handleClose}
       isDesktop={isDesktop}
       ariaLabel={t("familyTree.personVersionDetail.title")}
-      icon={<User className="w-[18px] h-[18px]" strokeWidth={1.75} />}
+      icon={<PersonModalIcon tokenId={tokenId} />}
       title={t("familyTree.personVersionDetail.title")}
       description={personSummary}
       toolbar={headerActions}
@@ -231,18 +208,15 @@ export default function NodeDetailModal({
               onCopy={onCopy}
             />
           </div>
-          <NodeDetailNftSection t={t} nodeData={nodeData} owner={owner} onCopy={onCopy} />
-          {hasNFT && nodeData?.tokenId ? (
-            <NodeDetailVersionTokens
-              key={`${nodeData.personHash}:${nodeData.versionIndex}`}
-              personHash={nodeData.personHash}
-              versionIndex={nodeData.versionIndex}
-              latestTokenId={nodeData.latestTokenId ?? nodeData.tokenId}
-              pinnedTokenId={nodeData.pinnedTokenId ?? "0"}
+          {hasNFT && nodeData && (
+            <NodeDetailNftSection
+              key={`${nodeData.id}:${nodeData.pinnedTokenId ?? "0"}`}
+              t={t}
+              nodeData={nodeData}
+              onCopy={onCopy}
               onPinConfirmed={onPinConfirmed}
-              endorsementCount={endorsementCount}
             />
-          ) : null}
+          )}
           <NodeDetailTrustedEndorsersSection
             t={t}
             nodeData={nodeData}

@@ -286,19 +286,20 @@ ViewModel  →  Layout  →  Viewport  →  Renderer
 ### Version NFTs and endorsements
 
 A version can carry several NFT submissions. By default, the family tree, people list and
-version search show the most recent mint. Open a node and choose **Pin for display** beside
-any NFT, including the latest one, to keep showing it after future mints. **Use latest NFT**
-clears the pin. Both actions require a wallet transaction and gas. Each choice is public on
-chain and applies to that wallet, person and version across devices.
+version search show the most recent mint. To keep a specific NFT on display, connect a
+wallet on the configured network and open a node. Select the pin icon beside **NFT**,
+choose a thumbnail, then confirm **Pin NFT**. **Use latest NFT** clears the pin.
+Both actions require a wallet transaction and gas. Each choice is public on chain and
+applies to that wallet, person and version across devices.
 
 The Reader uses the wallet address as the `eth_call` sender. Version caches and tree snapshots
 separate viewers. A nonzero `pinnedTokenId` supplies the `displayTokenId`. Otherwise the page uses
 `latestTokenId`. Direct `/person/:tokenId` URLs always show the requested NFT. A pin has no
 effect on endorsements, fees or ownership.
 
-The NFT list pages through `listVersionTokens` in mint order and can
-sort the current page by cumulative NFT endorsements. Each NFT links to its own biography. The mint result
-uses the `PersonNFTMinted` event in the confirmed receipt. Version views refresh through the Reader
+The node dialog calls `listVersionTokens` only when the pin control is expanded. It
+pages through thumbnails in mint order. The mint result uses the `PersonNFTMinted`
+event in the confirmed receipt. Version views refresh through the Reader
 and reload NFT details by token ID when the displayed submission changes. Person search uses
 the per-version `tokenCounts` from `listVersionEndorsements` to page across all submissions
 in version order, then mint order within each version.
@@ -378,12 +379,20 @@ preview shows a placeholder until the receipt is available.
 
 The [on-chain profile](contracts.md#nft-minting-with-disclosure-proof) fixes the choices
 for that token. Views use only its selected fields. The page title uses the nickname,
-disclosed full name or serial number in that order. The SVG shows the portrait, NFT
-serial number and verification statement. Tree and list reads fetch the profile without
-rendering the artwork. When a token detail view opens, it reads the active renderer address
-and caches the data URI by network, RPC endpoint, proxy, renderer and token ID. Reopening
-the view after a renderer change fetches the new artwork. The profile remains visible if
-the image request fails.
+disclosed full name or serial number in that order. The image shows the uploaded portrait
+alone or a circular icon with the token number in the center. The mint confirmation shows
+the NFT identified by its receipt. People cards, list rows and the three interactive
+family tree views show the wallet's pinned NFT or the latest NFT for that version.
+The story and tree node dialogs show that portrait beside the title. They use the
+person icon until an image is available. The pin control, search
+results and endorsement picker show each token's own image. Selecting a thumbnail and
+choosing its number in the dropdown update the same endorsement choice.
+
+Artwork loads separately from the profile. Visible thumbnails share a renderer lookup,
+with up to four concurrent thumbnail reads. Leaving the viewport removes pending reads
+from the queue. Detail views can load immediately. The client caches images by network,
+RPC endpoint, proxy, renderer and token ID. Reopening the view after a renderer change
+fetches the new artwork. An image failure leaves the profile and actions available.
 
 The frontend asks the user to unlock the record and generates a proof for each new mint.
 The contract also accepts the same proof from the same wallet for identical inputs.

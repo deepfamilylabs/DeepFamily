@@ -1,5 +1,4 @@
 import { TokenArtwork } from "../../../domains/person";
-import { NftProofNote } from "../../../shared/ui/NftArtwork";
 import type { CoreInfoFields } from "../../../shared/model/personDetailParsers";
 import {
   AlertCircle,
@@ -312,7 +311,6 @@ export function NftIdentityCard({
           <h2 className="mb-2 break-words text-2xl text-ink">
             <bdi>{nftDisplayName(core, tokenId)}</bdi>
           </h2>
-          {core?.disclosureMask !== undefined && <NftProofNote />}
           {facts.length > 0 ? (
             <dl className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-sm">
               {facts.map((fact) => (

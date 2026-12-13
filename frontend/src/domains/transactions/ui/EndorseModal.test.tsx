@@ -56,6 +56,8 @@ vi.mock("../../person", async (importOriginal) => ({
   usePersonGateway: () => mocks.personGateway,
 }));
 
+vi.mock("../../config", () => ({ useConfig: () => ({}) }));
+
 vi.mock("../../person/queries/usePersonGateway", () => ({
   usePersonGateway: () => mocks.personGateway,
 }));
@@ -290,6 +292,12 @@ describe("EndorseModal", () => {
     await screen.findByRole("option", { name: "NFT #44" });
     const picker = screen.getByRole("combobox", { name: "Endorsement fee recipient" });
     expect((picker as HTMLSelectElement).value).toBe("0");
+    const thumbnail = screen.getByRole("button", { name: "NFT #44" });
+    fireEvent.click(thumbnail);
+    expect((picker as HTMLSelectElement).value).toBe("44");
+    expect(thumbnail.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.change(picker, { target: { value: "0" } });
+    expect(thumbnail.getAttribute("aria-pressed")).toBe("false");
     fireEvent.change(picker, { target: { value: "44" } });
     expect(screen.getByText(deepTokenAddress)).toBeTruthy();
     await waitForResolvedTarget();

@@ -74,9 +74,6 @@ vi.mock("../domains/tree", () => ({
     invalidateByTx: vi.fn(),
     mergeNodeDetail: vi.fn(),
   }),
-  useTreeNodeAccess: () => ({
-    getOwnerOf: vi.fn(),
-  }),
   useTreeStatus: () => mocks.treeStatus,
   ColorThemeProvider: ({ children }: any) => (
     <div data-testid="color-theme-provider">{children}</div>

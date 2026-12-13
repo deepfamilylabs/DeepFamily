@@ -26,12 +26,9 @@ contract NFTArtworkRenderer is INFTArtworkRenderer, ERC165 {
     string memory portrait = avatar.payloadLength == 0 ? _generated(tokenId) : _uploaded(avatar);
     return
       abi.encodePacked(
-        "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512' text-anchor='middle' font-family='sans-serif'>",
-        "<rect width='512' height='512' fill='#f5f4ef'/>",
+        "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 288 288'>",
         portrait,
-        "<text x='256' y='395' fill='#182837' font-size='24'>DeepFamily #",
-        Strings.toString(tokenId),
-        "</text><text x='256' y='440' fill='#36594d' font-size='18'>Identity commitment verified</text></svg>"
+        "</svg>"
       );
   }
 
@@ -50,7 +47,7 @@ contract NFTArtworkRenderer is INFTArtworkRenderer, ERC165 {
     if (keccak256(jpeg) != avatar.payloadHash) revert InvalidAvatarData();
     return
       string.concat(
-        "<image x='112' y='36' width='288' height='288' href='data:image/jpeg;base64,",
+        "<image width='288' height='288' href='data:image/jpeg;base64,",
         Base64.encode(jpeg),
         "'/>"
       );
@@ -58,7 +55,8 @@ contract NFTArtworkRenderer is INFTArtworkRenderer, ERC165 {
 
   function _generated(uint256 tokenId) private pure returns (string memory) {
     uint256 seed = uint256(keccak256(abi.encode("DeepFamily:Avatar:v1", tokenId)));
-    string memory hue = Strings.toString(seed % 360);
+    string memory id = Strings.toString(tokenId);
+    uint256 digits = bytes(id).length;
     string memory pattern;
     for (uint256 i; i < 8; ++i) {
       uint256 radius = 34 + ((seed >> (16 + i * 8)) & 31);
@@ -73,15 +71,18 @@ contract NFTArtworkRenderer is INFTArtworkRenderer, ERC165 {
     }
     return
       string.concat(
-        "<g transform='translate(256 180)'><circle r='144' fill='hsl(",
-        hue,
-        ",45%,23%)'/><g fill='none' stroke='#ffda9c' stroke-width='2' transform='rotate(",
+        "<g transform='translate(144 144)' fill='hsl(",
+        Strings.toString(seed % 360),
+        ",45%,23%)'><circle r='144'/><g fill='none' stroke='#ffda9c' stroke-width='3' transform='rotate(",
         Strings.toString((seed >> 8) % 45),
         ")'>",
         pattern,
-        "</g><circle r='52' fill='hsl(",
-        hue,
-        ",45%,23%)'/></g>"
+        "</g><circle r='82' stroke='#ffda9c' stroke-width='3'/>",
+        "<text text-anchor='middle' y='.35em' fill='#fff5dd' font-family='sans-serif' font-weight='bold' font-size='",
+        Strings.toString(digits <= 2 ? 96 : 216 / digits),
+        "'>",
+        id,
+        "</text></g>"
       );
   }
 }

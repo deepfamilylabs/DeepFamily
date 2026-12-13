@@ -12,7 +12,6 @@ import {
   TreeInteractionProvider,
   useTreeGraphData,
   useTreeMutations,
-  useTreeNodeAccess,
   useTreeStatus,
   ViewContainer,
 } from "../domains/tree";
@@ -90,7 +89,6 @@ export default function TreePage() {
 
   const { t } = useTranslation();
   const { rootId, rootExists, nodesData } = useTreeGraphData();
-  const { getOwnerOf } = useTreeNodeAccess();
   const { bumpEndorsementCount, invalidateByTx, mergeNodeDetail, refreshVersionTokens } = useTreeMutations();
   const {
     loading: loadingContract,
@@ -136,7 +134,6 @@ export default function TreePage() {
       >
         <NodeDetailProvider
           nodesData={nodesData}
-          getOwnerOf={getOwnerOf}
           trustedEndorserAccess={trustedEndorserAccess}
           mergeNodeDetail={mergeNodeDetail}
           onPinConfirmed={refreshVersionTokens}

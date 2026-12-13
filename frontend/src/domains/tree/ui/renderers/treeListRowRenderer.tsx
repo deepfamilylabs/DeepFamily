@@ -1,6 +1,7 @@
 import React from "react";
 import type { ListChildComponentProps } from "react-window";
 import type { NodeId } from "../../../../shared/model";
+import { TokenThumbnail } from "../../../person";
 import { getGenderColor } from "../nodeColors";
 import { getFamilyTreeNodeTheme } from "../nodeTheme";
 import type { TreeRow } from "../../selectors";
@@ -112,6 +113,7 @@ export default function TreeListRowRenderer(
         </div>
 
         <div className="flex items-center gap-2 flex-wrap min-w-max">
+          {ui.tokenId && <TokenThumbnail tokenId={ui.tokenId} className="size-8" />}
           <span className={theme.shortHashText.html}>{ui.shortHashText}</span>
           <span className={theme.versionText.html}>{ui.versionTextWithTotal}</span>
           {endorse !== undefined && (

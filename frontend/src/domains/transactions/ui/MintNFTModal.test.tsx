@@ -145,6 +145,7 @@ vi.mock("../../../shared/lib/errors", () => ({
 }));
 
 vi.mock("../../person", () => ({
+  TokenArtwork: ({ tokenId }: { tokenId: string }) => <img alt={`NFT #${tokenId}`} />,
   usePersonGateway: () => mocks.personGateway,
   PersonHashCalculator: forwardRef((props: any, ref) => {
     useImperativeHandle(ref, () => ({
@@ -830,6 +831,7 @@ describe("MintNFTModal", () => {
       receipt: { hash: "0xmint" },
     });
     expect(mocks.onSuccess).toHaveBeenCalledWith("77");
+    expect(screen.getByRole("img", { name: "NFT #77" })).toBeTruthy();
     // The passphrase must be gone before the wallet wait, not merely by the end.
     expect(mocks.clearSecretInputs).toHaveBeenCalledTimes(1);
     expect(mocks.clearSecretInputs.mock.invocationCallOrder[0]).toBeLessThan(

@@ -613,6 +613,37 @@ async function confirmMintChoices(dialog) {
   for (const checkbox of consents) await checkbox.check();
 }
 
+async function checkArtwork(container, image, thumbnailId) {
+  const name = thumbnailId ? `NFT image #${thumbnailId}` : "NFT image";
+  const artwork = container.getByRole("img", { name, exact: true });
+  await artwork.waitFor({ state: "visible", timeout: 20_000 });
+  assert.equal(await artwork.getAttribute("src"), image);
+  await artwork.evaluate((img) => img.decode());
+  return artwork;
+}
+
+async function checkPersonModalArtwork(page, image, tokenId) {
+  const dialog = page.getByRole("dialog");
+  const header = dialog.locator(".cursor-grab");
+  await checkArtwork(header, image, tokenId);
+  assert.equal(await dialog.getByRole("img", { name: /^NFT image/ }).count(), 1);
+  return header;
+}
+
+async function checkMobileArtwork(page, container, name) {
+  const desktop = page.viewportSize();
+  await page.setViewportSize({ width: 375, height: 812 });
+  try {
+    const image = container.getByRole("img", { name: /^NFT image/ }).first();
+    await image.scrollIntoViewIfNeeded({ timeout: 15_000 });
+    const bounds = await image.boundingBox();
+    assert(bounds && bounds.x >= 0 && bounds.x + bounds.width <= 375, `${name} image fits on mobile`);
+    await page.screenshot({ path: path.join(output, `${name}-mobile.png`), animations: "disabled" });
+  } finally {
+    await page.setViewportSize(desktop);
+  }
+}
+
 async function checkMintSuiteUpgrade({
   baseUrl, rpcUrl, baseline, address, reader, rootHash, child, deployed, signer, originalHash, upgradedHash,
 }) {
@@ -707,9 +738,8 @@ async function checkMintSuiteUpgrade({
       suite === 1 ? ["Token ID", "Nickname", "Birth Year"] : ["Token ID"]);
     assert.deepEqual(Object.keys(metadata).sort(), ["attributes", "description", "image", "name"]);
     assert.equal(svg.includes("Public alias"), false);
-    assert(svg.includes("Identity commitment verified"));
+    assert.doesNotMatch(svg, /Identity commitment verified|DeepFamily #/);
     assert.equal(svg.includes("data:image/jpeg;base64,"), suite === 1);
-    assert(svg.includes(`DeepFamily #${tokenId}`));
     if (suite === 1) {
       const jpeg = Buffer.from(call.args.avatar.slice(2), "hex");
       assert(jpeg.length <= 16384);
@@ -718,6 +748,15 @@ async function checkMintSuiteUpgrade({
     }
     assert.equal(svg.includes(child.fullName), false);
     assert.equal(JSON.stringify(metadata).includes(child.fullName), false);
+    const artwork = await checkArtwork(dialog, metadata.image);
+    const cornerAlpha = await artwork.evaluate((img) => {
+      const ctx = document.createElement("canvas").getContext("2d");
+      ctx.drawImage(img, 0, 0, 32, 32);
+      return ctx.getImageData(0, 0, 1, 1).data[3];
+    });
+    assert.equal(cornerAlpha, suite === 1 ? 255 : 0, "JPEG fills the frame and generated icons have transparent corners");
+    await capture(page, `mint-success-${suite}`);
+    if (suite === 2) await checkMobileArtwork(page, dialog, "mint-success");
     assert(tokenId > 0n);
     assert.equal((await family.versionTokenSummary(personHash, versionIndex)).latestTokenId, tokenId);
     const record = await family.tokenRecord(tokenId);
@@ -725,16 +764,14 @@ async function checkMintSuiteUpgrade({
     assert.equal(record.versionIndex, BigInt(versionIndex));
     assert.equal(await family.ownerOf(tokenId), address);
     await page.goto(`${baseUrl}/person/${tokenId}`, { waitUntil: "domcontentloaded" });
-    const artwork = page.getByRole("img", { name: "NFT image", exact: true });
-    await artwork.waitFor({ state: "visible", timeout: 20_000 });
-    assert.equal(await artwork.getAttribute("src"), metadata.image);
-    await artwork.evaluate((img) => img.decode());
+    await checkArtwork(page, metadata.image);
     report.checks.push({
       label: suite === 1 ? "uploaded-portrait-in-encyclopedia" : "generated-portrait-in-encyclopedia",
       status: "passed",
     });
     tokenIds.push(tokenId);
   }
+  report.checks.push({ label: "mint-success-displays-receipt-token-artwork", status: "passed" });
   assert.notEqual(tokenIds[0], tokenIds[1]);
   assert.equal((await family.versionTokenSummary(originalHash, 1)).latestTokenId, 0n);
   assert.equal((await family.versionTokenSummary(originalHash, 3)).latestTokenId, 0n);
@@ -824,6 +861,11 @@ async function checkConcurrentVersionMints({ baseUrl, rpcUrl, reader, rootHash, 
   assert.equal(minted[0].blockNumber, minted[1].blockNumber);
   assert.notEqual(minted[0].tokenId, minted[1].tokenId);
   const [older, latest] = minted.map(({ tokenId }) => tokenId).sort((a, b) => a < b ? -1 : 1);
+  const readImage = async (id) => {
+    const uri = await family.tokenURI(id);
+    return JSON.parse(Buffer.from(uri.split(",")[1], "base64").toString()).image;
+  };
+  const olderImage = await readImage(older);
   const details = await deployed.deepFamilyReader.getVersionDetails(personHash, versionIndex);
   assert.equal(details.latestTokenId, latest);
   assert.equal(details.tokenCount, 3n);
@@ -845,7 +887,17 @@ async function checkConcurrentVersionMints({ baseUrl, rpcUrl, reader, rootHash, 
   const picker = dialog.getByRole("combobox", { name: "Endorsement fee recipient" });
   await picker.getByRole("option", { name: `NFT #${older}`, exact: true }).waitFor({ state: "attached" });
   assert.equal(await picker.inputValue(), "0");
+  const thumbnail = dialog.getByRole("button", { name: `NFT #${older}`, exact: true });
+  await checkArtwork(thumbnail, olderImage, older);
+  await click(thumbnail);
+  assert.equal(await picker.inputValue(), String(older));
+  await picker.selectOption("0");
+  assert.equal(await thumbnail.getAttribute("aria-pressed"), "false");
   await picker.selectOption(String(older));
+  assert.equal(await thumbnail.getAttribute("aria-pressed"), "true");
+  await capture(page, "endorse-thumbnails");
+  await checkMobileArtwork(page, thumbnail, "endorse-thumbnails");
+  report.checks.push({ label: "endorsement-thumbnail-and-select-agree", status: "passed" });
   const previewedOwner = await family.ownerOf(older);
   await dialog.getByText(previewedOwner, { exact: true }).waitFor();
   const holder = previewedOwner === signer.address ? signer : other;
@@ -880,11 +932,13 @@ async function checkConcurrentVersionMints({ baseUrl, rpcUrl, reader, rootHash, 
   await click(page.getByRole("tab", { name: /NFTs/ }));
   for (const tokenId of [older, latest]) {
     await page.getByRole("button", { name: `#${tokenId}`, exact: true }).waitFor();
+    await checkArtwork(page, await readImage(tokenId), tokenId);
   }
   report.checks.push({ label: "search-includes-earlier-and-latest-mints", status: "passed" });
 
   // Pick a third NFT so the displayed, latest and endorsed IDs are all distinct.
   const { tokenId: first } = await family.versionTokenAt(personHash, versionIndex, 0);
+  const firstImage = await readImage(first);
   assert.ok(first < older);
   const openDetails = async (target) => {
     const connected = target.getByText(`${other.address.slice(0, 6)}…${other.address.slice(-4)}`, { exact: true }).first();
@@ -899,32 +953,71 @@ async function checkConcurrentVersionMints({ baseUrl, rpcUrl, reader, rootHash, 
     await target.locator(`div[title="${personHash}"]`).getByText("NFT", { exact: true }).first().click({ timeout: 20_000 });
   };
   await openDetails(page);
-  const followsLatest = `Showing the latest NFT #${latest}`;
-  const pinned = `Pinned for this wallet: NFT #${first}`;
-  await page.getByText(followsLatest, { exact: true }).waitFor({ timeout: 15_000 });
+  const latestImage = await readImage(latest);
+  const nodeHeader = await checkPersonModalArtwork(page, latestImage, latest);
+  const pinControl = (target) => target.getByRole("button", { name: "Pin for display", exact: true });
+  assert.equal(await pinControl(page).getAttribute("aria-expanded"), "false");
+  await page.screenshot({ path: path.join(output, "node-detail-avatar.png"), animations: "disabled" });
+  await checkMobileArtwork(page, nodeHeader, "node-detail-avatar");
+  await click(pinControl(page));
+  const choice = (id) => page.getByRole("dialog").getByRole("button", { name: `NFT #${id}`, exact: true });
+  for (const tokenId of [first, older, latest]) {
+    await choice(tokenId).scrollIntoViewIfNeeded();
+    await checkArtwork(choice(tokenId), await readImage(tokenId), tokenId);
+  }
   before = report.transactions.length;
+  await click(choice(first));
+  assert.equal(await choice(first).getAttribute("aria-pressed"), "true");
+  assert.equal(report.transactions.length, before);
+  report.checks.push({ label: "version-nfts-show-their-own-artwork", status: "passed" });
   await click(page.getByRole("button", { name: `Pin NFT #${first} for display`, exact: true }));
   const pin = await confirmed(page, "pin-earlier-nft", before, familyAddress);
   assert.equal(familyEvent(family, pin, "PinnedTokenChanged").tokenId, first);
-  await page.getByText(pinned, { exact: true }).waitFor({ timeout: 15_000 });
+  await checkPersonModalArtwork(page, firstImage, first);
+  assert.equal(await pinControl(page).getAttribute("aria-expanded"), "false");
+  report.checks.push({ label: "node-detail-header-follows-pinned-artwork", status: "passed" });
   assert.equal(await family.pinnedTokenIdOf(personHash, versionIndex, other.address), first);
   assert.equal(await family.pinnedTokenIdOf(personHash, versionIndex, signer.address), 0n);
 
+  // The pinned NFT is distinct from both the latest token and the fee recipient.
+  await page.goto(`${baseUrl}/family`, { waitUntil: "domcontentloaded" });
+  await checkArtwork(page.locator(`div[title="${personHash}"]`).first(), firstImage, first);
+  for (const mode of ["Tree", "Graph"]) {
+    await click(page.locator(`button[title="${mode}"]`));
+    await checkArtwork(page.locator("foreignObject").filter({ has: page.getByAltText(`NFT image #${first}`, { exact: true }) }).first(), firstImage, first);
+    await capture(page, `pinned-${mode.toLowerCase()}`);
+  }
+  report.checks.push({ label: "all-family-views-follow-pinned-artwork", status: "passed" });
+  await page.goto(`${baseUrl}/people`, { waitUntil: "domcontentloaded" });
+  await checkArtwork(page, firstImage, first);
+  await capture(page, "people-cards");
+  await checkMobileArtwork(page, page, "people-cards");
+  await click(page.getByRole("button", { name: "List view", exact: true }));
+  await checkArtwork(page, firstImage, first);
+  await capture(page, "people-list");
+  await checkMobileArtwork(page, page, "people-list");
+  report.checks.push({ label: "people-cards-and-list-follow-pinned-artwork", status: "passed" });
+  await click(page.getByRole("button", { name: "Open details", exact: true }));
+  const storyHeader = await checkPersonModalArtwork(page, firstImage, first);
+  await page.screenshot({ path: path.join(output, "person-story-avatar.png"), animations: "disabled" });
+  await checkMobileArtwork(page, storyHeader, "person-story-avatar");
+  report.checks.push({ label: "person-story-header-shows-pinned-artwork", status: "passed" });
+
   const { page: fresh, bridge } = await openPage("pin-fresh-browser", `${baseUrl}/search`, other.address, rpcUrl, reader, rootHash);
   await openDetails(fresh);
-  await fresh.getByText(pinned, { exact: true }).waitFor({ timeout: 15_000 });
-  await fresh.getByRole("link", { name: `NFT #${latest}`, exact: true }).scrollIntoViewIfNeeded();
+  await checkPersonModalArtwork(fresh, firstImage, first);
   await fresh.screenshot({ path: path.join(output, "pin-from-chain.png"), animations: "disabled" });
-  for (const [account, display] of [[signer.address, followsLatest], [other.address, pinned]]) {
+  for (const [account, display] of [[signer.address, latest], [other.address, first]]) {
     bridge.account = account;
     await fresh.evaluate((account) => window.__acceptanceWalletChange({ account }), account);
-    await fresh.getByText(display, { exact: true }).waitFor({ timeout: 15_000 });
+    await checkPersonModalArtwork(fresh, await readImage(display), display);
   }
   before = report.transactions.length;
+  await click(pinControl(fresh));
   await click(fresh.getByRole("button", { name: "Use latest NFT", exact: true }));
   const cleared = await confirmed(fresh, "clear-nft-pin", before, familyAddress);
   assert.equal(familyEvent(family, cleared, "PinnedTokenChanged").tokenId, 0n);
-  await fresh.getByText(followsLatest, { exact: true }).waitFor({ timeout: 15_000 });
+  await checkPersonModalArtwork(fresh, latestImage, latest);
   assert.equal(await family.pinnedTokenIdOf(personHash, versionIndex, other.address), 0n);
   assert.equal((await family.endorsementOf(personHash, other.address)).tokenId, older);
   report.checks.push({ label: "pin-survives-fresh-browser-and-does-not-change-endorsement", status: "passed" });

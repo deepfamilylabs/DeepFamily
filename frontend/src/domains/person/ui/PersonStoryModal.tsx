@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { User, BookOpen, Star } from "lucide-react";
+import { BookOpen, Star } from "lucide-react";
 import EndorseCompactModal from "./EndorseCompactModal";
 import { useStoryRecordOrder } from "./useStoryRecordOrder";
 import { sortRecordsForReading } from "../config/recordTypeGroups";
@@ -26,6 +26,7 @@ import {
   type StoryData,
 } from "./PersonStoryModalSections";
 import { DetailToolbarButton } from "./NodeDetailModalSections";
+import { PersonModalIcon } from "./TokenArtwork";
 // owner/address resolution is delegated to the tree node access layer.
 
 interface PersonStoryModalProps {
@@ -368,7 +369,7 @@ export default function PersonStoryModal({
       onClose={onClose}
       isDesktop={isDesktop}
       ariaLabel={isMinted(person) ? nftDisplayName(person, person.tokenId!) : person.fullName || `Person ${person.personHash.slice(0, 8)}...`}
-      icon={<User className="w-[18px] h-[18px]" strokeWidth={1.75} />}
+      icon={<PersonModalIcon tokenId={person.tokenId} />}
       title={modalTitle}
       description={modalDescription}
       toolbar={modalToolbar}

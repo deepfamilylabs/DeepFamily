@@ -255,9 +255,10 @@ assurance of their real-world accuracy.
 
 A nickname can be shared by many tokens and takes up to 128 UTF-8 bytes. The name and
 each place allow 256 bytes. A custom portrait is a 256 × 256 JPEG up to 16 KiB stored in
-one `ArchiveData` segment. Without a portrait, the SVG uses a pattern seeded by
-`keccak256(abi.encode("DeepFamily:Avatar:v1", tokenId))`. The only text below the portrait
-is the NFT serial number and the identity commitment verification statement.
+one `ArchiveData` segment. The JPEG fills the SVG with no text overlay. Without a portrait,
+the SVG centers the numeric token ID in a circular pattern seeded by
+`keccak256(abi.encode("DeepFamily:Avatar:v1", tokenId))`. The area outside the circle
+is transparent. The metadata description records identity commitment verification.
 `tokenURI(tokenId)` builds a Base64 JSON data URI
 on demand. Its `image` contains a Base64 SVG, its attributes include the selected fields
 and its title uses the nickname, disclosed name or `DeepFamily #<id>` in that order.
@@ -418,7 +419,7 @@ function listVersionTokens(bytes32 personHash, uint256 versionIndex, uint256 off
 ```
 
 The Reader returns the profile and avatar reference without rendering a data URI.
-Call `DeepFamily.tokenURI(tokenId)` separately when a detail view needs the image.
+Call `DeepFamily.tokenURI(tokenId)` separately for visible thumbnails and full images.
 
 The version's active count can decrease on cancellation. The NFT's `cumulativeEndorsementCount`
 keeps all successful selections of that NFT and is also available through `DeepFamily.tokenRecord`.

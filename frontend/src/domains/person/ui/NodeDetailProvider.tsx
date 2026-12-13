@@ -30,7 +30,6 @@ const NodeDetailProviderContext = createContext<NodeDetailValue | undefined>(und
 export interface NodeDetailProviderProps {
   children: React.ReactNode;
   nodesData: Record<string, NodeData>;
-  getOwnerOf?: (tokenId: string) => Promise<string | null | undefined>;
   trustedEndorserAccess?: TrustedEndorserAccess;
   onPinConfirmed?: (change: PinChange) => Promise<void>;
   mergeNodeDetail: (
@@ -46,7 +45,6 @@ export interface NodeDetailProviderProps {
 export function NodeDetailProvider({
   children,
   nodesData,
-  getOwnerOf,
   trustedEndorserAccess,
   mergeNodeDetail,
   onPinConfirmed,
@@ -106,7 +104,6 @@ export function NodeDetailProvider({
         fallback={{ hash: selected?.personHash || "", versionIndex: selected?.versionIndex }}
         loading={loading}
         error={error}
-        getOwnerOf={getOwnerOf}
         trustedEndorserAccess={trustedEndorserAccess}
         onPinConfirmed={onPinConfirmed}
       />

@@ -100,11 +100,11 @@ function PeopleSkeleton({ mode }: { mode: PeoplePageController["view"]["mode"] }
         {Array.from({ length: 10 }).map((_, index) => (
           <div
             key={index}
-            className={`flex items-center gap-3 h-13 px-5 animate-pulse ${
+            className={`flex items-center gap-2 sm:gap-3 h-13 px-3 sm:px-5 animate-pulse ${
               index === 0 ? "" : "border-t border-hairline"
             }`}
           >
-            <div className="w-6.5 h-6.5 rounded-full bg-surface-muted shrink-0" />
+            <div className="size-10 rounded-md bg-surface-muted shrink-0" />
             <div className="h-3 w-40 rounded-md bg-surface-muted" />
             <div className="flex-1" />
             <div className="h-3 w-16 rounded-md bg-surface-muted hidden sm:block" />
@@ -123,7 +123,7 @@ function PeopleSkeleton({ mode }: { mode: PeoplePageController["view"]["mode"] }
           className="h-[220px] p-[18px] rounded-3xl border border-hairline bg-surface animate-pulse"
         >
           <div className="flex items-start gap-3">
-            <div className="w-11 h-11 rounded-full bg-surface-muted shrink-0" />
+            <div className="size-16 rounded-md bg-surface-muted shrink-0" />
             <div className="flex-1 pt-1 space-y-2">
               <div className="h-3.5 w-3/4 rounded-md bg-surface-muted" />
               <div className="h-2.5 w-1/2 rounded-md bg-surface-muted" />

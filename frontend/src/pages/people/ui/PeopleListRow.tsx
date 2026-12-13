@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { BookOpen, ChevronRight, FileText, Star, User } from "lucide-react";
-import { EndorseCompactModal, type EndorseSuccessHandler } from "../../../domains/person";
+import { EndorseCompactModal, TokenThumbnail, type EndorseSuccessHandler } from "../../../domains/person";
 import {
   formatUnixDate,
   genderText as genderTextFn,
@@ -35,7 +35,7 @@ const COL = {
 export function PeopleListHeader({ t }: { t: PeoplePageT }) {
   const cell = "text-[11px] font-semibold tracking-wide text-ink-subtle whitespace-nowrap";
   return (
-    <div className="flex items-center gap-3 h-9 px-5 bg-surface-alt border-b border-hairline">
+    <div className="flex items-center gap-2 sm:gap-3 h-9 px-3 sm:px-5 bg-surface-alt border-b border-hairline">
       <div className={`${COL.person} ${cell}`}>{t("people.colPerson", "Person")}</div>
       <div className={`${COL.life} ${cell}`}>{t("people.colLife", "Life")}</div>
       <div className={`${COL.places} ${cell}`}>{t("people.colPlaces", "Places")}</div>
@@ -99,14 +99,18 @@ export function PeopleListRow({
       <div
         onMouseEnter={handleMouseEnter}
         onClick={() => onOpen(person)}
-        className={`flex items-center gap-3 h-13 px-5 cursor-pointer hover:bg-surface-alt/60 transition-colors ${
+        className={`flex items-center gap-2 sm:gap-3 h-13 px-3 sm:px-5 cursor-pointer hover:bg-surface-alt/60 transition-colors ${
           isFirst ? "" : "border-t border-hairline"
         }`}
       >
         <div className={`${COL.person} flex items-center gap-2.5`}>
-          <div className="relative w-6.5 h-6.5 shrink-0 rounded-full bg-linear-to-br from-orange-400 to-red-600 flex items-center justify-center ring-2 ring-surface">
-            <User className="w-3 h-3 text-white" strokeWidth={2} />
-          </div>
+          {isMinted(person) ? (
+            <TokenThumbnail tokenId={person.tokenId!} className="size-10" />
+          ) : (
+            <div className="relative w-6.5 h-6.5 shrink-0 rounded-full bg-linear-to-br from-orange-400 to-red-600 flex items-center justify-center ring-2 ring-surface">
+              <User className="w-3 h-3 text-white" strokeWidth={2} />
+            </div>
+          )}
           <span className="text-[13.5px] font-semibold text-ink truncate">
             {isMinted(person) ? nftDisplayName(person, person.tokenId!) : person.fullName || `Person #${shortHash(person.personHash)}`}
           </span>

@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 const JSON_PREFIX = "data:application/json;base64,";
@@ -22,28 +22,31 @@ export function nftArtworkSource(tokenURI: string | undefined): string | undefin
   }
 }
 
-export function NftArtwork({ tokenURI }: { tokenURI?: string }) {
+export function NftArtwork({
+  tokenURI,
+  thumbnailId,
+}: {
+  tokenURI?: string;
+  thumbnailId?: string | number;
+}) {
   const { t } = useTranslation();
   const image = useMemo(() => nftArtworkSource(tokenURI), [tokenURI]);
-  if (!image) return null;
+  const [failed, setFailed] = useState<string>();
+  if (!image || image === failed) return null;
+  const label = t("familyTree.nodeDetail.avatar", "NFT image");
   return (
     <img
-      alt={t("familyTree.nodeDetail.avatar", "NFT image")}
+      alt={thumbnailId ? `${label} #${thumbnailId}` : label}
       width={144}
       height={144}
-      loading="lazy"
+      loading={thumbnailId ? "eager" : "lazy"}
+      decoding="async"
+      draggable={false}
+      onError={() => setFailed(image)}
       src={image}
-      className="h-auto w-32 shrink-0 rounded-xl border border-hairline sm:w-36"
+      className={thumbnailId
+        ? "absolute inset-0 size-full object-contain"
+        : "h-auto w-32 shrink-0 rounded-xl sm:w-36"}
     />
-  );
-}
-
-export function NftProofNote() {
-  const { t } = useTranslation();
-  return (
-    <div className="text-xs leading-relaxed text-ink-muted">
-      <p className="font-medium text-ink">{t("familyTree.nodeDetail.identityVerified")}</p>
-      <p>{t("familyTree.nodeDetail.imageNote")}</p>
-    </div>
   );
 }

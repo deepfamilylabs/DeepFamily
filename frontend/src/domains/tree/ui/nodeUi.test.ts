@@ -19,11 +19,13 @@ describe("getNodeUi public names", () => {
   it("identifies an unminted version by hash", () => {
     const ui = getNodeUi(id, { [id]: node("0") });
     expect(ui.fullName).toBeUndefined();
+    expect(ui.tokenId).toBeUndefined();
     expect(ui.titleText).toContain("0xabc");
   });
 
   it("displays the minted NFT's name", () => {
-    const ui = getNodeUi(id, { [id]: node("42") });
+    const ui = getNodeUi(id, { [id]: { ...node("42"), latestTokenId: "76", pinnedTokenId: "42" } });
     expect(ui.titleText).toBe("Example Person");
+    expect(ui.tokenId).toBe("42");
   });
 });

@@ -186,7 +186,7 @@ describe("PersonPage", () => {
     expect(screen.getByText("Ada Lovelace")).toBeTruthy();
   });
 
-  it("shows the serial, embedded art and verification when all fields are hidden", async () => {
+  it("shows the serial and embedded art when all fields are hidden", async () => {
     const image = "data:image/svg+xml;base64," + btoa("<svg/>");
     mocks.tokenURI.mockResolvedValue(
       "data:application/json;base64," + btoa(JSON.stringify({ image })),
@@ -200,7 +200,6 @@ describe("PersonPage", () => {
     expect(await screen.findByRole("heading", { name: "DeepFamily #42", level: 1 })).toBeTruthy();
     expect((await screen.findByRole("img", { name: "NFT image" })).getAttribute("src")).toBe(image);
     expect(mocks.tokenURI).toHaveBeenCalledWith("42");
-    expect(screen.getByText("familyTree.nodeDetail.identityVerified")).toBeTruthy();
     expect(screen.queryByText("Ada Lovelace")).toBeNull();
     expect(mocks.getNodeByTokenId).not.toHaveBeenCalled();
   });

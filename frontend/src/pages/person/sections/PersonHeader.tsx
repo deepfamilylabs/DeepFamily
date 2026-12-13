@@ -1,5 +1,4 @@
 import { TokenArtwork } from "../../../domains/person";
-import { NftProofNote } from "../../../shared/ui/NftArtwork";
 import type { CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import { nftLifeFacts, genderText, getStoryPresentation, nftDisplayName } from "../../../shared/model";
@@ -46,10 +45,9 @@ export function PersonHeader({ person }: { person: PersonPageController }) {
 
       <div className="mt-2 flex flex-wrap items-center gap-4">
         <TokenArtwork tokenId={data.tokenId} />
-        <div className="min-w-44 flex-1 space-y-2">
-          <h1 className="page-title break-words text-[1.75rem] text-ink sm:text-[2.25rem]"><bdi>{name}</bdi></h1>
-          {data.disclosureMask !== undefined && <NftProofNote />}
-        </div>
+        <h1 className="page-title min-w-44 flex-1 break-words text-[1.75rem] text-ink sm:text-[2.25rem]">
+          <bdi>{name}</bdi>
+        </h1>
       </div>
 
       {facts.length > 0 && (

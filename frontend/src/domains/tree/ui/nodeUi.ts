@@ -13,6 +13,7 @@ export type NodeUi = {
   versionIndex: number;
 
   minted: boolean;
+  tokenId?: string;
   shortHashText: string;
   titleText: string;
   versionText: string;
@@ -45,6 +46,7 @@ export function getNodeUi(id: NodeId, nodesData: Record<string, NodeData>): Node
     personHash: parsed.personHash,
     versionIndex: parsed.versionIndex,
     minted,
+    tokenId: minted ? nd.tokenId : undefined,
     shortHashText,
     titleText,
     versionText,

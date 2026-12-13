@@ -224,7 +224,7 @@ describe("Mint NFT Tests", function () {
     expect((await deepFamily.getNFTProfile(4)).supplement.deathMonth).to.equal(0n);
   });
 
-  it("keeps names in metadata and labels both portrait styles with the serial and proof", async () => {
+  it("keeps names and proof details in metadata and numbers only generated portraits", async () => {
     const { deepFamily, args, reader } = await prepare();
     await deepFamily.mintPersonVersionNFT(...(await args({ disclosureMask: 992 })));
     const unknown = await readMetadata(deepFamily, 1);
@@ -247,17 +247,32 @@ describe("Mint NFT Tests", function () {
     expect(generated.name).to.equal("海棠");
     for (const [index, metadata] of [unknown, named, alias, generated].entries()) {
       expect(metadata).to.have.all.keys("name", "description", "image", "attributes");
+      expect(metadata.description).to.include("The identity commitment was verified at mint.");
       const svg = decodeUri(metadata.image);
       expect(svg).to.include(metadata === alias ? "data:image/jpeg;base64," : "<ellipse");
+      expect(svg).not.to.include("<rect");
       expect(svg).not.to.include("Mint Subject").and.not.to.include("海棠");
       expect(
         Array.from(svg.matchAll(/<text\b[^>]*>([^<]*)<\/text>/g), (match) => match[1]),
-      ).to.deep.equal([`DeepFamily #${index + 1}`, "Identity commitment verified"]);
+      ).to.deep.equal(metadata === alias ? [] : [String(index + 1)]);
     }
     const details = await reader.getNFTDetails(3);
     expect(details).not.to.have.property("nftTokenURI");
     expect(details.profile.avatar.payloadHash).to.equal(hre.ethers.keccak256(avatar));
     expect(await reader.getNFTDetails.estimateGas(3)).to.be.lessThan(150000n);
+  });
+
+  it("fits longer token numbers in the center of the generated icon", async () => {
+    const { nftArtworkRenderer } = await hre.networkHelpers.loadFixture(deployIntegratedFixture);
+    const empty = [hre.ethers.ZeroHash, hre.ethers.ZeroAddress, 0, 0];
+    let previousSize = Infinity;
+    for (const id of [46n, 123n, 987654n, hre.ethers.MaxUint256]) {
+      const svg = hre.ethers.toUtf8String(await nftArtworkRenderer.image(id, empty));
+      expect(svg).to.include("text-anchor='middle'").and.to.include(`>${id}</text>`);
+      const size = Number(svg.match(/font-size='(\d+)'/)?.[1]);
+      expect(size).to.be.greaterThan(0).and.lessThan(previousSize);
+      previousSize = size;
+    }
   });
 
   it("only accepts a renderer implementing the artwork interface", async () => {

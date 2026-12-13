@@ -10,9 +10,10 @@ import { ToastProvider } from "../../../shared/ui";
 const personHash = `0x${"ab".repeat(32)}`;
 
 const mocks = vi.hoisted(() => ({
-  getOwnerOf: vi.fn(),
   canEditStory: false,
   openEndorse: vi.fn(),
+  connected: false,
+  gateway: { listVersionTokens: vi.fn() },
 }));
 
 vi.mock("react-i18next", () => ({
@@ -34,14 +35,18 @@ vi.mock("react-i18next", () => ({
   }),
 }));
 
-vi.mock("../../wallet", () => ({ useWallet: () => ({ address: null, signer: null }) }));
+vi.mock("../../wallet", () => ({
+  useWallet: () => mocks.connected
+    ? { address: "0x1234", signer: {}, chainId: 1 }
+    : { address: null, signer: null },
+}));
 vi.mock("../../config", () => ({ useConfig: () => ({ chainId: 1 }) }));
 
 vi.mock("../queries/useNftStoryAccess", () => ({
   useNftStoryAccess: () => ({ canEdit: mocks.canEditStory }),
 }));
 
-vi.mock("../queries/usePersonGateway", () => ({ usePersonGateway: () => null }));
+vi.mock("../queries/usePersonGateway", () => ({ usePersonGateway: () => mocks.gateway }));
 
 vi.mock("./EndorseModalProvider", () => ({
   useEndorseModal: () => ({
@@ -77,7 +82,7 @@ function renderNodeDetail(nodeData: NodeData) {
           onClose={vi.fn()}
           nodeData={nodeData}
           fallback={{ hash: personHash, versionIndex: 1 }}
-          getOwnerOf={mocks.getOwnerOf}
+          onPinConfirmed={vi.fn()}
         />
       </MemoryRouter>
     </ToastProvider>,
@@ -99,7 +104,6 @@ function NodeDetailHarness({ onClose }: { onClose: () => void }) {
           onClose={handleClose}
           nodeData={makePerson()}
           fallback={{ hash: personHash, versionIndex: 1 }}
-          getOwnerOf={mocks.getOwnerOf}
         />
       </MemoryRouter>
     </ToastProvider>
@@ -137,7 +141,6 @@ function TrustedDetailHarness({
           onClose={vi.fn()}
           nodeData={makePerson({ addedBy, owner, tokenId })}
           fallback={{ hash: personHash, versionIndex: 1 }}
-          getOwnerOf={mocks.getOwnerOf}
           trustedEndorserAccess={access}
         />
       </MemoryRouter>
@@ -148,7 +151,8 @@ function TrustedDetailHarness({
 describe("person detail modals a11y", () => {
   beforeEach(() => {
     mocks.canEditStory = false;
-    mocks.getOwnerOf.mockResolvedValue(undefined);
+    mocks.connected = false;
+    mocks.gateway.listVersionTokens.mockReset();
     mocks.openEndorse.mockReset();
     vi.spyOn(window, "requestAnimationFrame").mockImplementation(
       (callback: FrameRequestCallback) => {
@@ -187,10 +191,33 @@ describe("person detail modals a11y", () => {
     expect(screen.queryByRole("button", { name: "Edit Story" })).toBeNull();
   });
 
-  it("labels the latest submission and offers another mint", () => {
-    renderNodeDetail(makePerson({ tokenId: "7" }));
-    expect(screen.getByText("Ada Lovelace · Version 1 · Latest submission #7")).toBeTruthy();
+  it("shows just the displayed NFT in the summary and offers another mint", () => {
+    renderNodeDetail(makePerson({ tokenId: "7", owner: "hidden-owner" }));
+    expect(screen.getByText("Ada Lovelace · Version 1 · NFT #7")).toBeTruthy();
+    expect(screen.queryByText("hidden-owner")).toBeNull();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(screen.queryByRole("button", { name: "familyTree.nodeDetail.pinNft" })).toBeNull();
     expect(screen.getByRole("button", { name: "Mint another NFT" })).toBeTruthy();
+  });
+
+  it("loads version choices only when the wallet opens the pin control", async () => {
+    mocks.connected = true;
+    mocks.gateway.listVersionTokens.mockResolvedValue({
+      rows: [{ tokenId: "7" }, { tokenId: "9" }],
+      hasMore: false,
+    });
+    renderNodeDetail(makePerson({ tokenId: "7", pinnedTokenId: "7", latestTokenId: "9" }));
+    const toggle = await screen.findByRole("button", { name: "familyTree.nodeDetail.pinNft" });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(mocks.gateway.listVersionTokens).not.toHaveBeenCalled();
+    fireEvent.click(toggle);
+    const pinned = await screen.findByRole("button", { name: "NFT #7" });
+    expect(pinned.getAttribute("aria-pressed")).toBe("true");
+    expect(mocks.gateway.listVersionTokens).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "NFT #9" }));
+    expect(screen.getByRole("button", { name: "familyTree.nodeDetail.pinNftLabel" })).toBeTruthy();
+    fireEvent.click(toggle);
+    expect(screen.queryByRole("button", { name: "NFT #7" })).toBeNull();
   });
 
   it("offers endorsement and minting for an unminted version", () => {

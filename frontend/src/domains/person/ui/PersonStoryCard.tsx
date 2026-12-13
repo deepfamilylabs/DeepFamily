@@ -12,6 +12,7 @@ import {
 } from "../../../shared/model";
 import { shortHash } from "../../../shared/model";
 import EndorseCompactModal from "./EndorseCompactModal";
+import { TokenThumbnail } from "./TokenArtwork";
 import type { EndorseSuccessHandler } from "./EndorseModalProvider";
 
 interface PersonStoryCardProps {
@@ -88,12 +89,16 @@ function PersonStoryCard({
       <div className="absolute top-0 left-1/2 -translate-x-1/2 w-1/2 h-px bg-linear-to-r from-transparent via-orange-400/75 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
 
       <div className="flex items-start gap-3">
-        <div className="relative w-11 h-11 shrink-0 rounded-full bg-linear-to-br from-orange-400 to-red-600 flex items-center justify-center shadow-lg shadow-primary/25 ring-[3px] ring-surface">
-          <User className="w-5 h-5 text-white" strokeWidth={2} />
-        </div>
+        {isMinted(person) ? (
+          <TokenThumbnail tokenId={person.tokenId!} className="size-16" />
+        ) : (
+          <div className="relative w-11 h-11 shrink-0 rounded-full bg-linear-to-br from-orange-400 to-red-600 flex items-center justify-center shadow-lg shadow-primary/25 ring-[3px] ring-surface">
+            <User className="w-5 h-5 text-white" strokeWidth={2} />
+          </div>
+        )}
 
         <div className="flex-1 min-w-0">
-          <h3 className="text-base font-bold leading-[1.35] text-ink line-clamp-2 group-hover:text-primary transition-colors duration-300">
+          <h3 className="break-words text-base font-bold leading-[1.35] text-ink line-clamp-2 group-hover:text-primary transition-colors duration-300">
             {isMinted(person) ? nftDisplayName(person, person.tokenId!) : person.fullName || `Person #${shortHash(person.personHash)}`}
           </h3>
           {identityLine && (

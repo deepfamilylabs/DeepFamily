@@ -34,6 +34,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("../../../../wallet", () => ({ useWallet: () => mocks.wallet, getWalletConnectionGeneration: () => 0 }));
 vi.mock("../../../../config", () => ({ useConfig: () => mocks.config }));
 vi.mock("../../../../person", () => ({
+  TokenThumbnail: ({ tokenId }: { tokenId: string }) => <img alt={`NFT #${tokenId}`} />,
   usePersonGateway: () => mocks.gateway,
   useVersionTokens: () => ({ offset: 0, page: { rows: [], hasMore: false } }),
   VersionTokenPagination: () => null,
@@ -208,6 +209,7 @@ describe("endorsement cancellation and public receipt settlement", () => {
     fireEvent.click(submit());
     const nft = await screen.findByRole("link", { name: "NFT #17" });
     expect(nft.getAttribute("href")).toBe("/person/17");
+    expect(screen.getByRole("img", { name: "NFT #17" })).toBeTruthy();
     expect(f.send).not.toHaveBeenCalled();
     expect(f.token.approve).not.toHaveBeenCalled();
   });

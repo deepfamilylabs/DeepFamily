@@ -1,11 +1,10 @@
-import { TokenArtwork } from "./TokenArtwork";
-import { NftProofNote } from "../../../shared/ui/NftArtwork";
 import React from "react";
 import type { TFunction } from "i18next";
 import {
   BookOpen,
   Edit2,
   Image,
+  Pin,
   Plus,
   Star,
   Trash2,
@@ -20,11 +19,13 @@ import {
 } from "../../../shared/ui";
 import {
   NodeData,
+  type PinChange,
   nftLifeFacts,
   genderText as genderTextFn,
-  isMinted,
   formatUnixSeconds,
 } from "../../../shared/model";
+import { usePinnedToken } from "../queries/usePinnedToken";
+import { NodeDetailVersionTokens } from "./NodeDetailVersionTokens";
 
 type NodeDetailT = TFunction;
 
@@ -497,32 +498,44 @@ function NodeDetailStorySection({
 export function NodeDetailNftSection({
   t,
   nodeData,
-  owner,
+  onPinConfirmed,
   onCopy,
 }: {
   t: NodeDetailT;
-  nodeData?: NodeData | null;
-  owner?: string;
+  nodeData: NodeData;
+  onPinConfirmed?: (change: PinChange) => Promise<void>;
   onCopy: (text: string) => void;
 }) {
-  if (!isMinted(nodeData)) return null;
+  const [choosing, setChoosing] = React.useState(false);
+  const pin = usePinnedToken(nodeData.personHash, nodeData.versionIndex, onPinConfirmed);
+  const canPin = onPinConfirmed && pin.connected && pin.correctChain;
+  const pinned = nodeData.pinnedTokenId && nodeData.pinnedTokenId !== "0";
   const { birth, death } = nftLifeFacts(nodeData, t("search.hashCalculator.genderOptions.unknown", "Unknown"));
   const copyLabel = t("search.copy", "Copy");
 
   return (
     <div className="space-y-2.5">
-      <ModalSectionHeading>{t("familyTree.nodeDetail.nft")}</ModalSectionHeading>
-      {nodeData?.disclosureMask !== undefined && (
-        <div className="flex flex-wrap items-center gap-3">
-          <TokenArtwork tokenId={nodeData.tokenId} />
-          <div className="min-w-44 flex-1"><NftProofNote /></div>
-        </div>
-      )}
+      <ModalSectionHeading aside={canPin && (
+        <button
+          type="button"
+          aria-label={t("familyTree.nodeDetail.pinNft")}
+          title={t("familyTree.nodeDetail.pinNft")}
+          aria-expanded={choosing}
+          disabled={pin.busy}
+          onClick={() => setChoosing(!choosing)}
+          className="grid size-8 place-items-center rounded-lg hover:bg-surface-muted hover:text-primary aria-expanded:text-primary"
+        >
+          <Pin aria-hidden size={16} className={pinned ? "fill-current text-primary" : ""} />
+        </button>
+      )}>
+        {t("familyTree.nodeDetail.nft")}
+      </ModalSectionHeading>
+      {canPin && choosing && <NodeDetailVersionTokens nodeData={nodeData} pin={pin} />}
       <div className={`${MODAL_CARD} divide-y divide-hairline overflow-hidden`}>
         <NodeDetailRow
           label={t("familyTree.nodeDetail.tokenId")}
-          value={nodeData!.tokenId}
-          copy={nodeData!.tokenId}
+          value={nodeData.tokenId}
+          copy={nodeData.tokenId}
           copyLabel={copyLabel}
           onCopy={onCopy}
         />
@@ -574,13 +587,6 @@ export function NodeDetailNftSection({
               : t("recordTypes.biography", "Biography")
           }
           story={nodeData?.nftPublicStory}
-        />
-        <NodeDetailRow
-          label={t("person.owner", "Owner Address")}
-          value={<SmartAddress text={owner} />}
-          copy={owner}
-          copyLabel={copyLabel}
-          onCopy={onCopy}
         />
       </div>
     </div>

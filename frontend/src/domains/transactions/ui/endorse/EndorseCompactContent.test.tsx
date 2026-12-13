@@ -33,6 +33,7 @@ vi.mock("../../../wallet", () => ({
 }));
 
 vi.mock("../../../person", () => ({
+  TokenThumbnail: ({ tokenId }: { tokenId: string }) => <img alt={`NFT #${tokenId}`} />,
   useVersionTokens: () => ({
     offset: 0,
     page: { rows: [{ tokenId: "5", owner: "0xholder", cumulativeEndorsementCount: 0n }], hasMore: false },

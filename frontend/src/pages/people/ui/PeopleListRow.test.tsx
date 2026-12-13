@@ -5,6 +5,7 @@ import type { NodeData } from "../../../shared/model";
 import { PeopleListRow } from "./PeopleListRow";
 
 vi.mock("../../../domains/person", () => ({
+  TokenThumbnail: ({ tokenId }: { tokenId: string }) => <img alt={`NFT #${tokenId}`} />,
   EndorseCompactModal: ({ isOpen, personHash }: { isOpen: boolean; personHash: string }) =>
     isOpen ? (
       <div role="dialog" aria-label="endorse">
@@ -48,6 +49,16 @@ afterEach(() => {
 });
 
 describe("PeopleListRow actions", () => {
+  it("uses the displayed NFT and leaves an unminted row without a thumbnail", () => {
+    const props = { t, isFirst: true, onOpen: vi.fn() };
+    const view = render(
+      <PeopleListRow {...props} person={person({ pinnedTokenId: "21", latestTokenId: "35" })} />,
+    );
+    expect(screen.getByRole("img", { name: "NFT #21" })).toBeTruthy();
+    view.rerender(<PeopleListRow {...props} person={person({ tokenId: "0" })} />);
+    expect(screen.queryByRole("img")).toBeNull();
+  });
+
   it("opens the encyclopedia in a new tab without also opening the row", () => {
     const onOpen = vi.fn();
     const preload = vi.fn();

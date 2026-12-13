@@ -1,4 +1,5 @@
 import React from "react";
+import { TokenThumbnail } from "../../person";
 import { getGenderColor } from "./nodeColors";
 import { getFamilyTreeNodeTheme } from "./nodeTheme";
 
@@ -6,6 +7,7 @@ export interface NodeCardProps {
   w: number;
   h: number;
   minted: boolean;
+  tokenId?: string;
   selected: boolean;
   hover: boolean;
   versionText: string;
@@ -49,6 +51,7 @@ export default function NodeCard(props: NodeCardProps) {
     w,
     h,
     minted,
+    tokenId,
     selected,
     hover,
     versionText,
@@ -71,7 +74,6 @@ export default function NodeCard(props: NodeCardProps) {
   const hoverStroke = !selected && hover ? "stroke-blue-500 dark:stroke-blue-400" : "";
   const cardShadow = hover ? "shadow-lg" : "shadow-md";
 
-  const innerWidth = w - PADDING_X * 2;
   const hasTitle = Boolean(titleText);
 
   const genderClass = getGenderColor(gender, "SVG_FILL");
@@ -81,6 +83,17 @@ export default function NodeCard(props: NodeCardProps) {
   const footerHashY = h - FOOTER_PADDING - 2;
   const bodyY2 = footerHashY - (BODY_LINE_H + BODY_LINE_GAP); // birth date
   const bodyY1 = bodyY2 - (BODY_LINE_H + BODY_LINE_GAP); // birth place
+  // Wide graph cards leave a column for the image. Narrow tree cards use the
+  // space between the name and the first visible date or place.
+  const wide = w >= 168;
+  const artworkY = wide ? 18 : 36;
+  const firstFactY = birthPlace ? bodyY1 : birthDateText ? bodyY2 : footerHashY;
+  const artworkSize = wide
+    ? Math.min(64, h - 52)
+    : Math.min(72, firstFactY - artworkY - BODY_LINE_H);
+  const showArtwork = minted && tokenId && artworkSize > 0;
+  const textX = PADDING_X + (showArtwork && wide ? artworkSize + 10 : 0);
+  const innerWidth = w - textX - PADDING_X;
 
   return (
     <>
@@ -128,10 +141,22 @@ export default function NodeCard(props: NodeCardProps) {
       {/* Gender dot (top-left corner) */}
       <circle cx={9} cy={7} r={GENDER_DOT_R} className={genderClass} />
 
+      {showArtwork && (
+        <foreignObject
+          x={wide ? PADDING_X : (w - artworkSize) / 2}
+          y={artworkY}
+          width={artworkSize}
+          height={artworkSize}
+          pointerEvents="none"
+        >
+          <TokenThumbnail tokenId={tokenId} className="size-full" />
+        </foreignObject>
+      )}
+
       {/* Title */}
       {hasTitle && (
         <foreignObject
-          x={PADDING_X}
+          x={textX}
           y={TITLE_START_Y - TITLE_LINE_H + 4}
           width={innerWidth}
           height={TITLE_LINE_H + 4}
@@ -150,7 +175,7 @@ export default function NodeCard(props: NodeCardProps) {
         <>
           {birthPlace && (
             <foreignObject
-              x={PADDING_X}
+              x={textX}
               y={bodyY1 - BODY_LINE_H + 2}
               width={innerWidth}
               height={BODY_LINE_H + 2}
@@ -165,7 +190,7 @@ export default function NodeCard(props: NodeCardProps) {
           )}
           {birthDateText && (
             <text className="font-sans">
-              <tspan x={PADDING_X} y={bodyY2} className={`text-[12px] ${theme.infoText.svg}`}>
+              <tspan x={textX} y={bodyY2} className={`text-[12px] ${theme.infoText.svg}`}>
                 {birthDateText}
               </tspan>
             </text>

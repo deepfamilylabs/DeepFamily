@@ -104,7 +104,9 @@ export function ResponsiveModalFrame({
             >
               <div className="md:hidden absolute top-2 left-1/2 -translate-x-1/2 h-1 w-10 rounded-full bg-hairline-strong" />
 
-              <div className={`${MODAL_TILE_BASE} ${MODAL_ACCENT_TILE[accent]}`}>{icon}</div>
+              <div className={`${MODAL_TILE_BASE} ${MODAL_ACCENT_TILE[accent]} has-[img]:bg-transparent`}>
+                {icon}
+              </div>
 
               <div className="flex-1 min-w-0">
                 <h2 id={titleId} className={MODAL_TITLE}>

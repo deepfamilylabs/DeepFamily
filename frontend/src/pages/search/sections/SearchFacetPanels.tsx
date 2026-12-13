@@ -8,6 +8,7 @@ import {
   Users,
 } from "lucide-react";
 import { Link } from "react-router-dom";
+import { TokenThumbnail } from "../../../domains/person";
 import {
   formatUnixSeconds,
   formatYMD,
@@ -580,6 +581,7 @@ function PersonNftsPanel({ unified }: { unified: UnifiedSearch }) {
         return (
           <div key={row.tokenId} className={`${ROW} flex flex-col gap-2.5`}>
             <div className="flex flex-wrap items-center gap-3">
+              <TokenThumbnail tokenId={row.tokenId} className="size-14" />
               <RowAction
                 tone="info"
                 onClick={() => unified.searchFor(String(row.tokenId))}
@@ -801,8 +803,9 @@ function AccountNftsPanel({ unified }: { unified: UnifiedSearch }) {
 
   return (
     <div className="divide-y divide-hairline">
-      {rows.map((row, index) => (
-        <div key={index} className={`${ROW} flex flex-wrap items-center gap-3`}>
+      {rows.map((row) => (
+        <div key={row.tokenId} className={`${ROW} flex flex-wrap items-center gap-3`}>
+          <TokenThumbnail tokenId={row.tokenId} className="size-14" />
           <RowAction
             tone="info"
             onClick={() => unified.searchFor(String(row.tokenId))}

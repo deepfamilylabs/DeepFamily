@@ -1,5 +1,3 @@
-import { TokenArtwork } from "./TokenArtwork";
-import { NftProofNote } from "../../../shared/ui/NftArtwork";
 import { UnsupportedStoryRecord } from "../../../shared/ui/UnsupportedStoryRecord";
 import type React from "react";
 import type { TFunction } from "i18next";
@@ -183,12 +181,6 @@ export function StoryIdentitySection({
           />
         )}
 
-        {person.disclosureMask !== undefined && (
-          <div className="flex flex-wrap items-center gap-3 p-4">
-            <TokenArtwork tokenId={person.tokenId} />
-            <div className="min-w-44 flex-1"><NftProofNote /></div>
-          </div>
-        )}
         {person.nickname && (
           <RecordRow
             label={t("familyTree.nodeDetail.nickname")}
