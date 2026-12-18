@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.28;
 
+import {Address} from "@openzeppelin/contracts/utils/Address.sol";
 import {IERC721Receiver} from "@openzeppelin/contracts/token/ERC721/IERC721Receiver.sol";
 import {IDeepFamilyArchive} from "../interfaces/IDeepFamilyArchive.sol";
 
 contract MintBiographyReceiver is IERC721Receiver {
-  IDeepFamilyArchive private immutable _archive;
+  error ReceiptRejected();
+
+  IDeepFamilyArchive private immutable ARCHIVE;
   bool public rejectReceipt;
   uint64 public recordsAtReceipt;
   address public authorAtReceipt;
 
   constructor(address archive) {
-    _archive = IDeepFamilyArchive(archive);
+    ARCHIVE = IDeepFamilyArchive(archive);
   }
 
   function setRejectReceipt(bool reject) external {
@@ -19,12 +22,7 @@ contract MintBiographyReceiver is IERC721Receiver {
   }
 
   function execute(address target, bytes calldata data) external returns (bytes memory) {
-    (bool ok, bytes memory result) = target.call(data);
-    if (!ok)
-      assembly ("memory-safe") {
-        revert(add(result, 32), mload(result))
-      }
-    return result;
+    return Address.functionCall(target, data);
   }
 
   function onERC721Received(
@@ -33,12 +31,12 @@ contract MintBiographyReceiver is IERC721Receiver {
     uint256 tokenId,
     bytes calldata
   ) external returns (bytes4) {
-    require(!rejectReceipt, "receiver rejected mint");
-    IDeepFamilyArchive.StoryState memory state = _archive.storyState(tokenId);
+    if (rejectReceipt) revert ReceiptRejected();
+    IDeepFamilyArchive.StoryState memory state = ARCHIVE.storyState(tokenId);
     recordsAtReceipt = state.totalRecords;
-    authorAtReceipt = _archive.storyRecordRef(tokenId, 0).author;
+    authorAtReceipt = ARCHIVE.storyRecordRef(tokenId, 0).author;
     // A receiver can immediately use the owner interface; the initial head must already exist.
-    _archive.sealStory(tokenId, state.totalRecords, state.recordsHead);
+    ARCHIVE.sealStory(tokenId, state.totalRecords, state.recordsHead);
     return IERC721Receiver.onERC721Received.selector;
   }
 }

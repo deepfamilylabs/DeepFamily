@@ -193,7 +193,7 @@
       "name": "POOL_FACTORY",
       "outputs": [
         {
-          "internalType": "contract ICanonicalLetterPoolFactory",
+          "internalType": "contract ShieldedPoolFactory",
           "name": "",
           "type": "address"
         }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.28;
 
+import {LowLevelCall} from "@openzeppelin/contracts/utils/LowLevelCall.sol";
 import {ShieldedPoolCore} from "./ShieldedPoolCore.sol";
 
 contract ShieldedNativePool is ShieldedPoolCore {
@@ -36,7 +37,7 @@ contract ShieldedNativePool is ShieldedPoolCore {
   }
 
   function _pay(address recipient, uint256 amount) internal override {
-    (bool success, ) = recipient.call{value: amount}("");
-    if (!success) revert NativeTransferFailed();
+    // The unshield proof binds both values. Never copy recipient-controlled return data.
+    if (!LowLevelCall.callNoReturn(recipient, amount, "")) revert NativeTransferFailed();
   }
 }

@@ -62,7 +62,7 @@ describe("UUPS upgradeability", function () {
 
   it("cannot re-initialize the proxy", async () => {
     const { deepFamily } = await hre.networkHelpers.loadFixture(deployIntegratedFixture);
-    const tokenAddr = await deepFamily.DEEP_FAMILY_TOKEN_CONTRACT();
+    const tokenAddr = await deepFamily.deepFamilyToken();
 
     await expect(
       deepFamily.initialize(tokenAddr, await deepFamily.owner()),

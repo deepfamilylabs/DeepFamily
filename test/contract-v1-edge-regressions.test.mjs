@@ -115,6 +115,22 @@ describe("fresh-v1 contract edge regressions", function () {
       );
     });
 
+    it("rejects an archive read if the source reports a zero token owner", async () => {
+      const source = await hre.ethers.deployContract("MutableArchiveSourceMock");
+      const archive = await hre.ethers.deployContract("DeepFamilyArchive", [source.target]);
+      await source.setArchive(archive.target);
+      const reader = await hre.ethers.deployContract("DeepFamilyReader", [source.target]);
+      for (const read of [
+        () => reader.getStoryState(1n),
+        () => reader.getStoryRecordRef(1n, 0n),
+        () => reader.listStoryRecords(1n, 0n, 1n),
+      ]) {
+        await expect(read())
+          .to.be.revertedWithCustomError(reader, "ERC721NonexistentToken")
+          .withArgs(1n);
+      }
+    });
+
     it("keeps the constructor-selected Archive immutable if the source getter later changes", async () => {
       const Source = await hre.ethers.getContractFactory("MutableArchiveSourceMock");
       const source = await Source.deploy();
@@ -253,7 +269,7 @@ describe("fresh-v1 contract edge regressions", function () {
         scalar("arrayIndex", "uint256"),
       ]);
       expect(personVersionAt.outputs.map(parameterSnapshot)).to.deep.equal([
-        tuple("", "struct DeepFamily.PersonVersion", personVersionFields),
+        tuple("", "struct DeepFamilyRecords.PersonVersion", personVersionFields),
       ]);
 
       const added = abiEntry(abi, "event", "PersonVersionAdded");
@@ -356,7 +372,7 @@ describe("fresh-v1 contract edge regressions", function () {
         scalar("versionIndex", "uint256"),
       ]);
       expect(details.outputs.map(parameterSnapshot)).to.deep.equal([
-        tuple("version", "struct DeepFamily.PersonVersion", [
+        tuple("version", "struct DeepFamilyRecords.PersonVersion", [
           scalar("personHash", "bytes32"),
           scalar("fatherHash", "bytes32"),
           scalar("motherHash", "bytes32"),

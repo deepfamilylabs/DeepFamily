@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => ({
     DEEP_FAMILY: vi.fn(),
   },
   deepFamily: {
-    DEEP_FAMILY_TOKEN_CONTRACT: vi.fn(),
+    deepFamilyToken: vi.fn(),
   },
   getReadonlyProvider: vi.fn(),
   createDeepFamilyReaderContract: vi.fn(),
@@ -35,7 +35,7 @@ describe("resolveModuleAddresses", () => {
     mocks.createDeepFamilyReaderContract.mockReturnValue(mocks.reader);
     mocks.createDeepFamilyContract.mockReturnValue(mocks.deepFamily);
     mocks.reader.DEEP_FAMILY.mockResolvedValue(mainAddress);
-    mocks.deepFamily.DEEP_FAMILY_TOKEN_CONTRACT.mockResolvedValue(tokenAddress);
+    mocks.deepFamily.deepFamilyToken.mockResolvedValue(tokenAddress);
   });
 
   it("resolves main and token addresses from the reader entrypoint", async () => {

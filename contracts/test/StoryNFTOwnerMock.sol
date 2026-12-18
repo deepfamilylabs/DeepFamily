@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.28;
 
+import {IERC721Errors} from "@openzeppelin/contracts/interfaces/draft-IERC6093.sol";
 import {IDeepFamilyArchive} from "../interfaces/IDeepFamilyArchive.sol";
 
 contract StoryNFTOwnerMock {
@@ -27,6 +28,6 @@ contract StoryNFTOwnerMock {
 
   function ownerOf(uint256 tokenId) external view returns (address owner) {
     owner = _owners[tokenId];
-    require(owner != address(0), "nonexistent token");
+    if (owner == address(0)) revert IERC721Errors.ERC721NonexistentToken(tokenId);
   }
 }

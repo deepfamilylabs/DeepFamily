@@ -233,7 +233,7 @@ export const resolveOwnerMigrationOperation = async ({ hre, connection, ethers, 
     );
   }
 
-  const configuredToken = ethers.getAddress(await deepFamily.DEEP_FAMILY_TOKEN_CONTRACT());
+  const configuredToken = ethers.getAddress(await deepFamily.deepFamilyToken());
   const configuredDeepFamily = ethers.getAddress(await token.deepFamilyContract());
   if (configuredToken !== tokenAddress || configuredDeepFamily !== deepFamilyAddress) {
     throw new Error(

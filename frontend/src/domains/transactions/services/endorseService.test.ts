@@ -46,7 +46,7 @@ describe("endorseService executeEndorseFlow", () => {
   it("short-circuits when the version was already endorsed", async () => {
     const contract = {
       endorsementOf: vi.fn(async () => ({ versionIndex: 3n, tokenId: 17n })),
-      DEEP_FAMILY_TOKEN_CONTRACT: vi.fn(),
+      deepFamilyToken: vi.fn(),
     } as any;
 
     const result = await executeEndorseFlow({
@@ -61,7 +61,7 @@ describe("endorseService executeEndorseFlow", () => {
     });
 
     expect(result).toEqual({ alreadyEndorsed: true, endorsedTokenId: "17" });
-    expect(contract.DEEP_FAMILY_TOKEN_CONTRACT).not.toHaveBeenCalled();
+    expect(contract.deepFamilyToken).not.toHaveBeenCalled();
   });
 
   it("ensures allowance, submits endorsement, and parses the receipt event", async () => {
@@ -85,7 +85,7 @@ describe("endorseService executeEndorseFlow", () => {
     const contractAddress = "0x0000000000000000000000000000000000000abc";
     const contract = {
       endorsementOf: vi.fn(async () => ({ versionIndex: 0n, tokenId: 0n })),
-      DEEP_FAMILY_TOKEN_CONTRACT: vi.fn(async () => "0x0000000000000000000000000000000000000def"),
+      deepFamilyToken: vi.fn(async () => "0x0000000000000000000000000000000000000def"),
       getAddress: vi.fn(async () => contractAddress),
       endorseVersion: endorseMethod,
       runner: {
@@ -183,7 +183,7 @@ describe("endorseService executeEndorseFlow", () => {
 
     const contract = {
       endorsementOf: vi.fn(async () => ({ versionIndex: 0n, tokenId: 0n })),
-      DEEP_FAMILY_TOKEN_CONTRACT: vi.fn(async () => "0x0000000000000000000000000000000000000def"),
+      deepFamilyToken: vi.fn(async () => "0x0000000000000000000000000000000000000def"),
       getAddress: vi.fn(async () => "0x0000000000000000000000000000000000000abc"),
       endorseVersion: Object.assign(vi.fn(), { estimateGas: vi.fn(async () => 100n) }),
     } as any;
@@ -235,7 +235,7 @@ describe("endorseService executeEndorseFlow", () => {
     const estimateGas = vi.fn();
     const contract = {
       endorsementOf: vi.fn(async () => ({ versionIndex: 0n, tokenId: 0n })),
-      DEEP_FAMILY_TOKEN_CONTRACT: vi.fn(async () => "0x0000000000000000000000000000000000000def"),
+      deepFamilyToken: vi.fn(async () => "0x0000000000000000000000000000000000000def"),
       getAddress: vi.fn(async () => contractAddress),
       endorseVersion: Object.assign(vi.fn(), { estimateGas }),
     } as any;
@@ -272,7 +272,7 @@ describe("endorseService executeEndorseFlow", () => {
 
     const contract = {
       endorsementOf: vi.fn(async () => ({ versionIndex: 0n, tokenId: 0n })),
-      DEEP_FAMILY_TOKEN_CONTRACT: vi.fn(async () => "0x0000000000000000000000000000000000000def"),
+      deepFamilyToken: vi.fn(async () => "0x0000000000000000000000000000000000000def"),
       getAddress: vi.fn(async () => "0x0000000000000000000000000000000000000abc"),
       endorseVersion: Object.assign(vi.fn(), { estimateGas: vi.fn(async () => 100n) }),
     } as any;

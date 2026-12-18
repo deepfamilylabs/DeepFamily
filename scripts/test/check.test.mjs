@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { checkPlan, runCheckProfile } from "../check.mjs";
 
@@ -14,6 +15,7 @@ test("fast checks do not need downloaded proving artifacts or the Solidity analy
   assert.match(fast, /check-chain-client-boundaries/);
   assert.match(fast, /generate-shielded-signal-layout.mjs --check/);
   assert.match(fast, /check-solidity-security.mjs --baseline-only/);
+  assert.match(fast, /lint-solidity.mjs/);
   assert.doesNotMatch(fast, /zk:check|contracts:check|browser:check/);
 });
 
@@ -55,10 +57,19 @@ test("complete checks include fast, circuits, browser, real proofs and static co
     "git diff --exit-code -- frontend/src/abi",
   ])
     assert(all.includes(required), required);
-  assert(
-    checkPlan("all").some(
-      (command) => command[1] === "scripts/check-solidity-security.mjs" && command.length === 2,
-    ),
+  const { scripts } = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url)));
+  assert.match(scripts["contracts:check"], /^npm test -- --no-compile && /);
+  assert.match(
+    scripts.test,
+    /^npm run lint && npm run test:protocol && npm run test:chain-client && /,
   );
+  assert.equal(scripts.lint, "node scripts/check.mjs lint");
+  assert.deepEqual(checkPlan("lint"), [
+    [process.execPath, "scripts/lint-solidity.mjs"],
+    [process.execPath, "scripts/check-solidity-security.mjs", "--baseline-only"],
+    ["npm", "run", "build", "--", "--force"],
+    [process.execPath, "scripts/check-solidity-security.mjs"],
+  ]);
+  assert.equal(checkPlan("all").filter((command) => command.includes("contracts:check")).length, 1);
   assert.throws(() => checkPlan("unknown"), /Unknown check profile/);
 });

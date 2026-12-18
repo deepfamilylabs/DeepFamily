@@ -71,7 +71,7 @@ describe("Shielded public-signal layout generation", function () {
       assert.equal(generated.split(binding).length - 1, 1, `${binding} must be shared`);
     }
     assert.equal(generated.split("signals = new uint256[](").length - 1, 1);
-    assert.equal(generated.split("uint256 n;").length - 1, 1);
+    assert.equal(generated.split("uint256 n = 0;").length - 1, 1);
     assert.doesNotMatch(generated, /keccak256\(data\.outputCiphertexts/u);
   });
 
@@ -356,12 +356,24 @@ describe("Shielded public-signal layout generation", function () {
   it("rejects a changed fallback width", async function () {
     await replace(
       ADAPTER,
-      "uint256[14] memory signals14;\n    for",
-      "uint256[16] memory signals14;\n    for",
+      "IGroth16Verifier14(verifier).verifyProof(a, b, c, _signals14(publicSignals))",
+      "IGroth16Verifier14(verifier).verifyProof(a, b, c, _signals16(publicSignals))",
     );
     await assert.rejects(
       verifyShieldedCircuitLayouts({ root }),
       /adapter fallback width differs from schema/u,
+    );
+  });
+
+  it("rejects a converter that omits the last input", async function () {
+    const conversion =
+      "returns (uint256[26] memory signals) {\n" +
+      "    if (source.length != signals.length) revert MalformedProofData();\n" +
+      "    for (uint256 i = 0; i < signals.length; ++i)";
+    await replace(ADAPTER, conversion, conversion.replace("i <", "i + 1 <"));
+    await assert.rejects(
+      verifyShieldedCircuitLayouts({ root }),
+      /adapter signal conversion width 26 differs from schema/u,
     );
   });
 

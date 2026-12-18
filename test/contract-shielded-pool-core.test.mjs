@@ -252,6 +252,27 @@ describe("ShieldedErc20Pool contract boundaries", function () {
     await pool.privateTransfer(transfer, proof);
   });
 
+  it("authenticates the second transfer output when the first has no receipt", async () => {
+    const { pool } = await setup();
+    const deposit = actionData();
+    await pool.shield(100n, deposit, await proofFor(pool, 0, deposit, 100n));
+    const root = (await pool.noteShard(0)).root;
+    const transfer = valueActionData({
+      inputRoots: [root, root],
+      inputNullifiers: [925n, 926n],
+      outputCommitments: [927n, 928n],
+    });
+    await authorize(pool, transfer, 1, 4);
+    const changed = structuredClone(transfer);
+    changed.outputCommitments[0] += 10n;
+    await expect(
+      pool.privateTransfer(changed, await proofFor(pool, 3, changed)),
+    ).to.be.revertedWithCustomError(pool, "InvalidReceiveProof");
+    expect(await pool.nullifierSpent(925n)).to.equal(false);
+    await pool.privateTransfer(transfer, await proofFor(pool, 3, transfer));
+    expect(await pool.nullifierSpent(925n)).to.equal(true);
+  });
+
   it("rejects receive authorizations at the exact deadline and retired shared counter checkpoints", async () => {
     const { pool, lineage, authorizationState } = await setup();
     const deposit = actionData();

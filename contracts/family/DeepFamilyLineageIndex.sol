@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.28;
 
+import {FamilyBound} from "./FamilyBound.sol";
+import {SafeCast} from "@openzeppelin/contracts/utils/math/SafeCast.sol";
+import {ValidityWindow} from "../libraries/ValidityWindow.sol";
 import {ERC165} from "@openzeppelin/contracts/utils/introspection/ERC165.sol";
 import {IERC165} from "@openzeppelin/contracts/utils/introspection/IERC165.sol";
 import {LeanMerklePath} from "../libraries/LeanMerklePath.sol";
-import {PoseidonT4} from "poseidon-solidity/PoseidonT4.sol";
-import {PoseidonT5} from "poseidon-solidity/PoseidonT5.sol";
-import {PoseidonT6} from "poseidon-solidity/PoseidonT6.sol";
+import {Poseidon} from "../libraries/Poseidon.sol";
 import {IDeepFamilyLineageIndex} from "../interfaces/IDeepFamilyLineageIndex.sol";
 
-contract DeepFamilyLineageIndex is ERC165, IDeepFamilyLineageIndex {
-  error InvalidDeepFamilyAddress();
+contract DeepFamilyLineageIndex is FamilyBound, ERC165, IDeepFamilyLineageIndex {
   error UnauthorizedCaller();
   error InvalidTreeId();
   error IdentityCommitmentMismatch();
@@ -19,12 +19,11 @@ contract DeepFamilyLineageIndex is ERC165, IDeepFamilyLineageIndex {
   error EndorsementNotIndexed();
   error TreeCapacityExceeded();
   error InvalidLeafIndex();
-  error EndorsementTimeOverflow();
   error InvalidSnapshotPage();
 
   uint8 public constant ENDORSEMENT_TREE = 0;
   uint8 public constant TRUSTED_TREE = 1;
-  uint256 public constant override CHECKPOINT_RETIREMENT_WINDOW = 15 minutes;
+  uint256 public constant CHECKPOINT_RETIREMENT_WINDOW = 15 minutes;
   uint256 public constant MAX_SNAPSHOT_PAGE_SIZE = 256;
 
   uint256 internal constant DOMAIN_ENDORSEMENT_LEAF = 1007;
@@ -32,16 +31,7 @@ contract DeepFamilyLineageIndex is ERC165, IDeepFamilyLineageIndex {
   uint256 internal constant DOMAIN_PARENTS = 1009;
   uint256 internal constant MAX_LEAF_COUNT = uint256(1) << 64;
 
-  address public immutable override DEEP_FAMILY;
-
-  struct Tree {
-    uint256 size;
-    uint256 depth;
-    uint256 root;
-    mapping(uint256 level => mapping(uint256 index => uint256 node)) nodes;
-  }
-
-  Tree[2] private _trees;
+  LeanMerklePath.Tree[2] private _trees;
   mapping(bytes32 personHash => uint256 identityCommitment) private _identityCommitments;
   mapping(bytes32 personHash => mapping(uint256 versionIndex => uint256 digest))
     private _parentsDigests;
@@ -88,10 +78,7 @@ contract DeepFamilyLineageIndex is ERC165, IDeepFamilyLineageIndex {
     _;
   }
 
-  constructor(address deepFamily) {
-    if (deepFamily == address(0) || deepFamily.code.length == 0) revert InvalidDeepFamilyAddress();
-    DEEP_FAMILY = deepFamily;
-  }
+  constructor(address deepFamily) FamilyBound(deepFamily) {}
 
   function indexKind() external pure override returns (bytes32) {
     return keccak256("deepfamily.lineage-index.v1");
@@ -123,7 +110,7 @@ contract DeepFamilyLineageIndex is ERC165, IDeepFamilyLineageIndex {
       identitySuiteId
     );
     _versionRefs.push(VersionRef(personHash, versionIndex));
-    _parentsDigests[personHash][versionIndex] = PoseidonT4.hash(
+    _parentsDigests[personHash][versionIndex] = Poseidon.hash3(
       [DOMAIN_PARENTS, fatherIdentityCommitment, motherIdentityCommitment]
     );
     emit VersionIndexed(
@@ -142,9 +129,9 @@ contract DeepFamilyLineageIndex is ERC165, IDeepFamilyLineageIndex {
     address account,
     bool trusted
   ) external override onlyDeepFamily {
-    uint256 leaf;
+    uint256 leaf = 0; // Revoking trust clears the existing slot.
     if (trusted) {
-      leaf = PoseidonT5.hash(
+      leaf = Poseidon.hash4(
         [DOMAIN_TRUSTED_LEAF, _identityOf(personHash), versionIndex, uint256(uint160(account))]
       );
     }
@@ -165,16 +152,13 @@ contract DeepFamilyLineageIndex is ERC165, IDeepFamilyLineageIndex {
   ) external override onlyDeepFamily {
     uint256 digest = _parentsDigests[personHash][versionIndex];
     if (digest == 0) revert UnknownVersion();
-    if (block.timestamp > type(uint64).max) revert EndorsementTimeOverflow();
+    uint64 endorsedAt = SafeCast.toUint64(block.timestamp);
     // The circuit packs the endorser in bits 0..159 and the timestamp in bits 160..223.
-    uint256 endorserAndTime = (block.timestamp << 160) | uint256(uint160(endorser));
-    uint256 leaf = PoseidonT6.hash(
+    uint256 endorserAndTime = (uint256(endorsedAt) << 160) | uint256(uint160(endorser));
+    uint256 leaf = Poseidon.hash5(
       [DOMAIN_ENDORSEMENT_LEAF, _identityOf(personHash), digest, versionIndex, endorserAndTime]
     );
-    _endorsementMetadata[personHash][endorser] = EndorsementMetadata(
-      versionIndex,
-      uint64(block.timestamp)
-    );
+    _endorsementMetadata[personHash][endorser] = EndorsementMetadata(versionIndex, endorsedAt);
     uint256 slot = _endorsementSlots[personHash][endorser];
     if (slot != 0) {
       _write(ENDORSEMENT_TREE, slot - 1, leaf);
@@ -212,7 +196,7 @@ contract DeepFamilyLineageIndex is ERC165, IDeepFamilyLineageIndex {
     uint256 start,
     uint256 limit
   ) external view override returns (uint256[] memory page) {
-    Tree storage tree = _tree(treeId);
+    LeanMerklePath.Tree storage tree = _tree(treeId);
     uint256 length = _pageLength(tree.size, start, limit);
     page = new uint256[](length);
     for (uint256 offset; offset < length; ++offset) page[offset] = tree.nodes[0][start + offset];
@@ -246,7 +230,7 @@ contract DeepFamilyLineageIndex is ERC165, IDeepFamilyLineageIndex {
     uint256 start,
     uint256 limit
   ) external view override returns (EndorsementSnapshot[] memory page) {
-    Tree storage tree = _trees[ENDORSEMENT_TREE];
+    LeanMerklePath.Tree storage tree = _trees[ENDORSEMENT_TREE];
     uint256 length = _pageLength(tree.size, start, limit);
     page = new EndorsementSnapshot[](length);
     for (uint256 offset; offset < length; ++offset) {
@@ -267,7 +251,7 @@ contract DeepFamilyLineageIndex is ERC165, IDeepFamilyLineageIndex {
     uint256 start,
     uint256 limit
   ) external view override returns (TrustedSnapshot[] memory page) {
-    Tree storage tree = _trees[TRUSTED_TREE];
+    LeanMerklePath.Tree storage tree = _trees[TRUSTED_TREE];
     uint256 length = _pageLength(tree.size, start, limit);
     page = new TrustedSnapshot[](length);
     for (uint256 offset; offset < length; ++offset) {
@@ -309,19 +293,15 @@ contract DeepFamilyLineageIndex is ERC165, IDeepFamilyLineageIndex {
       checkpointId == 0 ||
       checkpointId > currentCheckpointId ||
       endorsementRoot == 0 ||
-      trustedRoot == 0 ||
-      asOf > block.timestamp
+      trustedRoot == 0
     ) return false;
     Checkpoint storage checkpoint = _checkpoints[checkpointId];
-    if (
-      checkpoint.endorsementRoot != endorsementRoot ||
-      checkpoint.trustedRoot != trustedRoot ||
-      checkpoint.createdAt > asOf
-    ) return false;
-    if (checkpointId == currentCheckpointId) return true;
-    return
-      asOf <= checkpoint.retiredAt &&
-      block.timestamp < checkpoint.retiredAt + CHECKPOINT_RETIREMENT_WINDOW;
+    if (checkpoint.endorsementRoot != endorsementRoot || checkpoint.trustedRoot != trustedRoot)
+      return false;
+    // Only the current checkpoint can cover times up to the current block.
+    uint256 end = checkpointId == currentCheckpointId ? block.timestamp : checkpoint.retiredAt;
+    if (!ValidityWindow.contains(checkpoint.createdAt, end, asOf)) return false;
+    return ValidityWindow.fresh(block.timestamp, end, CHECKPOINT_RETIREMENT_WINDOW);
   }
 
   function identityCommitmentOf(bytes32 personHash) external view override returns (uint256) {
@@ -396,7 +376,7 @@ contract DeepFamilyLineageIndex is ERC165, IDeepFamilyLineageIndex {
       uint256[] memory siblings
     )
   {
-    Tree storage tree = _tree(treeId);
+    LeanMerklePath.Tree storage tree = _tree(treeId);
     if (leafIndex >= tree.size) revert InvalidLeafIndex();
     leaf = tree.nodes[0][leafIndex];
     proofRoot = tree.root;
@@ -418,7 +398,7 @@ contract DeepFamilyLineageIndex is ERC165, IDeepFamilyLineageIndex {
     if (length > limit) length = limit;
   }
 
-  function _tree(uint8 treeId) private view returns (Tree storage) {
+  function _tree(uint8 treeId) private view returns (LeanMerklePath.Tree storage) {
     if (treeId > TRUSTED_TREE) revert InvalidTreeId();
     return _trees[treeId];
   }
@@ -429,7 +409,7 @@ contract DeepFamilyLineageIndex is ERC165, IDeepFamilyLineageIndex {
   }
 
   function _append(uint8 treeId, uint256 leaf) private returns (uint256 leafIndex) {
-    Tree storage tree = _trees[treeId];
+    LeanMerklePath.Tree storage tree = _trees[treeId];
     leafIndex = tree.size;
     uint256 newSize = leafIndex + 1;
     if (newSize > MAX_LEAF_COUNT) revert TreeCapacityExceeded();
@@ -439,39 +419,13 @@ contract DeepFamilyLineageIndex is ERC165, IDeepFamilyLineageIndex {
       tree.depth = treeDepth;
     }
     tree.size = newSize;
-    _commit(
-      treeId,
-      tree,
-      leafIndex,
-      leaf,
-      LeanMerklePath.writePath(tree.nodes, leafIndex, leaf, newSize, treeDepth)
-    );
+    _write(treeId, leafIndex, leaf);
   }
 
   function _write(uint8 treeId, uint256 leafIndex, uint256 leaf) private {
-    Tree storage tree = _trees[treeId];
-    _commit(
-      treeId,
-      tree,
-      leafIndex,
-      leaf,
-      LeanMerklePath.writePath(tree.nodes, leafIndex, leaf, tree.size, tree.depth)
-    );
-  }
-
-  function _commit(
-    uint8 treeId,
-    Tree storage tree,
-    uint256 leafIndex,
-    uint256 leaf,
-    uint256 newRoot
-  ) private {
-    uint256 oldRoot = tree.root;
-    if (oldRoot != newRoot) {
-      tree.root = newRoot;
-      _recordCheckpoint();
-    }
-    emit LeafWritten(treeId, leafIndex, leaf, newRoot);
+    LeanMerklePath.Tree storage tree = _trees[treeId];
+    if (LeanMerklePath.writeLeaf(tree, leafIndex, leaf)) _recordCheckpoint();
+    emit LeafWritten(treeId, leafIndex, leaf, tree.root);
   }
 
   function _recordCheckpoint() private {

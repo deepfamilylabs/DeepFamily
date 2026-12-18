@@ -12,7 +12,7 @@ const mocks = vi.hoisted(() => ({
   getVersionDetails: vi.fn(),
   contract: {
     runner: {},
-    DEEP_FAMILY_TOKEN_CONTRACT: async () => "0xtoken",
+    deepFamilyToken: async () => "0xtoken",
     protocolEndorsementFeeBps: async () => 500n,
     endorsementOf: async () => ({ versionIndex: 0n, tokenId: 0n }),
   },

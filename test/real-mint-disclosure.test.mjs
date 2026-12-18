@@ -3,6 +3,7 @@ import {
   computeMintContextField,
   encodeStoryRecord,
   mintBirthCutoff,
+  SNARK_SCALAR_FIELD,
   STORY_ENVELOPE_HEADER_BYTES,
 } from "@deepfamily/protocol-core";
 import { readFileSync } from "node:fs";
@@ -97,6 +98,21 @@ describe("Real mint disclosure proof", function () {
       ),
     ).to.equal(true);
     expect(disclosureProof.commitments).to.have.all.keys("identityCommitment", "suiteCommitment");
+    // Even a congruent but non-canonical field encoding must fail with an otherwise valid proof.
+    for (const [purpose, generated] of [
+      [0, personProof],
+      [1, disclosureProof],
+    ]) {
+      const { proofEncodingId, proofData } = generated.proofEnvelope;
+      for (const index of generated.publicSignals.keys()) {
+        const signals = [...generated.publicSignals];
+        signals[index] += SNARK_SCALAR_FIELD;
+        expect(
+          await groth16VerifierAdapter.verifyProof(purpose, proofEncodingId, proofData, signals),
+          `purpose ${purpose}, non-canonical signal ${index}`,
+        ).to.equal(false);
+      }
+    }
     const signalNames = [
       "identityCommitment",
       "packedDisclosureParams",

@@ -1,5 +1,7 @@
 import "../hardhat-test-setup.mjs";
 import { expect } from "chai";
+import { SNARK_SCALAR_FIELD } from "@deepfamily/protocol-core";
+import { SHIELDED_DEPLOYMENT_CIRCUITS } from "../scripts/lib/zkDeploymentCatalog.mjs";
 import hre from "hardhat";
 import { deployUnifiedVerifierAdapter } from "./helpers/unifiedVerifierAdapter.mjs";
 
@@ -51,6 +53,28 @@ describe("Unified Groth16 verifier adapter", function () {
       // Every mock expects a distinct final signal, so forwarding to another route fails.
       signals[signals.length - 1] += 1n;
       expect(await adapter.verifyProof(index + 2, 1, PROOF, signals)).to.equal(false);
+    }
+  });
+
+  it("returns ABI false from each generated verifier on an out-of-field public input", async () => {
+    const [a, b, c] = hre.ethers.AbiCoder.defaultAbiCoder()
+      .decode(["uint256[2]", "uint256[2][2]", "uint256[2]"], PROOF)
+      .toArray(true);
+    const cases = [
+      ["PersonCommitmentVerifier", 4],
+      ["MintDisclosureVerifier", 7],
+      ["ShieldedIdentityCounterUpdateVerifier", 6],
+      ...Object.values(SHIELDED_DEPLOYMENT_CIRCUITS).map(
+        ({ verifierContractName, publicSignals }) => [verifierContractName, publicSignals],
+      ),
+    ];
+    for (const [name, width] of cases) {
+      const verifier = await hre.ethers.deployContract(name);
+      const signals = Array(width).fill(0n);
+      signals[width - 1] = SNARK_SCALAR_FIELD;
+      const data = verifier.interface.encodeFunctionData("verifyProof", [a, b, c, signals]);
+      const result = await hre.ethers.provider.call({ to: verifier.target, data });
+      expect(result, name).to.equal(hre.ethers.ZeroHash);
     }
   });
 

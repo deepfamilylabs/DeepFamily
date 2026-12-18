@@ -152,7 +152,7 @@
   "linkKeys": {
     "path": "frontend/public/zk/shielded/receive-link-keys.json",
     "sha256": "cd1e6391e3b093df569059ba1a91594066191b4dba4193a91cc96531394c6802",
-    "verifierBaseSha256": "3379714afddbbecc284d347283783a2c83832d2c877232e4d3ed74bdc73e13c7",
+    "verifierBaseSha256": "bccc527abe86e103fe304b0fffac80a1b33c88a70394b3a59179843afcc208fb",
     "verifiers": {
       "receive": {
         "path": "contracts/verifiers/ReceivePresentationVerifier.sol",

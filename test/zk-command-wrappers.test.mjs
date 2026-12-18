@@ -72,9 +72,11 @@ describe("public ZK command surface", function () {
 
   it("keeps combined checks complete while reusing compiled artifacts", function () {
     const { scripts } = JSON.parse(fs.readFileSync("package.json", "utf8"));
-    expect(scripts["contracts:check"]).to.include("npm run build && npm run size");
+    expect(scripts["contracts:check"]).to.include("npm run size");
     expect(scripts["contracts:check"]).to.include("npm run storage:check");
-    expect(scripts["contracts:check"]).to.match(/npm test -- --no-compile$/u);
+    expect(scripts["contracts:check"]).to.match(/^npm test -- --no-compile && /u);
+    expect(scripts.test).to.match(/^npm run lint && /u);
+    expect(checkPlan("lint")).to.deep.include(["npm", "run", "build", "--", "--force"]);
     expect(scripts.test).not.to.include("--no-compile");
     expect(scripts["dev:fund"]).to.include("run --no-compile scripts/fund-wallet.mjs");
     expect(scripts["frontend:check"]).to.equal("node scripts/check.mjs frontend");

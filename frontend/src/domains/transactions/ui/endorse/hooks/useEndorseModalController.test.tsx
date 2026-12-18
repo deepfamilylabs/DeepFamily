@@ -70,7 +70,7 @@ function fixture(proxy = oldProxy, tokenAddress = oldToken) {
   const contract = {
     runner: mocks.wallet.signer,
     endorseVersion: send,
-    DEEP_FAMILY_TOKEN_CONTRACT: vi.fn(async () => tokenAddress),
+    deepFamilyToken: vi.fn(async () => tokenAddress),
     getAddress: vi.fn(async () => proxy),
     endorsementOf: vi.fn(async () => ({ versionIndex: 0n, tokenId: 0n })),
     protocolEndorsementFeeBps: vi.fn(async () => 500),

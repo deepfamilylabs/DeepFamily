@@ -607,7 +607,7 @@ const assertProtocolTerminalState = async ({
     deepFamily.owner(),
     token.owner(),
     token.deepFamilyContract(),
-    deepFamily.DEEP_FAMILY_TOKEN_CONTRACT(),
+    deepFamily.deepFamilyToken(),
     deepFamilyReader.DEEP_FAMILY(),
     deepFamily.archive(),
     archive.DEEP_FAMILY(),

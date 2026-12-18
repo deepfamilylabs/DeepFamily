@@ -99,7 +99,7 @@
     {
       "astId": 10771,
       "contract": "project/contracts/family/DeepFamily.sol:DeepFamily",
-      "label": "DEEP_FAMILY_TOKEN_CONTRACT",
+      "label": "deepFamilyToken",
       "offset": 0,
       "slot": "12",
       "type": "t_address"

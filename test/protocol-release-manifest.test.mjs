@@ -627,7 +627,7 @@ describe("protocol release manifest", function () {
 
     assert.match(evidence.manifestSha256, /^[0-9a-f]{64}$/);
     assert.equal(interfaceEvidence.status, "passed");
-    assert.equal(interfaceEvidence.contracts.deepFamilyArchive.checkedFragments, 16);
+    assert.equal(interfaceEvidence.contracts.deepFamilyArchive.checkedFragments, 17);
     assert.equal(interfaceEvidence.contracts.deepFamilyReader.checkedFragments, 6);
     assert.equal(interfaceEvidence.contracts.deepFamily.checkedFragments, 4);
     assert.equal(
@@ -646,7 +646,11 @@ describe("protocol release manifest", function () {
       interfaceEvidence.contracts.deepFamilyArchive.abiPolicy.errorFragments,
       "excluded",
     );
-    assert.equal(interfaceEvidence.contracts.deepFamilyArchive.artifactNonErrorFragments, 16);
+    assert.equal(interfaceEvidence.contracts.deepFamilyArchive.artifactNonErrorFragments, 17);
+    assert.equal(
+      interfaceEvidence.contracts.deepFamilyArchive.selectors.storyRecordsPage,
+      "0x80930cf5",
+    );
     assert.equal(
       interfaceEvidence.contracts.deepFamilyArchive.selectors.appendStoryRecord,
       "0xd6180410",

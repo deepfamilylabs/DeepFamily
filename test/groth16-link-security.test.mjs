@@ -257,10 +257,14 @@ component main = Circuit();`;
         ).href
       );
       const compiler = await getCompiler("0.8.28", { preferWasm: false });
+      const lowLevelCall = "@openzeppelin/contracts/utils/LowLevelCall.sol";
       const compiled = await compiler.compile({
         language: "Solidity",
         sources: {
           "AdversarialLinkedVerifier.sol": { content: source },
+          [lowLevelCall]: {
+            content: fs.readFileSync(path.join(root, "node_modules", lowLevelCall), "utf8"),
+          },
           "libraries/LinkedGroth16Verifier.sol": {
             content: fs.readFileSync(
               path.join(root, "contracts/libraries/LinkedGroth16Verifier.sol"),

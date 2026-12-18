@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.28;
 
+import {QueryPage} from "../libraries/QueryPage.sol";
+import {FamilyBound} from "./FamilyBound.sol";
 import {IDeepFamilyArchive} from "../interfaces/IDeepFamilyArchive.sol";
 import {ERC165} from "@openzeppelin/contracts/utils/introspection/ERC165.sol";
 import {IERC165} from "@openzeppelin/contracts/utils/introspection/IERC165.sol";
@@ -11,12 +13,12 @@ interface IArchiveDeepFamily {
   function ownerOf(uint256 tokenId) external view returns (address);
 }
 
-contract DeepFamilyArchive is IDeepFamilyArchive, ERC165, BlobArchive {
-  error InvalidDeepFamilyAddress();
+contract DeepFamilyArchive is FamilyBound, IDeepFamilyArchive, ERC165, BlobArchive {
   error UnauthorizedCaller();
   error ArchiveNotActive();
   error MustBeNFTHolder();
   error InvalidSchemaId();
+  error InvalidStoryPage();
   error PayloadHashMismatch();
   error StoryIndexMismatch();
   error StoryHeadMismatch();
@@ -29,16 +31,12 @@ contract DeepFamilyArchive is IDeepFamilyArchive, ERC165, BlobArchive {
   bytes32 public constant STORY_HEAD_DOMAIN = keccak256("deepfamily.archive.story-head.v1");
   bytes32 public constant BIOGRAPHY_SCHEMA_ID =
     keccak256("deepfamily/story-biography-envelope@1.0");
-  address public immutable override DEEP_FAMILY;
 
   mapping(uint256 tokenId => mapping(uint64 index => StoryRecordRef record)) private _storyRecords;
   mapping(uint256 tokenId => StoryState state) private _storyStates;
   mapping(uint256 tokenId => bool initialized) private _emptyStoryInitialized;
 
-  constructor(address deepFamily) {
-    if (deepFamily == address(0) || deepFamily.code.length == 0) revert InvalidDeepFamilyAddress();
-    DEEP_FAMILY = deepFamily;
-  }
+  constructor(address deepFamily) FamilyBound(deepFamily) {}
 
   function archiveKind() external pure override returns (bytes32) {
     return keccak256("deepfamily.archive.v1");
@@ -156,6 +154,17 @@ contract DeepFamilyArchive is IDeepFamilyArchive, ERC165, BlobArchive {
     uint64 index
   ) external view override returns (StoryRecordRef memory record) {
     return _storyRecords[tokenId][index];
+  }
+
+  function storyRecordsPage(
+    uint256 tokenId,
+    uint64 start,
+    uint256 count
+  ) external view override returns (StoryRecordRef[] memory records) {
+    if (!QueryPage.fits(_storyStates[tokenId].totalRecords, start, count, QueryPage.STORIES))
+      revert InvalidStoryPage();
+    records = new StoryRecordRef[](count);
+    for (uint256 i; i < count; ++i) records[i] = _storyRecords[tokenId][start + uint64(i)];
   }
 
   function storyState(uint256 tokenId) external view override returns (StoryState memory state) {

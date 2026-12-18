@@ -1852,7 +1852,7 @@ export const main = async (chainProfile) => {
       "Token to DeepFamily binding mismatch",
     );
     assertCondition(
-      (await deepFamily.DEEP_FAMILY_TOKEN_CONTRACT()) === addresses.token,
+      (await deepFamily.deepFamilyToken()) === addresses.token,
       "DeepFamily to Token binding mismatch",
     );
     assertCondition(
@@ -2803,7 +2803,7 @@ export const main = async (chainProfile) => {
         "Upgrade did not preserve person/NFT state",
       );
       assertCondition(
-        (await deepFamilyV2.DEEP_FAMILY_TOKEN_CONTRACT()) === addresses.token &&
+        (await deepFamilyV2.deepFamilyToken()) === addresses.token &&
           (await token.deepFamilyContract()) === addresses.deepFamily &&
           (await token.owner()) === ethers.ZeroAddress,
         "Upgrade changed Token wiring",
@@ -3611,7 +3611,7 @@ export const main = async (chainProfile) => {
         token.deepFamilyContract(),
       );
       const terminalDeepFamilyToken = await terminalRead("terminal protocol token binding", () =>
-        deepFamilyV2.DEEP_FAMILY_TOKEN_CONTRACT(),
+        deepFamilyV2.deepFamilyToken(),
       );
       const terminalRetiredTreasuryBalance = await terminalRead(
         "terminal retired treasury balance",
@@ -3761,7 +3761,7 @@ export const main = async (chainProfile) => {
         token.deepFamilyContract(),
       );
       const terminalDeepFamilyToken = await terminalRead("terminal protocol token binding", () =>
-        deepFamily.DEEP_FAMILY_TOKEN_CONTRACT(),
+        deepFamily.deepFamilyToken(),
       );
       const terminalReaderBinding = await terminalRead("terminal reader binding", () =>
         deepFamilyReader.DEEP_FAMILY(),

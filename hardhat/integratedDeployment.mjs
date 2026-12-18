@@ -429,10 +429,10 @@ const assertExistingIntegratedWiring = async ({
     );
   }
 
-  const mainToken = await deepFamily.DEEP_FAMILY_TOKEN_CONTRACT();
+  const mainToken = await deepFamily.deepFamilyToken();
   if (!sameAddress(mainToken, tokenAddress)) {
     throw new Error(
-      `Deployment wiring mismatch: DeepFamily.DEEP_FAMILY_TOKEN_CONTRACT=${mainToken}, ` +
+      `Deployment wiring mismatch: DeepFamily.deepFamilyToken=${mainToken}, ` +
         `expected ${tokenAddress}`,
     );
   }

@@ -46,7 +46,6 @@ interface IDeepFamilyArchive is IERC165 {
     uint64 timestamp
   );
 
-  function DEEP_FAMILY() external view returns (address);
   function archiveKind() external pure returns (bytes32);
 
   function initializeStory(
@@ -75,6 +74,12 @@ interface IDeepFamilyArchive is IERC165 {
     uint256 tokenId,
     uint64 index
   ) external view returns (StoryRecordRef memory record);
+
+  function storyRecordsPage(
+    uint256 tokenId,
+    uint64 start,
+    uint256 count
+  ) external view returns (StoryRecordRef[] memory records);
 
   function storyState(uint256 tokenId) external view returns (StoryState memory state);
 }

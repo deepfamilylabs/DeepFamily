@@ -1,5 +1,6 @@
+import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { encodeStoryRecord } from "@deepfamily/protocol-core";
+import { encodeStoryRecord, mintBirthCutoff } from "@deepfamily/protocol-core";
 import "../hardhat-test-setup.mjs";
 import { expect } from "chai";
 import hre from "hardhat";
@@ -49,7 +50,7 @@ describe("Mint NFT Tests", function () {
     const address = await receiver.getAddress();
     const token = await hre.ethers.getContractAt(
       "DeepFamilyToken",
-      await deepFamily.DEEP_FAMILY_TOKEN_CONTRACT(),
+      await deepFamily.deepFamilyToken(),
     );
     const fee = await token.recentReward();
     if (fee > 0n) await token.connect(signer).transfer(address, fee);
@@ -75,8 +76,9 @@ describe("Mint NFT Tests", function () {
       await args({ storyPayload: payload, avatar }),
     );
     await receiver.setRejectReceipt(true);
-    await expect(receiver.execute(await deepFamily.getAddress(), data)).to.be.revertedWith(
-      "receiver rejected mint",
+    await expect(receiver.execute(await deepFamily.getAddress(), data)).to.be.revertedWithCustomError(
+      receiver,
+      "ReceiptRejected",
     );
     expect(await deepFamily.tokenCounter()).to.equal(0n);
     expect((await archive.storyState(1n)).totalRecords).to.equal(0n);
@@ -426,6 +428,26 @@ describe("Mint NFT Tests", function () {
         "InvalidDisclosure",
       );
     }
+  });
+
+  it("matches the UTC mint cutoff on every day of a full Gregorian cycle", async () => {
+    const harness = await hre.ethers.deployContract("MintCutoffHarness");
+    const secondsPerDay = 86400;
+    // A complete 400-year cycle covers leap centuries and ordinary century years.
+    const cycleDays = 146097;
+    for (let offset = 0; offset < cycleDays; offset += 512) {
+      const count = Math.min(512, cycleDays - offset);
+      const first = offset * secondsPerDay;
+      const cutoffs = await harness.dailyCutoffs(first, count);
+      for (let i = 0; i < count; ++i) {
+        const timestamp = first + i * secondsPerDay;
+        const expected = BigInt(mintBirthCutoff(timestamp));
+        assert.equal(cutoffs[i], expected, `UTC day ${offset + i} after the Unix epoch`);
+      }
+    }
+    const leapDayEnd = Date.UTC(2000, 1, 29, 23, 59, 59) / 1000;
+    expect(await harness.dailyCutoffs(leapDayEnd, 1)).to.deep.equal([19820229n]);
+    expect(await harness.dailyCutoffs(leapDayEnd + 1, 1)).to.deep.equal([19820301n]);
   });
 
   it("rejects a future cutoff before checking the proof", async () => {

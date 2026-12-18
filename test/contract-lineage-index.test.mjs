@@ -418,6 +418,7 @@ describe("DeepFamily lineage index", function () {
       );
     expect(await knownAt(checkpoint.createdAt)).to.equal(true);
     expect(await knownAt(checkpoint.createdAt - 1n)).to.equal(false);
+    expect(await knownAt(checkpoint.createdAt + 1n)).to.equal(false);
     expect(await knownAt(checkpoint.createdAt, 0n)).to.equal(false);
     expect(await knownAt(checkpoint.createdAt, id + 1n)).to.equal(false);
 

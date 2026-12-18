@@ -20,6 +20,17 @@
       "type": "error"
     },
     {
+      "inputs": [
+        {
+          "internalType": "uint256",
+          "name": "tokenId",
+          "type": "uint256"
+        }
+      ],
+      "name": "ERC721NonexistentToken",
+      "type": "error"
+    },
+    {
       "inputs": [],
       "name": "InvalidArchiveAddress",
       "type": "error"
@@ -159,7 +170,7 @@
               "type": "uint96"
             }
           ],
-          "internalType": "struct DeepFamily.PersonVersion",
+          "internalType": "struct DeepFamilyRecords.PersonVersion",
           "name": "version",
           "type": "tuple"
         },
@@ -467,7 +478,7 @@
               "type": "uint96"
             }
           ],
-          "internalType": "struct DeepFamily.PersonVersion",
+          "internalType": "struct DeepFamilyRecords.PersonVersion",
           "name": "version",
           "type": "tuple"
         },
@@ -641,7 +652,7 @@
               "type": "uint96"
             }
           ],
-          "internalType": "struct DeepFamily.PersonVersion[]",
+          "internalType": "struct DeepFamilyRecords.PersonVersion[]",
           "name": "versions",
           "type": "tuple[]"
         },

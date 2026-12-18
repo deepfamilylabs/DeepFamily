@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.28;
 
+import {LowLevelCall} from "@openzeppelin/contracts/utils/LowLevelCall.sol";
+
 /// @dev LinkG16 (zk-creds, IEEE S&P 2023, App. C/D). EqWire binds both proofs
 /// to the same hidden inputs under the two fixed verification keys.
 abstract contract LinkedGroth16Verifier {
@@ -41,10 +43,7 @@ abstract contract LinkedGroth16Verifier {
         uint256[] memory words = new uint256[](26 + commonCount);
         uint256[] memory pointWords = new uint256[](24);
         for (uint256 i; i < words.length; ++i) {
-            uint256 value;
-            assembly ("memory-safe") {
-                value := calldataload(add(proof.offset, mul(i, 32)))
-            }
+            uint256 value = uint256(bytes32(proof[i * 32:(i + 1) * 32]));
             words[i] = value;
             if (i < 24) {
                 if (value >= P) revert InvalidProof();
@@ -98,22 +97,19 @@ abstract contract LinkedGroth16Verifier {
         _pairing(vk, words, preparedInput, index * 8);
     }
 
-    function _add(uint256[2] memory a, uint256[2] memory b) private view returns (uint256[2] memory result) {
+    function _add(uint256[2] memory a, uint256[2] memory b) private view returns (uint256[2] memory) {
         uint256[4] memory input = [a[0], a[1], b[0], b[1]];
-        bool success;
-        assembly ("memory-safe") {
-            success := staticcall(gas(), 6, input, 128, result, 64)
-        }
-        if (!success) revert InvalidProof();
+        return _curveOperation(address(6), abi.encode(input));
     }
 
-    function _multiply(uint256[2] memory point, uint256 scalar) private view returns (uint256[2] memory result) {
-        uint256[3] memory input = [point[0], point[1], scalar];
-        bool success;
-        assembly ("memory-safe") {
-            success := staticcall(gas(), 7, input, 96, result, 64)
-        }
-        if (!success) revert InvalidProof();
+    function _multiply(uint256[2] memory point, uint256 scalar) private view returns (uint256[2] memory) {
+        return _curveOperation(address(7), abi.encode(point, scalar));
+    }
+
+    function _curveOperation(address precompile, bytes memory input) private view returns (uint256[2] memory) {
+        (bool success, bytes32 x, bytes32 y) = LowLevelCall.staticcallReturn64Bytes(precompile, input);
+        if (!success || LowLevelCall.returnDataSize() != 64) revert InvalidProof();
+        return [uint256(x), uint256(y)];
     }
 
     function _pairing(
@@ -146,11 +142,8 @@ abstract contract LinkedGroth16Verifier {
         input[18] = words[offset + 6];
         input[19] = words[offset + 7];
         for (uint256 j; j < 4; ++j) input[20 + j] = vk.delta[j];
-        uint256[1] memory output;
-        bool success;
-        assembly ("memory-safe") {
-            success := staticcall(gas(), 8, input, 768, output, 32)
-        }
-        if (!success || output[0] != 1) revert InvalidProof();
+        bool success = LowLevelCall.staticcallNoReturn(address(8), abi.encode(input));
+        if (!success || LowLevelCall.returnDataSize() != 32) revert InvalidProof();
+        if (abi.decode(LowLevelCall.returnData(), (uint256)) != 1) revert InvalidProof();
     }
 }

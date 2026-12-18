@@ -131,7 +131,7 @@ export async function executeEndorseFlow({
 
   onStageChange?.("checking");
 
-  const tokenAddress = deepTokenAddress || (await contract.DEEP_FAMILY_TOKEN_CONTRACT());
+  const tokenAddress = deepTokenAddress || (await contract.deepFamilyToken());
   const tokenContract = createDeepTokenContract(
     tokenAddress,
     signer,

@@ -291,6 +291,28 @@ describe("immutable multi-asset shielded pool boundaries", function () {
     });
   }
 
+  it("binds a relayed native withdrawal to the proved recipient and amount", async function () {
+    const { pool, recipient, other, shield, withdrawal } = await setup({ native: true });
+    await shield();
+    const { data, proof } = await withdrawal();
+    const relayed = pool.connect(other);
+    const balance = await hre.ethers.provider.getBalance(recipient.address);
+    for (const [target, amount] of [
+      [other.address, 30n],
+      [recipient.address, 31n],
+    ]) {
+      await expect(relayed.unshield(target, amount, data, proof)).to.be.revertedWithCustomError(
+        pool,
+        "InvalidZKProof",
+      );
+      await assertUnexecuted(pool, data);
+      expect(await hre.ethers.provider.getBalance(await pool.getAddress())).to.equal(100n);
+    }
+    await relayed.unshield(recipient.address, 30n, data, proof);
+    expect(await hre.ethers.provider.getBalance(recipient.address)).to.equal(balance + 30n);
+    expect(await pool.totalShielded()).to.equal(70n);
+  });
+
   it("takes exact native value, rejects unattached payments and never exposes TOKEN", async function () {
     const { pool, depositor, shield, withdrawal } = await setup({ native: true });
     const data = dataFor();

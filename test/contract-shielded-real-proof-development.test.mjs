@@ -894,6 +894,14 @@ describe("Shielded pool real Groth16 current public artifact integration", funct
       const recipientBefore = native
         ? await hre.ethers.provider.getBalance(recipient.address)
         : await token.balanceOf(recipient.address);
+      // A relayer cannot redirect the payment or increase its value with the same proof.
+      await expect(
+        pool.unshield(depositor.address, 100n, exitData, exitProof),
+      ).to.be.revertedWithCustomError(pool, "InvalidZKProof");
+      await expect(
+        pool.unshield(recipient.address, 101n, exitData, exitProof),
+      ).to.be.revertedWithCustomError(pool, "InvalidZKProof");
+      expect(await pool.totalShielded()).to.equal(1000n);
       await pool.unshield(recipient.address, 100n, exitData, exitProof);
       const recipientAfter = native
         ? await hre.ethers.provider.getBalance(recipient.address)

@@ -229,7 +229,7 @@ describe("EndorseModal", () => {
 
     mocks.contract = {
       runner: {},
-      DEEP_FAMILY_TOKEN_CONTRACT: vi.fn().mockResolvedValue(deepTokenAddress),
+      deepFamilyToken: vi.fn().mockResolvedValue(deepTokenAddress),
       protocolEndorsementFeeBps: vi.fn().mockResolvedValue(500),
       endorsementOf: vi.fn().mockResolvedValue({ versionIndex: 0n, tokenId: 0n }),
       ownerOf: vi.fn().mockResolvedValue(recipient),

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.28;
 
+import {ValidityWindow} from "../libraries/ValidityWindow.sol";
 import {ReentrancyGuardTransient} from "@openzeppelin/contracts/utils/ReentrancyGuardTransient.sol";
 import {LeanMerklePath} from "../libraries/LeanMerklePath.sol";
 import {IDeepFamilyLineageIndex} from "../interfaces/IDeepFamilyLineageIndex.sol";
-import {IShieldedPoolConfiguration} from "../interfaces/IShieldedPoolConfiguration.sol";
 import {IShieldedPoolVerifierAdapter} from "../interfaces/IShieldedPoolVerifierAdapter.sol";
 import {ProofConstants} from "../libraries/ProofConstants.sol";
 import {IIdentityAuthorizationState} from "../interfaces/IIdentityAuthorizationState.sol";
@@ -12,7 +12,7 @@ import {IReceivePresentationVerifier} from "../interfaces/IReceivePresentationVe
 
 /// @dev The circuits enforce note ownership, value conservation and ciphertext binding
 /// for private transitions. The pool checks asset transfers at deposit and withdrawal.
-abstract contract ShieldedPoolCore is ReentrancyGuardTransient, IShieldedPoolConfiguration {
+abstract contract ShieldedPoolCore is ReentrancyGuardTransient {
   error InvalidConstructorAddress();
   error InvalidPoolVerifier();
   error InvalidAmount();
@@ -86,13 +86,13 @@ abstract contract ShieldedPoolCore is ReentrancyGuardTransient, IShieldedPoolCon
   uint256 public constant SNARK_SCALAR_FIELD =
     21888242871839275222246405745257275088548364400416034343698204186575808495617;
 
-  IDeepFamilyLineageIndex public immutable override LINEAGE_INDEX;
-  IShieldedPoolVerifierAdapter public immutable override VERIFIER;
-  IIdentityAuthorizationState public immutable override AUTHORIZATION_STATE;
-  IReceivePresentationVerifier public immutable override RECEIVE_VERIFIER;
+  IDeepFamilyLineageIndex public immutable LINEAGE_INDEX;
+  IShieldedPoolVerifierAdapter public immutable VERIFIER;
+  IIdentityAuthorizationState public immutable AUTHORIZATION_STATE;
+  IReceivePresentationVerifier public immutable RECEIVE_VERIFIER;
 
   // Assigned once so recovery can include deposits made before factory registration.
-  uint256 public override creationBlock;
+  uint256 public creationBlock;
   uint256 public currentShardId;
   uint256 public totalShielded;
   /// @notice Total emitted nullifiers, including placeholders and claim-period slots.
@@ -138,9 +138,9 @@ abstract contract ShieldedPoolCore is ReentrancyGuardTransient, IShieldedPoolCon
     creationBlock = block.number;
   }
 
-  function assetKind() external pure virtual override returns (uint8);
+  function assetKind() external pure virtual returns (uint8);
 
-  function protocolVersion() external pure override returns (uint256) {
+  function protocolVersion() external pure returns (uint256) {
     return 1;
   }
 
@@ -306,7 +306,7 @@ abstract contract ShieldedPoolCore is ReentrancyGuardTransient, IShieldedPoolCon
     if (isClaim || action == Action.Fund) {
       _requireNonzeroField(data.relation0);
       _requireNonzeroField(data.relation1);
-      if (data.asOf > block.timestamp || block.timestamp - data.asOf >= ACTION_PROOF_LIFETIME) {
+      if (!ValidityWindow.fresh(block.timestamp, data.asOf, ACTION_PROOF_LIFETIME)) {
         revert InvalidClaimTime();
       }
       // The proof binds the roots and asOf. Checking createdAt <= asOf prevents reuse
@@ -362,50 +362,63 @@ abstract contract ShieldedPoolCore is ReentrancyGuardTransient, IShieldedPoolCon
   }
 
   function _verifyReceiveAuthorizations(Action action, ActionData calldata data) private view {
-    bool isFund = action == Action.Fund;
-    bool isTransfer = action == Action.PrivateTransfer;
-    bytes32 actionHash;
-    for (uint256 slot; slot < 2; ++slot) {
-      ReceiveAuthorization calldata authorization = data.receiveAuthorizations[slot];
-      bool required = isFund && data.budgetKind == 0 && slot == 0;
-      if (authorization.recipientBinding == 0) {
-        if (
-          required ||
-          authorization.checkpointId != 0 ||
-          authorization.asOf != 0 ||
-          authorization.deadline != 0 ||
-          authorization.proof.length != 0
-        ) {
-          revert InvalidReceiveAuthorization();
-        }
-        continue;
-      }
-      if ((!required && !isTransfer) || authorization.proof.length == 0) {
+    // The circuit has exactly two output slots. Bind both proofs to the same action digest.
+    bytes32 actionHash = bytes32(0);
+    if (
+      data.receiveAuthorizations[0].recipientBinding != 0 ||
+      data.receiveAuthorizations[1].recipientBinding != 0
+    ) actionHash = receiveActionHash(data);
+    _verifyReceiveSlot(action, data, 0, actionHash);
+    _verifyReceiveSlot(action, data, 1, actionHash);
+  }
+
+  function _verifyReceiveSlot(
+    Action action,
+    ActionData calldata data,
+    uint256 slot,
+    bytes32 actionHash
+  ) private view {
+    ReceiveAuthorization calldata authorization = data.receiveAuthorizations[slot];
+    bool required = action == Action.Fund && data.budgetKind == 0 && slot == 0;
+    if (authorization.recipientBinding == 0) {
+      if (
+        required ||
+        authorization.checkpointId != 0 ||
+        authorization.asOf != 0 ||
+        authorization.deadline != 0 ||
+        authorization.proof.length != 0
+      ) {
         revert InvalidReceiveAuthorization();
       }
-      _requireNonzeroField(authorization.recipientBinding);
-      _requireField(authorization.checkpointId);
-      if (block.timestamp >= authorization.deadline) revert ExpiredReceiveCode();
-      uint256 root = AUTHORIZATION_STATE.validateCheckpoint(
-        authorization.checkpointId,
-        authorization.asOf
-      );
-      if (actionHash == bytes32(0)) actionHash = receiveActionHash(data);
-      uint256[11] memory inputs;
-      inputs[0] = block.chainid;
-      inputs[1] = uint256(uint160(address(this)));
-      inputs[2] = isFund ? 3 : 4;
-      inputs[3] = slot;
-      inputs[4] = uint128(uint256(actionHash));
-      inputs[5] = uint256(actionHash) >> 128;
-      inputs[6] = authorization.checkpointId;
-      inputs[7] = root;
-      inputs[8] = authorization.asOf;
-      inputs[9] = authorization.deadline;
-      inputs[10] = authorization.recipientBinding;
-      try RECEIVE_VERIFIER.verifyProof(authorization.proof, inputs) {} catch {
-        revert InvalidReceiveProof();
-      }
+      return;
+    }
+    if ((!required && action != Action.PrivateTransfer) || authorization.proof.length == 0) {
+      revert InvalidReceiveAuthorization();
+    }
+    _requireNonzeroField(authorization.recipientBinding);
+    _requireField(authorization.checkpointId);
+    if (ValidityWindow.expired(block.timestamp, authorization.deadline))
+      revert ExpiredReceiveCode();
+    uint256 root = AUTHORIZATION_STATE.validateCheckpoint(
+      authorization.checkpointId,
+      authorization.asOf
+    );
+    uint256[11] memory inputs;
+    inputs[0] = block.chainid;
+    inputs[1] = uint256(uint160(address(this)));
+    inputs[2] = action == Action.Fund ? 3 : 4;
+    inputs[3] = slot;
+    inputs[4] = uint128(uint256(actionHash));
+    inputs[5] = uint256(actionHash) >> 128;
+    inputs[6] = authorization.checkpointId;
+    inputs[7] = root;
+    inputs[8] = authorization.asOf;
+    inputs[9] = authorization.deadline;
+    inputs[10] = authorization.recipientBinding;
+    try RECEIVE_VERIFIER.verifyProof(authorization.proof, inputs) {
+      return;
+    } catch {
+      revert InvalidReceiveProof();
     }
   }
 
@@ -434,7 +447,7 @@ abstract contract ShieldedPoolCore is ReentrancyGuardTransient, IShieldedPoolCon
         (action == Action.Fund ? 1 : 0) +
         (action == Action.PrivateTransfer ? 2 : 0)
     );
-    uint256 n;
+    uint256 n = 0;
     signals[n++] = block.chainid;
     signals[n++] = uint256(uint160(address(this)));
     if (action == Action.Fund) {
@@ -487,7 +500,7 @@ abstract contract ShieldedPoolCore is ReentrancyGuardTransient, IShieldedPoolCon
     uint256[10] memory widths = [uint256(32), 8, 32, 16, 8, 32, 32, 16, 32, 4];
     uint256 offset = 6;
     for (uint256 i = 0; i < fields.length; ++i) {
-      uint256 value;
+      uint256 value = 0;
       for (uint256 j = 0; j < widths[i]; ++j) {
         value = (value << 8) | uint8(envelope[offset++]);
       }

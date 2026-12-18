@@ -19,10 +19,13 @@ export const CHECK_PROFILES = {
     ["npm", "run", "locales:check", "--workspace", "deepfamily-frontend"],
     npm("security:xss-scan"),
   ],
+  "solidity-static": [
+    node("scripts/lint-solidity.mjs"),
+    node("scripts/check-solidity-security.mjs", "--baseline-only"),
+  ],
   fast: [
     node("scripts/check-snarkjs-runtime.mjs"),
-    npm("lint"),
-    node("scripts/check-solidity-security.mjs", "--baseline-only"),
+    "solidity-static",
     "frontend-static",
     node("scripts/check-chain-client-boundaries.mjs"),
     node("scripts/generate-shielded-signal-layout.mjs", "--check"),
@@ -40,7 +43,9 @@ export const CHECK_PROFILES = {
     ["git", "diff", "--exit-code", "--", "frontend/src/abi"],
   ],
   solidity: [npm("build").concat("--", "--force"), node("scripts/check-solidity-security.mjs")],
-  all: ["fast", npm("test:circuits"), "integration", "solidity"],
+  lint: ["solidity-static", "solidity"],
+  // Integration invokes contracts:check -> npm test -> lint, including the live scan.
+  all: ["fast", npm("test:circuits"), "integration"],
 };
 
 export function checkPlan(profile) {

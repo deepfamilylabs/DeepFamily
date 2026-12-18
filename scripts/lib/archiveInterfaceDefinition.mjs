@@ -497,6 +497,68 @@ const definition = {
       },
       {
         type: "function",
+        name: "storyRecordsPage",
+        selector: "0x80930cf5",
+        stateMutability: "view",
+        inputs: [
+          {
+            name: "tokenId",
+            type: "uint256",
+          },
+          {
+            name: "start",
+            type: "uint64",
+          },
+          {
+            name: "count",
+            type: "uint256",
+          },
+        ],
+        outputs: [
+          {
+            name: "records",
+            type: "tuple[]",
+            components: [
+              {
+                name: "blob",
+                type: "tuple",
+                components: [
+                  {
+                    name: "payloadHash",
+                    type: "bytes32",
+                  },
+                  {
+                    name: "pointer",
+                    type: "address",
+                  },
+                  {
+                    name: "payloadLength",
+                    type: "uint64",
+                  },
+                  {
+                    name: "segmentCount",
+                    type: "uint32",
+                  },
+                ],
+              },
+              {
+                name: "schemaId",
+                type: "bytes32",
+              },
+              {
+                name: "author",
+                type: "address",
+              },
+              {
+                name: "timestamp",
+                type: "uint64",
+              },
+            ],
+          },
+        ],
+      },
+      {
+        type: "function",
         name: "storyState",
         selector: "0xa16189df",
         stateMutability: "view",
@@ -1061,7 +1123,7 @@ const definition = {
       setterAuthorization: "owner via proxy",
       setterCallsMaximum: 1,
       archiveHasCode: true,
-      archiveReverseBinding: "IDeepFamilyArchive(candidate).DEEP_FAMILY() == address(this)",
+      archiveReverseBinding: "FamilyBound(candidate).DEEP_FAMILY() == address(this)",
       archiveKind: "0xbc9b8c5e2836ffe8b3db14ba7b3e2b5a7c8714f4a9e01b435aad3396f45af12c",
       erc165: true,
       mintBiography:

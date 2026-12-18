@@ -112,6 +112,7 @@ later move changes one place.
 - **Node.js** >= 22.18.0
 - **npm** or **yarn**
 - **Git**
+- **Python 3.14.4** for Solidity lint, tests and integration checks
 
 ### One-Command Setup
 
@@ -124,6 +125,7 @@ cp .env.example .env
 cp frontend/.env.example frontend/.env.local
 # Set VITE_ZK_ASSET_BASE_URL in frontend/.env.local to the proving-file host.
 npm run check:fast # Architecture, lint, types and guard checks
+npm run contracts:security:setup # Install the pinned Slither environment
 npm run check      # Complete local CI suites, including real proofs and browser acceptance
 npm run dev:all  # Start local node + deploy + seed data + frontend
 ```
@@ -133,6 +135,7 @@ npm run dev:all  # Start local node + deploy + seed data + frontend
 ```bash
 npm install           # Install dependencies
 cp frontend/.env.example frontend/.env.local  # Then set VITE_ZK_ASSET_BASE_URL
+npm run contracts:security:setup # Install the pinned Slither environment
 npm run check           # Run complete CI suites (requires pinned ZK and analyzer toolchains)
 npm run dev:node        # Start local Hardhat node
 npm run dev:deploy      # Check ZK artifacts and deploy the complete system
@@ -155,7 +158,13 @@ Rerunning the seed resumes existing data and does not change an existing NFT's o
 
 ### Testing
 
+Run `npm run contracts:security:setup` once with Python 3.14.4. Pass `-- --python <executable>`
+if `python3` selects a different version. The [Solidity security gate](docs/contract-security-checks.md#solidity-static-analysis)
+blocks tests on any High, Medium or Low Slither finding in handwritten production contracts.
+Solhint errors and warnings also block tests for all handwritten Solidity, including test contracts.
+
 ```bash
+npm run lint           # Solhint, verifier review checks and a fresh Slither scan
 npm test               # Protocol and contract tests, including real receive/full-depth proofs
 npm run frontend:check # Run frontend lint + typecheck + tests
 npm run check:fast     # Run the same fast checks as the commit hook and first CI job

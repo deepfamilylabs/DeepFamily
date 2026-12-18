@@ -133,7 +133,7 @@ export const resolveTreasury = async ({ hre, connection, ethers, args }) => {
   });
   const token = instrumentChainContract(await ethers.getContractAt(tokenContractName, tokenAddress));
   const [configuredToken, configuredMain, tokenOwner, decimals, symbol] = await Promise.all([
-    deepFamily.DEEP_FAMILY_TOKEN_CONTRACT(),
+    deepFamily.deepFamilyToken(),
     token.deepFamilyContract(),
     token.owner(),
     token.decimals(),

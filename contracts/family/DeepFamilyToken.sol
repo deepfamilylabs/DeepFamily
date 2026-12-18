@@ -5,8 +5,7 @@ import "@openzeppelin/contracts/token/ERC20/extensions/ERC20Burnable.sol";
 import "@openzeppelin/contracts/access/Ownable.sol";
 
 interface IDeepFamilyTokenBinding {
-  // solhint-disable-next-line func-name-mixedcase
-  function DEEP_FAMILY_TOKEN_CONTRACT() external view returns (address);
+  function deepFamilyToken() external view returns (address);
 }
 
 contract DeepFamilyToken is ERC20Burnable, Ownable {
@@ -45,15 +44,13 @@ contract DeepFamilyToken is ERC20Burnable, Ownable {
     if (_deepFamilyContract == address(0)) revert ZeroAddress();
     if (_deepFamilyContract.code.length == 0) revert InvalidDeepFamilyContract();
 
-    address configuredToken;
-    try IDeepFamilyTokenBinding(_deepFamilyContract).DEEP_FAMILY_TOKEN_CONTRACT() returns (
+    try IDeepFamilyTokenBinding(_deepFamilyContract).deepFamilyToken() returns (
       address tokenAddress
     ) {
-      configuredToken = tokenAddress;
+      if (tokenAddress != address(this)) revert InvalidTokenBinding();
     } catch {
       revert InvalidDeepFamilyContract();
     }
-    if (configuredToken != address(this)) revert InvalidTokenBinding();
 
     deepFamilyContract = _deepFamilyContract;
     initialized = true;

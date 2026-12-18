@@ -49,8 +49,12 @@ describe("treeReadGateway listVersionEndorsementsAll", () => {
       { versionIndex: 3, endorsementCount: 9, tokenId: "12" },
     ]);
     expect(contract.listVersionEndorsements).toHaveBeenCalledTimes(2);
-    expect(contract.listVersionEndorsements).toHaveBeenNthCalledWith(1, personHash, 0, 2, { from: "0xviewer" });
-    expect(contract.listVersionEndorsements).toHaveBeenNthCalledWith(2, personHash, 2, 2, { from: "0xviewer" });
+    expect(contract.listVersionEndorsements).toHaveBeenNthCalledWith(1, personHash, 0, 2, {
+      from: "0xviewer",
+    });
+    expect(contract.listVersionEndorsements).toHaveBeenNthCalledWith(2, personHash, 2, 2, {
+      from: "0xviewer",
+    });
   });
 });
 
@@ -123,6 +127,24 @@ describe("treeReadGateway trusted endorser reads", () => {
     expect(contract.listTrustedEndorsers).toHaveBeenCalledTimes(2);
     expect(contract.listTrustedEndorsers).toHaveBeenNthCalledWith(1, personHash, 1, 0, 2);
     expect(contract.listTrustedEndorsers).toHaveBeenNthCalledWith(2, personHash, 1, 2, 2);
+  });
+
+  it("limits endorsement reads to 200 accounts and stops at the first positive batch", async () => {
+    const accounts = Array.from(
+      { length: 401 },
+      (_, i) => "0x" + (i + 1).toString(16).padStart(40, "0"),
+    );
+    const contract = {
+      isVersionEndorsedByAny: vi.fn(async (_hash: string, _version: number, batch: string[]) =>
+        batch.includes(accounts[200]),
+      ),
+    };
+    const gateway = createTreeReadGateway(contract, new QueryCache());
+    await expect(gateway.isVersionEndorsedByAny("0xPerson", 1, accounts)).resolves.toBe(true);
+    expect(contract.isVersionEndorsedByAny.mock.calls.map((call) => call[2])).toEqual([
+      accounts.slice(0, 200),
+      accounts.slice(200, 400),
+    ]);
   });
 
   it("normalizes trusted source account sets for visibility cache hits", async () => {

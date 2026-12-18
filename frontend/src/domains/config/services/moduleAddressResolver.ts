@@ -38,7 +38,7 @@ export async function resolveModuleAddresses({
   const contractAddress = normalizeAddress(await reader.DEEP_FAMILY(), "DeepFamily");
   const deepFamily = createDeepFamilyContract(contractAddress, provider);
   const tokenAddress = normalizeAddress(
-    await deepFamily.DEEP_FAMILY_TOKEN_CONTRACT(),
+    await deepFamily.deepFamilyToken(),
     "DeepFamily token",
   );
 

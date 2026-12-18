@@ -1,10 +1,28 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.28;
 
-import {PoseidonT3} from "poseidon-solidity/PoseidonT3.sol";
+import {Poseidon} from "./Poseidon.sol";
 
 /** @dev LeanIMT promotes an unpaired node. A present sibling with value zero is still hashed. */
 library LeanMerklePath {
+  struct Tree {
+    uint256 size;
+    uint256 depth;
+    uint256 root;
+    mapping(uint256 level => mapping(uint256 index => uint256 node)) nodes;
+  }
+
+  /// @return changed Whether replacing the leaf changed the committed Merkle root.
+  function writeLeaf(
+    Tree storage tree,
+    uint256 index,
+    uint256 leaf
+  ) internal returns (bool changed) {
+    uint256 newRoot = writePath(tree.nodes, index, leaf, tree.size, tree.depth);
+    changed = newRoot != tree.root;
+    if (changed) tree.root = newRoot;
+  }
+
   function proof(
     mapping(uint256 => mapping(uint256 => uint256)) storage nodes,
     uint256 size,
@@ -47,9 +65,9 @@ library LeanMerklePath {
     for (uint256 level = 0; level < treeDepth; ++level) {
       nodes[level][index] = node;
       if (index & 1 == 1) {
-        node = PoseidonT3.hash([nodes[level][index - 1], node]);
+        node = Poseidon.hash2([nodes[level][index - 1], node]);
       } else if (index + 1 < levelSize) {
-        node = PoseidonT3.hash([node, nodes[level][index + 1]]);
+        node = Poseidon.hash2([node, nodes[level][index + 1]]);
       }
       index >>= 1;
       levelSize = (levelSize + 1) >> 1;

@@ -47,7 +47,7 @@ function fixture() {
   mocks.wallet.signer = signer;
   mocks.contract = {
     endorsementOf: vi.fn(async () => ({ versionIndex: 0n, tokenId: 0n })),
-    DEEP_FAMILY_TOKEN_CONTRACT: async () => "0x0000000000000000000000000000000000000def",
+    deepFamilyToken: async () => "0x0000000000000000000000000000000000000def",
     getAddress: async () => mocks.config.contractAddress,
     endorseVersion: endorse,
   };

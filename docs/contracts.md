@@ -220,7 +220,7 @@ knowledge of the identity inputs, the disclosed registration fields and the subm
 wallet. The caller supplies only the identity and suite commitments alongside the proof
 and mint parameters. The linked `NFTProfileLib` validates the profile and reconstructs
 the disclosure parameters, name field, packed birth and gender values, and context.
-DeepFamily adds `msg.sender` and verifies [all seven signals](zk-proofs.md#seven-public-signals)
+The library includes `msg.sender` and verifies [all seven signals](zk-proofs.md#seven-public-signals)
 before writing the profile or deploying avatar storage. The archive checks the biography
 payload digest before the receiver callback. The private birth date is checked even with
 all fields hidden. The latest permitted
@@ -315,6 +315,7 @@ New accounts start with zero pins.
 
 | DeepFamily call | Result |
 | --- | --- |
+| `deepFamilyToken()` | The token contract used for rewards and endorsement fees. |
 | `personVersionAt(personHash, arrayIndex)` | The full `PersonVersion` at a zero-based array index. Its `versionIndex` is one-based. |
 | `versionEndorsementCount(personHash, arrayIndex)` | Active endorsements at a zero-based array index. Returns zero for an out-of-range index. |
 | `endorsementOf(personHash, endorser)` | The active `(versionIndex, tokenId)`. A zero version means no endorsement. A nonzero version with token ID zero selects the contributor. |
@@ -425,8 +426,20 @@ those payloads through `eth_getCode`.
 
 ### Query Functions (Paginated)
 
-Offsets are zero-based and the Reader caps the page size at 200. `nextOffset` is the end
+Offsets are zero-based. The Reader caps story pages at 100 records and other pages at 200.
+`nextOffset` is the end
 of the returned window. Keep the current request offset to navigate back from a short final page.
+
+Use the Reader for pagination. It computes the available window before requesting an exact
+range from the source contract. DeepFamily reads versions, children, endorsement details,
+trusted accounts and NFT ownership in bounded batches. The Archive provides
+`storyRecordsPage(tokenId, start, count)` for the corresponding story references.
+Every nonempty range must fit the stored list. `isVersionEndorsedByAny` accepts up to 200
+accounts per call. For larger lists, query groups of 200 until one matches.
+
+Deploy the Reader, Archive, lineage index and DeepFamily from the same release. The Archive
+and index expose `DEEP_FAMILY()` through `FamilyBound`. DeepFamily checks this reverse binding
+separately from the current ERC-165 interface IDs and module kinds.
 
 #### Version Queries
 
@@ -546,14 +559,15 @@ event LineageIndexSet(address indexed lineageIndex);
 ### Key Storage Mappings
 
 ```solidity
-mapping(bytes32 => PersonVersion[]) private personVersions;                   // Person hash => versions array
+mapping(bytes32 => PersonVersion[]) internal personVersions;                  // Person hash => versions array
 mapping(bytes32 => mapping(bytes32 => bool)) public versionExists;            // Duplicate prevention
-mapping(bytes32 => mapping(address => Endorsement)) private _endorsements;     // Active version, chosen NFT and list position
+mapping(bytes32 => mapping(address => Endorsement)) internal _endorsements;    // Active version, chosen NFT and list position
 mapping(bytes32 => mapping(uint256 => ChildRef[])) public childrenOf;         // Parent-child relationships
-mapping(uint256 => TokenRecord) private _tokens;                             // Person, version and cumulative endorsements
-mapping(uint256 => NFTTypes.NFTProfile) private _nftProfiles;
+mapping(uint256 => TokenRecord) internal _tokens;                            // Person, version and cumulative endorsements
+mapping(uint256 => NFTTypes.NFTProfile) internal _nftProfiles;
 mapping(bytes32 => uint256) public cumulativeDisclosureMaskByPerson;
-mapping(bytes32 => mapping(uint256 => uint256[])) private _versionTokens;      // Version NFTs in mint order
+mapping(bytes32 => mapping(uint256 => uint256[])) internal _versionTokens;     // Version NFTs in mint order
+address public deepFamilyToken;
 mapping(uint8 => mapping(uint32 => address)) public verifierRegistry;         // purpose => circuitId => adapter
 address public archive; // One-time protocol binding
 address public lineageIndex; // One-time lineage index binding, appended after rewardClaimedByPerson

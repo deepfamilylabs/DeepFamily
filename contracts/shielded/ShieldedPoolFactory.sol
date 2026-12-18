@@ -3,11 +3,10 @@ pragma solidity ^0.8.28;
 
 import {ReentrancyGuardTransient} from "@openzeppelin/contracts/utils/ReentrancyGuardTransient.sol";
 import {ShieldedErc20Pool} from "./ShieldedErc20Pool.sol";
-import {IShieldedPoolConfiguration} from "../interfaces/IShieldedPoolConfiguration.sol";
-import {ICanonicalLetterPoolFactory} from "../interfaces/ICanonicalLetterPoolFactory.sol";
+import {ShieldedPoolCore} from "./ShieldedPoolCore.sol";
 
 /// @notice Anyone can register a pool. Each asset's first registration is permanent.
-contract ShieldedPoolFactory is ReentrancyGuardTransient, ICanonicalLetterPoolFactory {
+contract ShieldedPoolFactory is ReentrancyGuardTransient {
   error InvalidConstructorAddress();
   error InvalidToken();
   error InvalidNativePool();
@@ -16,7 +15,7 @@ contract ShieldedPoolFactory is ReentrancyGuardTransient, ICanonicalLetterPoolFa
   address public immutable LINEAGE_INDEX;
   address public immutable VERIFIER;
   address public immutable NATIVE_POOL;
-  address public immutable override AUTHORIZATION_STATE;
+  address public immutable AUTHORIZATION_STATE;
   address public immutable RECEIVE_VERIFIER;
   mapping(address asset => address pool) public poolFor;
   uint256 public poolCount;
@@ -41,7 +40,7 @@ contract ShieldedPoolFactory is ReentrancyGuardTransient, ICanonicalLetterPoolFa
       revert InvalidConstructorAddress();
     }
     if (nativePool.code.length == 0) revert InvalidNativePool();
-    IShieldedPoolConfiguration nativeConfiguration = IShieldedPoolConfiguration(nativePool);
+    ShieldedPoolCore nativeConfiguration = ShieldedPoolCore(nativePool);
     if (
       nativeConfiguration.assetKind() != 1 ||
       nativeConfiguration.protocolVersion() != 1 ||

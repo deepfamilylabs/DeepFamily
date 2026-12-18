@@ -13,8 +13,7 @@
   "scripts": {
     "build": "hardhat --config hardhat.config.mjs --build-profile production compile",
     "pages:build": "npm ci --workspace deepfamily-frontend --include-workspace-root=false --no-audit --no-fund && npm run build --workspace deepfamily-frontend",
-    "pretest": "npm run test:protocol && npm run test:chain-client",
-    "test": "cross-env REQUIRE_REAL_RECEIVE_PROOFS=1 hardhat --config hardhat.config.mjs test mocha",
+    "test": "npm run lint && npm run test:protocol && npm run test:chain-client && cross-env REQUIRE_REAL_RECEIVE_PROOFS=1 hardhat --config hardhat.config.mjs test mocha",
     "test:protocol": "node scripts/generate-unicode-normalization-data.mjs --check && node scripts/generate-precis-data.mjs --check && npm test --workspace @deepfamily/protocol-core",
     "test:chain-client": "node scripts/check-chain-client-boundaries.mjs && npm test --workspace @deepfamily/chain-client",
     "test:circuits": "node --test circuits/test/shielded_*.test.mjs",
@@ -31,9 +30,9 @@
     "clean": "hardhat --config hardhat.config.mjs clean",
     "size": "node scripts/check-contract-size.mjs",
     "storage:check": "node scripts/check-storage-layout.mjs",
-    "lint": "node scripts/lint-solidity.mjs",
+    "lint": "node scripts/check.mjs lint",
     "lint:fix": "solhint \"contracts/**/*.sol\" --fix",
-    "contracts:check": "npm run lint && npm run build && npm run size && npm run storage:check && npm test -- --no-compile",
+    "contracts:check": "npm test -- --no-compile && npm run size && npm run storage:check",
     "contracts:security:setup": "node scripts/setup-slither.mjs",
     "contracts:security": "node scripts/check.mjs solidity",
     "format": "prettier --write 'contracts/**/*.sol' 'scripts/**/*.{js,mjs}' 'hardhat/**/*.{js,mjs}' 'tasks/**/*.{js,mjs}' 'circuits/**/*.js' 'packages/**/*.{js,mjs,ts,json}' 'frontend/src/**/*.{ts,tsx,js,jsx,css,md,json}'",
@@ -150,6 +149,7 @@
     "underscore": "1.13.8"
   },
   "dependencies": {
+    "@deepfamily/chain-client": "0.1.0",
     "@deepfamily/protocol-core": "0.1.0",
     "@openzeppelin/contracts": "^5.0.0",
     "@openzeppelin/contracts-upgradeable": "^5.6.1",
@@ -157,7 +157,7 @@
     "dotenv": "^16.0.0",
     "poseidon-lite": "^0.3.0",
     "poseidon-solidity": "^0.0.5",
-    "@deepfamily/chain-client": "0.1.0"
+    "solady": "0.1.27"
   },
   "engines": {
     "node": ">=22.18.0"

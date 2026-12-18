@@ -39,7 +39,7 @@ export function useEndorseFeeQuote({ isOpen, address, contract }: UseEndorseFeeQ
 
     const loadFeeQuote = async () => {
       try {
-        const deepTokenAddress = await contract.DEEP_FAMILY_TOKEN_CONTRACT();
+        const deepTokenAddress = await contract.deepFamilyToken();
         const tokenContract = createDeepTokenContract(deepTokenAddress, contract.runner);
 
         const [fee, decimalsRaw, balance, protocolFeeBps, symbol] = await Promise.all([

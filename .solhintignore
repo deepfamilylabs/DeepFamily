@@ -1,1 +1,13 @@
-contracts/verifiers/
+contracts/verifiers/FundReceivePresentationVerifier.sol
+contracts/verifiers/MintDisclosureVerifier.sol
+contracts/verifiers/PersonCommitmentVerifier.sol
+contracts/verifiers/ReceivePresentationVerifier.sol
+contracts/verifiers/ShieldedClaim32Verifier.sol
+contracts/verifiers/ShieldedClaim64Verifier.sol
+contracts/verifiers/ShieldedFundVerifier.sol
+contracts/verifiers/ShieldedIdentityCounterUpdateVerifier.sol
+contracts/verifiers/ShieldedPrivateTransfer4Verifier.sol
+contracts/verifiers/ShieldedPrivateTransferVerifier.sol
+contracts/verifiers/ShieldedShieldVerifier.sol
+contracts/verifiers/ShieldedUnshield4Verifier.sol
+contracts/verifiers/ShieldedUnshieldVerifier.sol

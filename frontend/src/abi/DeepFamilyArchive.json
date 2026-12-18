@@ -41,6 +41,11 @@
     },
     {
       "inputs": [],
+      "name": "InvalidStoryPage",
+      "type": "error"
+    },
+    {
+      "inputs": [],
       "name": "MustBeNFTHolder",
       "type": "error"
     },
@@ -525,6 +530,79 @@
           "internalType": "struct IDeepFamilyArchive.StoryRecordRef",
           "name": "record",
           "type": "tuple"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "uint256",
+          "name": "tokenId",
+          "type": "uint256"
+        },
+        {
+          "internalType": "uint64",
+          "name": "start",
+          "type": "uint64"
+        },
+        {
+          "internalType": "uint256",
+          "name": "count",
+          "type": "uint256"
+        }
+      ],
+      "name": "storyRecordsPage",
+      "outputs": [
+        {
+          "components": [
+            {
+              "components": [
+                {
+                  "internalType": "bytes32",
+                  "name": "payloadHash",
+                  "type": "bytes32"
+                },
+                {
+                  "internalType": "address",
+                  "name": "pointer",
+                  "type": "address"
+                },
+                {
+                  "internalType": "uint64",
+                  "name": "payloadLength",
+                  "type": "uint64"
+                },
+                {
+                  "internalType": "uint32",
+                  "name": "segmentCount",
+                  "type": "uint32"
+                }
+              ],
+              "internalType": "struct IDeepFamilyArchive.BlobRef",
+              "name": "blob",
+              "type": "tuple"
+            },
+            {
+              "internalType": "bytes32",
+              "name": "schemaId",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "address",
+              "name": "author",
+              "type": "address"
+            },
+            {
+              "internalType": "uint64",
+              "name": "timestamp",
+              "type": "uint64"
+            }
+          ],
+          "internalType": "struct IDeepFamilyArchive.StoryRecordRef[]",
+          "name": "records",
+          "type": "tuple[]"
         }
       ],
       "stateMutability": "view",

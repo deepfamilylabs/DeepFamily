@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.28;
 
+import {ValidityWindow} from "../libraries/ValidityWindow.sol";
 import {BlobArchive} from "../family/BlobArchive.sol";
 import {IDeepFamilyArchive} from "../interfaces/IDeepFamilyArchive.sol";
 import {IIdentityAuthorizationState} from "../interfaces/IIdentityAuthorizationState.sol";
 import {IReceivePresentationVerifier} from "../interfaces/IReceivePresentationVerifier.sol";
-import {ICanonicalLetterPoolFactory} from "../interfaces/ICanonicalLetterPoolFactory.sol";
+import {ShieldedPoolFactory} from "../shielded/ShieldedPoolFactory.sol";
 
 contract PrivateLetterArchive is BlobArchive {
   error InvalidDeepFamilyAddress();
@@ -36,7 +37,7 @@ contract PrivateLetterArchive is BlobArchive {
   address public immutable DEEP_FAMILY;
   IIdentityAuthorizationState public immutable AUTHORIZATION_STATE;
   IReceivePresentationVerifier public immutable LETTER_VERIFIER;
-  ICanonicalLetterPoolFactory public immutable POOL_FACTORY;
+  ShieldedPoolFactory public immutable POOL_FACTORY;
   uint256 public creationBlock;
   mapping(uint128 messageId => mapping(uint256 recipientBinding => LetterRecord record))
     private _letters;
@@ -65,7 +66,7 @@ contract PrivateLetterArchive is BlobArchive {
     DEEP_FAMILY = deepFamily;
     AUTHORIZATION_STATE = IIdentityAuthorizationState(authorizationState);
     LETTER_VERIFIER = IReceivePresentationVerifier(letterVerifier);
-    POOL_FACTORY = ICanonicalLetterPoolFactory(poolFactory);
+    POOL_FACTORY = ShieldedPoolFactory(poolFactory);
     if (POOL_FACTORY.AUTHORIZATION_STATE() != authorizationState) {
       revert InvalidLetterConfiguration();
     }
@@ -92,17 +93,18 @@ contract PrivateLetterArchive is BlobArchive {
     bytes calldata proof
   ) external {
     (uint256[11] memory inputs, bytes32 ciphertextHash) = _deliveryInputs(delivery, ciphertext);
-    try LETTER_VERIFIER.verifyProof(proof, inputs) {} catch {
+    try LETTER_VERIFIER.verifyProof(proof, inputs) {
+      _register(delivery, ciphertext, ciphertextHash);
+    } catch {
       revert InvalidLetterProof();
     }
-    _register(delivery, ciphertext, ciphertextHash);
   }
 
   function _deliveryInputs(
     Delivery calldata delivery,
     bytes calldata ciphertext
   ) private view returns (uint256[11] memory inputs, bytes32 ciphertextHash) {
-    if (block.timestamp >= delivery.deadline) revert ExpiredReceiveCode();
+    if (ValidityWindow.expired(block.timestamp, delivery.deadline)) revert ExpiredReceiveCode();
     if (delivery.messageId == 0) revert InvalidLetterField();
     if (usedMessage(delivery.messageId, delivery.recipientBinding))
       revert MessageAlreadyRegistered();

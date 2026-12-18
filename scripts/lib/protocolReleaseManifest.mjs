@@ -88,6 +88,15 @@ export const PROTOCOL_DEPLOYMENT_ARTIFACTS = Object.freeze({
   groth16VerifierAdapter: Object.freeze({
     ...artifactSpec("Groth16VerifierAdapter"),
     immutableFields: GROTH16_ADAPTER_IMMUTABLE_FIELDS,
+    // Evidence uses the public getter. The compiler reports the private Solidity field name.
+    immutableGetters: Object.freeze(
+      Object.fromEntries(
+        GROTH16_ADAPTER_IMMUTABLE_FIELDS.map((getter) => [
+          getter.replace(/[A-Z]/gu, "_$&").toUpperCase(),
+          getter,
+        ]),
+      ),
+    ),
   }),
   deepFamilyArchive: Object.freeze({
     ...artifactSpec("DeepFamilyArchive"),
@@ -719,6 +728,15 @@ const replaceImmutableReferences = ({ root, artifact, spec, immutableValues }) =
     );
   }
   const namesById = collectAstNamesById(buildInfo, referenceIds);
+  if (spec.immutableGetters) {
+    for (const [id, declaration] of namesById) {
+      assert(
+        Object.hasOwn(spec.immutableGetters, declaration),
+        `${spec.contractName} immutable field set changed`,
+      );
+      namesById.set(id, spec.immutableGetters[declaration]);
+    }
+  }
   assert(
     namesById.size === referenceIds.size,
     `${spec.contractName} immutable AST declarations are incomplete`,

@@ -253,7 +253,7 @@ export const action = async (args, hre) => {
     const deepFamily = instrumentChainContract(await ethers.getContractAt("DeepFamily", proxyAddress));
     const tokenContract = instrumentChainContract(await ethers.getContractAt("DeepFamilyToken", tokenAddress));
     const tokenOwner = ethers.getAddress(await tokenContract.owner());
-    const configuredToken = ethers.getAddress(await deepFamily.DEEP_FAMILY_TOKEN_CONTRACT());
+    const configuredToken = ethers.getAddress(await deepFamily.deepFamilyToken());
     const configuredMain = ethers.getAddress(await tokenContract.deepFamilyContract());
     token = {
       address: tokenAddress,

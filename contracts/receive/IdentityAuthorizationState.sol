@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.28;
 
+import {ValidityWindow} from "../libraries/ValidityWindow.sol";
 import {IIdentityAuthorizationState} from "../interfaces/IIdentityAuthorizationState.sol";
 import {IIdentityCounterUpdateVerifier} from "../interfaces/IIdentityCounterUpdateVerifier.sol";
-import {PoseidonT3} from "poseidon-solidity/PoseidonT3.sol";
-import {PoseidonT4} from "poseidon-solidity/PoseidonT4.sol";
+import {Poseidon} from "../libraries/Poseidon.sol";
 
 /// @notice Updates expose the alias and counters while keeping the identity private.
 contract IdentityAuthorizationState is IIdentityAuthorizationState {
@@ -64,7 +64,7 @@ contract IdentityAuthorizationState is IIdentityAuthorizationState {
   }
 
   function currentRoot() public view override returns (uint256) {
-    return _checkpoints[currentCheckpointId].root;
+    return _nodes[_rootNodeId].hash;
   }
 
   function getCheckpoint(uint256 checkpointId) external view override returns (Checkpoint memory) {
@@ -150,7 +150,7 @@ contract IdentityAuthorizationState is IIdentityAuthorizationState {
 
     uint256 actualOldRoot = currentRoot();
     _writeCounter(aliasR, newCounter);
-    uint256 actualNewRoot = _nodes[_rootNodeId].hash;
+    uint256 actualNewRoot = currentRoot();
     if (actualNewRoot == actualOldRoot) revert InvalidCounterIncrement();
     authorizationCounter[aliasR] = newCounter;
     authorizationUsed[authorizationNullifier] = true;
@@ -176,7 +176,7 @@ contract IdentityAuthorizationState is IIdentityAuthorizationState {
     Node storage node = _nodes[nodeId];
     node.key = key;
     node.counter = counter;
-    node.hash = PoseidonT4.hash([key, uint256(counter), uint256(1)]);
+    node.hash = Poseidon.hash3([key, uint256(counter), uint256(1)]);
   }
 
   function _newBranch(uint64 left, uint64 right) private returns (uint64 nodeId) {
@@ -184,33 +184,36 @@ contract IdentityAuthorizationState is IIdentityAuthorizationState {
     Node storage node = _nodes[nodeId];
     node.left = left;
     node.right = right;
-    node.hash = PoseidonT3.hash([_nodes[left].hash, _nodes[right].hash]);
+    node.hash = Poseidon.hash2([_nodes[left].hash, _nodes[right].hash]);
+  }
+
+  // Only ancestors[0..depth) belong to this path. A root leaf or empty tree has depth zero.
+  function _counterPath(
+    uint256 key
+  ) private view returns (uint64 nodeId, uint256 depth, uint64[64] memory ancestors) {
+    nodeId = _rootNodeId;
+    for (depth = 0; nodeId != 0 && _nodes[nodeId].counter == 0; ++depth) {
+      if (depth >= ancestors.length) revert AuthorizationPathCollision();
+      ancestors[depth] = nodeId;
+      nodeId = ((key >> depth) & 1) != 0 ? _nodes[nodeId].right : _nodes[nodeId].left;
+    }
   }
 
   function _writeCounter(uint256 key, uint64 counter) private {
-    uint64[64] memory ancestors;
-    uint256 depth;
-    uint64 nodeId = _rootNodeId;
-    while (nodeId != 0 && _nodes[nodeId].counter == 0) {
-      if (depth >= 64) revert AuthorizationPathCollision();
-      ancestors[depth] = nodeId;
-      nodeId = ((key >> depth) & 1) != 0 ? _nodes[nodeId].right : _nodes[nodeId].left;
-      ++depth;
-    }
-
+    (uint64 nodeId, uint256 depth, uint64[64] memory ancestors) = _counterPath(key);
     uint64 updated;
     if (nodeId == 0) {
       updated = _newLeaf(key, counter);
     } else if (_nodes[nodeId].key == key) {
       Node storage leaf = _nodes[nodeId];
       leaf.counter = counter;
-      leaf.hash = PoseidonT4.hash([key, uint256(counter), uint256(1)]);
+      leaf.hash = Poseidon.hash3([key, uint256(counter), uint256(1)]);
       updated = nodeId;
     } else {
       uint256 oldKey = _nodes[nodeId].key;
       uint256 split = depth;
-      while (split < 64 && ((oldKey >> split) & 1) == ((key >> split) & 1)) ++split;
-      if (split == 64) revert AuthorizationPathCollision();
+      while (split < ancestors.length && ((oldKey >> split) & 1) == ((key >> split) & 1)) ++split;
+      if (split == ancestors.length) revert AuthorizationPathCollision();
       uint64 next = _newLeaf(key, counter);
       updated = ((key >> split) & 1) != 0 ? _newBranch(nodeId, next) : _newBranch(next, nodeId);
       while (split > depth) {
@@ -225,7 +228,7 @@ contract IdentityAuthorizationState is IIdentityAuthorizationState {
       Node storage parent = _nodes[parentId];
       if (((key >> depth) & 1) != 0) parent.right = updated;
       else parent.left = updated;
-      parent.hash = PoseidonT3.hash([_nodes[parent.left].hash, _nodes[parent.right].hash]);
+      parent.hash = Poseidon.hash2([_nodes[parent.left].hash, _nodes[parent.right].hash]);
       updated = parentId;
     }
     _rootNodeId = updated;
@@ -237,15 +240,10 @@ contract IdentityAuthorizationState is IIdentityAuthorizationState {
   ) external view override returns (uint256 root) {
     if (checkpointId == 0 || checkpointId > currentCheckpointId) revert UnknownCheckpoint();
     Checkpoint storage checkpoint = _checkpoints[checkpointId];
-    if (asOf < checkpoint.createdAt || asOf > block.timestamp) revert InvalidStateTime();
     root = checkpoint.root;
-    // Reusing a root never resets its first retirement deadline.
-    uint64 retiredAt = firstRetiredAtByRoot[root];
-    if (retiredAt != 0) {
-      if (asOf > retiredAt) revert InvalidStateTime();
-      if (block.timestamp >= uint256(retiredAt) + CHECKPOINT_RETIREMENT_WINDOW) {
-        revert CheckpointExpired();
-      }
-    }
+    uint256 end = ValidityWindow.rootValidThrough(block.timestamp, firstRetiredAtByRoot[root]);
+    if (!ValidityWindow.contains(checkpoint.createdAt, end, asOf)) revert InvalidStateTime();
+    if (!ValidityWindow.fresh(block.timestamp, end, CHECKPOINT_RETIREMENT_WINDOW))
+      revert CheckpointExpired();
   }
 }

@@ -2,10 +2,10 @@
 pragma solidity ^0.8.28;
 
 contract StubPersonCommitmentVerifier {
-  bool private immutable shouldVerify;
+  bool private immutable SHOULD_VERIFY;
 
   constructor(bool _shouldVerify) {
-    shouldVerify = _shouldVerify;
+    SHOULD_VERIFY = _shouldVerify;
   }
 
   function verifyProof(
@@ -14,6 +14,6 @@ contract StubPersonCommitmentVerifier {
     uint256[2] calldata,
     uint256[4] calldata
   ) external view returns (bool) {
-    return shouldVerify;
+    return SHOULD_VERIFY;
   }
 }

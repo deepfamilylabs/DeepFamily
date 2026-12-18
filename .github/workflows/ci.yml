@@ -91,6 +91,14 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
 
+      - name: Setup Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14.4"
+
+      - name: Install pinned Solidity analyzer
+        run: npm run contracts:security:setup -- --python python
+
       - name: Install Circom compiler
         run: npm run zk:fetch
 
@@ -216,8 +224,13 @@ jobs:
       - name: Check native ZK artifacts and real proofs
         run: npm run zk:check
 
-      - name: Compile contracts on the target runtime
-        run: npm run build
+      - name: Setup Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14.4"
+
+      - name: Install pinned Solidity analyzer
+        run: npm run contracts:security:setup -- --python python
 
       - name: Run cross-platform tests
         run: npm test -- --no-compile

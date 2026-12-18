@@ -1,24 +1,36 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.28;
 
+import {IProofVerifierAdapter} from "../interfaces/IProofVerifierAdapter.sol";
+import {ProofConstants} from "../libraries/ProofConstants.sol";
 import {NFTTypes as T} from "./NFTTypes.sol";
 import {NFTMetadataRenderer} from "./NFTMetadataRenderer.sol";
+import {MintCalendar} from "../libraries/MintCalendar.sol";
 import {ArchiveData} from "./ArchiveData.sol";
 import {IDeepFamilyArchive} from "../interfaces/IDeepFamilyArchive.sol";
 
 /// @dev Linked library. Storage and address(this) belong to the NFT proxy.
 library NFTProfileLib {
   error InvalidDisclosure();
+  error InvalidZKProof();
   error InvalidBirthCutoff();
   error InvalidNickname();
   error InvalidAvatar();
   error InvalidAvatarData();
 
+  struct MintAuthorization {
+    address adapter;
+    uint8 encoding;
+    uint256 identityCommitment;
+    uint256 suiteCommitment;
+    uint256 versionIndex;
+    uint32 birthCutoff;
+    bytes32 storyHash;
+  }
+
   uint256 private constant DOMAIN_DISCLOSURE = 1003;
   uint256 private constant FIELD =
     21888242871839275222246405745257275088548364400416034343698204186575808495617;
-  uint256 private constant SECONDS_PER_DAY = 86400;
-  int256 private constant OFFSET19700101 = 2440588;
   bytes32 private constant BIOGRAPHY_SCHEMA_ID =
     keccak256("deepfamily/story-biography-envelope@1.0");
   // DFSE v1, canonical JSON, gzip-v1, biography description flag.
@@ -51,7 +63,7 @@ library NFTProfileLib {
     if (
       avatar.segmentCount != 1 || size > MAX_AVATAR_BYTES || avatar.pointer.code.length != size + 1
     ) revert InvalidAvatarData();
-    jpeg = _readData(avatar.pointer, 0, size);
+    jpeg = ArchiveData.read(avatar.pointer, 0, size);
     if (keccak256(jpeg) != avatar.payloadHash) revert InvalidAvatarData();
   }
 
@@ -68,32 +80,20 @@ library NFTProfileLib {
     if (record.blob.segmentCount > 1) {
       // DFBP v1 starts the packed segment addresses at payload offset 85.
       // The entire excerpt always fits in the first 16 KiB segment.
-      if (bytes5(_readData(segment, 0, 5)) != 0x4446425001) return "";
-      segment = address(bytes20(_readData(segment, 85, 20)));
+      if (bytes5(ArchiveData.read(segment, 0, 5)) != 0x4446425001) return "";
+      segment = address(bytes20(ArchiveData.read(segment, 85, 20)));
     }
-    if (bytes8(_readData(segment, 0, 8)) != DESCRIPTION_HEADER) return "";
-    uint256 length = uint16(bytes2(_readData(segment, DFSE_HEADER_BYTES, 2)));
+    if (bytes8(ArchiveData.read(segment, 0, 8)) != DESCRIPTION_HEADER) return "";
+    uint256 length = uint16(bytes2(ArchiveData.read(segment, DFSE_HEADER_BYTES, 2)));
     uint256 start = DFSE_HEADER_BYTES + 2;
     if (
       length == 0 ||
       length > MAX_DESCRIPTION_BYTES ||
       record.blob.payloadLength < start + length + 20 ||
-      bytes4(_readData(segment, start + length, 4)) != 0x1f8b0800
+      bytes4(ArchiveData.read(segment, start + length, 4)) != 0x1f8b0800
     ) return "";
-    string memory excerpt = string(_readData(segment, start, length));
+    string memory excerpt = string(ArchiveData.read(segment, start, length));
     return NFTMetadataRenderer.validateText(excerpt) ? excerpt : "";
-  }
-
-  // Read a bounded slice of immutable ArchiveData, skipping its leading STOP.
-  function _readData(
-    address pointer,
-    uint256 offset,
-    uint256 length
-  ) private view returns (bytes memory data) {
-    data = new bytes(length);
-    assembly ("memory-safe") {
-      extcodecopy(pointer, add(data, 32), add(offset, 1), length)
-    }
   }
 
   // Zero denotes an unknown or undisclosed component. A private birth date is
@@ -146,10 +146,7 @@ library NFTProfileLib {
   function _checkAvatar(bytes calldata data) private pure {
     uint256 n = data.length;
     if (
-      n < 16 ||
-      n > MAX_AVATAR_BYTES ||
-      bytes2(data[:2]) != 0xffd8 ||
-      bytes2(data[n - 2:]) != 0xffd9
+      n < 16 || n > MAX_AVATAR_BYTES || bytes2(data[:2]) != 0xffd8 || bytes2(data[n - 2:]) != 0xffd9
     ) revert InvalidAvatar();
     uint256 pos = 2;
     bool frame;
@@ -175,22 +172,24 @@ library NFTProfileLib {
   }
 
   /// @dev Compute the verifier inputs before any profile writes or blob creation.
-  function prepareDisclosure(
+  function _prepareDisclosure(
     T.MintProfile calldata p,
     bytes calldata avatar,
     uint256 versionIndex,
     uint32 birthCutoff,
     bytes32 storyHash
-  ) external view returns (T.Disclosure memory disclosure, bytes32 avatarHash) {
+  ) private view returns (T.Disclosure memory disclosure, bytes32 avatarHash) {
     _validate(p);
-    (uint256 year, uint256 month, uint256 day) = _timestampToDate(block.timestamp);
     // A proof may cross UTC midnight. Older cutoffs only make the comparison stricter.
-    if (birthCutoff > (year - 18) * 10000 + month * 100 + day) revert InvalidBirthCutoff();
+    if (!MintCalendar.allowsCutoff(block.timestamp, birthCutoff)) revert InvalidBirthCutoff();
     if (avatar.length != 0) _checkAvatar(avatar);
     avatarHash = keccak256(avatar);
 
     T.DisclosedIdentity calldata i = p.identity;
-    disclosure.packedDisclosureParams = DOMAIN_DISCLOSURE + (p.disclosureMask << 16) + (uint256(birthCutoff) << 26);
+    disclosure.packedDisclosureParams =
+      DOMAIN_DISCLOSURE +
+      (p.disclosureMask << 16) +
+      (uint256(birthCutoff) << 26);
     if (p.disclosureMask & T.DISCLOSE_FULL_NAME != 0)
       disclosure.disclosedNameField =
         uint256(keccak256(abi.encodePacked("deepfamily:name-prehash:v1", bytes(i.fullName)))) %
@@ -217,16 +216,52 @@ library NFTProfileLib {
       FIELD;
   }
 
-  function store(
+  function _verifyMintProof(
+    MintAuthorization calldata auth,
+    T.Disclosure memory disclosure,
+    bytes calldata proofData
+  ) private view {
+    uint256[] memory ps = new uint256[](ProofConstants.MINT_DISCLOSURE_PUBLIC_SIGNALS_LEN);
+    // Match MintDisclosure's public output order. Derive the caller from this transaction.
+    ps[0] = auth.identityCommitment;
+    ps[1] = disclosure.packedDisclosureParams;
+    ps[2] = disclosure.disclosedNameField;
+    ps[3] = disclosure.packedDisclosedBirthGender;
+    ps[4] = disclosure.mintContextField;
+    ps[5] = uint256(uint160(msg.sender));
+    ps[6] = auth.suiteCommitment;
+
+    if (
+      !IProofVerifierAdapter(auth.adapter).verifyProof(
+        ProofConstants.PROOF_PURPOSE_MINT_DISCLOSURE,
+        auth.encoding,
+        proofData,
+        ps
+      )
+    ) {
+      revert InvalidZKProof();
+    }
+  }
+
+  function verifyAndStore(
     T.NFTProfile storage target,
     T.MintProfile calldata p,
     bytes calldata avatar,
-    bytes32 avatarHash
+    MintAuthorization calldata auth,
+    bytes calldata proofData
   ) external {
+    (T.Disclosure memory disclosure, bytes32 avatarHash) = _prepareDisclosure(
+      p,
+      avatar,
+      auth.versionIndex,
+      auth.birthCutoff,
+      auth.storyHash
+    );
+    _verifyMintProof(auth, disclosure, proofData);
     if (avatar.length != 0) {
       target.avatar = IDeepFamilyArchive.BlobRef(
         avatarHash,
-        address(new ArchiveData(avatar)),
+        ArchiveData.write(avatar),
         uint64(avatar.length),
         1
       );
@@ -235,25 +270,5 @@ library NFTProfileLib {
     target.disclosureMask = p.disclosureMask;
     target.identity = p.identity;
     target.supplement = p.supplement;
-  }
-
-  function _timestampToDate(
-    uint256 timestamp
-  ) private pure returns (uint256 year, uint256 month, uint256 day) {
-    uint256 daysSinceEpoch = timestamp / SECONDS_PER_DAY;
-    int256 dayCount = int256(daysSinceEpoch);
-
-    int256 dateOffset = dayCount + 68569 + OFFSET19700101;
-    int256 n = (4 * dateOffset) / 146097;
-    dateOffset = dateOffset - (146097 * n + 3) / 4;
-    int256 yearValue = (4000 * (dateOffset + 1)) / 1461001;
-    dateOffset = dateOffset - (1461 * yearValue) / 4 + 31;
-    int256 monthValue = (80 * dateOffset) / 2447;
-    int256 dayValue = dateOffset - (2447 * monthValue) / 80;
-    dateOffset = monthValue / 11;
-    monthValue = monthValue + 2 - 12 * dateOffset;
-    yearValue = 100 * (n - 49) + yearValue + dateOffset;
-
-    return (uint256(yearValue), uint256(monthValue), uint256(dayValue));
   }
 }

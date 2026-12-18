@@ -2,11 +2,10 @@
 pragma solidity ^0.8.28;
 
 contract SingleSignerWalletMock {
-  // solhint-disable-next-line immutable-vars-naming
-  address private immutable walletOwner;
+  address private immutable WALLET_OWNER;
 
   constructor(address owner_) {
-    walletOwner = owner_;
+    WALLET_OWNER = owner_;
   }
 
   function getThreshold() external pure returns (uint256) {
@@ -15,6 +14,6 @@ contract SingleSignerWalletMock {
 
   function getOwners() external view returns (address[] memory owners) {
     owners = new address[](1);
-    owners[0] = walletOwner;
+    owners[0] = WALLET_OWNER;
   }
 }

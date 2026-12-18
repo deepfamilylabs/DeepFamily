@@ -6,12 +6,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { generatedVerifierDigests } from "./lib/generatedVerifierDigests.mjs";
 import { resolveSlitherPython } from "./lib/slitherEnvironment.mjs";
 import { verificationPaths } from "./lib/verificationPaths.mjs";
 
 export const SLITHER_VERSION = "0.11.6";
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
-const BLOCKING_IMPACTS = new Set(["High", "Medium"]);
+const BLOCKING_IMPACTS = new Set(["High", "Medium", "Low"]);
 const IMPACTS = new Set(["High", "Medium", "Low", "Informational", "Optimization"]);
 
 function json(file) {
@@ -26,16 +27,24 @@ function* files(directory) {
   }
 }
 
+function collectProductionSources(root) {
+  const sources = new Set();
+  for (const filename of files(path.join(root, "contracts"))) {
+    const source = path.relative(root, filename).split(path.sep).join("/");
+    if (!source.endsWith(".sol") || source.startsWith("contracts/test/")) continue;
+    if (/^\s*\/\/\s*slither-disable-/mu.test(fs.readFileSync(filename, "utf8")))
+      throw new Error(`Inline Slither suppression is forbidden in ${source}`);
+    sources.add(source);
+  }
+  return sources;
+}
+
 /** Ignore historical build-info: only current production artifacts select compilations. */
 export function prepareCurrentBuildInfo(root, destination) {
   const artifactDirectory = path.join(root, "artifacts/contracts");
   if (!fs.existsSync(artifactDirectory))
     throw new Error("Run npm run build before Solidity security checks");
-  const productionSources = new Set(
-    [...files(path.join(root, "contracts"))]
-      .map((filename) => path.relative(root, filename).split(path.sep).join("/"))
-      .filter((filename) => filename.endsWith(".sol") && !filename.startsWith("contracts/test/")),
-  );
+  const productionSources = collectProductionSources(root);
   const buildIds = new Set();
   const references = new Map();
   const coveredSources = new Set();
@@ -113,44 +122,66 @@ export function assertSlitherCoverage(report, expectedSources) {
     );
 }
 
-/** Exact-ID reviews expire when any source involved in the finding changes. */
+/** The fast lint and the live scan enforce the same generated-verifier policy. */
 export function assertBaselineSources(baseline, root) {
+  if (
+    baseline.version !== 1 ||
+    baseline.slitherVersion !== SLITHER_VERSION ||
+    !Array.isArray(baseline.findings)
+  )
+    throw new Error("Invalid or outdated Slither baseline");
   if (
     !baseline.sourceSha256 ||
     typeof baseline.sourceSha256 !== "object" ||
-    !Array.isArray(baseline.findings)
+    Array.isArray(baseline.sourceSha256)
   )
     throw new Error("Missing reviewed Slither source snapshots");
-  const reviewedSources = new Set();
-  for (const finding of baseline.findings) {
-    if (!Array.isArray(finding.sources) || finding.sources.length === 0)
-      throw new Error(`Missing reviewed source paths for ${finding.id}`);
-    for (const source of finding.sources) reviewedSources.add(source);
-  }
-  if (reviewedSources.size !== Object.keys(baseline.sourceSha256).length)
-    throw new Error("Slither source snapshots do not match reviewed finding paths");
-  for (const source of reviewedSources) {
-    const digest = baseline.sourceSha256[source];
+  const generated = generatedVerifierDigests(root);
+  const reviewed = new Map();
+  const sources = new Set();
+  for (const entry of baseline.findings) {
     if (
-      typeof source !== "string" ||
-      !/^(?:contracts|node_modules)\//u.test(source) ||
-      source.split("/").some((part) => part === ".." || part === "." || part === "") ||
-      source.includes("\\") ||
-      !/^[0-9a-f]{64}$/u.test(digest ?? "")
+      entry.check !== "incorrect-return" ||
+      entry.impact !== "High" ||
+      !Array.isArray(entry.sources) ||
+      entry.sources.length !== 1 ||
+      !generated.has(entry.sources[0])
     )
-      throw new Error(`Invalid reviewed Slither source snapshot: ${source}`);
+      throw new Error(
+        `Only generated verifier incorrect-return findings may be reviewed: ${entry.id}`,
+      );
+    const [source] = entry.sources;
+    if (
+      typeof entry.id !== "string" ||
+      !/^[0-9a-f]{64}$/u.test(entry.id) ||
+      reviewed.has(entry.id) ||
+      typeof entry.subject !== "string" ||
+      !entry.subject.startsWith(`${path.basename(source, ".sol")}.verifyProof`) ||
+      typeof entry.reason !== "string" ||
+      entry.reason.trim().length < 30
+    )
+      throw new Error(
+        "Each generated verifier review needs one exact finding ID, subject and rationale",
+      );
+    reviewed.set(entry.id, entry);
+    sources.add(source);
+  }
+  if (sources.size !== Object.keys(baseline.sourceSha256).length)
+    throw new Error("Slither source snapshots do not match reviewed finding paths");
+  for (const source of sources) {
+    const digest = baseline.sourceSha256[source];
+    if (!/^[0-9a-f]{64}$/u.test(digest ?? "") || generated.get(source) !== digest)
+      throw new Error(`Reviewed source does not match the generated verifier manifest: ${source}`);
     const actual = createHash("sha256")
       .update(fs.readFileSync(path.join(root, source)))
       .digest("hex");
-    if (actual !== digest)
-      throw new Error(
-        `Slither review is stale for ${source}; review the changed source before updating its baseline`,
-      );
+    if (actual !== digest) throw new Error(`Slither review is stale for ${source}`);
   }
+  return reviewed;
 }
 
-/** Tool failures and unreviewed High/Medium findings fail closed. */
-export function evaluateSlitherReport(report, baseline) {
+/** Tool failures and unreviewed High/Medium/Low findings fail closed. */
+export function evaluateSlitherReport(report, baseline, root = ROOT) {
   if (
     report.success !== true ||
     report.error ||
@@ -162,54 +193,39 @@ export function evaluateSlitherReport(report, baseline) {
       `Slither did not finish successfully: ${report.error || "missing detector results"}`,
     );
   }
-  if (
-    baseline.version !== 1 ||
-    baseline.slitherVersion !== SLITHER_VERSION ||
-    !Array.isArray(baseline.findings)
-  ) {
-    throw new Error("Invalid or outdated Slither baseline");
-  }
+  const reviewed = assertBaselineSources(baseline, root);
   // Slither omits the detector key for a successful scan with no findings.
-  const findings = [
-    ...new Map(
-      (report.results.detectors ?? []).map((finding) => {
-        if (
-          typeof finding.id !== "string" ||
-          !finding.id ||
-          typeof finding.check !== "string" ||
-          !finding.check ||
-          !IMPACTS.has(finding.impact)
-        ) {
-          throw new Error("Malformed Slither finding");
-        }
-        return [finding.id, finding];
-      }),
-    ).values(),
-  ];
-  const reviewed = new Map();
-  for (const entry of baseline.findings) {
-    if (
-      !entry.id ||
-      !entry.check ||
-      !BLOCKING_IMPACTS.has(entry.impact) ||
-      typeof entry.reason !== "string" ||
-      entry.reason.trim().length < 30 ||
-      reviewed.has(entry.id)
-    ) {
-      throw new Error(
-        "Each baseline entry needs one exact finding ID, detector, severity and review rationale",
-      );
-    }
-    reviewed.set(entry.id, entry);
-  }
+  const findings = report.results.detectors ?? [];
   const unexpected = [];
   const counts = {};
+  const seen = new Set();
   for (const finding of findings) {
+    if (
+      typeof finding.id !== "string" ||
+      !finding.id ||
+      seen.has(finding.id) ||
+      typeof finding.check !== "string" ||
+      !finding.check ||
+      !IMPACTS.has(finding.impact)
+    )
+      throw new Error("Malformed or duplicate Slither finding");
+    seen.add(finding.id);
     counts[finding.impact] = (counts[finding.impact] ?? 0) + 1;
     const entry = reviewed.get(finding.id);
     if (entry) {
       if (entry.check !== finding.check || entry.impact !== finding.impact)
         throw new Error(`Baseline metadata changed: ${finding.id}`);
+      // Check the detector's actual call path. A hand-written caller cannot borrow a verifier review.
+      if (
+        !Array.isArray(finding.elements) ||
+        !finding.elements.length ||
+        !finding.elements.every(
+          (element) =>
+            element.source_mapping?.filename_relative?.replaceAll("\\", "/") === entry.sources[0],
+        ) ||
+        finding.description?.trim().split("\n")[0].replaceAll("\\", "/") !== entry.subject
+      )
+        throw new Error(`Finding does not match the reviewed generated verifier: ${finding.id}`);
       reviewed.delete(finding.id);
     } else if (BLOCKING_IMPACTS.has(finding.impact)) unexpected.push(finding);
   }
@@ -243,9 +259,13 @@ export function main() {
       },
     );
     if (result.error || result.status !== 0 || !fs.existsSync(reportPath)) {
-      throw new Error(
-        `Slither execution failed: ${result.error?.message || result.stderr || result.stdout}`,
-      );
+      const detail =
+        result.error?.message || result.stderr || result.stdout || "No report produced";
+      if (result.error?.code === "ENOENT" || detail.includes("ModuleNotFoundError"))
+        throw new Error(
+          "Install the pinned analyzer with npm run contracts:security:setup\n" + detail,
+        );
+      throw new Error(`Slither execution failed: ${detail}`);
     }
     const report = json(reportPath);
     assertSlitherCoverage(report, selected.sources);
@@ -253,16 +273,15 @@ export function main() {
       `[solidity-security] analyzed ${report.analysis.contracts} contracts with ${report.analysis.detectors} detectors`,
     );
     const baseline = json(path.join(ROOT, "security/slither-baseline.json"));
-    assertBaselineSources(baseline, ROOT);
     const evaluated = evaluateSlitherReport(report, baseline);
     console.log(
-      `[solidity-security] findings: ${JSON.stringify(evaluated.counts)}; reviewed High/Medium: ${baseline.findings.length}`,
+      `[solidity-security] findings: ${JSON.stringify(evaluated.counts)}; generated verifier exceptions: ${baseline.findings.length}; blocking High/Medium/Low: ${evaluated.unexpected.length}`,
     );
     console.log(`[solidity-security] full report: ${path.relative(ROOT, reportPath)}`);
     for (const finding of evaluated.unexpected)
       console.error(`[${finding.impact}] ${finding.check}: ${finding.description}`);
     if (evaluated.unexpected.length)
-      throw new Error(`${evaluated.unexpected.length} unreviewed High/Medium findings`);
+      throw new Error(`${evaluated.unexpected.length} unreviewed High/Medium/Low findings`);
   } finally {
     fs.rmSync(directory, { recursive: true, force: true });
   }
@@ -271,8 +290,11 @@ export function main() {
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     if (process.argv[2] === "--baseline-only") {
+      collectProductionSources(ROOT);
       assertBaselineSources(json(path.join(ROOT, "security/slither-baseline.json")), ROOT);
-      console.log("[solidity-security] reviewed source snapshots match current sources");
+      console.log(
+        "[solidity-security] only manifest-matched generated verifier exceptions are present",
+      );
     } else {
       main();
     }

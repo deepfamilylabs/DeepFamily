@@ -220,9 +220,9 @@ async function verifyAdapterWidths(root, layout) {
   body = body.slice(prefix.length);
   const routedWidths = new Set();
   const dispatch = (width) =>
-    compact(`uint256[${width}] memory signals${width};
-    for (uint256 i = 0; i < length; ++i) signals${width}[i] = publicSignals[i];
-    return IGroth16Verifier${width}(verifier).verifyProof(a, b, c, signals${width});`);
+    compact(
+      `return IGroth16Verifier${width}(verifier).verifyProof(a, b, c, _signals${width}(publicSignals));`,
+    );
   for (let branch; (branch = /^if\(length==(\d+)\)\{([^{}]+)\}/u.exec(body)); ) {
     const width = Number(branch[1]);
     invariant(!routedWidths.has(width), `duplicate adapter dispatch width ${width}`);
@@ -244,6 +244,18 @@ async function verifyAdapterWidths(root, layout) {
   invariant(!routedWidths.has(fallback), "adapter fallback is also an explicit route");
   routedWidths.add(fallback);
   assert.deepEqual(routedWidths, expectedWidths, "adapter dispatch widths differ from schema");
+  const adapter = compact(source);
+  for (const width of expectedWidths) {
+    const conversion = `function _signals${width}(uint256[] calldata source)
+      private pure returns (uint256[${width}] memory signals) {
+        if (source.length != signals.length) revert MalformedProofData();
+        for (uint256 i = 0; i < signals.length; ++i) signals[i] = source[i];
+      }`;
+    invariant(
+      adapter.includes(compact(conversion)),
+      `adapter signal conversion width ${width} differs from schema`,
+    );
+  }
 }
 
 async function findTemplate(file, name, visited = new Set()) {
@@ -438,7 +450,7 @@ function renderSignals(layout) {
     "  ) private view returns (uint256[] memory signals) {",
     "    uint256 inputs = _inputCount(action, data.inputNullifiers.length);",
     `    signals = new uint256[](${[commonWidth, ...conditionalWidths].join(" + ")});`,
-    "    uint256 n;",
+    "    uint256 n = 0;",
   ];
   for (const segment of layout.segments) {
     const condition = segmentCondition(layout, segment);

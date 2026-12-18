@@ -15,7 +15,7 @@ const tokenAddress = "0x3333333333333333333333333333333333333333";
 function fixture() {
   const contract = {
     runner: {},
-    DEEP_FAMILY_TOKEN_CONTRACT: vi.fn().mockResolvedValue(tokenAddress),
+    deepFamilyToken: vi.fn().mockResolvedValue(tokenAddress),
     protocolEndorsementFeeBps: vi.fn().mockResolvedValue(500),
   };
   const token = {
@@ -75,7 +75,7 @@ describe("useEndorseFeeQuote", () => {
   it("ignores an old contract's late quote after a new contract has loaded", async () => {
     const { contract: oldContract } = fixture();
     let finishOld!: (address: string) => void;
-    oldContract.DEEP_FAMILY_TOKEN_CONTRACT.mockReturnValue(
+    oldContract.deepFamilyToken.mockReturnValue(
       new Promise((resolve) => {
         finishOld = resolve;
       }),
@@ -103,9 +103,9 @@ describe("useEndorseFeeQuote", () => {
     await vi.waitFor(() => expect(hook.result.current.loaded).toBe(true));
     hook.rerender({ isOpen: false });
     expect(hook.result.current.loaded).toBe(false);
-    contract.DEEP_FAMILY_TOKEN_CONTRACT.mockRejectedValue(new Error("RPC unavailable"));
+    contract.deepFamilyToken.mockRejectedValue(new Error("RPC unavailable"));
     hook.rerender({ isOpen: true });
-    await vi.waitFor(() => expect(contract.DEEP_FAMILY_TOKEN_CONTRACT).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(contract.deepFamilyToken).toHaveBeenCalledTimes(2));
     expect(hook.result.current).toMatchObject({
       loaded: false,
       userDeepBalanceRaw: 0n,

@@ -73,6 +73,31 @@ describe("Trusted Endorser Sources", function () {
     expect(await deepFamily.trustedEndorserOf(personHash, 1, sourceAddress)).to.equal(false);
   });
 
+  it("publishes each trust change before the lineage callback writes its leaf", async () => {
+    const { deepFamily, signers, personHash } = await setupPerson();
+    const source = await signers[1].getAddress();
+    const lineage = await hre.ethers.getContractAt(
+      "DeepFamilyLineageIndex",
+      await deepFamily.lineageIndex(),
+    );
+    const leafTopic = lineage.interface.getEvent("LeafWritten").topicHash;
+    for (const [method, event] of [
+      ["addTrustedEndorser", "TrustedEndorserAdded"],
+      ["removeTrustedEndorser", "TrustedEndorserRemoved"],
+    ]) {
+      const receipt = await (await deepFamily[method](personHash, 1, source)).wait();
+      const changeTopic = deepFamily.interface.getEvent(event).topicHash;
+      const change = receipt.logs.findIndex(
+        (log) => log.address === deepFamily.target && log.topics[0] === changeTopic,
+      );
+      const leaf = receipt.logs.findIndex(
+        (log) => log.address === lineage.target && log.topics[0] === leafTopic,
+      );
+      expect(change, event).to.be.at.least(0);
+      expect(leaf, "LeafWritten").to.be.greaterThan(change);
+    }
+  });
+
   it("keeps source management with the contributor after mint and transfers", async () => {
     const { deepFamily, signers } = await setupPerson();
     const [contributor, firstHolder, secondHolder, source] = signers;
@@ -163,6 +188,38 @@ describe("Trusted Endorser Sources", function () {
     expect(second[1]).to.equal(3n);
     expect(second[2]).to.equal(false);
     expect(second[3]).to.equal(3n);
+  });
+
+  it("bounds the reader and every underlying batch before allocating or looking up rows", async () => {
+    const { deepFamily, reader, signers, personHash } = await setupPerson();
+    const user = await signers[0].getAddress();
+    const max = Number(await reader.MAX_QUERY_PAGE_SIZE());
+    const accounts = Array(max).fill(user);
+    expect(await reader.isVersionEndorsedByAny(personHash, 1, accounts)).to.equal(false);
+    accounts.push(user);
+    await expect(
+      reader.isVersionEndorsedByAny(personHash, 1, accounts),
+    ).to.be.revertedWithCustomError(reader, "PageSizeExceedsLimit");
+    for (const [method, args] of [
+      ["hasEndorser", [personHash, 1, accounts]],
+      ["childrenPage", [personHash, 1, 0, max + 1]],
+      ["personVersionsPage", [personHash, 0, max + 1]],
+      ["versionStatsPage", [personHash, user, 0, max + 1]],
+      ["userEndorsementsPage", [user, 0, max + 1]],
+      ["versionTokensPage", [personHash, 1, 0, max + 1]],
+      ["trustedEndorsersPage", [personHash, 1, 0, max + 1]],
+    ]) {
+      await expect(deepFamily[method](...args)).to.be.revertedWithCustomError(
+        deepFamily,
+        "InvalidBatchSize",
+      );
+    }
+    const archive = await hre.ethers.getContractAt("DeepFamilyArchive", await reader.ARCHIVE());
+    await expect(archive.storyRecordsPage(1, 0, 101)).to.be.revertedWithCustomError(
+      archive,
+      "InvalidStoryPage",
+    );
+    expect(await archive.storyRecordsPage(1, 0, 0)).to.deep.equal([]);
   });
 
   it("treats trusted sources as visible only after they endorse the version", async () => {

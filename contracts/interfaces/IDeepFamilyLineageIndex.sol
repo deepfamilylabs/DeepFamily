@@ -52,7 +52,6 @@ interface IDeepFamilyLineageIndex is IERC165 {
     uint32 identitySuiteId
   );
 
-  function DEEP_FAMILY() external view returns (address);
   function indexKind() external pure returns (bytes32);
 
   function onVersionAdded(
@@ -97,7 +96,6 @@ interface IDeepFamilyLineageIndex is IERC165 {
     uint256 start,
     uint256 limit
   ) external view returns (TrustedSnapshot[] memory);
-  function CHECKPOINT_RETIREMENT_WINDOW() external view returns (uint256);
   function currentCheckpointId() external view returns (uint256);
   function getCheckpoint(
     uint256 checkpointId

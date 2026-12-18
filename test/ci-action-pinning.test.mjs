@@ -1,5 +1,6 @@
 import { expect } from "chai";
 import { checkPlan } from "../scripts/check.mjs";
+import { SLITHER_PYTHON_VERSION } from "../scripts/lib/slitherEnvironment.mjs";
 import { readFile } from "node:fs/promises";
 
 const EXPECTED_ACTION_PINS = new Map([
@@ -94,9 +95,14 @@ describe("CI action supply-chain policy", function () {
     expect(buildJob).to.include("if: always()");
     expect(buildJob).to.include("run: test '${{ needs.fast-checks.result }}' = 'success'");
     const nativeJob = workflow.split(/^  zk-native-platforms:\s*$/m)[1];
-    expect(nativeJob.indexOf("run: npm run build")).to.be.lessThan(
-      nativeJob.indexOf("run: npm test -- --no-compile"),
-    );
-    expect(nativeJob).to.include("run: npm test -- --no-compile");
+    for (const [job, command] of [
+      [buildJob, "npm run check:integration"],
+      [nativeJob, "npm test -- --no-compile"],
+    ]) {
+      const setup = "run: npm run contracts:security:setup -- --python python";
+      expect(job).to.include(`python-version: "${SLITHER_PYTHON_VERSION}"`);
+      expect(job).to.include(setup);
+      expect(job.indexOf(setup)).to.be.lessThan(job.indexOf(`run: ${command}`));
+    }
   });
 });

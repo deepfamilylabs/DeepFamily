@@ -2,6 +2,7 @@
 pragma solidity ^0.8.28;
 
 import {IDeepFamilyArchive} from "../interfaces/IDeepFamilyArchive.sol";
+import {Bytes} from "@openzeppelin/contracts/utils/Bytes.sol";
 import {ArchiveData} from "./ArchiveData.sol";
 
 abstract contract BlobArchive {
@@ -42,16 +43,13 @@ abstract contract BlobArchive {
       uint256 firstIndex = pageIndex * MAX_MANIFEST_ENTRIES;
       uint256 entries = segments.length - firstIndex;
       if (entries > MAX_MANIFEST_ENTRIES) entries = MAX_MANIFEST_ENTRIES;
-      // Twelve spare bytes keep the final 32-byte address store inside allocated memory.
-      bytes memory packedAddresses = new bytes(entries * 20 + 12);
+      bytes memory packedAddresses = new bytes(entries * 20);
       for (uint256 i; i < entries; i++) {
-        address segment = segments[firstIndex + i];
-        assembly ("memory-safe") {
-          mstore(add(add(packedAddresses, 0x20), mul(i, 20)), shl(96, segment))
-        }
-      }
-      assembly ("memory-safe") {
-        mstore(packedAddresses, mul(entries, 20))
+        packedAddresses = Bytes.replace(
+          packedAddresses,
+          i * 20,
+          abi.encodePacked(segments[firstIndex + i])
+        );
       }
       nextPage = _deployData(
         abi.encodePacked(
@@ -72,6 +70,6 @@ abstract contract BlobArchive {
   }
 
   function _deployData(bytes memory data) internal virtual returns (address) {
-    return address(new ArchiveData(data));
+    return ArchiveData.write(data);
   }
 }

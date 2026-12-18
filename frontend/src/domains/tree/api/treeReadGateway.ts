@@ -13,6 +13,9 @@ import {
 export type CheckAbort = () => void;
 export type CacheHook = () => void;
 
+// DeepFamilyReader.MAX_QUERY_PAGE_SIZE applies to the account set as well as page limits.
+const ENDORSER_BATCH_SIZE = 200;
+
 export interface TotalVersionsOptions {
   ttlMs: number;
   onCacheHit?: CacheHook;
@@ -268,9 +271,9 @@ export function createTreeReadGateway(
       let offset = 0;
       while (true) {
         options.checkAbort?.();
-        const resp = await contract.listVersionEndorsements(
-          personHash, offset, options.pageLimit, { from: viewer || ZeroAddress },
-        );
+        const resp = await contract.listVersionEndorsements(personHash, offset, options.pageLimit, {
+          from: viewer || ZeroAddress,
+        });
         const versionIndices = Array.from(resp?.[0] || []).map(Number);
         const endorsementCounts = Array.from(resp?.[1] || []).map(Number);
         const latest = Array.from(resp.latestTokenIds ?? resp[2], String);
@@ -389,14 +392,14 @@ export function createTreeReadGateway(
     const key = trustedEndorsementVisibilityKey(personHash, versionIndex, normalizedAccounts);
     return queryCache.fetchQuery(
       key,
-      async () =>
-        Boolean(
-          await contract.isVersionEndorsedByAny(
-            personHash,
-            Number(versionIndex),
-            normalizedAccounts,
-          ),
-        ),
+      async () => {
+        for (let start = 0; start < normalizedAccounts.length; start += ENDORSER_BATCH_SIZE) {
+          const batch = normalizedAccounts.slice(start, start + ENDORSER_BATCH_SIZE);
+          if (await contract.isVersionEndorsedByAny(personHash, Number(versionIndex), batch))
+            return true;
+        }
+        return false;
+      },
       options.ttlMs ?? 0,
     );
   };

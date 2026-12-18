@@ -47,6 +47,8 @@ async function assertProof(state, records, alias) {
   const expected = getShieldedIdentityAuthorizationWitness(rebuilt, alias);
   const actual = await state.getCounterProof(alias);
   assert.equal(await state.currentRoot(), rebuilt.root);
+  const checkpoint = await state.getCheckpoint(await state.currentCheckpointId());
+  assert.equal(checkpoint.root, rebuilt.root);
   assert.equal(actual.authorizationCounter, expected.authorizationCounter);
   assert.equal(actual.stateRoot, expected.stateRoot);
   assert.equal(actual.depth, expected.depth);
@@ -60,6 +62,20 @@ async function assertProof(state, records, alias) {
 
 describe("On-chain identity counter dictionary", function () {
   this.timeout(180_000);
+
+  it("calls the verifier and linked Poseidon hash in read-only frames", async () => {
+    const { state } = await hre.networkHelpers.loadFixture(fixture);
+    const tx = await mockUpdate(state, 11n, 0n, 101n);
+    await tx.wait();
+    const { structLogs } = await hre.ethers.provider.send("debug_traceTransaction", [
+      tx.hash,
+      { disableMemory: true, disableStack: true, disableStorage: true },
+    ]);
+    const calls = structLogs
+      .filter(({ depth, op }) => depth === 1 && op.endsWith("CALL"))
+      .map(({ op }) => op);
+    assert.deepEqual(calls, ["STATICCALL", "STATICCALL"]);
+  });
 
   it("matches canonical empty, collision, shared-prefix and full-depth openings", async function () {
     const { state } = await hre.networkHelpers.loadFixture(fixture);
@@ -91,6 +107,21 @@ describe("On-chain identity counter dictionary", function () {
     assert.equal(await state.currentCheckpointId(), currentCheckpoint);
     assert.equal(await state.authorizationUsed(nonce), false);
     assert.equal(await state.authorizationCounter(11n + (1n << 64n)), 0n);
+  });
+
+  it("updates a root leaf and then fills a missing branch without losing the other counters", async () => {
+    const { state } = await hre.networkHelpers.loadFixture(fixture);
+    const records = new Map();
+    let nonce = 501n;
+    for (const key of [1n, 1n, 9n, 3n, 3n]) {
+      const counter = records.get(key) ?? 0n;
+      await mockUpdate(state, key, counter, nonce++);
+      records.set(key, counter + 1n);
+      for (const alias of [1n, 9n, 3n]) await assertProof(state, records, alias);
+      if (records.size === 1) assert.equal(await state.nodeCount(), 1n);
+    }
+    assert.equal((await state.getCounterProof(1n)).depth, 4n);
+    assert.equal((await state.getCounterProof(3n)).depth, 2n);
   });
 
   it("emits execution roots, binds exact proof inputs, and rejects stale alias counters", async function () {

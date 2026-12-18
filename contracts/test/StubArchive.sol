@@ -5,14 +5,14 @@ import {DeepFamilyArchive} from "../family/DeepFamilyArchive.sol";
 
 contract StubArchive is DeepFamilyArchive {
   error StoreFailed();
-  bool public immutable shouldRevert;
+  bool public immutable SHOULD_REVERT;
 
   constructor(address deepFamily, bool fail) DeepFamilyArchive(deepFamily) {
-    shouldRevert = fail;
+    SHOULD_REVERT = fail;
   }
 
   function _deployData(bytes memory data) internal override returns (address) {
-    if (shouldRevert) revert StoreFailed();
+    if (SHOULD_REVERT) revert StoreFailed();
     return super._deployData(data);
   }
 }

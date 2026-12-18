@@ -10,7 +10,9 @@ from these segments. The internal
 `scripts/generate-shielded-signal-layout.mjs` generator produces the marked Solidity regions
 in `ProofConstants` and `ShieldedPoolCore`. The pool builds shared segments once and appends
 action-specific segments conditionally. The generator's `--check` mode rejects stale generated code
-and disagreements with the Circom declarations and fixed verifier ABI. Public-input membership
+and disagreements with the Circom declarations and fixed verifier ABI. For each shielded
+width it checks that the adapter chooses the matching converter, rejects mismatched lengths
+and copies every input in order. Public-input membership
 comes from `main { public [...] }`; signal order is checked against the template's input declarations.
 After changing the schema, regenerate those regions with the script, then use the existing ZK checks
 and real-proof tests. This generation does not replace circuit compilation or trusted-setup artifact
@@ -40,58 +42,114 @@ this file when reproducing a failure.
 
 ## Solidity static analysis
 
-`.github/workflows/solidity-security.yml` runs `npm run contracts:security:setup`, which installs
-the pinned analyzer environment from `security/slither-requirements.txt`, then
-`npm run contracts:security`, which forces a production Solidity build and runs the internal
-`scripts/check-solidity-security.mjs` script. Its Python driver explicitly loads the Hardhat
-compilation, including the project's `.mjs` configuration. It analyzes current inputs selected
-by the production artifacts, rather than every historical build-info file. Missing artifacts,
-stale source contents, zero analysis, incomplete production-source coverage and analyzer
-failures reject the check.
+**Handwritten production contracts must have zero High, Medium or Low Slither findings.**
+An entry in the [reviewed baseline](../security/slither-baseline.json) cannot waive this rule.
+Inline Slither suppression directives in production sources also fail the check.
 
-`check:fast` also runs the same source-snapshot validation with `--baseline-only`, without
-starting Python or compiling contracts. A change to reviewed source therefore expires its
-review at the commit hook as well as in the complete analyzer job.
+Solhint enforces zero errors and zero warnings in handwritten Solidity, including test contracts.
+The check rejects inline suppression directives and extra exclusions. The 13 paths in
+[`.solhintignore`](../.solhintignore) must match the generated verifier catalog and each
+file's SHA-256 must match its manifest. A handwritten file under `contracts/verifiers/` is
+still linted.
 
-The driver fixes the Python hash seed and sorts Slither's cached Solidity-call query by source
-position before detection. This preserves every queried operation and all detector rules while
-making the selected `incorrect-return` path reproducible. The report records this policy, and
-the gate rejects reports from a different analysis configuration.
+Install the analyzer once with `npm run contracts:security:setup`. The setup script uses
+Python 3.14.4 and `security/slither-requirements.txt` to create the ignored `.venv-slither/`.
+Pass `-- --python <executable>` to select the Python installation. The check uses this local
+environment by default. `SOLIDITY_SECURITY_PYTHON` selects an alternate analyzer interpreter.
 
-For a local run, `npm run contracts:security:setup` creates the gitignored `.venv-slither/`
-with Python 3.14.4, the CI version; pass `-- --python <executable>` when `python3` is another
-version. `npm run contracts:security` then uses that environment. `SOLIDITY_SECURITY_PYTHON`
-selects another analyzer interpreter.
+| Command | Coverage |
+| --- | --- |
+| `npm run check:fast` | The commit hook runs Solhint, checks the exception policy and verifies source digests without Python or a Solidity build. |
+| `npm run lint` | Runs the same Solidity checks, forces a production build and runs all 102 Slither detectors. |
+| `npm test` | Runs the full lint gate before protocol, chain client and Hardhat tests. Passing `-- --no-compile` lets Hardhat reuse the analyzed build. |
+| `npm run contracts:check` | Runs `npm test` against that build and checks deployable sizes and storage layout. |
+| `npm run contracts:security` | Runs the production build and live analysis independently, including when an expired review blocks lint. |
 
-The full report is written to `test-results/security/slither.json`, outside Hardhat's compiler-managed `artifacts/` directory so builds and `hardhat clean` preserve it. Dependency and test-contract
-findings are filtered from the report; production contracts retain all detector categories.
-Unreviewed High and Medium findings fail the check. Lower-severity findings remain visible
-in the report. Any reviewed High/Medium exception must identify one exact finding and explain
-its code-specific rationale in `security/slither-baseline.json`. Reviews are bound to SHA-256
-snapshots of their related source files; changed sources and obsolete exceptions fail the check.
+The Python driver explicitly loads the current Hardhat production inputs. Missing artifacts,
+stale source contents, partial coverage, zero analyzed contracts and analyzer failures all fail
+the check. The driver fixes the hash seed and sorts Slither's cached Solidity calls by source
+position so each `incorrect-return` path has a reproducible finding ID. The analysis report
+records these settings and the check validates them.
 
-The reviewed baseline retains 47 High/Medium findings. The NFT changes retired 24
-exceptions tied to changed or removed source files. The remaining snapshot check
-covers only unchanged sources. Full analysis and review of the new contracts are
-still required before release.
+The full report is written to `test-results/security/slither.json`. It excludes dependencies
+and test contracts. Informational and Optimization entries remain visible and do not block tests.
 
-| Detector | Count | Review basis |
-| --- | ---: | --- |
-| `incorrect-return` | 37 | Generated verifiers intentionally return ABI `false`. Public Poseidon library returns exit their own call frame. |
-| `arbitrary-send-eth` | 1 | Withdrawals prove the recipient and amount, consume state before payment and use the shared reentrancy guard. |
-| `uninitialized-local` | 7 | Default-zero values are intentional, or arrays/locals are assigned before use. |
-| `incorrect-equality` | 2 | Dictionary absence and unchanged-root rejection require exact equality. |
+When reviewing these entries, keep the release checks in mind.
 
-Each exception remains attached to its exact finding and related sources in the baseline;
-these explanations do not suppress a detector for future code.
+- The pinned Solhint rules require uppercase immutable names. Slither reports these names
+  under its informational naming convention check.
+- The pool, authorization state and private letter archive record `creationBlock` in storage.
+  Turning it into an immutable would put the mining block number in the runtime bytecode.
+  [Release planning](../scripts/lib/protocolReleaseManifest.mjs) computes the exact runtime
+  hash before deployment, when that number is unknown.
+- [GovernanceTimelock](../contracts/governance/GovernanceTimelock.sol) must resolve the
+  inherited role hooks from OpenZeppelin's access control and enumerable extensions.
+  Check the inheritance paths before removing a hook flagged as unused.
 
-The generated-verifier snapshots were re-reviewed after the existing development key rotations
-in `19171824` and `a1e1dc1c`. All eleven stale snapshots matched their original sources in
-`c3dc65a5`. Comparing those sources with the current files, masking only the named verification-key
-coordinate constants, left the remaining source byte-for-byte identical. That review covered all
-76 findings present at the time.
+### Generated verifier exceptions
 
-The shared LeanIMT path removed two duplicate call paths and two local-cursor findings. The
-remaining Poseidon call paths include the shared library in their reviewed sources. The family
-archive write still reverts on failure and deliberately ignores the returned blob reference.
-The new person verification key invalidated the three prior exceptions for its verifier.
+The only Slither exceptions are **33 High `incorrect-return` findings in 11 generated Groth16
+verifiers**, three per verifier. These assembly exits return ABI `false` when a check fails.
+Slither analyzes all 13 generated files, including both receive presentation verifiers.
+Any other High, Medium or Low finding fails even in an eligible verifier.
+
+The fast check derives eligible paths from the identity and shielded circuit catalogs. The
+reviewed SHA-256 must match both the source file and its artifact manifest. The live check
+also matches the exact ID, detector, severity, subject and every source on the reported
+call path. A handwritten caller, a file added under `contracts/verifiers/`, an unrelated
+detector or an obsolete review cannot use an exception.
+
+### Handwritten contract checks
+
+- [DeepFamily](../contracts/family/DeepFamily.sol) records version and trust changes
+  and emits their events before notifying the lineage index. Endorsement fees and both
+  recipients are determined before callbacks. A failed call reverts the entire transaction.
+- [DeepFamilyReader](../contracts/family/DeepFamilyReader.sol) reads a bounded batch from
+  the contract that owns each list. Each batch contains up to 200 rows or 100 story records.
+  The frontend divides larger endorser lists into batches and stops at the first match.
+- [NFTProfileLib](../contracts/family/NFTProfileLib.sol) verifies the seven public signals
+  against the mint request before storing the profile. Archive segments use Solady SSTORE2
+  with a leading STOP byte. The reader checks the code length before reading a byte range.
+- [ValidityWindow](../contracts/libraries/ValidityWindow.sol) takes the block timestamp
+  explicitly. Deadlines and grace periods expire at the boundary. Checkpoint timestamps
+  may equal creation or retirement time. These checks still depend on the chain clock.
+- [Poseidon](../contracts/libraries/Poseidon.sol) calls the linked hash libraries through
+  read-only interfaces. A transaction trace checks that the identity update uses
+  `STATICCALL`. The tree tests compare roots and openings with independently rebuilt trees.
+- [IdentityAuthorizationState](../contracts/receive/IdentityAuthorizationState.sol) reads
+  the live root directly from the tree. Checkpoints preserve history and retirement times.
+  Tests compare the current checkpoint with the tree before and after counter updates.
+- [ShieldedNativePool](../contracts/shielded/ShieldedNativePool.sol) pays after proof
+  verification and state updates. It checks the call result and ignores recipient return
+  data. Tests cover altered recipients and amounts, refused payments and reentrancy.
+
+### Verification key changes
+
+For a key change, compare each affected file with the source matching the previous digest.
+Check the key-derived Solidity output with `node scripts/check-zk-artifacts.mjs` and inspect
+each flagged return path. Run `npm run contracts:security` after updating the reviewed entries.
+The faster `--baseline-only` check validates source digests without running the analyzer.
+
+The nine Shielded verifier sources in `c1597cd7` match their prior snapshots. The development
+key rotation in `633e44fd` changed only `deltax1`, `deltax2`, `deltay1` and `deltay2` in each
+of those files. Their 27 reviewed return paths remain unchanged.
+
+The four-input PersonCommitment and seven-input MintDisclosure verifiers each have three
+reviewed `incorrect-return` paths. An out-of-field input or failed curve operation must exit
+the whole verifier call with a 32-byte false result. Returning to the assembly caller could
+continue verification after a failed check. Both entry points are stateless. The adapter
+forwards false to DeepFamily, which reverts with `InvalidZKProof` before persisting a version
+or an NFT profile. [Verifier tests](../test/contract-groth16-verifier-adapter.test.mjs) check
+the exact return data and [real proof tests](../test/real-mint-disclosure.test.mjs) check
+non-canonical encodings of every identity and mint signal.
+
+### UTC birth cutoff
+
+The cutoff uses the block's UTC date. The March-based [Gregorian calendar calculation](https://arxiv.org/abs/2102.06959)
+computes days within a century, a year and a month from their start dates. January and
+February are months 13 and 14 of the preceding March-based year.
+[MintCalendar](../contracts/libraries/MintCalendar.sol) converts the supplied timestamp to
+the calendar date and computes the cutoff. The cutoff changes at UTC midnight, and earlier
+cutoffs remain valid.
+[The mint tests](../test/contract-mint-nft.test.mjs) compare Solidity with the client on
+all 146,097 days of a full Gregorian cycle and check the transition out of February 29.
