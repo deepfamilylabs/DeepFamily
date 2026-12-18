@@ -4,7 +4,6 @@ pragma solidity ^0.8.28;
 import {Base64} from "@openzeppelin/contracts/utils/Base64.sol";
 import {Strings} from "@openzeppelin/contracts/utils/Strings.sol";
 import {NFTTypes} from "./NFTTypes.sol";
-import {INFTArtworkRenderer} from "../interfaces/INFTArtworkRenderer.sol";
 
 /// @dev Render one token's immutable profile. No person-wide history or external URI is consulted.
 library NFTMetadataRenderer {
@@ -13,22 +12,14 @@ library NFTMetadataRenderer {
   function tokenURI(
     uint256 tokenId,
     NFTTypes.NFTProfile memory profile,
-    INFTArtworkRenderer artworkRenderer,
+    bytes memory jpeg,
     string memory description
-  ) internal view returns (string memory) {
+  ) internal pure returns (string memory) {
     string memory label = profile.disclosureMask & NFTTypes.DISCLOSE_FULL_NAME != 0
       ? profile.identity.fullName
       : "";
     if (bytes(label).length == 0) label = profile.nickname;
     if (bytes(label).length == 0) label = string.concat("#", Strings.toString(tokenId));
-    string memory image;
-    if (profile.avatar.payloadLength != 0) {
-      image = string.concat(
-        ",\"image\":\"data:image/svg+xml;base64,",
-        Base64.encode(artworkRenderer.image(tokenId, profile.avatar)),
-        "\""
-      );
-    }
     bytes memory metadata = abi.encodePacked(
       "{\"name\":\"",
       label.escapeJSON(),
@@ -36,11 +27,22 @@ library NFTMetadataRenderer {
       bytes(description).length == 0
         ? ""
         : string.concat(",\"description\":\"", description.escapeJSON(), "\""),
-      image,
+      _image(jpeg),
       _attributes(profile),
       "}"
     );
     return string.concat("data:application/json;base64,", Base64.encode(metadata));
+  }
+
+  function _image(bytes memory jpeg) private pure returns (string memory) {
+    if (jpeg.length == 0) return "";
+    bytes memory svg = abi.encodePacked(
+      "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 288 288'>",
+      "<image width='288' height='288' href='data:image/jpeg;base64,",
+      Base64.encode(jpeg),
+      "'/></svg>"
+    );
+    return string.concat(",\"image\":\"data:image/svg+xml;base64,", Base64.encode(svg), "\"");
   }
 
   /// @dev Solidity strings may contain arbitrary bytes. Reject malformed UTF-8 before storing

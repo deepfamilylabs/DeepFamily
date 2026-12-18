@@ -752,10 +752,6 @@ const deployIntegratedContracts = async (
 
   const NFTProfileLib = await ethers.getContractFactory("NFTProfileLib", deployer);
   const nftProfileLib = await deployContract("nftProfileLib", NFTProfileLib);
-  const nftArtworkRenderer = await deployContract(
-    "nftArtworkRenderer",
-    await ethers.getContractFactory("NFTArtworkRenderer", deployer),
-  );
 
   const PersonCommitmentVerifier = await ethers.getContractFactory(
     "PersonCommitmentVerifier",
@@ -778,7 +774,6 @@ const deployIntegratedContracts = async (
   const tokenAddress = await token.getAddress();
   const poseidonT5Address = await poseidonT5.getAddress();
   const nftProfileLibAddress = await nftProfileLib.getAddress();
-  const nftArtworkRendererAddress = await nftArtworkRenderer.getAddress();
   const personCommitmentVerifierAddress = await personCommitmentVerifier.getAddress();
   const mintDisclosureVerifierAddress = await mintDisclosureVerifier.getAddress();
 
@@ -809,7 +804,6 @@ const deployIntegratedContracts = async (
   );
   const groth16VerifierAdapterAddress = await groth16VerifierAdapter.getAddress();
 
-  // Install the initial artwork renderer atomically with the proxy.
   const DeepFamily = await ethers.getContractFactory("DeepFamily", {
     signer: deployer,
     libraries: {
@@ -822,12 +816,10 @@ const deployIntegratedContracts = async (
       ethers,
       deployer,
       DeepFamily,
-      [tokenAddress, deployerAddress, nftArtworkRendererAddress],
+      [tokenAddress, deployerAddress],
       deployContract,
     );
   const deepFamily = instrumentChainContract(await ethers.getContractAt("DeepFamily", deepFamilyAddress, deployer));
-  if (!sameAddress(await deepFamily.artworkRenderer(), nftArtworkRendererAddress))
-    throw new Error("DeepFamily artwork renderer binding mismatch");
 
   const bound = await token.deepFamilyContract().catch(() => ethers.ZeroAddress);
   if (bound === ethers.ZeroAddress) {
@@ -1078,14 +1070,6 @@ const deployIntegratedContracts = async (
     );
     await writeDeployment(
       connection,
-      "NFTArtworkRenderer",
-      nftArtworkRendererAddress,
-      (await artifacts.readArtifact("NFTArtworkRenderer")).abi,
-      {},
-      deploymentDirectory,
-    );
-    await writeDeployment(
-      connection,
       "PersonCommitmentVerifier",
       personCommitmentVerifierAddress,
       personVerifierArtifact.abi,
@@ -1176,7 +1160,6 @@ const deployIntegratedContracts = async (
     token,
     poseidonT5,
     nftProfileLib,
-    nftArtworkRenderer,
     personCommitmentVerifier,
     mintDisclosureVerifier,
     groth16VerifierAdapter,
@@ -1241,9 +1224,6 @@ export const ensureIntegratedSystem = async (
       const deepFamily = instrumentChainContract(
         await ethers.getContractAt("DeepFamily", byName.DeepFamily.address, signer),
       );
-      // A governance switch can outlive the local address book. Validate the active renderer
-      // against the current artifact before refreshing any deployment records.
-      byName.NFTArtworkRenderer.address = await deepFamily.artworkRenderer();
       await assertDeploymentCode(
         ethers,
         records.map((item) => [item.deploymentName, item.deployment]),

@@ -5,7 +5,6 @@ import {NFTTypes as T} from "./NFTTypes.sol";
 import {NFTMetadataRenderer} from "./NFTMetadataRenderer.sol";
 import {ArchiveData} from "./ArchiveData.sol";
 import {IDeepFamilyArchive} from "../interfaces/IDeepFamilyArchive.sol";
-import {INFTArtworkRenderer} from "../interfaces/INFTArtworkRenderer.sol";
 
 /// @dev Linked library. Storage and address(this) belong to the NFT proxy.
 library NFTProfileLib {
@@ -13,6 +12,7 @@ library NFTProfileLib {
   error InvalidBirthCutoff();
   error InvalidNickname();
   error InvalidAvatar();
+  error InvalidAvatarData();
 
   uint256 private constant FIELD =
     21888242871839275222246405745257275088548364400416034343698204186575808495617;
@@ -24,20 +24,34 @@ library NFTProfileLib {
   bytes8 private constant DESCRIPTION_HEADER = 0x4446534501010101;
   uint256 private constant DFSE_HEADER_BYTES = 48;
   uint256 private constant MAX_DESCRIPTION_BYTES = 512;
+  uint256 private constant MAX_AVATAR_BYTES = 16_384;
 
   function render(
     uint256 tokenId,
     T.NFTProfile storage profile,
-    INFTArtworkRenderer artworkRenderer,
     IDeepFamilyArchive archive
   ) external view returns (string memory) {
+    T.NFTProfile memory snapshot = profile;
     return
       NFTMetadataRenderer.tokenURI(
         tokenId,
-        profile,
-        artworkRenderer,
+        snapshot,
+        _readAvatar(snapshot.avatar),
         _description(archive, tokenId)
       );
+  }
+
+  // A portrait occupies one ArchiveData contract with a leading STOP byte.
+  function _readAvatar(
+    IDeepFamilyArchive.BlobRef memory avatar
+  ) private view returns (bytes memory jpeg) {
+    uint256 size = avatar.payloadLength;
+    if (size == 0) return "";
+    if (
+      avatar.segmentCount != 1 || size > MAX_AVATAR_BYTES || avatar.pointer.code.length != size + 1
+    ) revert InvalidAvatarData();
+    jpeg = _readData(avatar.pointer, 0, size);
+    if (keccak256(jpeg) != avatar.payloadHash) revert InvalidAvatarData();
   }
 
   // Only the immutable mint biography can supply an excerpt. The mint proof
@@ -130,8 +144,12 @@ library NFTProfileLib {
   // Check marker lengths, SOF dimensions and exclude EXIF, comments and external profiles.
   function _checkAvatar(bytes calldata data) private pure {
     uint256 n = data.length;
-    if (n < 16 || n > 16384 || bytes2(data[:2]) != 0xffd8 || bytes2(data[n - 2:]) != 0xffd9)
-      revert InvalidAvatar();
+    if (
+      n < 16 ||
+      n > MAX_AVATAR_BYTES ||
+      bytes2(data[:2]) != 0xffd8 ||
+      bytes2(data[n - 2:]) != 0xffd9
+    ) revert InvalidAvatar();
     uint256 pos = 2;
     bool frame;
     while (pos + 4 < n) {

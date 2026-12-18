@@ -232,12 +232,12 @@
     },
     {
       "inputs": [],
-      "name": "InvalidArtworkRenderer",
+      "name": "InvalidAvatar",
       "type": "error"
     },
     {
       "inputs": [],
-      "name": "InvalidAvatar",
+      "name": "InvalidAvatarData",
       "type": "error"
     },
     {
@@ -522,44 +522,6 @@
       "inputs": [
         {
           "indexed": true,
-          "internalType": "address",
-          "name": "previousRenderer",
-          "type": "address"
-        },
-        {
-          "indexed": true,
-          "internalType": "address",
-          "name": "newRenderer",
-          "type": "address"
-        }
-      ],
-      "name": "ArtworkRendererUpdated",
-      "type": "event"
-    },
-    {
-      "anonymous": false,
-      "inputs": [
-        {
-          "indexed": false,
-          "internalType": "uint256",
-          "name": "_fromTokenId",
-          "type": "uint256"
-        },
-        {
-          "indexed": false,
-          "internalType": "uint256",
-          "name": "_toTokenId",
-          "type": "uint256"
-        }
-      ],
-      "name": "BatchMetadataUpdate",
-      "type": "event"
-    },
-    {
-      "anonymous": false,
-      "inputs": [
-        {
-          "indexed": true,
           "internalType": "uint8",
           "name": "purpose",
           "type": "uint8"
@@ -654,19 +616,6 @@
         }
       ],
       "name": "LineageIndexSet",
-      "type": "event"
-    },
-    {
-      "anonymous": false,
-      "inputs": [
-        {
-          "indexed": false,
-          "internalType": "uint256",
-          "name": "_tokenId",
-          "type": "uint256"
-        }
-      ],
-      "name": "MetadataUpdate",
       "type": "event"
     },
     {
@@ -1200,19 +1149,6 @@
       "type": "function"
     },
     {
-      "inputs": [],
-      "name": "artworkRenderer",
-      "outputs": [
-        {
-          "internalType": "contract INFTArtworkRenderer",
-          "name": "",
-          "type": "address"
-        }
-      ],
-      "stateMutability": "view",
-      "type": "function"
-    },
-    {
       "inputs": [
         {
           "internalType": "address",
@@ -1549,11 +1485,6 @@
         {
           "internalType": "address",
           "name": "initialOwner",
-          "type": "address"
-        },
-        {
-          "internalType": "address",
-          "name": "initialArtworkRenderer",
           "type": "address"
         }
       ],
@@ -2089,19 +2020,6 @@
         }
       ],
       "name": "setArchive",
-      "outputs": [],
-      "stateMutability": "nonpayable",
-      "type": "function"
-    },
-    {
-      "inputs": [
-        {
-          "internalType": "address",
-          "name": "candidate",
-          "type": "address"
-        }
-      ],
-      "name": "setArtworkRenderer",
       "outputs": [],
       "stateMutability": "nonpayable",
       "type": "function"

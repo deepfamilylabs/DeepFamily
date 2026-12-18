@@ -8,8 +8,6 @@ import "@openzeppelin/contracts-upgradeable/proxy/utils/UUPSUpgradeable.sol";
 import "poseidon-solidity/PoseidonT5.sol";
 import {IDeepFamilyArchive} from "../interfaces/IDeepFamilyArchive.sol";
 import {IDeepFamilyLineageIndex} from "../interfaces/IDeepFamilyLineageIndex.sol";
-import {INFTArtworkRenderer} from "../interfaces/INFTArtworkRenderer.sol";
-import {IERC4906} from "@openzeppelin/contracts/interfaces/IERC4906.sol";
 import {ERC165Checker} from "@openzeppelin/contracts/utils/introspection/ERC165Checker.sol";
 import {SafeCast} from "@openzeppelin/contracts/utils/math/SafeCast.sol";
 import {IProofVerifierAdapter} from "../interfaces/IProofVerifierAdapter.sol";
@@ -27,7 +25,6 @@ interface IDeepFamilyToken {
 
 contract DeepFamily is
   Initializable,
-  IERC4906,
   ERC721EnumerableUpgradeable,
   OwnableUpgradeable,
   ReentrancyGuardTransient,
@@ -43,7 +40,7 @@ contract DeepFamily is
   error InvalidBirthCutoff();
   error InvalidNickname();
   error InvalidAvatar();
-  error InvalidArtworkRenderer();
+  error InvalidAvatarData();
   error InvalidZKProof();
   error InvalidVerifierAddress();
   error InvalidCircuitId();
@@ -164,7 +161,6 @@ contract DeepFamily is
 
   mapping(bytes32 personHash => mapping(uint256 versionIndex => mapping(address account => uint256 tokenId)))
     public pinnedTokenIdOf;
-  INFTArtworkRenderer public artworkRenderer;
 
   // Append new proxy storage here. Existing slots must stay in place.
 
@@ -233,7 +229,6 @@ contract DeepFamily is
   );
   event ArchiveSet(address indexed archive);
   event LineageIndexSet(address indexed lineageIndex);
-  event ArtworkRendererUpdated(address indexed previousRenderer, address indexed newRenderer);
 
   event TrustedEndorserAdded(
     bytes32 indexed personHash,
@@ -298,11 +293,7 @@ contract DeepFamily is
     _disableInitializers();
   }
 
-  function initialize(
-    address _deepFamilyTokenContract,
-    address initialOwner,
-    address initialArtworkRenderer
-  ) public initializer {
+  function initialize(address _deepFamilyTokenContract, address initialOwner) public initializer {
     if (_deepFamilyTokenContract == address(0) || _deepFamilyTokenContract.code.length == 0)
       revert TokenContractNotSet();
 
@@ -312,27 +303,10 @@ contract DeepFamily is
 
     DEEP_FAMILY_TOKEN_CONTRACT = _deepFamilyTokenContract;
     protocolEndorsementFeeBps = 500;
-    _setArtworkRenderer(initialArtworkRenderer);
   }
 
   // solhint-disable-next-line no-empty-blocks
   function _authorizeUpgrade(address newImplementation) internal override onlyOwner {}
-
-  /// @notice Changes the artwork for all existing and future tokens.
-  function setArtworkRenderer(address candidate) external onlyProxy onlyOwner {
-    _setArtworkRenderer(candidate);
-  }
-
-  function _setArtworkRenderer(address candidate) private {
-    if (!ERC165Checker.supportsInterface(candidate, type(INFTArtworkRenderer).interfaceId)) {
-      revert InvalidArtworkRenderer();
-    }
-    address previous = address(artworkRenderer);
-    if (previous == candidate) return;
-    artworkRenderer = INFTArtworkRenderer(candidate);
-    emit ArtworkRendererUpdated(previous, candidate);
-    if (tokenCounter != 0) emit BatchMetadataUpdate(1, tokenCounter);
-  }
 
   /// @notice Verifier routes cannot be replaced or cleared once registered.
   function setCircuitVerifier(
@@ -799,22 +773,9 @@ contract DeepFamily is
     return _nftProfiles[tokenId];
   }
 
-  function supportsInterface(
-    bytes4 interfaceId
-  ) public view override(ERC721EnumerableUpgradeable, IERC165) returns (bool) {
-    // ERC-4906 specifies a fixed interface ID for its metadata update events.
-    return interfaceId == 0x49064906 || super.supportsInterface(interfaceId);
-  }
-
-  function tokenURI(uint256 tokenId) public view virtual override returns (string memory) {
+  function tokenURI(uint256 tokenId) public view override returns (string memory) {
     _requireOwned(tokenId);
-    return
-      NFTProfileLib.render(
-        tokenId,
-        _nftProfiles[tokenId],
-        artworkRenderer,
-        IDeepFamilyArchive(archive)
-      );
+    return NFTProfileLib.render(tokenId, _nftProfiles[tokenId], IDeepFamilyArchive(archive));
   }
 
   function updateEndorsementFee(uint256 newBps) external onlyOwner {

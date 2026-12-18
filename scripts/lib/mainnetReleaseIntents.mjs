@@ -114,7 +114,6 @@ export const buildMainnetReleaseIntents = async ({
     "DeepFamilyToken",
     "PoseidonT5",
     "NFTProfileLib",
-    "NFTArtworkRenderer",
     "PersonCommitmentVerifier",
     "MintDisclosureVerifier",
     "Groth16VerifierAdapter",
@@ -180,7 +179,6 @@ export const buildMainnetReleaseIntents = async ({
   const proxyInitializeData = deepFamilyInterface.encodeFunctionData("initialize", [
     addresses.deepFamilyToken,
     normalizedDeployer,
-    addresses.nftArtworkRenderer,
   ]);
 
   const initialDeploymentSpecs = [
@@ -188,7 +186,6 @@ export const buildMainnetReleaseIntents = async ({
     ["deepFamilyToken", "DeepFamilyToken", []],
     ["poseidonT5", "PoseidonT5", []],
     ["nftProfileLib", "NFTProfileLib", []],
-    ["nftArtworkRenderer", "NFTArtworkRenderer", []],
     ["personCommitmentVerifier", "PersonCommitmentVerifier", []],
     ["mintDisclosureVerifier", "MintDisclosureVerifier", []],
     ...Object.values(SHIELDED_DEPLOYMENT_CIRCUITS).map((spec) => [

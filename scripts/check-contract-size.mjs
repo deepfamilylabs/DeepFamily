@@ -22,7 +22,6 @@ const ARTIFACTS = [
   artifactOf("ArchiveData"),
   artifactOf("DeepFamilyReader"),
   artifactOf("NFTProfileLib"),
-  artifactOf("NFTArtworkRenderer"),
   ["PoseidonT3", "artifacts/poseidon-solidity/PoseidonT3.sol/PoseidonT3.json"],
   ["PoseidonT4", "artifacts/poseidon-solidity/PoseidonT4.sol/PoseidonT4.json"],
   ["PoseidonT5", "artifacts/poseidon-solidity/PoseidonT5.sol/PoseidonT5.json"],

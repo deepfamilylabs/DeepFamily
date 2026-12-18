@@ -8,7 +8,6 @@ import { PersonModalIcon, TokenArtwork, TokenThumbnail } from "./TokenArtwork";
 const mocks = vi.hoisted(() => ({
   tokenURI: vi.fn(),
   getNFTProfile: vi.fn(async () => ({ disclosureMask: 0n, avatar: { payloadLength: 123n } })),
-  artworkRenderer: vi.fn(async () => "0x01"),
   config: { chainId: 1, rpcUrl: "https://test.invalid", contractAddress: "0x1234" },
 }));
 vi.mock("../../config", () => ({ useConfig: () => mocks.config }));
@@ -16,7 +15,6 @@ vi.mock("../../../shared/clients/contractFactory", () => ({
   createDeepFamilyContract: () => ({
     tokenURI: mocks.tokenURI,
     getNFTProfile: mocks.getNFTProfile,
-    artworkRenderer: mocks.artworkRenderer,
   }),
 }));
 vi.mock("../../../shared/clients/providerRegistry", () => ({ getReadonlyProvider: () => ({}) }));
@@ -32,8 +30,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
   mocks.tokenURI.mockReset();
   mocks.getNFTProfile.mockReset();
-  mocks.artworkRenderer.mockReset();
   mocks.config.chainId = 1;
+  mocks.config.contractAddress = "0x1234";
 });
 
 describe("TokenArtwork", () => {
@@ -52,7 +50,7 @@ describe("TokenArtwork", () => {
     expect(container.childElementCount).toBe(0);
   });
 
-  it("skips image RPCs for cached profiles without a portrait, including on legacy contracts", async () => {
+  it("skips image RPCs for cached profiles without a portrait", async () => {
     const cache = getScopedQueryClient(mocks.config);
     cache.set(nftKey("47"), { core: { hasAvatar: false } });
     mocks.tokenURI.mockResolvedValue(uri);
@@ -66,7 +64,6 @@ describe("TokenArtwork", () => {
     await act(async () => {});
     expect(container.querySelector("svg, img")).toBeNull();
     expect(mocks.getNFTProfile).not.toHaveBeenCalled();
-    expect(mocks.artworkRenderer).not.toHaveBeenCalled();
     expect(mocks.tokenURI).not.toHaveBeenCalled();
   });
 
@@ -80,7 +77,6 @@ describe("TokenArtwork", () => {
     );
     await act(async () => {});
     expect(mocks.getNFTProfile).toHaveBeenCalledTimes(1);
-    expect(mocks.artworkRenderer).not.toHaveBeenCalled();
     expect(mocks.tokenURI).not.toHaveBeenCalled();
     expect(container.querySelector("svg, img")).toBeNull();
   });
@@ -111,7 +107,6 @@ describe("TokenArtwork", () => {
         <TokenThumbnail tokenId="103" className="size-10" />
       </>,
     );
-    expect(mocks.artworkRenderer).not.toHaveBeenCalled();
     expect(mocks.tokenURI).not.toHaveBeenCalled();
     await act(async () => {
       notify(
@@ -125,7 +120,6 @@ describe("TokenArtwork", () => {
         {} as IntersectionObserver,
       );
     });
-    expect(mocks.artworkRenderer).toHaveBeenCalledTimes(1);
     expect(mocks.tokenURI.mock.calls).toEqual([["101"], ["102"]]);
     expect(screen.getAllByRole("img", { name: "NFT image #101" })).toHaveLength(2);
     fireEvent.error(screen.getByRole("img", { name: "NFT image #102" }));
@@ -161,7 +155,7 @@ describe("TokenArtwork", () => {
     expect(mocks.tokenURI).not.toHaveBeenCalledWith(206);
   });
 
-  it("reuses the cached image only while the same renderer is active", async () => {
+  it("reads only tokenURI for a known portrait and scopes cached images to the collection", async () => {
     const nextImage = "data:image/svg+xml;base64," + btoa("<svg><circle/></svg>");
     mocks.tokenURI
       .mockResolvedValueOnce(uri)
@@ -169,15 +163,16 @@ describe("TokenArtwork", () => {
         "data:application/json;base64," + btoa(JSON.stringify({ image: nextImage })),
       );
     for (let i = 0; i < 2; i++) {
-      const view = render(<TokenArtwork tokenId="76" />);
+      const view = render(<TokenArtwork tokenId="76" hasAvatar />);
       expect((await screen.findByRole("img")).getAttribute("src")).toBe(image);
       view.unmount();
     }
     expect(mocks.tokenURI).toHaveBeenCalledTimes(1);
-    mocks.artworkRenderer.mockResolvedValueOnce("0x02");
-    render(<TokenArtwork tokenId="76" />);
+    mocks.config.contractAddress = "0x5678";
+    render(<TokenArtwork tokenId="76" hasAvatar />);
     expect((await screen.findByRole("img")).getAttribute("src")).toBe(nextImage);
     expect(mocks.tokenURI).toHaveBeenCalledTimes(2);
+    expect(mocks.getNFTProfile).not.toHaveBeenCalled();
   });
 
   it("keeps the detail view usable if artwork is unavailable", async () => {

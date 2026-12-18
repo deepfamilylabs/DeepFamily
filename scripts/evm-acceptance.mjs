@@ -1921,7 +1921,6 @@ export const main = async (chainProfile) => {
     const proxyInitData = deepFamilyFactory.interface.encodeFunctionData("initialize", [
       addresses.token,
       runDeployer.address,
-      addresses.nftArtworkRenderer,
     ]);
     const initialVerificationEntries = [
       await verificationEntry(hre.artifacts, "GovernanceTimelock", timelockAddress, [
@@ -1931,7 +1930,6 @@ export const main = async (chainProfile) => {
       await verificationEntry(hre.artifacts, "DeepFamilyToken", addresses.token),
       await verificationEntry(hre.artifacts, "PoseidonT5", addresses.poseidonT5),
       await verificationEntry(hre.artifacts, "NFTProfileLib", addresses.nftProfileLib),
-      await verificationEntry(hre.artifacts, "NFTArtworkRenderer", addresses.nftArtworkRenderer),
       await verificationEntry(
         hre.artifacts,
         "PersonCommitmentVerifier",

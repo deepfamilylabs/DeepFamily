@@ -85,7 +85,6 @@ async function deployCore({
   const NFTProfileLib = await hre.ethers.getContractFactory("NFTProfileLib");
   const nftProfileLib = await NFTProfileLib.deploy();
   await nftProfileLib.waitForDeployment();
-  const renderer = await hre.ethers.deployContract("NFTArtworkRenderer");
 
   const DeepFamily = await hre.ethers.getContractFactory("DeepFamily", {
     libraries: {
@@ -98,7 +97,6 @@ async function deployCore({
   const initData = DeepFamily.interface.encodeFunctionData("initialize", [
     await token.getAddress(),
     await owner.getAddress(),
-    await renderer.getAddress(),
   ]);
   const Proxy = await hre.ethers.getContractFactory("UUPSProxy");
   const proxy = await Proxy.deploy(await implementation.getAddress(), initData);

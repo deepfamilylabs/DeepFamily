@@ -336,124 +336,57 @@ describe("Mint NFT Tests", function () {
     }
   });
 
-  it("returns no artwork for an empty avatar reference", async () => {
-    const { nftArtworkRenderer } = await hre.networkHelpers.loadFixture(deployIntegratedFixture);
-    const empty = [hre.ethers.ZeroHash, hre.ethers.ZeroAddress, 0, 0];
-    expect(await nftArtworkRenderer.image(46, empty)).to.equal("0x");
-  });
+  it("has no separate artwork control, even for the proxy owner", async () => {
+    const { deepFamily, args, signer } = await prepare();
+    expect(await deepFamily.owner()).to.equal(signer.address);
+    expect(await deepFamily.supportsInterface("0x80ac58cd")).to.equal(true); // ERC-721
+    expect(await deepFamily.supportsInterface("0x5b5e139f")).to.equal(true); // Metadata
+    expect(await deepFamily.supportsInterface("0x780e9d63")).to.equal(true); // Enumerable
+    expect(await deepFamily.supportsInterface("0x49064906")).to.equal(false);
+    expect(deepFamily.interface.hasFunction("artworkRenderer")).to.equal(false);
+    expect(deepFamily.interface.hasFunction("setArtworkRenderer")).to.equal(false);
 
-  it("only accepts a renderer implementing the artwork interface", async () => {
-    const { deepFamily, nftArtworkRenderer, deepFamilyReader } =
-      await hre.networkHelpers.loadFixture(deployIntegratedFixture);
-    const [owner, other] = await hre.ethers.getSigners();
-    const initial = await nftArtworkRenderer.getAddress();
-    expect(await deepFamily.artworkRenderer()).to.equal(initial);
-    expect(await deepFamily.supportsInterface("0x49064906")).to.equal(true);
-    expect(await deepFamily.supportsInterface("0x80ac58cd")).to.equal(true);
-    for (const candidate of [
-      hre.ethers.ZeroAddress,
-      owner.address,
-      await deepFamilyReader.getAddress(),
-      await deepFamily.archive(),
-    ]) {
-      await expect(deepFamily.setArtworkRenderer(candidate)).to.be.revertedWithCustomError(
-        deepFamily,
-        "InvalidArtworkRenderer",
+    await deepFamily.mintPersonVersionNFT(...(await args({ avatar, disclosureMask: 0 })));
+    const uri = await deepFamily.tokenURI(1);
+    const controls = new hre.ethers.Interface(["function setArtworkRenderer(address)"]);
+    // Even a direct owner call must hit DeepFamily's fallback for unknown selectors.
+    await expect(
+      signer.sendTransaction({
+        to: await deepFamily.getAddress(),
+        data: controls.encodeFunctionData("setArtworkRenderer", [await deepFamily.archive()]),
+      }),
+    ).to.be.revertedWithCustomError(deepFamily, "DirectNativeCurrencyNotAccepted");
+    expect(await deepFamily.tokenURI(1)).to.equal(uri);
+    await deepFamily.mintPersonVersionNFT(...(await args({ avatar, disclosureMask: 1 })));
+    const expectedSvg =
+      "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 288 288'>" +
+      "<image width='288' height='288' href='data:image/jpeg;base64," +
+      avatar.toString("base64") +
+      "'/></svg>";
+    for (const id of [1, 2]) {
+      expect((await readMetadata(deepFamily, id)).image).to.equal(
+        "data:image/svg+xml;base64," + Buffer.from(expectedSvg).toString("base64"),
       );
     }
-    const replacement = await hre.ethers.deployContract("NFTArtworkRendererMock");
-    const next = await replacement.getAddress();
-    await expect(deepFamily.connect(other).setArtworkRenderer(next)).to.be.revertedWithCustomError(
-      deepFamily,
-      "OwnableUnauthorizedAccount",
-    );
-    expect(await deepFamily.artworkRenderer()).to.equal(initial);
-    await expect(deepFamily.setArtworkRenderer(next))
-      .to.emit(deepFamily, "ArtworkRendererUpdated")
-      .withArgs(initial, next)
-      .and.not.to.emit(deepFamily, "BatchMetadataUpdate");
-    await expect(deepFamily.setArtworkRenderer(next)).not.to.emit(
-      deepFamily,
-      "ArtworkRendererUpdated",
-    );
   });
 
-  it("skips the replacement renderer for existing and future NFTs without portraits", async () => {
+  it("rejects damaged portrait bytes while keeping the original profile readable", async () => {
     const { deepFamily, args } = await prepare();
-    await deepFamily.mintPersonVersionNFT(...(await args({ disclosureMask: 0 })));
-    await deepFamily.mintPersonVersionNFT(
-      ...(await args({ disclosureMask: 1, nickname: "海棠", avatar })),
-    );
-    const ids = [1, 2];
-    const snapshots = await Promise.all(
-      ids.map(async (id) => ({
-        owner: await deepFamily.ownerOf(id),
-        profile: await deepFamily.getNFTProfile(id),
-        metadata: await readMetadata(deepFamily, id),
-      })),
-    );
-    const initial = await deepFamily.artworkRenderer();
-    const next = await (await hre.ethers.deployContract("NFTArtworkRendererMock")).getAddress();
-    const [, a, b] = await hre.ethers.getSigners();
-    const multisig = await hre.ethers.deployContract("TwoOfTwoMultisigMock", [
-      a.address,
-      b.address,
-    ]);
-    const delay = 3600;
-    const timelock = await hre.ethers.deployContract("GovernanceTimelock", [
-      delay,
-      await multisig.getAddress(),
-    ]);
-    const governance = await timelock.getAddress();
-    await deepFamily.transferOwnership(governance);
-    await expect(deepFamily.setArtworkRenderer(next)).to.be.revertedWithCustomError(
-      deepFamily,
-      "OwnableUnauthorizedAccount",
-    );
-    const operation = [
-      await deepFamily.getAddress(),
-      0,
-      deepFamily.interface.encodeFunctionData("setArtworkRenderer", [next]),
-      hre.ethers.ZeroHash,
-      hre.ethers.id("replace-artwork"),
-    ];
-    const schedule = timelock.interface.encodeFunctionData("schedule", [...operation, delay]);
-    await multisig.connect(a).submit(governance, 0, schedule);
-    await multisig.connect(b).approveAndExecute(0);
-    const execute = timelock.interface.encodeFunctionData("execute", operation);
-    await multisig.connect(a).submit(governance, 0, execute);
-    await expect(multisig.connect(b).approveAndExecute(1)).to.be.revertedWithCustomError(
-      multisig,
-      "TransactionFailed",
-    );
-    expect(await deepFamily.artworkRenderer()).to.equal(initial);
-    await hre.networkHelpers.time.increase(delay);
-    await expect(multisig.connect(b).approveAndExecute(1))
-      .to.emit(deepFamily, "ArtworkRendererUpdated")
-      .withArgs(initial, next)
-      .and.to.emit(deepFamily, "BatchMetadataUpdate")
-      .withArgs(1, 2);
-    expect(await deepFamily.artworkRenderer()).to.equal(next);
-    for (const [index, id] of ids.entries()) {
-      const before = snapshots[index];
-      const after = await readMetadata(deepFamily, id);
-      if (id === 1) {
-        expect(after).not.to.have.property("image");
-        expect(after).to.deep.equal(before.metadata);
-      } else {
-        expect(after.image).not.to.equal(before.metadata.image);
-        expect(decodeUri(after.image)).to.include(">uploaded<");
-        expect(after).to.deep.equal({ ...before.metadata, image: after.image });
-      }
-      expect(await deepFamily.ownerOf(id)).to.equal(before.owner);
-      expect(await deepFamily.getNFTProfile(id)).to.deep.equal(before.profile);
+    await deepFamily.mintPersonVersionNFT(...(await args({ avatar })));
+    const profile = await deepFamily.getNFTProfile(1);
+    const pointer = profile.avatar.pointer;
+    const original = await hre.ethers.provider.getCode(pointer);
+    const changed = hre.ethers.getBytes(original);
+    changed[changed.length - 3] ^= 1;
+    // Only the test network can change the code of a stored ArchiveData segment.
+    for (const code of [hre.ethers.hexlify(changed), original.slice(0, -2)]) {
+      await hre.networkHelpers.setCode(pointer, code);
+      await expect(deepFamily.tokenURI(1)).to.be.revertedWithCustomError(
+        deepFamily,
+        "InvalidAvatarData",
+      );
+      expect(await deepFamily.getNFTProfile(1)).to.deep.equal(profile);
     }
-    await deepFamily.mintPersonVersionNFT(...(await args({ disclosureMask: 0 })));
-    const minted = await readMetadata(deepFamily, 3);
-    expect(minted.name).to.equal("#3");
-    expect(minted).not.to.have.property("image");
-    await deepFamily.mintPersonVersionNFT(...(await args({ disclosureMask: 0, avatar })));
-    expect(decodeUri((await readMetadata(deepFamily, 4)).image)).to.include(">uploaded<");
   });
 
   it("rejects invalid masks, noncanonical hidden values and missing public names", async () => {

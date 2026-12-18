@@ -55,7 +55,6 @@ vi.mock("../shared/clients/contractFactory", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../shared/clients/contractFactory")>()),
   createDeepFamilyContract: () => ({
     tokenURI: mocks.tokenURI,
-    artworkRenderer: async () => "0x01",
   }),
 }));
 vi.mock("../shared/clients/providerRegistry", () => ({ getReadonlyProvider: () => ({}) }));

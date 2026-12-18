@@ -41,7 +41,7 @@ describe("eSpace Mainnet resumable deployment integration", function () {
       transactionTimeoutMs: 30_000,
     });
     const nonceAfterFirst = await ethers.provider.getTransactionCount(deployerAddress, "pending");
-    expect(Object.keys(checkpoint.transactions)).to.have.length(37);
+    expect(Object.keys(checkpoint.transactions)).to.have.length(36);
     expect(
       Object.values(checkpoint.transactions).every((transaction) =>
         ["confirmed", "finalized"].includes(transaction.status),
@@ -58,7 +58,7 @@ describe("eSpace Mainnet resumable deployment integration", function () {
     expect(nonceAfterSecond).to.equal(nonceAfterFirst);
     expect(await second.token.getAddress()).to.equal(await first.token.getAddress());
     expect(await second.deepFamily.getAddress()).to.equal(await first.deepFamily.getAddress());
-    expect(await second.deepFamily.artworkRenderer()).to.equal(await first.nftArtworkRenderer.getAddress());
+    expect(await second.nftProfileLib.getAddress()).to.equal(await first.nftProfileLib.getAddress());
     expect(await second.archive.getAddress()).to.equal(await first.archive.getAddress());
     expect(await second.deepFamilyReader.getAddress()).to.equal(
       await first.deepFamilyReader.getAddress(),
@@ -107,7 +107,6 @@ describe("eSpace Mainnet resumable deployment integration", function () {
     const Token = await ethers.getContractFactory("DeepFamilyToken", deployer);
     const PoseidonT5 = await ethers.getContractFactory("PoseidonT5", deployer);
     const NFTProfileLib = await ethers.getContractFactory("NFTProfileLib", deployer);
-    const NFTArtworkRenderer = await ethers.getContractFactory("NFTArtworkRenderer", deployer);
     const PersonVerifier = await ethers.getContractFactory("PersonCommitmentVerifier", deployer);
     const DisclosureVerifier = await ethers.getContractFactory(
       "MintDisclosureVerifier",
@@ -139,14 +138,12 @@ describe("eSpace Mainnet resumable deployment integration", function () {
     const initializeData = DeepFamily.interface.encodeFunctionData("initialize", [
       address("deepFamilyToken"),
       deployerAddress,
-      address("nftArtworkRenderer"),
     ]);
     const requests = {
       governanceTimelock: await Timelock.getDeployTransaction(604_800, multisig),
       deepFamilyToken: await Token.getDeployTransaction(),
       poseidonT5: await PoseidonT5.getDeployTransaction(),
       nftProfileLib: await NFTProfileLib.getDeployTransaction(),
-      nftArtworkRenderer: await NFTArtworkRenderer.getDeployTransaction(),
       personCommitmentVerifier: await PersonVerifier.getDeployTransaction(),
       mintDisclosureVerifier: await DisclosureVerifier.getDeployTransaction(),
       groth16VerifierAdapter: await Adapter.getDeployTransaction(
@@ -234,7 +231,7 @@ describe("eSpace Mainnet resumable deployment integration", function () {
       address("identityAuthorizationState"),
       address("receivePresentationVerifierRouter"),
     );
-    expect(Object.keys(requests)).to.have.length(39);
+    expect(Object.keys(requests)).to.have.length(38);
 
     for (const intent of intents) {
       const request = requests[intent.label];

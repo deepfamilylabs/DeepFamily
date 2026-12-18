@@ -397,12 +397,11 @@ choosing its number in the dropdown update the same endorsement choice.
 
 The client checks `profile.avatar.payloadLength` before requesting artwork. It reuses the
 profile read or fetches `getNFTProfile` when a picker has only a token ID. Empty references
-skip both the renderer lookup and `tokenURI`, including on older deployments.
-Visible thumbnails share a renderer lookup,
-with up to four concurrent thumbnail reads. Leaving the viewport removes pending reads
-from the queue. Detail views can load immediately. The client caches images by network,
-RPC endpoint, proxy, renderer and token ID. Reopening the view after a renderer change
-fetches the new artwork. An image failure leaves the profile and actions available.
+skip `tokenURI`. For a known portrait the client reads `tokenURI` directly. Views share
+in-flight requests and cached results for the same network, RPC endpoint, proxy and
+token ID. The thumbnail queue allows four concurrent reads and drops pending requests
+when thumbnails leave the viewport. Detail views can load immediately. An image failure
+leaves the profile and actions available.
 
 The frontend asks the user to unlock the record and generates a proof for each new mint.
 The contract also accepts the same proof from the same wallet for identical inputs.

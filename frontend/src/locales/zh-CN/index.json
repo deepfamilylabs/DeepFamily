@@ -1519,8 +1519,7 @@
       "InvalidDisclosure": "提交的内容与所选的公开字段不匹配。",
       "InvalidNickname": "请输入有效的昵称，最多 128 个 UTF-8 字节。",
       "InvalidAvatar": "请选择 256 × 256 且不超过 16 KiB 的 JPEG 头像。",
-      "InvalidAvatarData": "链上头像未通过完整性校验。",
-      "InvalidArtworkRenderer": "该合约不支持 NFT 图片渲染接口。"
+      "InvalidAvatarData": "链上头像未通过完整性校验。"
     },
     "unknown": "提交失败，请稍后重试或核对输入。"
   },

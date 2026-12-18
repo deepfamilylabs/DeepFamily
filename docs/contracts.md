@@ -256,8 +256,7 @@ assurance of their real-world accuracy.
 A nickname can be shared by many tokens and takes up to 128 UTF-8 bytes. The name and
 each place allow 256 bytes. A custom portrait is a 256 × 256 JPEG up to 16 KiB stored in
 one `ArchiveData` segment. The JPEG fills the SVG with no text overlay. Without a portrait,
-minting creates no avatar segment and `tokenURI(tokenId)` skips the renderer and omits
-the `image` field.
+minting creates no avatar segment and `tokenURI(tokenId)` omits the `image` field.
 
 `tokenURI(tokenId)` builds a Base64 JSON data URI on demand. The collection keeps
 `name() = DeepFamily` and `symbol() = Family`. An NFT's `name` uses the full name
@@ -269,14 +268,6 @@ stays in the archive. Later stories and sealing leave the NFT description unchan
 Old biographies without a description flag remain readable in the archive and
 produce no description.
 
-For deployments already using this disclosure ABI and storage layout, update the
-readers first, deploy the new `NFTProfileLib`, and record its address for the
-target network before building the proxy upgrade.
-The new implementation calls the library with the archive address, so linking the
-old library would break `tokenURI`. Verify both an existing NFT and a new mint
-before enabling the updated writers. The upgrade changes metadata for existing
-tokens without rewriting their profiles or biographies.
-
 `attributes` includes each selected field and any supplied nickname. When both
 names are public, `Full Name` comes first, followed by `Nickname`. The array is omitted when empty.
 Gender codes 0–3 render as `Unknown`, `Male`, `Female` and `Other`. Higher codes render
@@ -286,12 +277,17 @@ and day alone use a separate month-and-day trait. Non-contiguous components and
 dates with explicit unknowns keep their individual labels. A selected zero is
 `Unknown` and an undisclosed component is omitted.
 
-The contract stores no separate SVG field. For uploaded portraits the proxy calls its active
-[`INFTArtworkRenderer`](../contracts/interfaces/INFTArtworkRenderer.sol) through
-`NFTProfileLib` with only the token ID and optional JPEG reference.
-The renderer returns raw SVG bytes. `NFTMetadataRenderer` encodes those bytes and builds
-the JSON, including the name and attributes from the token's own profile. Governance can
-[replace the renderer](#changing-the-nft-artwork) for the entire collection.
+Deployment links [`NFTProfileLib`](../contracts/family/NFTProfileLib.sol) into the implementation.
+The library reads this token's profile, portrait and biography excerpt. It checks the
+portrait's segment count, size and Keccak-256 hash before passing the JPEG bytes to
+[`NFTMetadataRenderer`](../contracts/family/NFTMetadataRenderer.sol). Its pure functions
+build the SVG and JSON directly. The chain stores the original JPEG once per uploaded
+portrait and generates the SVG on demand. If the portrait fails its integrity check,
+`tokenURI` reverts with `InvalidAvatarData` and `getNFTProfile` remains readable.
+
+Neither the token holder nor the protocol owner can switch artwork through a setting.
+Changing rendering rules requires a [UUPS implementation upgrade](#upgradeability--governance-uups),
+which can affect previously minted tokens.
 
 The public Story is initialized before the ERC-721 receiver callback. Empty payloads
 create no biography entry. Story appends and sealing are independent of the profile.
@@ -300,8 +296,6 @@ Each mint receives its own token ID in the receipt. Version views default to the
 The Hardhat `mint-nft` task accepts `--mask` (default 0), `--nickname`, and `--avatar`
 for a prepared JPEG file. For example, `--mask 6` selects gender and birth year only.
 Use synthetic credentials for command-line demos because arguments can enter shell history.
-Deployments predating this disclosure ABI and storage layout require a fresh
-deployment with the matching verifier, Reader and clients.
 
 #### Personal display preferences
 
@@ -361,7 +355,7 @@ to the complete canonical JSON. Ordinary stories and legacy biographies use flag
 zero and start the gzip member at byte 48.
 
 The mint proof binds the description and compressed body together through the
-payload hash. The renderer reads only record zero with the biography schema and
+payload hash. `NFTProfileLib` reads only record zero with the biography schema and
 copies the bounded excerpt from the first segment. It checks framing and UTF-8.
 The shared decoder compares the excerpt with the decompressed content. A custom
 writer can submit inconsistent self-reported text that fails this client check.
@@ -605,9 +599,8 @@ verifiers, the verifier adapter, and the libraries.
 - The proxy is a thin `ERC1967Proxy` wrapper (`contracts/proxy/UUPSProxy.sol`).
 - The implementation disables initializers in its constructor (`_disableInitializers()`), so the
   logic contract can never be initialized directly — only the proxy is, exactly once.
-- `DeepFamily.initialize(token, initialOwner, initialArtworkRenderer)` binds the token once
-  and installs the first artwork renderer. Each renderer is a standalone contract. The proxy
-  owner can change the renderer address through `setArtworkRenderer`.
+- `DeepFamily.initialize(token, initialOwner)` binds the token and assigns the initial owner once.
+  The implementation bytecode fixes the address of the linked `NFTProfileLib`.
 
 ### Upgrade Authorization & Governance
 
@@ -650,10 +643,10 @@ A fresh deployment wires protocol components in this order:
 
 ```text
 Token
-→ PoseidonT5, NFTProfileLib and NFTArtworkRenderer
+→ PoseidonT5 and NFTProfileLib
 → Groth16 verifiers and their adapter
 → DeepFamily implementation and ERC-1967 proxy
-→ initialize proxy with the token, owner and renderer, then bind the Token to DeepFamily
+→ initialize proxy with the token and owner, then bind the Token to DeepFamily
 → DeepFamilyArchive(proxy)
 → proxy.setArchive(archive) exactly once
 → DeepFamilyReader(proxy), after Archive binding
@@ -663,7 +656,7 @@ Token
 → ShieldedNativePool(lineage index, shared verifier adapter)
 → ShieldedPoolFactory(DEEP token, lineage index, adapter, native pool), creating ShieldedErc20Pool for DEEP
 → transfer DeepFamily ownership to the validated governance Timelock on live networks
-→ verify proxy/implementation slot, active renderer, Archive reverse binding, Reader immutables, routes,
+→ verify proxy/implementation slot, linked libraries, Archive reverse binding, Reader immutables, routes,
   parameterized runtimes, and release-manifest hashes
 ```
 
@@ -947,49 +940,6 @@ When the configured CLI signer has the required Timelock role, the task sends th
 the role belongs to a multisig—or no local private key is configured—it prints `to`, `value`, `data`,
 and `operation` for submission through that wallet. The delay starts when the Timelock schedule
 transaction is mined, not when the multisig transaction is first proposed.
-
-#### Changing the NFT artwork
-
-Changing the renderer affects **existing and future NFTs with uploaded portraits**. No tokens are reissued.
-The proxy address, implementation, profile data, JPEG bytes and ownership stay in place.
-There is one active renderer for the collection. Record the previous `artworkRenderer()`
-address so governance can switch back if needed.
-
-For deployments that always include an `image` field, omitting it requires upgrading
-the proxy implementation to one linked to the updated `NFTProfileLib`. The library builds
-the metadata JSON. Switching only the artwork renderer leaves the old JSON format in place.
-
-After testing the updated [renderer](../contracts/family/NFTArtworkRenderer.sol), deploy
-the candidate on the same network as the proxy. This command leaves the active renderer
-unchanged and prints the verification command for the new address.
-
-```bash
-npm run deploy:artwork --net=confluxTestnet
-```
-
-Verify the candidate with an uploaded image and confirm a token without a portrait
-omits `image`. The proxy checks the ERC-165 interface on installation. A renderer that
-reverts during `image` can interrupt `tokenURI` reads for tokens with portraits.
-Minting and `getNFTProfile` work independently of rendering.
-
-Set `RENDERER` to the verified candidate address and use the normal governance flow.
-
-```bash
-args="[\"${RENDERER:?Set RENDERER to the verified renderer address}\"]"
-npx hardhat --config hardhat.config.mjs governance-schedule --network confluxTestnet \
-  --target main --function setArtworkRenderer --args "$args"
-
-# Execute after the schedule is confirmed and the delay has elapsed.
-npx hardhat --config hardhat.config.mjs governance-execute --network confluxTestnet \
-  --target main --function setArtworkRenderer --args "$args"
-```
-
-Submit the printed calls through the governance Safe when it holds the required roles.
-Check `artworkRenderer()` and a sample `tokenURI` after execution. A switch emits
-`ArtworkRendererUpdated` and, for a nonempty collection, the ERC-4906 event
-`BatchMetadataUpdate(1, tokenCounter)`. Indexers decide when to refresh cached images.
-Deployment reuse reads the active address from the proxy and checks it against the local
-renderer artifact before refreshing the address book.
 
 #### Protocol treasury
 
@@ -1623,7 +1573,7 @@ error InvalidDisclosure();
 error InvalidBirthCutoff();
 error InvalidNickname();
 error InvalidAvatar();
-error InvalidArtworkRenderer();
+error InvalidAvatarData();
 error InvalidZKProof();
 
 // Business logic errors

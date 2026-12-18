@@ -1519,8 +1519,7 @@
       "InvalidDisclosure": "The submitted fields do not match the disclosure selection.",
       "InvalidNickname": "Use a valid nickname of up to 128 UTF-8 bytes.",
       "InvalidAvatar": "Choose a 256 × 256 JPEG of at most 16 KiB.",
-      "InvalidAvatarData": "The stored avatar failed its integrity check.",
-      "InvalidArtworkRenderer": "The contract does not support the NFT artwork interface."
+      "InvalidAvatarData": "The stored avatar failed its integrity check."
     },
     "unknown": "Submission failed. Please retry later or verify your inputs."
   },

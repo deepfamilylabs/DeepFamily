@@ -19,7 +19,6 @@
     "test:chain-client": "node scripts/check-chain-client-boundaries.mjs && npm test --workspace @deepfamily/chain-client",
     "test:circuits": "node --test circuits/test/shielded_*.test.mjs",
     "deploy:net": "hardhat --config hardhat.config.mjs --build-profile production run scripts/deploy-integrated.mjs --network $npm_config_net",
-    "deploy:artwork": "hardhat --config hardhat.config.mjs --build-profile production run scripts/deploy-artwork-renderer.mjs --network $npm_config_net",
     "deploy:timelock": "hardhat --config hardhat.config.mjs --build-profile production run scripts/deploy-timelock.mjs --network $npm_config_net",
     "acceptance": "node scripts/evm-command.mjs acceptance",
     "mainnet:safe": "node scripts/evm-command.mjs safe",

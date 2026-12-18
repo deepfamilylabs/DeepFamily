@@ -33,7 +33,6 @@ describe("UUPS upgradeability", function () {
     const feeBefore = await deepFamily.protocolEndorsementFeeBps();
     const ownerBefore = await deepFamily.owner();
     const nameBefore = await deepFamily.name();
-    const rendererBefore = await deepFamily.artworkRenderer();
 
     const v2Impl = await deployV2Impl(poseidonT5, nftProfileLib);
     await (await deepFamily.upgradeToAndCall(await v2Impl.getAddress(), "0x")).wait();
@@ -44,7 +43,6 @@ describe("UUPS upgradeability", function () {
     expect(await v2.protocolEndorsementFeeBps()).to.equal(feeBefore);
     expect(await v2.owner()).to.equal(ownerBefore);
     expect(await v2.name()).to.equal(nameBefore);
-    expect(await v2.artworkRenderer()).to.equal(rendererBefore);
 
     // New behavior + new storage works.
     expect(await v2.version()).to.equal("V2");
@@ -68,26 +66,18 @@ describe("UUPS upgradeability", function () {
     const tokenAddr = await deepFamily.DEEP_FAMILY_TOKEN_CONTRACT();
 
     await expect(
-      deepFamily.initialize(
-        tokenAddr,
-        await deepFamily.owner(),
-        await deepFamily.artworkRenderer(),
-      ),
+      deepFamily.initialize(tokenAddr, await deepFamily.owner()),
     ).to.be.revertedWithCustomError(deepFamily, "InvalidInitialization");
   });
 
   it("disables initializers on the implementation contract", async () => {
-    const { poseidonT5, nftProfileLib, token, nftArtworkRenderer } =
+    const { poseidonT5, nftProfileLib, token } =
       await hre.networkHelpers.loadFixture(deployIntegratedFixture);
     const [owner] = await hre.ethers.getSigners();
     const impl = await deployV2Impl(poseidonT5, nftProfileLib);
 
     await expect(
-      impl.initialize(
-        await token.getAddress(),
-        await owner.getAddress(),
-        await nftArtworkRenderer.getAddress(),
-      ),
+      impl.initialize(await token.getAddress(), await owner.getAddress()),
     ).to.be.revertedWithCustomError(impl, "InvalidInitialization");
   });
 

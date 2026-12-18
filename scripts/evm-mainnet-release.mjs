@@ -310,7 +310,6 @@ const buildFingerprint = ({
       deepFamilyProxyInitializer: {
         token: plannedAddresses.token,
         initialOwner: config.expectedDeployer,
-        initialArtworkRenderer: plannedAddresses.nftArtworkRenderer,
       },
       deepFamilyArchive: [plannedAddresses.deepFamily],
       deepFamilyArchiveBinding: plannedAddresses.deepFamilyArchive,
@@ -527,7 +526,6 @@ const assertProtocolTerminalState = async ({
     ["DeepFamilyToken", addresses.token, { needsLibraries: false }],
     ["PoseidonT5", addresses.poseidonT5, { needsLibraries: false, librarySelfAddress: true }],
     ["NFTProfileLib", addresses.nftProfileLib, { needsLibraries: false }],
-    ["NFTArtworkRenderer", addresses.nftArtworkRenderer, { needsLibraries: false }],
     ["PersonCommitmentVerifier", addresses.personCommitmentVerifier, { needsLibraries: false }],
     ["MintDisclosureVerifier", addresses.mintDisclosureVerifier, { needsLibraries: false }],
     ["Groth16VerifierAdapter", addresses.groth16VerifierAdapter, { needsLibraries: false }],
@@ -659,8 +657,6 @@ const assertProtocolTerminalState = async ({
     ],
   ];
   for (const [passed, message] of invariants) if (!passed) throw new Error(message);
-  if (!sameAddress(await deepFamily.artworkRenderer(), addresses.nftArtworkRenderer))
-    throw new Error("DeepFamily artwork renderer binding mismatch");
   if (!sameAddress(await deepFamily.lineageIndex(), addresses.deepFamilyLineageIndex))
     throw new Error("DeepFamily lineage index binding mismatch");
   const lineageIndex = instrumentChainContract(await ethers.getContractAt(
@@ -1482,7 +1478,6 @@ export const main = async (chainProfile) => {
     const proxyInitData = deepFamilyFactory.interface.encodeFunctionData("initialize", [
       addresses.token,
       deployerAddress,
-      addresses.nftArtworkRenderer,
     ]);
     const verificationEntries = [
       await verificationEntry(hre.artifacts, "GovernanceTimelock", timelockAddress, [
@@ -1492,7 +1487,6 @@ export const main = async (chainProfile) => {
       await verificationEntry(hre.artifacts, "DeepFamilyToken", addresses.token),
       await verificationEntry(hre.artifacts, "PoseidonT5", addresses.poseidonT5),
       await verificationEntry(hre.artifacts, "NFTProfileLib", addresses.nftProfileLib),
-      await verificationEntry(hre.artifacts, "NFTArtworkRenderer", addresses.nftArtworkRenderer),
       await verificationEntry(
         hre.artifacts,
         "PersonCommitmentVerifier",

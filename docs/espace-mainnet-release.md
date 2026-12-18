@@ -315,8 +315,8 @@ will reject that Safe state; stop and obtain a new reviewed operational decision
 ## Freeze the deployment projection and final release commit
 
 After Safe deployment and owner acceptance, reserve the deployer EOA exclusively and query its
-next **pending** nonce from the reviewed eSpace Mainnet RPC. This is the starting nonce of the
-32-step protocol release, not the nonce used by the already-completed Safe factory transaction:
+next **pending** nonce from the reviewed eSpace Mainnet RPC. The 38-step protocol release
+starts at this nonce and includes 32 deployments and six calls.
 
 ```bash
 node --env-file=.env --input-type=module -e '
@@ -378,7 +378,7 @@ the same clean production build used by execution. Review the printed chain,
 release commit and build inputs, deployer, Safe address and ordered owners, threshold, validated
 acceptance transaction, current Safe nonce `1`, delay, budget, expected contracts,
 verification/finality policy, checkpoint location, and plan digest. A second operator should also
-compare the 32 ordered transaction intent hashes with the approved release record and the chain
+compare the 38 ordered transaction intent hashes with the approved release record and the chain
 independently. Do not send another Safe transaction after this review.
 
 The plan also prints one exact UTF-8 EIP-191 approval message. At least two of the three current
@@ -416,9 +416,9 @@ The normal release sequence is:
 2. deploy and validate `GovernanceTimelock` with the production Safe as its sole
    proposer/canceller/executor and itself as its sole administrator;
 3. verify the Timelock source on ConfluxScan;
-4. deploy and wire the Token, libraries, all 7 ZK verifiers, the shared adapter, DeepFamily
-   implementation and UUPS proxy, reader, lineage index, and shielded pool while
-   recording every receipt;
+4. deploy and wire the Token, libraries including `NFTProfileLib`, verifiers, adapters,
+   DeepFamily implementation and UUPS proxy, archive, reader, lineage index, receive
+   modules, shielded pools and private letter archive. Record every receipt.
 5. transfer `DeepFamily.owner()` to the Timelock and confirm that the deployer has no governance
    role or protocol ownership;
 6. verify every release contract with the exact constructor arguments and linked libraries;
@@ -487,7 +487,7 @@ For Safe creation, an incomplete execution checkpoint must be resumed with
 `mainnet:safe -- --chain espace --execute` and its original reviewed digest. The Safe plan command stops when an
 incomplete checkpoint exists, so it can never claim “no transaction was broadcast” after a planned,
 submitted, or confirmed factory step. The release plan command applies the same rule to an
-incomplete 32-step checkpoint; resume it with `mainnet:release -- --chain espace --execute` and the original
+incomplete 38-step checkpoint. Resume it with `mainnet:release -- --chain espace --execute` and the original
 approval file. A completed execute rerun performs read-only revalidation while the pinned initial
 state remains unchanged; it does not emit a new “no broadcast” plan.
 

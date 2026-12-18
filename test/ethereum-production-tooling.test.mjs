@@ -27,7 +27,10 @@ import {
   deriveMainnetSafePlanDigest,
   parseEthereumMainnetSafeConfig,
 } from "../scripts/lib/mainnetSafeSafety.mjs";
-import { parseEthereumMainnetReleaseConfig } from "../scripts/lib/mainnetReleaseSafety.mjs";
+import {
+  MAINNET_TRANSACTION_LABELS,
+  parseEthereumMainnetReleaseConfig,
+} from "../scripts/lib/mainnetReleaseSafety.mjs";
 import { chargedGasForReceipt } from "../scripts/lib/mainnetReleaseState.mjs";
 import {
   buildCanonicalSafeDeploymentTransaction,
@@ -607,8 +610,13 @@ describe("Ethereum production tooling profiles", function () {
       expect(runbook).to.include("npm run release:preflight");
       expect(runbook).to.include("EVM_E2E_MODE=release-rehearsal");
     }
-    expect(espaceRunbook).to.include("32 ordered transaction intent hashes");
-    expect(espaceRunbook).to.include("incomplete 32-step checkpoint");
-    expect(espaceRunbook).not.to.match(/(?:16|40) ordered|(?:16|40)-step/iu);
+    const steps = MAINNET_TRANSACTION_LABELS.length;
+    expect(espaceRunbook).to.include(`${steps}-step protocol release`);
+    expect(espaceRunbook).to.include(`${steps} ordered transaction intent hashes`);
+    expect(espaceRunbook).to.include(`incomplete ${steps}-step checkpoint`);
+    const counts = espaceRunbook.matchAll(/(\d+)(?: ordered transaction intent hashes|-step)/gu);
+    for (const [, count] of counts) {
+      expect(Number(count)).to.equal(steps);
+    }
   });
 });
