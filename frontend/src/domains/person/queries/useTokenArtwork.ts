@@ -1,12 +1,32 @@
 import { useEffect, useMemo, useState } from "react";
 import { useConfig, type AppConfig } from "../../config";
 import { getScopedQueryClient } from "../../../shared/cache/queryClient";
+import { nftKey } from "../../../shared/cache/queryKeys";
 import { TTL } from "../../../shared/cache/ttl";
 import { createDeepFamilyContract } from "../../../shared/clients/contractFactory";
 import { getReadonlyProvider } from "../../../shared/clients/providerRegistry";
+import { parseNftProfile, type ParsedNftDetails } from "../../../shared/model/personDetailParsers";
 
 type ArtworkScope = Pick<AppConfig, "contractAddress" | "rpcUrl" | "chainId">;
 type ArtworkReader = (tokenId: string | number) => Promise<string>;
+
+// The profile is authoritative even on older deployments that return generated artwork.
+// Pickers can have just the token ID. Reuse the normal detail read whenever available.
+async function hasPortrait(scope: ArtworkScope, tokenId: string | number) {
+  const cache = getScopedQueryClient(scope);
+  const key = nftKey(tokenId);
+  const details = cache.get<ParsedNftDetails>(key, TTL.nftDetails) ??
+    await cache.getInflight<ParsedNftDetails>(key);
+  if (details?.core.hasAvatar !== undefined) return details.core.hasAvatar;
+
+  return cache.fetchQuery(`${key}:has-avatar`, async () => {
+    const contract = createDeepFamilyContract(
+      scope.contractAddress,
+      getReadonlyProvider(scope.rpcUrl, scope.chainId),
+    );
+    return parseNftProfile(await contract.getNFTProfile(tokenId)).hasAvatar === true;
+  }, TTL.nftDetails);
+}
 
 // Share a single contract and renderer lookup across visible siblings. On a
 // later visit check the renderer again, since governance can change the image.
@@ -58,36 +78,36 @@ function enqueueThumbnail(load: () => Promise<void>) {
   return () => pendingThumbnails.delete(start);
 }
 
-export function useTokenArtwork(tokenId: string | number | undefined, thumbnail: boolean) {
+export function useTokenArtwork(
+  tokenId: string | number | undefined,
+  thumbnail: boolean,
+  hasAvatar?: boolean,
+) {
   const { contractAddress, rpcUrl, chainId } = useConfig();
   const request = useMemo(
-    () => ({ contractAddress, rpcUrl, chainId, tokenId }),
-    [contractAddress, rpcUrl, chainId, tokenId],
+    () => ({ contractAddress, rpcUrl, chainId, tokenId, hasAvatar }),
+    [contractAddress, rpcUrl, chainId, tokenId, hasAvatar],
   );
   const [result, setResult] = useState<{ request: typeof request; uri: string }>();
 
   useEffect(() => {
-    const { contractAddress, rpcUrl, tokenId } = request;
-    if (!contractAddress || !rpcUrl || !tokenId || tokenId === "0") return;
+    const { contractAddress, rpcUrl, tokenId, hasAvatar } = request;
+    if (!contractAddress || !rpcUrl || !tokenId || tokenId === "0" || hasAvatar === false) return;
     let current = true;
-    let dequeue: (() => void) | undefined;
-    void getArtworkReader(request)
-      .then((read) => {
+    const load = async () => {
+      try {
+        if (hasAvatar === undefined && !(await hasPortrait(request, tokenId))) return;
         if (!current) return;
-        const load = async () => {
-          try {
-            const uri = await read(tokenId);
-            if (current) setResult({ request, uri });
-          } catch {
-            // A failed token URI leaves the placeholder and profile visible.
-          }
-        };
-        if (thumbnail) dequeue = enqueueThumbnail(load);
-        else void load();
-      })
-      .catch(() => {
-        // The active renderer was unavailable for this batch.
-      });
+        const read = await getArtworkReader(request);
+        if (!current) return;
+        const uri = await read(tokenId);
+        if (current) setResult({ request, uri });
+      } catch {
+        // An unavailable portrait must not prevent viewing the profile.
+      }
+    };
+    const dequeue = thumbnail ? enqueueThumbnail(load) : undefined;
+    if (!thumbnail) void load();
     return () => {
       current = false;
       dequeue?.();

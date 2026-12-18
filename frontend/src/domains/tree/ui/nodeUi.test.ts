@@ -19,13 +19,19 @@ describe("getNodeUi public names", () => {
   it("identifies an unminted version by hash", () => {
     const ui = getNodeUi(id, { [id]: node("0") });
     expect(ui.fullName).toBeUndefined();
-    expect(ui.tokenId).toBeUndefined();
+    expect(ui.avatarTokenId).toBeUndefined();
     expect(ui.titleText).toContain("0xabc");
   });
 
-  it("displays the minted NFT's name", () => {
-    const ui = getNodeUi(id, { [id]: { ...node("42"), latestTokenId: "76", pinnedTokenId: "42" } });
+  it("keeps the minted name without reserving space for a missing portrait", () => {
+    const ui = getNodeUi(id, { [id]: { ...node("42"), hasAvatar: false } });
     expect(ui.titleText).toBe("Example Person");
-    expect(ui.tokenId).toBe("42");
+    expect(ui.avatarTokenId).toBeUndefined();
+  });
+
+  it("uses the pinned token for an uploaded portrait", () => {
+    const ui = getNodeUi(id, { [id]: { ...node("42"), hasAvatar: true, latestTokenId: "76", pinnedTokenId: "42" } });
+    expect(ui.titleText).toBe("Example Person");
+    expect(ui.avatarTokenId).toBe("42");
   });
 });

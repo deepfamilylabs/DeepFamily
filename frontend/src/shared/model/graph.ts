@@ -61,6 +61,7 @@ export interface NodeData {
   versionDetailsFetchedAt?: number;
   owner?: string;
   nickname?: string;
+  hasAvatar?: boolean;
   disclosureMask?: number;
   fullName?: string;
   gender?: number;

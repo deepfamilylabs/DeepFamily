@@ -152,20 +152,23 @@ describe("useTreeCacheActions", () => {
       .mockResolvedValueOnce({ version: {}, latestTokenId: "78", pinnedTokenId: "72", displayTokenId: "72" })
       .mockResolvedValueOnce({ version: {}, latestTokenId: "79", pinnedTokenId: "72", displayTokenId: "72" })
       .mockResolvedValueOnce({ version: {}, latestTokenId: "79", pinnedTokenId: "0", displayTokenId: "79" });
-    const getNFTDetails = vi.fn(async (tokenId) => ({ core: { fullName: "NFT " + tokenId, disclosureMask: 1 }, version: {} }));
+    const getNFTDetails = vi.fn(async (tokenId) => ({
+      core: { fullName: "NFT " + tokenId, disclosureMask: 1, hasAvatar: tokenId === "72" },
+      version: {},
+    }));
     const harness = createTreeCacheActionsHarness({
       [id]: { id, personHash, versionIndex: 2, tokenId: "78", owner: "0xold", fullName: "Existing" },
     }, { api: { getVersionDetails, getNFTDetails, getStoryMetadata: async () => ({ totalRecords: 0 }) } });
     const target = { personHash, versionIndex: 2 };
     const account = "0xviewer";
     await act(() => harness.hook.result.current.refreshVersionTokens({ ...target, account, pinnedTokenId: "72" }));
-    expect(harness.nodesData[id]).toMatchObject({ fullName: "NFT 72", tokenId: "72", latestTokenId: "78" });
+    expect(harness.nodesData[id]).toMatchObject({ fullName: "NFT 72", tokenId: "72", latestTokenId: "78", hasAvatar: true });
     expect(harness.nodesData[id].owner).toBeUndefined();
     await act(() => harness.hook.result.current.refreshVersionTokens({ ...target, tokenId: "79" }));
     expect(harness.nodesData[id]).toMatchObject({ tokenId: "72", pinnedTokenId: "72", latestTokenId: "79" });
     expect(harness.refresh).not.toHaveBeenCalled();
     await act(() => harness.hook.result.current.refreshVersionTokens({ ...target, account, pinnedTokenId: "0" }));
-    expect(harness.nodesData[id]).toMatchObject({ fullName: "NFT 79", tokenId: "79", pinnedTokenId: "0" });
+    expect(harness.nodesData[id]).toMatchObject({ fullName: "NFT 79", tokenId: "79", pinnedTokenId: "0", hasAvatar: false });
     expect(getNFTDetails.mock.calls.map(([id]) => id)).toEqual(["72", "79"]);
   });
 

@@ -20,6 +20,7 @@ export interface NodeEnrichmentPatch {
 const clearedNftDetails: Partial<NodeData> = {
   owner: undefined,
   nickname: undefined,
+  hasAvatar: undefined,
   disclosureMask: undefined,
   fullName: undefined,
   gender: undefined,
@@ -103,7 +104,11 @@ export async function fetchNodeEnrichmentBatch(options: {
     });
 
     if (parsed.displayTokenId === "0") continue;
-    if (current?.tokenId === parsed.displayTokenId && current.disclosureMask !== undefined) continue;
+    if (
+      current?.tokenId === parsed.displayTokenId &&
+      current.disclosureMask !== undefined &&
+      current.hasAvatar !== undefined
+    ) continue;
 
     try {
       const nftRet = await options.api.getNFTDetails(parsed.displayTokenId, {
@@ -137,6 +142,8 @@ export function hasVersionDetailFields(node?: NodeData): boolean {
 
 export function isVersionDetailsFresh(node: NodeData | undefined, ttlMs: number): boolean {
   if (!hasVersionDetailFields(node)) return false;
+  // Older persisted profiles did not record whether the token has a portrait.
+  if (node?.disclosureMask !== undefined && node.hasAvatar === undefined) return false;
   if (!node?.versionDetailsFetchedAt || !Number.isFinite(node.versionDetailsFetchedAt)) return false;
   if (ttlMs <= 0) return true;
   return Date.now() - Number(node?.versionDetailsFetchedAt) <= ttlMs;
@@ -253,6 +260,7 @@ export function buildNftDetailsPatch(options: {
     timestamp: versionFields.timestamp ?? options.current?.timestamp,
     tokenId: options.tokenId,
     nickname: coreFields.nickname,
+    hasAvatar: coreFields.hasAvatar,
     disclosureMask: coreFields.disclosureMask,
     fullName: coreFields.fullName,
     gender: coreFields.gender,

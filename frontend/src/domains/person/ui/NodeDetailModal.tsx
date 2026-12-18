@@ -188,7 +188,7 @@ export default function NodeDetailModal({
       onClose={handleClose}
       isDesktop={isDesktop}
       ariaLabel={t("familyTree.personVersionDetail.title")}
-      icon={<PersonModalIcon tokenId={tokenId} />}
+      icon={<PersonModalIcon tokenId={tokenId} hasAvatar={nodeData?.hasAvatar} />}
       title={t("familyTree.personVersionDetail.title")}
       description={personSummary}
       toolbar={headerActions}

@@ -20,6 +20,7 @@ export interface VersionStructFields {
 
 export interface CoreInfoFields {
   nickname?: string;
+  hasAvatar?: boolean;
   disclosureMask?: number;
   fullName?: string;
   gender?: number;
@@ -104,9 +105,12 @@ export function parseNftProfile(profile: any): CoreInfoFields {
   const nickname = profile.nickname ?? profile[0];
   const identity = profile.identity ?? profile[2];
   const supplement = profile.supplement ?? profile[3];
+  const avatar = profile.avatar ?? profile[4];
+  const avatarLength = avatar?.payloadLength ?? avatar?.[2];
   const visible = (bit: number) => (mask & (1 << bit)) !== 0;
   return {
     disclosureMask: mask,
+    hasAvatar: avatarLength == null ? undefined : Number(avatarLength) > 0,
     nickname: typeof nickname === "string" && nickname ? nickname : undefined,
     fullName: visible(0) ? (identity.fullName ?? identity[0]) || undefined : undefined,
     gender: visible(1) ? Number(identity.gender ?? identity[1]) : undefined,

@@ -104,11 +104,11 @@ export function PeopleListRow({
         }`}
       >
         <div className={`${COL.person} flex items-center gap-2.5`}>
-          {isMinted(person) ? (
-            <TokenThumbnail tokenId={person.tokenId!} className="size-10" />
+          {isMinted(person) && person.hasAvatar ? (
+            <TokenThumbnail hasAvatar tokenId={person.tokenId!} className="size-6.5" />
           ) : (
             <div className="relative w-6.5 h-6.5 shrink-0 rounded-full bg-linear-to-br from-orange-400 to-red-600 flex items-center justify-center ring-2 ring-surface">
-              <User className="w-3 h-3 text-white" strokeWidth={2} />
+              <User aria-hidden className="w-3 h-3 text-white" strokeWidth={2} />
             </div>
           )}
           <span className="text-[13.5px] font-semibold text-ink truncate">

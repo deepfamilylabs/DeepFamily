@@ -96,7 +96,7 @@ export function TreeLayoutNodes(props: {
               w={nodeWidth}
               h={nodeHeight}
               minted={ui.minted}
-              tokenId={ui.tokenId}
+              avatarTokenId={ui.avatarTokenId}
               selected={isSel}
               hover={isHover}
               versionText={ui.versionText}

@@ -49,14 +49,18 @@ afterEach(() => {
 });
 
 describe("PeopleListRow actions", () => {
-  it("uses the displayed NFT and leaves an unminted row without a thumbnail", () => {
+  it("uses the local person icon unless the displayed NFT has an uploaded portrait", () => {
     const props = { t, isFirst: true, onOpen: vi.fn() };
     const view = render(
-      <PeopleListRow {...props} person={person({ pinnedTokenId: "21", latestTokenId: "35" })} />,
+      <PeopleListRow {...props} person={person({ pinnedTokenId: "21", latestTokenId: "35", hasAvatar: true })} />,
     );
     expect(screen.getByRole("img", { name: "NFT #21" })).toBeTruthy();
-    view.rerender(<PeopleListRow {...props} person={person({ tokenId: "0" })} />);
-    expect(screen.queryByRole("img")).toBeNull();
+    expect(view.container.querySelector(".lucide-user")).toBeNull();
+    for (const row of [person({ hasAvatar: false }), person({ tokenId: "0" })]) {
+      view.rerender(<PeopleListRow {...props} person={row} />);
+      expect(screen.queryByRole("img")).toBeNull();
+      expect(view.container.querySelector(".rounded-full > .lucide-user")).toBeTruthy();
+    }
   });
 
   it("opens the encyclopedia in a new tab without also opening the row", () => {

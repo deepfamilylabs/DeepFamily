@@ -616,6 +616,10 @@ async function confirmMintChoices(dialog) {
 async function checkArtwork(container, image, thumbnailId) {
   const name = thumbnailId ? `NFT image #${thumbnailId}` : "NFT image";
   const artwork = container.getByRole("img", { name, exact: true });
+  if (image === undefined) {
+    await artwork.waitFor({ state: "detached" });
+    return;
+  }
   await artwork.waitFor({ state: "visible", timeout: 20_000 });
   assert.equal(await artwork.getAttribute("src"), image);
   await artwork.evaluate((img) => img.decode());
@@ -625,19 +629,24 @@ async function checkArtwork(container, image, thumbnailId) {
 async function checkPersonModalArtwork(page, image, tokenId) {
   const dialog = page.getByRole("dialog");
   const header = dialog.locator(".cursor-grab");
-  await checkArtwork(header, image, tokenId);
-  assert.equal(await dialog.getByRole("img", { name: /^NFT image/ }).count(), 1);
+  await header.waitFor();
+  const portraits = dialog.getByRole("img", { name: /^NFT image/ });
+  if (image === undefined) await portraits.first().waitFor({ state: "detached" });
+  else await checkArtwork(header, image, tokenId);
+  assert.equal(await portraits.count(), image === undefined ? 0 : 1);
   return header;
 }
 
-async function checkMobileArtwork(page, container, name) {
+async function checkMobileArtwork(page, container, name, hasPortrait = true) {
   const desktop = page.viewportSize();
   await page.setViewportSize({ width: 375, height: 812 });
   try {
-    const image = container.getByRole("img", { name: /^NFT image/ }).first();
-    await image.scrollIntoViewIfNeeded({ timeout: 15_000 });
-    const bounds = await image.boundingBox();
-    assert(bounds && bounds.x >= 0 && bounds.x + bounds.width <= 375, `${name} image fits on mobile`);
+    const images = container.getByRole("img", { name: /^NFT image/ });
+    if (!hasPortrait) assert.equal(await images.count(), 0);
+    const target = hasPortrait ? images.first() : container;
+    await target.scrollIntoViewIfNeeded({ timeout: 15_000 });
+    const bounds = await target.boundingBox();
+    assert(bounds && bounds.x >= 0 && bounds.x + bounds.width <= 375, `${name} fits on mobile`);
     await page.screenshot({ path: path.join(output, `${name}-mobile.png`), animations: "disabled" });
   } finally {
     await page.setViewportSize(desktop);
@@ -731,32 +740,34 @@ async function checkMintSuiteUpgrade({
     assert.equal(profile.nickname, call.args.profile.nickname);
     assert.equal(profile.disclosureMask, mask);
     const metadata = JSON.parse(Buffer.from((await family.tokenURI(tokenId)).split(",")[1], "base64").toString());
-    assert.match(metadata.image, /^data:image\/svg\+xml;base64,/);
-    const svg = Buffer.from(metadata.image.split(",")[1], "base64").toString();
     assert.equal(metadata.name, suite === 1 ? "Public alias" : `DeepFamily #${tokenId}`);
     assert.deepEqual(metadata.attributes.map((attribute) => attribute.trait_type),
       suite === 1 ? ["Token ID", "Nickname", "Birth Year"] : ["Token ID"]);
-    assert.deepEqual(Object.keys(metadata).sort(), ["attributes", "description", "image", "name"]);
-    assert.equal(svg.includes("Public alias"), false);
-    assert.doesNotMatch(svg, /Identity commitment verified|DeepFamily #/);
-    assert.equal(svg.includes("data:image/jpeg;base64,"), suite === 1);
+    assert.equal(JSON.stringify(metadata).includes(child.fullName), false);
+    const artwork = await checkArtwork(dialog, metadata.image);
     if (suite === 1) {
+      assert.deepEqual(Object.keys(metadata).sort(), ["attributes", "description", "image", "name"]);
+      assert.match(metadata.image, /^data:image\/svg\+xml;base64,/);
+      const svg = Buffer.from(metadata.image.split(",")[1], "base64").toString();
+      assert.equal(svg.includes("Public alias"), false);
+      assert.doesNotMatch(svg, /Identity commitment verified|DeepFamily #/);
+      assert.equal(svg.includes(child.fullName), false);
       const jpeg = Buffer.from(call.args.avatar.slice(2), "hex");
       assert(jpeg.length <= 16384);
       assert.equal(jpeg.includes("private camera annotation"), false);
-      assert(svg.includes(jpeg.toString("base64")));
+      assert(svg.includes("data:image/jpeg;base64," + jpeg.toString("base64")));
+      const cornerAlpha = await artwork.evaluate((img) => {
+        const ctx = document.createElement("canvas").getContext("2d");
+        ctx.drawImage(img, 0, 0, 32, 32);
+        return ctx.getImageData(0, 0, 1, 1).data[3];
+      });
+      assert.equal(cornerAlpha, 255, "JPEG fills the frame");
+    } else {
+      assert.equal(profile.avatar.payloadLength, 0n);
+      assert.deepEqual(Object.keys(metadata).sort(), ["attributes", "description", "name"]);
     }
-    assert.equal(svg.includes(child.fullName), false);
-    assert.equal(JSON.stringify(metadata).includes(child.fullName), false);
-    const artwork = await checkArtwork(dialog, metadata.image);
-    const cornerAlpha = await artwork.evaluate((img) => {
-      const ctx = document.createElement("canvas").getContext("2d");
-      ctx.drawImage(img, 0, 0, 32, 32);
-      return ctx.getImageData(0, 0, 1, 1).data[3];
-    });
-    assert.equal(cornerAlpha, suite === 1 ? 255 : 0, "JPEG fills the frame and generated icons have transparent corners");
     await capture(page, `mint-success-${suite}`);
-    if (suite === 2) await checkMobileArtwork(page, dialog, "mint-success");
+    await checkMobileArtwork(page, dialog, `mint-success-${suite}`, suite === 1);
     assert(tokenId > 0n);
     assert.equal((await family.versionTokenSummary(personHash, versionIndex)).latestTokenId, tokenId);
     const record = await family.tokenRecord(tokenId);
@@ -764,9 +775,10 @@ async function checkMintSuiteUpgrade({
     assert.equal(record.versionIndex, BigInt(versionIndex));
     assert.equal(await family.ownerOf(tokenId), address);
     await page.goto(`${baseUrl}/person/${tokenId}`, { waitUntil: "domcontentloaded" });
+    await page.getByRole("heading", { name: metadata.name, exact: true }).waitFor();
     await checkArtwork(page, metadata.image);
     report.checks.push({
-      label: suite === 1 ? "uploaded-portrait-in-encyclopedia" : "generated-portrait-in-encyclopedia",
+      label: suite === 1 ? "uploaded-portrait-in-encyclopedia" : "no-portrait-in-encyclopedia",
       status: "passed",
     });
     tokenIds.push(tokenId);
@@ -888,6 +900,8 @@ async function checkConcurrentVersionMints({ baseUrl, rpcUrl, reader, rootHash, 
   await picker.getByRole("option", { name: `NFT #${older}`, exact: true }).waitFor({ state: "attached" });
   assert.equal(await picker.inputValue(), "0");
   const thumbnail = dialog.getByRole("button", { name: `NFT #${older}`, exact: true });
+  await thumbnail.waitFor();
+  assert.equal(olderImage, undefined);
   await checkArtwork(thumbnail, olderImage, older);
   await click(thumbnail);
   assert.equal(await picker.inputValue(), String(older));
@@ -896,7 +910,7 @@ async function checkConcurrentVersionMints({ baseUrl, rpcUrl, reader, rootHash, 
   await picker.selectOption(String(older));
   assert.equal(await thumbnail.getAttribute("aria-pressed"), "true");
   await capture(page, "endorse-thumbnails");
-  await checkMobileArtwork(page, thumbnail, "endorse-thumbnails");
+  await checkMobileArtwork(page, thumbnail, "endorse-thumbnails", false);
   report.checks.push({ label: "endorsement-thumbnail-and-select-agree", status: "passed" });
   const previewedOwner = await family.ownerOf(older);
   await dialog.getByText(previewedOwner, { exact: true }).waitFor();
@@ -939,6 +953,7 @@ async function checkConcurrentVersionMints({ baseUrl, rpcUrl, reader, rootHash, 
   // Pick a third NFT so the displayed, latest and endorsed IDs are all distinct.
   const { tokenId: first } = await family.versionTokenAt(personHash, versionIndex, 0);
   const firstImage = await readImage(first);
+  assert.ok(firstImage);
   assert.ok(first < older);
   const openDetails = async (target) => {
     const connected = target.getByText(`${other.address.slice(0, 6)}…${other.address.slice(-4)}`, { exact: true }).first();
@@ -954,11 +969,12 @@ async function checkConcurrentVersionMints({ baseUrl, rpcUrl, reader, rootHash, 
   };
   await openDetails(page);
   const latestImage = await readImage(latest);
+  assert.equal(latestImage, undefined);
   const nodeHeader = await checkPersonModalArtwork(page, latestImage, latest);
   const pinControl = (target) => target.getByRole("button", { name: "Pin for display", exact: true });
   assert.equal(await pinControl(page).getAttribute("aria-expanded"), "false");
   await page.screenshot({ path: path.join(output, "node-detail-avatar.png"), animations: "disabled" });
-  await checkMobileArtwork(page, nodeHeader, "node-detail-avatar");
+  await checkMobileArtwork(page, nodeHeader, "node-detail-avatar", false);
   await click(pinControl(page));
   const choice = (id) => page.getByRole("dialog").getByRole("button", { name: `NFT #${id}`, exact: true });
   for (const tokenId of [first, older, latest]) {
@@ -1021,6 +1037,36 @@ async function checkConcurrentVersionMints({ baseUrl, rpcUrl, reader, rootHash, 
   assert.equal(await family.pinnedTokenIdOf(personHash, versionIndex, other.address), 0n);
   assert.equal((await family.endorsementOf(personHash, other.address)).tokenId, older);
   report.checks.push({ label: "pin-survives-fresh-browser-and-does-not-change-endorsement", status: "passed" });
+
+  // The latest NFT discloses the name but has no portrait. The earlier JPEG must
+  // disappear along with its space, even after restoring the tree from cache.
+  await fresh.goto(`${baseUrl}/family`, { waitUntil: "domcontentloaded" });
+  const treeRow = fresh.locator(`div[title="${personHash}"]`).first();
+  await treeRow.getByText(child.fullName, { exact: true }).waitFor();
+  assert.equal(await treeRow.locator("img").count(), 0);
+  for (const mode of ["Tree", "Graph"]) {
+    await click(fresh.locator(`button[title="${mode}"]`));
+    const title = fresh.locator("foreignObject").filter({ hasText: child.fullName }).first();
+    await title.waitFor();
+    assert.equal(await title.getAttribute("x"), "12", "the name uses the full card width");
+    assert.equal(await fresh.locator("foreignObject img").count(), 0);
+    await capture(fresh, `no-portrait-${mode.toLowerCase()}`);
+  }
+  await fresh.goto(`${baseUrl}/people`, { waitUntil: "domcontentloaded" });
+  await fresh.getByRole("heading", { name: child.fullName, exact: true }).waitFor();
+  const defaultIcon = fresh.locator(".rounded-full > svg.lucide-user").first();
+  const iconSize = () => defaultIcon.evaluate((icon) => icon.parentElement.offsetWidth);
+  assert.equal(await iconSize(), 44);
+  assert.equal(await fresh.getByRole("img", { name: /^NFT image/ }).count(), 0);
+  await capture(fresh, "no-portrait-people");
+  await click(fresh.getByRole("button", { name: "List view", exact: true }));
+  await fresh.getByText(child.fullName, { exact: true }).first().waitFor();
+  assert.equal(await iconSize(), 26);
+  assert.equal(await fresh.getByRole("img", { name: /^NFT image/ }).count(), 0);
+  await capture(fresh, "no-portrait-list");
+  await click(fresh.getByRole("button", { name: "Open details", exact: true }));
+  await fresh.getByRole("dialog").locator(".cursor-grab svg.lucide-user").waitFor();
+  report.checks.push({ label: "no-portrait-after-unpinning-uploaded-photo", status: "passed" });
 }
 
 async function addVersion(page, label, family) {

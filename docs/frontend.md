@@ -374,21 +374,24 @@ self-reported details, including a nickname, portrait and biography.
 The optional nickname, portrait and biography are public independently of those switches.
 The browser crops JPEG, PNG and WebP locally, re-encodes the pixels to a 256 × 256 JPEG,
 strips metadata and targets at most 8 KiB with a 16 KiB hard limit. A custom portrait needs
-its own confirmation. The generated portrait depends on the final token number, so the
-preview shows a placeholder until the receipt is available.
+its own confirmation. The preview shows a portrait only when the user selects and confirms one.
 
 The [on-chain profile](contracts.md#nft-minting-with-disclosure-proof) fixes the choices
 for that token. Views use only its selected fields. The page title uses the nickname,
-disclosed full name or serial number in that order. The image shows the uploaded portrait
-alone or a circular icon with the token number in the center. The mint confirmation shows
+disclosed full name or serial number in that order. When a portrait is missing, the
+People page uses a local person icon on cards, list rows and the story dialog.
+The family tree and encyclopedia leave the portrait out. The mint confirmation shows
 the NFT identified by its receipt. People cards, list rows and the three interactive
 family tree views show the wallet's pinned NFT or the latest NFT for that version.
-The story and tree node dialogs show that portrait beside the title. They use the
-person icon until an image is available. The pin control, search
-results and endorsement picker show each token's own image. Selecting a thumbnail and
+The story and tree node dialogs show an uploaded portrait beside the title. The pin
+control, search results and endorsement picker show each token's own portrait when available.
+Selecting a thumbnail and
 choosing its number in the dropdown update the same endorsement choice.
 
-Artwork loads separately from the profile. Visible thumbnails share a renderer lookup,
+The client checks `profile.avatar.payloadLength` before requesting artwork. It reuses the
+profile read or fetches `getNFTProfile` when a picker has only a token ID. Empty references
+skip both the renderer lookup and `tokenURI`, including on older deployments.
+Visible thumbnails share a renderer lookup,
 with up to four concurrent thumbnail reads. Leaving the viewport removes pending reads
 from the queue. Detail views can load immediately. The client caches images by network,
 RPC endpoint, proxy, renderer and token ID. Reopening the view after a renderer change

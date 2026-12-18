@@ -126,7 +126,7 @@ export function DagNodes(props: {
               w={w}
               h={nodeHeight}
               minted={ui.minted}
-              tokenId={ui.tokenId}
+              avatarTokenId={ui.avatarTokenId}
               selected={isSelected}
               hover={Boolean(hover && hover.id === n.id)}
               versionText={ui.versionText}

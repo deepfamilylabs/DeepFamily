@@ -147,7 +147,7 @@ export function MintAvatarSection({
           className="text-sm font-medium underline text-primary"
           onClick={() => void choose()}
         >
-          {t("mintNFT.removeAvatar", "Remove portrait and use generated artwork")}
+          {t("mintNFT.removeAvatar", "Remove portrait")}
         </button>
       )}
       {source && (

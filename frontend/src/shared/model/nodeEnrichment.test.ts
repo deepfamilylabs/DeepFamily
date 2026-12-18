@@ -57,7 +57,7 @@ describe("nodeEnrichment patch builders", () => {
         personHash: "0xabc",
         versionIndex: 2,
         version: {},
-        core: { fullName: "Alice" },
+        core: { fullName: "Alice", hasAvatar: true },
         endorsementCount: 7,
       },
       storyMetadata: {
@@ -74,6 +74,7 @@ describe("nodeEnrichment patch builders", () => {
     // locally unlocked metadata untouched instead of copying a stale snapshot.
     expect(patch).not.toHaveProperty("tag");
     expect(patch.fullName).toBe("Alice");
+    expect(patch.hasAvatar).toBe(true);
     expect(patch.tokenId).toBe("42");
   });
 });
@@ -197,6 +198,7 @@ describe("nodeEnrichment fetchNodeEnrichmentBatch", () => {
         id: "0xabc-v-1",
         tokenId: "9",
         disclosureMask: 0,
+        hasAvatar: false,
       }),
       readStoryMetadata: vi.fn(),
     });
@@ -279,6 +281,15 @@ describe("nodeEnrichment planning helpers", () => {
     ).toBe(true);
   });
 
+  it("refreshes old cached profiles once to learn whether they have portraits", () => {
+    const node = {
+      id: "0xabc-v-1", personHash: "0xabc", versionIndex: 1,
+      endorsementCount: 1, tokenId: "9", disclosureMask: 0, versionDetailsFetchedAt: Date.now(),
+    };
+    expect(isVersionDetailsFresh(node, 60_000)).toBe(false);
+    expect(isVersionDetailsFresh({ ...node, hasAvatar: false }, 60_000)).toBe(true);
+  });
+
   it("refetches explicitly invalidated details despite a recent persisted copy", () => {
     const node = {
       id: "0xabc-v-1" as const, personHash: "0xabc", versionIndex: 1,
@@ -323,7 +334,7 @@ describe("nodeEnrichment planning helpers", () => {
     const key = { id, personHash: "0xaaa", versionIndex: 1 };
     const old = {
       ...key, tokenId: "11", disclosureMask: 1, fullName: "Ada", nickname: "A",
-      nftPublicStory: "old story",
+      hasAvatar: true, nftPublicStory: "old story",
     };
     const hidden = { ...key, endorsementCount: 2, tokenId: "12", disclosureMask: 0 };
     const initial = { [id]: old };
@@ -333,7 +344,7 @@ describe("nodeEnrichment planning helpers", () => {
     ]) {
       expect(next[id]).toMatchObject({
         tokenId: "12", disclosureMask: 0, fullName: undefined, nickname: undefined,
-        nftPublicStory: undefined,
+        hasAvatar: undefined, nftPublicStory: undefined,
       });
       expect(applyNodeEnrichmentPatches(next, [{ id, patch: old, forTokenId: "11" }])).toBe(next);
     }

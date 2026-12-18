@@ -7,7 +7,7 @@ export interface NodeCardProps {
   w: number;
   h: number;
   minted: boolean;
-  tokenId?: string;
+  avatarTokenId?: string;
   selected: boolean;
   hover: boolean;
   versionText: string;
@@ -30,6 +30,7 @@ const BODY_LINE_GAP = 4;
 const FOOTER_BADGE_H = 16;
 const FOOTER_PADDING = 12;
 const GENDER_DOT_R = 4;
+const MAX_AVATAR_SIZE = 40;
 
 function buildStarPath(cx: number, cy: number, spikes = 5, outerR = 6.5, innerR = 3.5): string {
   const step = Math.PI / spikes;
@@ -51,7 +52,7 @@ export default function NodeCard(props: NodeCardProps) {
     w,
     h,
     minted,
-    tokenId,
+    avatarTokenId,
     selected,
     hover,
     versionText,
@@ -86,12 +87,12 @@ export default function NodeCard(props: NodeCardProps) {
   // Wide graph cards leave a column for the image. Narrow tree cards use the
   // space between the name and the first visible date or place.
   const wide = w >= 168;
-  const artworkY = wide ? 18 : 36;
+  const artworkTop = wide ? 18 : 36;
   const firstFactY = birthPlace ? bodyY1 : birthDateText ? bodyY2 : footerHashY;
-  const artworkSize = wide
-    ? Math.min(64, h - 52)
-    : Math.min(72, firstFactY - artworkY - BODY_LINE_H);
-  const showArtwork = minted && tokenId && artworkSize > 0;
+  const artworkBottom = wide ? h - FOOTER_PADDING - FOOTER_BADGE_H : firstFactY - BODY_LINE_H;
+  const artworkSize = Math.min(MAX_AVATAR_SIZE, artworkBottom - artworkTop);
+  const artworkY = artworkTop + (artworkBottom - artworkTop - artworkSize) / 2;
+  const showArtwork = minted && avatarTokenId && artworkSize > 0;
   const textX = PADDING_X + (showArtwork && wide ? artworkSize + 10 : 0);
   const innerWidth = w - textX - PADDING_X;
 
@@ -149,7 +150,7 @@ export default function NodeCard(props: NodeCardProps) {
           height={artworkSize}
           pointerEvents="none"
         >
-          <TokenThumbnail tokenId={tokenId} className="size-full" />
+          <TokenThumbnail hasAvatar tokenId={avatarTokenId} className="size-full" />
         </foreignObject>
       )}
 

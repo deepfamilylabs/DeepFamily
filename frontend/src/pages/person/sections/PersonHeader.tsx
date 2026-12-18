@@ -44,7 +44,7 @@ export function PersonHeader({ person }: { person: PersonPageController }) {
       </span>
 
       <div className="mt-2 flex flex-wrap items-center gap-4">
-        <TokenArtwork tokenId={data.tokenId} />
+        <TokenArtwork tokenId={data.tokenId} hasAvatar={data.hasAvatar} />
         <h1 className="page-title min-w-44 flex-1 break-words text-[1.75rem] text-ink sm:text-[2.25rem]">
           <bdi>{name}</bdi>
         </h1>

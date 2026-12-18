@@ -129,7 +129,11 @@ describe("Real mint disclosure proof", function () {
       const unpack = (uri) => Buffer.from(uri.split(",")[1], "base64").toString();
       const metadata = JSON.parse(unpack(await deepFamily.tokenURI(tokenId)));
       expect(JSON.stringify(metadata)).not.to.include(person.fullName);
-      expect(unpack(metadata.image)).not.to.include(person.fullName);
+      if (submitted.avatar === "0x") {
+        expect(metadata).not.to.have.property("image");
+      } else {
+        expect(unpack(metadata.image)).not.to.include(person.fullName);
+      }
       return metadata;
     };
     const firstMeta = await read(first, 1);

@@ -322,7 +322,7 @@ export function NftIdentityCard({
             </dl>
           ) : null}
         </div>
-        {core?.disclosureMask !== undefined && <TokenArtwork tokenId={tokenId} />}
+        {core?.disclosureMask !== undefined && <TokenArtwork tokenId={tokenId} hasAvatar={core.hasAvatar} />}
         {action}
       </div>
 

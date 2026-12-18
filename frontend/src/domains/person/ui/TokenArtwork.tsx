@@ -1,16 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { Image as ImageIcon, User } from "lucide-react";
 import { NftArtwork } from "../../../shared/ui/NftArtwork";
 import { useTokenArtwork } from "../queries/useTokenArtwork";
 
-export function PersonModalIcon({ tokenId }: { tokenId?: string }) {
-  const uri = useTokenArtwork(tokenId, false);
-  return (
-    <span className="relative grid size-full place-items-center overflow-hidden rounded-[inherit]">
-      <User aria-hidden className="hidden size-[18px] only:block" strokeWidth={1.75} />
-      {uri && <NftArtwork tokenURI={uri} thumbnailId={tokenId} />}
-    </span>
-  );
+type PortraitProps = { tokenId?: string | number; hasAvatar?: boolean };
+
+export function PersonModalIcon({ tokenId, hasAvatar }: PortraitProps) {
+  const uri = useTokenArtwork(tokenId, false, hasAvatar);
+  return uri ? <NftArtwork tokenURI={uri} thumbnailId={tokenId} /> : null;
 }
 
 // One observer for the whole tree, including nodes moved by panning and zooming.
@@ -20,9 +16,11 @@ let observer: IntersectionObserver | undefined;
 export function TokenThumbnail({
   tokenId,
   className,
+  hasAvatar,
 }: {
   tokenId: string | number;
   className: string;
+  hasAvatar?: boolean;
 }) {
   const ref = useRef<HTMLSpanElement>(null);
   const [visible, setVisible] = useState(typeof IntersectionObserver === "undefined");
@@ -42,15 +40,16 @@ export function TokenThumbnail({
         observer = undefined;
       }
     };
-  }, []);
+  }, [hasAvatar]);
 
+  if (hasAvatar === false) return null;
+  // Keep an observable point without reserving a flex slot before an image exists.
   return (
     <span
       ref={ref}
-      className={`relative grid shrink-0 place-items-center overflow-hidden rounded-md text-ink-subtle ${className}`}
+      className={`relative block shrink-0 overflow-hidden rounded-md empty:absolute empty:size-px empty:pointer-events-none ${className}`}
     >
-      <ImageIcon aria-hidden className="hidden size-2/5 only:block" />
-      {visible && <TokenArtwork tokenId={tokenId} thumbnail />}
+      {visible && <TokenArtwork tokenId={tokenId} hasAvatar={hasAvatar} thumbnail />}
     </span>
   );
 }
@@ -58,10 +57,8 @@ export function TokenThumbnail({
 export function TokenArtwork({
   tokenId,
   thumbnail = false,
-}: {
-  tokenId?: string | number;
-  thumbnail?: boolean;
-}) {
-  const uri = useTokenArtwork(tokenId, thumbnail);
+  hasAvatar,
+}: PortraitProps & { thumbnail?: boolean }) {
+  const uri = useTokenArtwork(tokenId, thumbnail, hasAvatar);
   return uri ? <NftArtwork tokenURI={uri} thumbnailId={thumbnail ? tokenId : undefined} /> : null;
 }

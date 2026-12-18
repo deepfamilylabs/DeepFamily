@@ -581,7 +581,7 @@ function PersonNftsPanel({ unified }: { unified: UnifiedSearch }) {
         return (
           <div key={row.tokenId} className={`${ROW} flex flex-col gap-2.5`}>
             <div className="flex flex-wrap items-center gap-3">
-              <TokenThumbnail tokenId={row.tokenId} className="size-14" />
+              <TokenThumbnail tokenId={row.tokenId} hasAvatar={core?.hasAvatar} className="size-14" />
               <RowAction
                 tone="info"
                 onClick={() => unified.searchFor(String(row.tokenId))}
@@ -805,7 +805,7 @@ function AccountNftsPanel({ unified }: { unified: UnifiedSearch }) {
     <div className="divide-y divide-hairline">
       {rows.map((row) => (
         <div key={row.tokenId} className={`${ROW} flex flex-wrap items-center gap-3`}>
-          <TokenThumbnail tokenId={row.tokenId} className="size-14" />
+          <TokenThumbnail tokenId={row.tokenId} hasAvatar={row.hasAvatar} className="size-14" />
           <RowAction
             tone="info"
             onClick={() => unified.searchFor(String(row.tokenId))}

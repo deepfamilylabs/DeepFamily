@@ -113,7 +113,7 @@ export default function TreeListRowRenderer(
         </div>
 
         <div className="flex items-center gap-2 flex-wrap min-w-max">
-          {ui.tokenId && <TokenThumbnail tokenId={ui.tokenId} className="size-8" />}
+          {ui.avatarTokenId && <TokenThumbnail hasAvatar tokenId={ui.avatarTokenId} className="size-8" />}
           <span className={theme.shortHashText.html}>{ui.shortHashText}</span>
           <span className={theme.versionText.html}>{ui.versionTextWithTotal}</span>
           {endorse !== undefined && (

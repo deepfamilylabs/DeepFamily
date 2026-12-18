@@ -23,6 +23,7 @@ export type AccountNftRow = {
   versionIndex: number;
   nickname?: string;
   fullName?: string;
+  hasAvatar?: boolean;
 };
 
 export type AccountPage<T> = {
@@ -77,10 +78,10 @@ function toNumber(value: unknown): number {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
-function readNames(profile: unknown) {
+function readNftPresentation(profile: unknown) {
   if (!profile) return {};
-  const { nickname, fullName } = parseNftProfile(profile);
-  return { nickname, fullName };
+  const { nickname, fullName, hasAvatar } = parseNftProfile(profile);
+  return { nickname, fullName, hasAvatar };
 }
 
 function paginate<T>(
@@ -255,7 +256,7 @@ export function createAccountReadGateway(
           tokenId,
           personHash: String(record.personHash),
           versionIndex: toNumber(record.versionIndex),
-          ...readNames(profile),
+          ...readNftPresentation(profile),
         };
       }),
     );
@@ -283,7 +284,8 @@ export function createAccountReadGateway(
           if (tokenId <= 0) return;
           let names = {};
           try {
-            names = readNames(await contract.getNFTProfile(tokenId));
+            const { nickname, fullName } = readNftPresentation(await contract.getNFTProfile(tokenId));
+            names = { nickname, fullName };
           } catch {
             // Minted but unreadable: still worth showing the token.
           }

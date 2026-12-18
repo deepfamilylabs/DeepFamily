@@ -116,7 +116,7 @@ struct NFTSupplement {
 ```
 
 The [stored NFTProfile](../contracts/family/NFTTypes.sol) adds an
-`IDeepFamilyArchive.BlobRef avatar` to these fields. An empty reference selects generated art.
+`IDeepFamilyArchive.BlobRef avatar` to these fields. An empty reference means the token has no portrait.
 Each token keeps its own immutable snapshot.
 
 #### Story Archive Structures
@@ -256,15 +256,13 @@ assurance of their real-world accuracy.
 A nickname can be shared by many tokens and takes up to 128 UTF-8 bytes. The name and
 each place allow 256 bytes. A custom portrait is a 256 × 256 JPEG up to 16 KiB stored in
 one `ArchiveData` segment. The JPEG fills the SVG with no text overlay. Without a portrait,
-the SVG centers the numeric token ID in a circular pattern seeded by
-`keccak256(abi.encode("DeepFamily:Avatar:v1", tokenId))`. The area outside the circle
-is transparent. The metadata description records identity commitment verification.
-`tokenURI(tokenId)` builds a Base64 JSON data URI
-on demand. Its `image` contains a Base64 SVG, its attributes include the selected fields
-and its title uses the nickname, disclosed name or `DeepFamily #<id>` in that order.
+minting creates no avatar segment and `tokenURI(tokenId)` skips the renderer and omits
+the `image` field. The metadata description records identity commitment verification.
+`tokenURI(tokenId)` builds a Base64 JSON data URI on demand. Its attributes include the
+selected fields and its title uses the nickname, disclosed name or `DeepFamily #<id>` in that order.
 A selected unknown gender or date component is displayed as `Unknown`. Hidden fields
 are absent from the attributes.
-The contract stores no separate SVG field. The proxy calls its active
+The contract stores no separate SVG field. For uploaded portraits the proxy calls its active
 [`INFTArtworkRenderer`](../contracts/interfaces/INFTArtworkRenderer.sol) through
 `NFTProfileLib` with only the token ID and optional JPEG reference.
 The renderer returns raw SVG bytes. `NFTMetadataRenderer` encodes those bytes and builds
@@ -419,7 +417,8 @@ function listVersionTokens(bytes32 personHash, uint256 versionIndex, uint256 off
 ```
 
 The Reader returns the profile and avatar reference without rendering a data URI.
-Call `DeepFamily.tokenURI(tokenId)` separately for visible thumbnails and full images.
+When `profile.avatar.payloadLength` is positive, call `DeepFamily.tokenURI(tokenId)`
+separately for visible thumbnails and full images.
 
 The version's active count can decrease on cancellation. The NFT's `cumulativeEndorsementCount`
 keeps all successful selections of that NFT and is also available through `DeepFamily.tokenRecord`.
@@ -911,10 +910,14 @@ transaction is mined, not when the multisig transaction is first proposed.
 
 #### Changing the NFT artwork
 
-Changing the renderer affects **all existing and future NFTs**. No tokens are reissued.
+Changing the renderer affects **existing and future NFTs with uploaded portraits**. No tokens are reissued.
 The proxy address, implementation, profile data, JPEG bytes and ownership stay in place.
 There is one active renderer for the collection. Record the previous `artworkRenderer()`
 address so governance can switch back if needed.
+
+For deployments that always include an `image` field, omitting it requires upgrading
+the proxy implementation to one linked to the updated `NFTProfileLib`. The library builds
+the metadata JSON. Switching only the artwork renderer leaves the old JSON format in place.
 
 After testing the updated [renderer](../contracts/family/NFTArtworkRenderer.sol), deploy
 the candidate on the same network as the proxy. This command leaves the active renderer
@@ -924,9 +927,10 @@ unchanged and prints the verification command for the new address.
 npm run deploy:artwork --net=confluxTestnet
 ```
 
-Verify the candidate and check both generated and uploaded images. The proxy checks the
-ERC-165 interface on installation. A renderer that reverts during `image` can still interrupt
-`tokenURI` reads. Minting and `getNFTProfile` work independently of rendering.
+Verify the candidate with an uploaded image and confirm a token without a portrait
+omits `image`. The proxy checks the ERC-165 interface on installation. A renderer that
+reverts during `image` can interrupt `tokenURI` reads for tokens with portraits.
+Minting and `getNFTProfile` work independently of rendering.
 
 Set `RENDERER` to the verified candidate address and use the normal governance flow.
 

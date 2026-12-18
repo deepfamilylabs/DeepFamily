@@ -14,6 +14,12 @@ describe("NFT profile disclosure", () => {
     expect(deathDateString(profile)).toBe("");
   });
 
+  it("reads the optional portrait independently of identity disclosure", () => {
+    expect(parseNftProfile(["", 0n, identity, supplement, ["", "", 0n, 0n]]).hasAvatar).toBe(false);
+    expect(parseNftProfile({ disclosureMask: 0n, avatar: { payloadLength: 123n } }).hasAvatar).toBe(true);
+    expect(parseNftProfile({ disclosureMask: 0n }).hasAvatar).toBeUndefined();
+  });
+
   it("keeps the public nickname distinct from the verified name", () => {
     const profile = parseNftProfile({ nickname: "小鱼", disclosureMask: 1n, identity, supplement });
     expect(profile.fullName).toBe("Ada");

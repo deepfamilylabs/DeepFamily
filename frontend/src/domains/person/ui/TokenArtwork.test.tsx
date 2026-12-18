@@ -1,10 +1,13 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { getScopedQueryClient } from "../../../shared/cache/queryClient";
+import { nftKey } from "../../../shared/cache/queryKeys";
 import { PersonModalIcon, TokenArtwork, TokenThumbnail } from "./TokenArtwork";
 
 const mocks = vi.hoisted(() => ({
   tokenURI: vi.fn(),
+  getNFTProfile: vi.fn(async () => ({ disclosureMask: 0n, avatar: { payloadLength: 123n } })),
   artworkRenderer: vi.fn(async () => "0x01"),
   config: { chainId: 1, rpcUrl: "https://test.invalid", contractAddress: "0x1234" },
 }));
@@ -12,6 +15,7 @@ vi.mock("../../config", () => ({ useConfig: () => mocks.config }));
 vi.mock("../../../shared/clients/contractFactory", () => ({
   createDeepFamilyContract: () => ({
     tokenURI: mocks.tokenURI,
+    getNFTProfile: mocks.getNFTProfile,
     artworkRenderer: mocks.artworkRenderer,
   }),
 }));
@@ -27,27 +31,58 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   mocks.tokenURI.mockReset();
+  mocks.getNFTProfile.mockReset();
   mocks.artworkRenderer.mockReset();
   mocks.config.chainId = 1;
 });
 
 describe("TokenArtwork", () => {
-  it("keeps the person icon until a modal has a usable portrait and restores it on error", async () => {
+  it("shows a modal portrait only when available and collapses it on error", async () => {
     const { container, rerender } = render(<PersonModalIcon />);
-    const icon = container.querySelector("svg")!;
-    expect(icon.parentElement?.childElementCount).toBe(1);
+    expect(container.childElementCount).toBe(0);
     rerender(<PersonModalIcon tokenId="0" />);
-    expect(mocks.artworkRenderer).not.toHaveBeenCalled();
+    expect(mocks.getNFTProfile).not.toHaveBeenCalled();
 
     mocks.tokenURI.mockResolvedValueOnce(uri);
     rerender(<PersonModalIcon tokenId="46" />);
-    expect(icon.parentElement?.childElementCount).toBe(1);
+    expect(container.childElementCount).toBe(0);
     const portrait = await screen.findByRole("img", { name: "NFT image #46" });
     expect(portrait.getAttribute("src")).toBe(image);
-    expect(icon.nextElementSibling).toBe(portrait);
     fireEvent.error(portrait);
-    expect(screen.queryByRole("img")).toBeNull();
-    expect(icon.parentElement?.childElementCount).toBe(1);
+    expect(container.childElementCount).toBe(0);
+  });
+
+  it("skips image RPCs for cached profiles without a portrait, including on legacy contracts", async () => {
+    const cache = getScopedQueryClient(mocks.config);
+    cache.set(nftKey("47"), { core: { hasAvatar: false } });
+    mocks.tokenURI.mockResolvedValue(uri);
+    const { container } = render(
+      <>
+        <PersonModalIcon tokenId="47" />
+        <TokenThumbnail tokenId="47" className="size-10" />
+        <TokenArtwork tokenId="47" />
+      </>,
+    );
+    await act(async () => {});
+    expect(container.querySelector("svg, img")).toBeNull();
+    expect(mocks.getNFTProfile).not.toHaveBeenCalled();
+    expect(mocks.artworkRenderer).not.toHaveBeenCalled();
+    expect(mocks.tokenURI).not.toHaveBeenCalled();
+  });
+
+  it("checks an unknown profile once and never requests artwork for an empty reference", async () => {
+    mocks.getNFTProfile.mockResolvedValueOnce({ disclosureMask: 0n, avatar: { payloadLength: 0n } });
+    const { container } = render(
+      <>
+        <TokenThumbnail tokenId={48} className="size-10" />
+        <TokenArtwork tokenId="48" />
+      </>,
+    );
+    await act(async () => {});
+    expect(mocks.getNFTProfile).toHaveBeenCalledTimes(1);
+    expect(mocks.artworkRenderer).not.toHaveBeenCalled();
+    expect(mocks.tokenURI).not.toHaveBeenCalled();
+    expect(container.querySelector("svg, img")).toBeNull();
   });
 
   it("starts reads only for visible thumbnails and shares requests with other views", async () => {

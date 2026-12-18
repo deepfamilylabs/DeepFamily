@@ -123,6 +123,7 @@ function makePerson(overrides: Partial<NodeData>): NodeData {
     tokenId: "42",
     fullName: "Ada Lovelace",
     disclosureMask: 1,
+    hasAvatar: false,
     owner: "0x00000000000000000000000000000000000000aa",
     storyMetadata: makeMetadata(),
     storyRecords: [
@@ -156,6 +157,7 @@ describe("PersonPage", () => {
     mocks.getNodeByTokenId.mockReset();
     mocks.getOwnerOf.mockReset();
     mocks.configUpdate.mockReset();
+    mocks.tokenURI.mockReset();
     mocks.toastShow.mockReset();
     mocks.toastSuccess.mockReset();
     mocks.toastError.mockReset();
@@ -186,7 +188,14 @@ describe("PersonPage", () => {
     expect(screen.getByText("Ada Lovelace")).toBeTruthy();
   });
 
-  it("shows the serial and embedded art when all fields are hidden", async () => {
+  it("has no image or artwork request for a person without a portrait", async () => {
+    renderPersonPage("/person/42");
+    expect(await screen.findByRole("heading", { name: "Ada Lovelace", level: 1 })).toBeTruthy();
+    expect(screen.queryByRole("img", { name: "NFT image" })).toBeNull();
+    expect(mocks.tokenURI).not.toHaveBeenCalled();
+  });
+
+  it("shows the serial and uploaded portrait when all identity fields are hidden", async () => {
     const image = "data:image/svg+xml;base64," + btoa("<svg/>");
     mocks.tokenURI.mockResolvedValue(
       "data:application/json;base64," + btoa(JSON.stringify({ image })),
@@ -194,6 +203,7 @@ describe("PersonPage", () => {
     const person = makePerson({
       fullName: undefined,
       disclosureMask: 0,
+      hasAvatar: true,
     });
     mocks.nodesData = { [person.id]: person };
     renderPersonPage("/person/42");

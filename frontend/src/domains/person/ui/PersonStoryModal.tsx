@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { BookOpen, Star } from "lucide-react";
+import { User, BookOpen, Star } from "lucide-react";
 import EndorseCompactModal from "./EndorseCompactModal";
 import { useStoryRecordOrder } from "./useStoryRecordOrder";
 import { sortRecordsForReading } from "../config/recordTypeGroups";
@@ -369,7 +369,11 @@ export default function PersonStoryModal({
       onClose={onClose}
       isDesktop={isDesktop}
       ariaLabel={isMinted(person) ? nftDisplayName(person, person.tokenId!) : person.fullName || `Person ${person.personHash.slice(0, 8)}...`}
-      icon={<PersonModalIcon tokenId={person.tokenId} />}
+      icon={
+        isMinted(person) && person.hasAvatar
+          ? <PersonModalIcon tokenId={person.tokenId} hasAvatar />
+          : <User aria-hidden className="w-[18px] h-[18px]" strokeWidth={1.75} />
+      }
       title={modalTitle}
       description={modalDescription}
       toolbar={modalToolbar}

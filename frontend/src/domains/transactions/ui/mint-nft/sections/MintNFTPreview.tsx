@@ -1,5 +1,4 @@
 import { encodeBase64 } from "ethers";
-import { Image } from "lucide-react";
 import { ModalSectionHeading } from "../../../../../shared/ui";
 import {
   bitFor,
@@ -42,19 +41,12 @@ export function MintNFTPreview({
       <ModalSectionHeading>{t("mintNFT.preview", "Public NFT preview")}</ModalSectionHeading>
       <div className="space-y-3 p-4 rounded-xl bg-surface border border-hairline wrap-anywhere">
         <div className="flex items-center gap-3">
-          {avatar !== "0x" ? (
+          {avatar !== "0x" && (
             <img
               alt={t("mintNFT.avatarPublic", "Public portrait")}
               src={"data:image/jpeg;base64," + encodeBase64(avatar)}
               className="w-16 h-16 rounded-lg"
             />
-          ) : (
-            <span
-              aria-hidden
-              className="inline-flex items-center justify-center w-16 h-16 shrink-0 rounded-full bg-surface-muted text-ink-muted"
-            >
-              <Image size={24} />
-            </span>
           )}
           <div>
             <bdi className="block font-semibold text-lg whitespace-pre-wrap">
@@ -63,11 +55,6 @@ export function MintNFTPreview({
             {nickname && (
               <p className="text-xs text-ink-muted">
                 {t("mintNFT.nicknameSelf", "Nickname chosen by minter")}
-              </p>
-            )}
-            {avatar === "0x" && (
-              <p className="text-xs text-ink-muted">
-                {t("mintNFT.generated", "Final artwork is generated from the assigned NFT number.")}
               </p>
             )}
           </div>

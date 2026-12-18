@@ -20,15 +20,22 @@ library NFTMetadataRenderer {
       label = profile.identity.fullName;
     }
     string memory serial = string.concat("DeepFamily #", Strings.toString(tokenId));
+    string memory image;
+    if (profile.avatar.payloadLength != 0) {
+      image = string.concat(
+        "\"image\":\"data:image/svg+xml;base64,",
+        Base64.encode(artworkRenderer.image(tokenId, profile.avatar)),
+        "\","
+      );
+    }
     bytes memory metadata = abi.encodePacked(
       "{\"name\":\"",
       bytes(label).length == 0 ? serial : label.escapeJSON(),
       "\",\"description\":\"",
       serial,
       ". The identity commitment was verified at mint. Nickname, portrait and supplemental details are self-reported.\",",
-      "\"image\":\"data:image/svg+xml;base64,",
-      Base64.encode(artworkRenderer.image(tokenId, profile.avatar)),
-      "\",\"attributes\":[{\"trait_type\":\"Token ID\",\"value\":\"",
+      image,
+      "\"attributes\":[{\"trait_type\":\"Token ID\",\"value\":\"",
       Strings.toString(tokenId),
       "\"}",
       _attributes(profile),

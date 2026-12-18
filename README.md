@@ -51,7 +51,7 @@ DeepFamily creates the decentralized family tree infrastructure, using zero-know
 - Community endorsement validates data quality across versions
 - Each endorsed version supports multiple NFTs with independent [disclosure choices](docs/contracts.md#nft-minting-with-disclosure-proof)
 - Public NFT biographies and Story records can be permanently sealed.
-- All ten fields start hidden. Each NFT includes a serial number, generated or uploaded portrait and proof of a match to the registered identity commitment.
+- All ten fields start hidden. Each NFT includes a serial number and proof of a match to the registered identity commitment. A portrait is optional.
 
 ### Family Inheritance
 

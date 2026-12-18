@@ -224,7 +224,7 @@ describe("Mint NFT Tests", function () {
     expect((await deepFamily.getNFTProfile(4)).supplement.deathMonth).to.equal(0n);
   });
 
-  it("keeps names and proof details in metadata and numbers only generated portraits", async () => {
+  it("includes an image only on the token with an uploaded portrait", async () => {
     const { deepFamily, args, reader } = await prepare();
     await deepFamily.mintPersonVersionNFT(...(await args({ disclosureMask: 992 })));
     const unknown = await readMetadata(deepFamily, 1);
@@ -243,36 +243,31 @@ describe("Mint NFT Tests", function () {
     expect(alias.name).to.equal("海棠");
     expect(alias.attributes[1]).to.deep.equal({ trait_type: "Nickname", value: "海棠" });
     await deepFamily.mintPersonVersionNFT(...(await args({ disclosureMask: 0, nickname: "海棠" })));
-    const generated = await readMetadata(deepFamily, 4);
-    expect(generated.name).to.equal("海棠");
-    for (const [index, metadata] of [unknown, named, alias, generated].entries()) {
-      expect(metadata).to.have.all.keys("name", "description", "image", "attributes");
+    const withoutPortrait = await readMetadata(deepFamily, 4);
+    expect(withoutPortrait.name).to.equal("海棠");
+    for (const metadata of [unknown, named, withoutPortrait]) {
+      expect(metadata).to.have.all.keys("name", "description", "attributes");
       expect(metadata.description).to.include("The identity commitment was verified at mint.");
-      const svg = decodeUri(metadata.image);
-      expect(svg).to.include(metadata === alias ? "data:image/jpeg;base64," : "<ellipse");
-      expect(svg).not.to.include("<rect");
-      expect(svg).not.to.include("Mint Subject").and.not.to.include("海棠");
-      expect(
-        Array.from(svg.matchAll(/<text\b[^>]*>([^<]*)<\/text>/g), (match) => match[1]),
-      ).to.deep.equal(metadata === alias ? [] : [String(index + 1)]);
     }
+    expect(alias).to.have.all.keys("name", "description", "image", "attributes");
+    expect(alias.description).to.include("The identity commitment was verified at mint.");
+    const svg = decodeUri(alias.image);
+    expect(svg).to.include("data:image/jpeg;base64," + avatar.toString("base64"));
+    expect(svg).not.to.include("<text").and.not.to.include("<rect");
+    expect(svg).not.to.include("Mint Subject").and.not.to.include("海棠");
+    const empty = (await reader.getNFTDetails(4)).profile.avatar;
+    expect(empty.pointer).to.equal(hre.ethers.ZeroAddress);
+    expect(empty.payloadLength).to.equal(0n);
     const details = await reader.getNFTDetails(3);
     expect(details).not.to.have.property("nftTokenURI");
     expect(details.profile.avatar.payloadHash).to.equal(hre.ethers.keccak256(avatar));
     expect(await reader.getNFTDetails.estimateGas(3)).to.be.lessThan(150000n);
   });
 
-  it("fits longer token numbers in the center of the generated icon", async () => {
+  it("returns no artwork for an empty avatar reference", async () => {
     const { nftArtworkRenderer } = await hre.networkHelpers.loadFixture(deployIntegratedFixture);
     const empty = [hre.ethers.ZeroHash, hre.ethers.ZeroAddress, 0, 0];
-    let previousSize = Infinity;
-    for (const id of [46n, 123n, 987654n, hre.ethers.MaxUint256]) {
-      const svg = hre.ethers.toUtf8String(await nftArtworkRenderer.image(id, empty));
-      expect(svg).to.include("text-anchor='middle'").and.to.include(`>${id}</text>`);
-      const size = Number(svg.match(/font-size='(\d+)'/)?.[1]);
-      expect(size).to.be.greaterThan(0).and.lessThan(previousSize);
-      previousSize = size;
-    }
+    expect(await nftArtworkRenderer.image(46, empty)).to.equal("0x");
   });
 
   it("only accepts a renderer implementing the artwork interface", async () => {
@@ -311,7 +306,7 @@ describe("Mint NFT Tests", function () {
     );
   });
 
-  it("changes only the image through multisig and timelock for existing and future NFTs", async () => {
+  it("skips the replacement renderer for existing and future NFTs without portraits", async () => {
     const { deepFamily, args } = await prepare();
     await deepFamily.mintPersonVersionNFT(...(await args({ disclosureMask: 0 })));
     await deepFamily.mintPersonVersionNFT(
@@ -370,16 +365,23 @@ describe("Mint NFT Tests", function () {
     for (const [index, id] of ids.entries()) {
       const before = snapshots[index];
       const after = await readMetadata(deepFamily, id);
-      expect(after.image).not.to.equal(before.metadata.image);
-      expect(decodeUri(after.image)).to.include(id === 1 ? ">generated<" : ">uploaded<");
-      expect(after).to.deep.equal({ ...before.metadata, image: after.image });
+      if (id === 1) {
+        expect(after).not.to.have.property("image");
+        expect(after).to.deep.equal(before.metadata);
+      } else {
+        expect(after.image).not.to.equal(before.metadata.image);
+        expect(decodeUri(after.image)).to.include(">uploaded<");
+        expect(after).to.deep.equal({ ...before.metadata, image: after.image });
+      }
       expect(await deepFamily.ownerOf(id)).to.equal(before.owner);
       expect(await deepFamily.getNFTProfile(id)).to.deep.equal(before.profile);
     }
     await deepFamily.mintPersonVersionNFT(...(await args({ disclosureMask: 0 })));
     const minted = await readMetadata(deepFamily, 3);
     expect(minted.name).to.equal("DeepFamily #3");
-    expect(decodeUri(minted.image)).to.include(">generated<");
+    expect(minted).not.to.have.property("image");
+    await deepFamily.mintPersonVersionNFT(...(await args({ disclosureMask: 0, avatar })));
+    expect(decodeUri((await readMetadata(deepFamily, 4)).image)).to.include(">uploaded<");
   });
 
   it("rejects invalid masks, noncanonical hidden values and missing public names", async () => {

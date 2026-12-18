@@ -79,6 +79,7 @@ describe("accountReadGateway", () => {
       getNFTProfile: vi.fn(async (tokenId: number) => ({
         disclosureMask: tokenId === 101 ? 3n : 0n,
         nickname: tokenId === 202 ? "Skylark" : "",
+        avatar: { payloadLength: tokenId === 101 ? 123n : 0n },
         identity: { gender: 2, fullName: "Ada Lovelace" },
       })),
     };
@@ -87,9 +88,9 @@ describe("accountReadGateway", () => {
     const page = await gateway.listNftsByOwner(ACCOUNT, 0, 10);
 
     expect(page.rows).toEqual([
-      { tokenId: 101, personHash: personA, versionIndex: 3, fullName: "Ada Lovelace" },
+      { tokenId: 101, personHash: personA, versionIndex: 3, fullName: "Ada Lovelace", hasAvatar: true },
       // A hidden full name must not be confused with the token nickname.
-      { tokenId: 202, personHash: personB, versionIndex: 3, nickname: "Skylark", fullName: undefined },
+      { tokenId: 202, personHash: personB, versionIndex: 3, nickname: "Skylark", fullName: undefined, hasAvatar: false },
     ]);
     expect(page.totalCount).toBe(2);
     expect(page.hasMore).toBe(false);

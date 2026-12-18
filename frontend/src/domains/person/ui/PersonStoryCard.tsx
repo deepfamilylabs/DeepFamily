@@ -89,11 +89,11 @@ function PersonStoryCard({
       <div className="absolute top-0 left-1/2 -translate-x-1/2 w-1/2 h-px bg-linear-to-r from-transparent via-orange-400/75 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
 
       <div className="flex items-start gap-3">
-        {isMinted(person) ? (
-          <TokenThumbnail tokenId={person.tokenId!} className="size-16" />
+        {isMinted(person) && person.hasAvatar ? (
+          <TokenThumbnail hasAvatar tokenId={person.tokenId!} className="size-11" />
         ) : (
           <div className="relative w-11 h-11 shrink-0 rounded-full bg-linear-to-br from-orange-400 to-red-600 flex items-center justify-center shadow-lg shadow-primary/25 ring-[3px] ring-surface">
-            <User className="w-5 h-5 text-white" strokeWidth={2} />
+            <User aria-hidden className="w-5 h-5 text-white" strokeWidth={2} />
           </div>
         )}
 

@@ -25,6 +25,7 @@ export interface StoryDetailData {
   fullName?: string;
   nickname?: string;
   disclosureMask?: number;
+  hasAvatar?: boolean;
   storyMetadata?: StoryMetadata;
   storyRecords?: StoryRecord[];
   fullStory?: string;
@@ -123,6 +124,7 @@ export function buildPrefetchedStoryDetailData(
     fullName: prefetched.fullName,
     nickname: prefetched.nickname,
     disclosureMask: prefetched.disclosureMask,
+    hasAvatar: prefetched.hasAvatar,
     owner: prefetched.owner,
     nftCoreInfo:
       presentation.biography && !presentation.biography.unsupportedSchema
@@ -275,6 +277,7 @@ export function buildStoryDetailData(options: {
     fullName: node?.fullName,
     nickname: node?.nickname,
     disclosureMask: node?.disclosureMask,
+    hasAvatar: node?.hasAvatar,
     nftCoreInfo:
       presentation.biography && !presentation.biography.unsupportedSchema
         ? {
