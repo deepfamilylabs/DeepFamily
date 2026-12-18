@@ -1393,7 +1393,6 @@
       "MustEndorseVersionFirst": "Please endorse a version first before this action.",
       "InvalidEndorsementToken": "Choose an NFT that belongs to this version.",
       "SafeCastOverflowedUintDowncast": "This value exceeds the contract's supported range.",
-      "BasicInfoMismatch": "The proof does not match this mint. Review the details and generate a new proof.",
       "CallerMismatch": "Caller address does not match proof submitter.",
       "InvalidParentHash": "Parent hash is invalid.",
       "MustBeAdult": "Person must be an adult to proceed.",

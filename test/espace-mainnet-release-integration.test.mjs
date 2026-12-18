@@ -116,7 +116,6 @@ describe("eSpace Mainnet resumable deployment integration", function () {
     const DeepFamily = await ethers.getContractFactory("DeepFamily", {
       signer: deployer,
       libraries: {
-        PoseidonT5: address("poseidonT5"),
         NFTProfileLib: address("nftProfileLib"),
       },
     });

@@ -5,7 +5,7 @@ import type { Groth16Proof, PersonData } from "./zk";
 import type { ProofDescriptor } from "./proofDescriptors";
 import {
   SNARK_FIELD,
-  computeDisclosureBinding,
+  computeMintDisclosureFields,
   computePersonHashFromData,
   normalizeIdentitySuiteId,
 } from "./zk";
@@ -218,11 +218,7 @@ export function assertMintDisclosurePublicSignalsMatch(
   const decoded = decodeMintDisclosurePublicSignals(publicSignals);
   const expected = {
     identityCommitment: identity.identityCommitment,
-    disclosureBinding: computeDisclosureBinding(
-      identity.nameField,
-      identity.packedBirthGenderField,
-      parameters,
-    ),
+    ...computeMintDisclosureFields(identity.nameField, identity.packedBirthGenderField, parameters),
     minter,
     suiteCommitment: identity.suiteCommitment,
   };
@@ -303,7 +299,7 @@ export async function generateMintDisclosureProof(
     disclosureMask: parameters.disclosureMask.toString(),
     birthCutoff: parameters.birthCutoff.toString(),
     mintContext: parameters.mintContext.toString(),
-    minter: minter.toString(),
+    minterAddress: minter.toString(),
     selfSuiteId: selfSuiteId.toString(),
   };
   const result = await fullProveWithDescriptor(MINT_DISCLOSURE_PROOF_DESCRIPTOR, input);

@@ -1,11 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { keccak256, type Contract } from "ethers";
-import { computeMintContext, mintBirthCutoff } from "@deepfamily/protocol-core";
+import {
+  computeMintContextField,
+  mintBirthCutoff,
+  mintCommitments,
+} from "@deepfamily/protocol-core";
 import { encodeMintBiography } from "../../../services/mintNftService";
 import { mintPublication } from "../model/mintProfile";
 import { useTranslation } from "react-i18next";
 import {
-  computeDisclosureBinding,
+  computeMintDisclosureFields,
   formatGroth16ProofForContract,
   type PersonData,
 } from "../../../../../shared/zk/zk";
@@ -135,7 +139,7 @@ export function useMintDisclosureProof() {
       if (!block)
         throw new Error(t("mintNFT.contextUnavailable", "Could not read the current block."));
       const birthCutoff = mintBirthCutoff(block.timestamp);
-      const mintContext = computeMintContext({
+      const mintContext = computeMintContextField({
         chainId: network.chainId,
         contractAddress,
         versionIndex,
@@ -176,18 +180,19 @@ export function useMintDisclosureProof() {
         proofEncodingId: MINT_DISCLOSURE_PROOF_DESCRIPTOR.proofEncodingId,
       });
       const publicSignalsStruct = decodeMintDisclosurePublicSignals(publicSignals);
-      const disclosureBindingValue = computeDisclosureBinding(
-        nameField,
-        packedBirthGenderField,
-        disclosure,
-      );
+      const fields = computeMintDisclosureFields(nameField, packedBirthGenderField, disclosure);
       if (
         publicSignalsStruct.identityCommitment !== identityCommitment ||
         publicSignalsStruct.minter !== BigInt(address)
       ) {
         throw new Error("Mint identity or minter mismatch");
       }
-      if (publicSignalsStruct.disclosureBinding !== disclosureBindingValue) {
+      if (
+        publicSignalsStruct.packedDisclosureParams !== fields.packedDisclosureParams ||
+        publicSignalsStruct.disclosedNameField !== fields.disclosedNameField ||
+        publicSignalsStruct.packedDisclosedBirthGender !== fields.packedDisclosedBirthGender ||
+        publicSignalsStruct.mintContextField !== fields.mintContextField
+      ) {
         throw new Error("Mint disclosure mismatch");
       }
       if (publicSignalsStruct.suiteCommitment !== suiteCommitment) {
@@ -199,7 +204,7 @@ export function useMintDisclosureProof() {
       return {
         computedPersonHash,
         proofEnvelope,
-        publicSignals: publicSignalsStruct,
+        commitments: mintCommitments(publicSignalsStruct),
         ...publication,
         birthCutoff,
       };

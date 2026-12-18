@@ -1914,7 +1914,6 @@ export const main = async (chainProfile) => {
     const deepFamilyFactory = await ethers.getContractFactory("DeepFamily", {
       signer: runDeployer,
       libraries: {
-        PoseidonT5: addresses.poseidonT5,
         NFTProfileLib: addresses.nftProfileLib,
       },
     });
@@ -1951,7 +1950,6 @@ export const main = async (chainProfile) => {
         ],
       ),
       await verificationEntry(hre.artifacts, "DeepFamily", addresses.deepFamilyImplementation, [], {
-        PoseidonT5: addresses.poseidonT5,
         NFTProfileLib: addresses.nftProfileLib,
       }),
       await verificationEntry(hre.artifacts, "UUPSProxy", addresses.deepFamily, [
@@ -2654,7 +2652,7 @@ export const main = async (chainProfile) => {
       endorsementCancelled: true,
       proofArtifacts: {
         personCommitment: { stableDuringGeneration: true, files: personProofArtifacts },
-        disclosureBinding: { stableDuringGeneration: true, files: disclosureProofArtifacts },
+        mintDisclosure: { stableDuringGeneration: true, files: disclosureProofArtifacts },
       },
       activePersonVerifier,
       activeProtocolFee,
@@ -2709,7 +2707,6 @@ export const main = async (chainProfile) => {
       await assertImplementationStorageSafe(hre, "DeepFamily", "DeepFamilyV2Mock");
       const v2 = await deploy("DeepFamilyV2Mock", runDeployer, [], {
         libraries: {
-          PoseidonT5: addresses.poseidonT5,
           NFTProfileLib: addresses.nftProfileLib,
         },
       });
@@ -2723,7 +2720,6 @@ export const main = async (chainProfile) => {
         spec: {
           needsLibraries: true,
           libraryAddresses: {
-            PoseidonT5: addresses.poseidonT5,
             NFTProfileLib: addresses.nftProfileLib,
           },
         },
@@ -2733,7 +2729,6 @@ export const main = async (chainProfile) => {
 
       const candidateVerificationEntries = [
         await verificationEntry(hre.artifacts, "DeepFamilyV2Mock", v2Address, [], {
-          PoseidonT5: addresses.poseidonT5,
           NFTProfileLib: addresses.nftProfileLib,
         }),
       ];

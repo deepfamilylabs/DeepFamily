@@ -178,8 +178,6 @@ export const assertImplementationMatchesArtifact = async ({
   const libraries = {};
   if (spec?.needsLibraries) {
     const explicitLibraries = spec.libraryAddresses;
-    libraries.PoseidonT5 =
-      explicitLibraries?.PoseidonT5 ?? (await readDeploymentAddress(connection, "PoseidonT5"));
     libraries.NFTProfileLib =
       explicitLibraries?.NFTProfileLib ?? (await readDeploymentAddress(connection, "NFTProfileLib"));
   }
@@ -256,7 +254,6 @@ export const deployImplementation = async (connection, ethers, signer, spec, con
   const factoryOpts = { signer };
   if (spec.needsLibraries) {
     factoryOpts.libraries = {
-      PoseidonT5: await readDeploymentAddress(connection, "PoseidonT5"),
       NFTProfileLib: await readDeploymentAddress(connection, "NFTProfileLib"),
     };
   }

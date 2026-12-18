@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import assert from "node:assert/strict";
-import { computeDisclosureBinding } from "@deepfamily/protocol-core";
+import { computeMintDisclosureFields } from "@deepfamily/protocol-core";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -126,12 +126,12 @@ async function runPersonConstraintTests() {
 async function runDisclosureConstraintTests() {
   const disclosureInput = readFixture("mint_disclosure_input.json");
   const disclosureResult = await calculateCircuitProofIsolated(disclosureInput, "mint_disclosure");
-  if (disclosureResult.publicSignals.length !== 4) {
+  if (disclosureResult.publicSignals.length !== 7) {
     throw new Error(
-      `MintDisclosure must expose exactly 4 signals, got ${disclosureResult.publicSignals.length}`,
+      `MintDisclosure must expose exactly 7 signals, got ${disclosureResult.publicSignals.length}`,
     );
   }
-  console.log("PASS: MintDisclosure valid four-signal proof");
+  console.log("PASS: MintDisclosure valid seven-signal proof");
 
   // Exercise the private birth gate with an all-hidden profile. A masked year must
   // never become an "unknown year" exemption in the age proof.
@@ -145,7 +145,19 @@ async function runDisclosureConstraintTests() {
   };
   const prove = (input) => calculateCircuitProofIsolated(input, "mint_disclosure");
   const onBirthday = await prove(hidden);
-  assert.equal(onBirthday.publicSignals[1], computeDisclosureBinding(hidden).toString());
+  const checkProjection = (result, input) => {
+    const fields = computeMintDisclosureFields(input);
+    assert.deepEqual(
+      result.publicSignals.slice(1, 5),
+      [
+        fields.packedDisclosureParams,
+        fields.disclosedNameField,
+        fields.packedDisclosedBirthGender,
+        fields.mintContextField,
+      ].map(String),
+    );
+  };
+  checkProjection(onBirthday, hidden);
   for (const [label, packedBirthGenderField] of [
     ["BCE", pack(2020, 2, 1, 1)],
     ["unknown year", pack(0, 5, 17)],
@@ -157,7 +169,7 @@ async function runDisclosureConstraintTests() {
   ]) {
     const result = await prove({ ...hidden, nameField: "77", packedBirthGenderField });
     assert.notEqual(result.publicSignals[0], onBirthday.publicSignals[0], label);
-    assert.equal(result.publicSignals[1], onBirthday.publicSignals[1], label);
+    assert.deepEqual(result.publicSignals.slice(1), onBirthday.publicSignals.slice(1), label);
   }
   for (const [label, values] of [
     ["invalid leap day", { packedBirthGenderField: pack(1900, 2, 29) }],
@@ -176,19 +188,19 @@ async function runDisclosureConstraintTests() {
   for (const disclosureMask of [1, 2, 4, 8, 16, 1023]) {
     const input = { ...hidden, disclosureMask, packedBirthGenderField: pack(1998, 4, 9, 1) };
     const result = await prove(input);
-    assert.equal(result.publicSignals[1], computeDisclosureBinding(input).toString());
+    checkProjection(result, input);
   }
   console.log("PASS: MintDisclosure private age gate and field projection");
 
   const maximumDisclosure = await calculateCircuitProofIsolated(
     {
       ...disclosureInput,
-      minter: MAX_UINT160.toString(),
+      minterAddress: MAX_UINT160.toString(),
       selfSuiteId: MAX_UINT32.toString(),
     },
     "mint_disclosure",
   );
-  if (maximumDisclosure.publicSignals[2] !== MAX_UINT160.toString()) {
+  if (maximumDisclosure.publicSignals[5] !== MAX_UINT160.toString()) {
     throw new Error("MintDisclosure maximum uint160 minter changed");
   }
   console.log("PASS: MintDisclosure accepts exact uint160/uint32 maxima");
@@ -204,7 +216,7 @@ async function runDisclosureConstraintTests() {
   );
   await expectRejected("MintDisclosure rejects a 161-bit minter", () =>
     calculateCircuitProofIsolated(
-      { ...disclosureInput, minter: (1n << 160n).toString() },
+      { ...disclosureInput, minterAddress: (1n << 160n).toString() },
       "mint_disclosure",
     ),
   );

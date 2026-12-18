@@ -729,8 +729,9 @@ async function checkMintSuiteUpgrade({
     const call = family.interface.parseTransaction({ data: tx.data });
     assert.equal(call.name, "mintPersonVersionNFT");
     assert.equal(call.args.versionIndex, BigInt(versionIndex));
-    assert.equal(call.args.publicSignals.suiteCommitment, poseidon4([DOMAIN_SUITE, BigInt(suite), 0n, 0n]));
-    assert.equal(wrapIdentityCommitmentAsPersonHash(call.args.publicSignals.identityCommitment), personHash);
+    assert.equal(call.args.commitments.length, 2);
+    assert.equal(call.args.commitments.suiteCommitment, poseidon4([DOMAIN_SUITE, BigInt(suite), 0n, 0n]));
+    assert.equal(wrapIdentityCommitmentAsPersonHash(call.args.commitments.identityCommitment), personHash);
     const event = familyEvent(family, receipt, "PersonNFTMinted");
     const tokenId = event.tokenId;
     const mask = suite === 1 ? 4n : 0n;

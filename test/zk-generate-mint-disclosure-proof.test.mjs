@@ -109,7 +109,7 @@ describe("zk-generate-mint-disclosure-proof helpers", function () {
 
       expect(taskBuilt.built.input).to.deep.equal(expected.input);
       expect(taskBuilt.built.canonicalFullName).to.equal("Alice　Smith");
-      expect(taskBuilt.built.disclosureBinding).to.equal(expected.disclosureBinding);
+      expect(taskBuilt.built.disclosureFields).to.deep.equal(expected.disclosureFields);
     });
   });
 

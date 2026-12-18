@@ -34,10 +34,8 @@ describe("mintService executeMintFlow", () => {
     versionIndex: 2,
     selfSuiteId: 1,
     proofEnvelope: {},
-    publicSignals: {
+    commitments: {
       identityCommitment: 1n,
-      disclosureBinding: 2n,
-      minter: 3n,
       suiteCommitment,
     },
     ...publicData,
@@ -118,10 +116,8 @@ describe("mintService executeMintFlow", () => {
       versionIndex: 2,
       selfSuiteId: 1,
       proofEnvelope: {},
-      publicSignals: {
+      commitments: {
         identityCommitment: 1n,
-        disclosureBinding: 2n,
-        minter: 3n,
         suiteCommitment,
       },
       ...publicData,
@@ -141,10 +137,8 @@ describe("mintService executeMintFlow", () => {
         versionIndex: 2,
         selfSuiteId: 1,
         proofEnvelope: {},
-        publicSignals: {
+        commitments: {
           identityCommitment: 1n,
-          disclosureBinding: 2n,
-          minter: 3n,
           suiteCommitment: 4n,
         },
         ...publicData,
@@ -207,10 +201,8 @@ describe("mintService executeMintFlow", () => {
       versionIndex: 2,
       selfSuiteId: 1,
       proofEnvelope: { proof: "ok" },
-      publicSignals: {
+      commitments: {
         identityCommitment: 1n,
-        disclosureBinding: 2n,
-        minter: 3n,
         suiteCommitment,
       },
       ...publicData,
@@ -226,8 +218,6 @@ describe("mintService executeMintFlow", () => {
       { proof: "ok" },
       {
         identityCommitment: 1n,
-        disclosureBinding: 2n,
-        minter: 3n,
         suiteCommitment,
       },
       2,

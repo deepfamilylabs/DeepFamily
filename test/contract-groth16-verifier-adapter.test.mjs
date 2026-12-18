@@ -34,7 +34,7 @@ describe("Unified Groth16 verifier adapter", function () {
   it("pins all seven purposes to their intended generated verifier", async function () {
     const { adapter, verifiers } = await setup();
     expect(await adapter.verifyProof(0, 1, PROOF, Array(4).fill(0n))).to.equal(true);
-    expect(await adapter.verifyProof(1, 1, PROOF, Array(4).fill(0n))).to.equal(false);
+    expect(await adapter.verifyProof(1, 1, PROOF, Array(7).fill(0n))).to.equal(false);
 
     for (const [index, route] of ["person", "disclosure", ...ACTIONS].entries()) {
       expect(await adapter.verifierForPurpose(index)).to.equal(await verifiers[route].getAddress());

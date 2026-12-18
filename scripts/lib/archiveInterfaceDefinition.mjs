@@ -922,7 +922,7 @@ const definition = {
       {
         type: "function",
         name: "mintPersonVersionNFT",
-        selector: "0x736f90cf",
+        selector: "0xfadf80ce",
         stateMutability: "nonpayable",
         inputs: [
           {
@@ -950,19 +950,11 @@ const definition = {
                 type: "uint256",
               },
               {
-                name: "disclosureBinding",
-                type: "uint256",
-              },
-              {
-                name: "minter",
-                type: "uint256",
-              },
-              {
                 name: "suiteCommitment",
                 type: "uint256",
               },
             ],
-            name: "publicSignals",
+            name: "commitments",
             type: "tuple",
           },
           {

@@ -320,9 +320,7 @@ describe("Endorse Tests", function () {
     const mint = async () =>
       deepFamily
         .connect(nftHolder)
-        .mintPersonVersionNFT(
-          ...(await stubMintArgs(hre.ethers, deepFamily, nftHolder.address, childPerson)),
-        );
+        .mintPersonVersionNFT(...(await stubMintArgs(hre.ethers, childPerson)));
     await mint();
     const selectedTokenId = (await deepFamily.versionTokenSummary(personHash, 1)).latestTokenId;
     await mint();

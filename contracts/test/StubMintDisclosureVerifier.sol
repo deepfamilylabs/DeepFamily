@@ -12,7 +12,7 @@ contract StubMintDisclosureVerifier {
     uint256[2] calldata,
     uint256[2][2] calldata,
     uint256[2] calldata,
-    uint256[4] calldata
+    uint256[7] calldata
   ) external view returns (bool) {
     return shouldVerify;
   }

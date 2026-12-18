@@ -12,8 +12,8 @@ import {
   buildIdentityPasswordBytes,
   bytesToHex,
   canonicalizeFullName,
-  computeDisclosureBinding,
-  computeMintContext,
+  computeMintDisclosureFields,
+  computeMintContextField,
   computeVersionHash,
   computeIdentityFromDerivedSecret,
   deriveIdentityMaterial,
@@ -134,9 +134,9 @@ test("golden vector freezes every PersonRelation and MintDisclosure public signa
   assert.equal(relation.publicSignals[2], "0");
   assert.equal(relation.publicSignals[3], vector.context.submitterAndSelfSuiteId);
 
-  assert.equal(computeMintContext(vector.mint).toString(), vector.mintInputs.mintContext);
+  assert.equal(computeMintContextField(vector.mint).toString(), vector.mintInputs.mintContext);
   assert.equal(vector.mint.profile.disclosureMask, vector.mintInputs.disclosureMask);
-  const expectedDisclosureBinding = computeDisclosureBinding({
+  const expectedFields = computeMintDisclosureFields({
     nameField: vector.identity.nameField,
     packedBirthGenderField: vector.identity.packedBirthGenderField,
     ...vector.mintInputs,
@@ -152,9 +152,9 @@ test("golden vector freezes every PersonRelation and MintDisclosure public signa
   );
   assert.equal(disclosure.publicSignals.length, MINT_DISCLOSURE_V1_PUBLIC_SIGNAL_SPEC.length);
   assert.equal(disclosure.publicSignals[0], vector.identity.identityCommitment);
-  assert.equal(disclosure.publicSignals[1], expectedDisclosureBinding.toString());
-  assert.equal(disclosure.publicSignals[2], BigInt(vector.context.submitter).toString());
-  assert.equal(disclosure.publicSignals[3], vector.identity.suiteCommitment);
+  assert.deepEqual(disclosure.publicSignals.slice(1, 5), Object.values(expectedFields).map(String));
+  assert.equal(disclosure.publicSignals[5], BigInt(vector.context.submitter).toString());
+  assert.equal(disclosure.publicSignals[6], vector.identity.suiteCommitment);
 });
 
 test("golden vector generator reproduces the committed bytes and manifest hash", () => {

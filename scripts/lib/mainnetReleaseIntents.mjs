@@ -160,7 +160,6 @@ export const buildMainnetReleaseIntents = async ({
     ethers,
     artifact: artifact.DeepFamily,
     libraries: {
-      PoseidonT5: addresses.poseidonT5,
       NFTProfileLib: addresses.nftProfileLib,
     },
   });

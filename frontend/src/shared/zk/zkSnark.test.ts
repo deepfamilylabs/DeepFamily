@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { computeDisclosureBinding, computePersonHashFromData, type PersonData } from "./zk";
+import { computeMintDisclosureFields, computePersonHashFromData, type PersonData } from "./zk";
 import {
   assertMintDisclosurePublicSignalsMatch,
   assertPersonRelationPublicSignalsMatch,
@@ -178,12 +178,22 @@ describe("fresh-v1 ZK public-signal assertions", () => {
     const params = { disclosureMask: 5, birthCutoff: 20080101, mintContext: 42n };
     const expectedSignals = [
       identity.identityCommitment,
-      computeDisclosureBinding(identity.nameField, identity.packedBirthGenderField, params),
+      ...Object.values(
+        computeMintDisclosureFields(identity.nameField, identity.packedBirthGenderField, params),
+      ),
       BigInt(submitterAddress),
       identity.suiteCommitment,
     ];
     const parameters = { person, minterAddress: submitterAddress, selfSuiteId: 2, ...params };
-    const fieldNames = ["identityCommitment", "disclosureBinding", "minter", "suiteCommitment"];
+    const fieldNames = [
+      "identityCommitment",
+      "packedDisclosureParams",
+      "disclosedNameField",
+      "packedDisclosedBirthGender",
+      "mintContextField",
+      "minter",
+      "suiteCommitment",
+    ];
 
     expect(() => assertMintDisclosurePublicSignalsMatch(expectedSignals, parameters)).not.toThrow();
     fieldNames.forEach((fieldName, index) => {
@@ -213,7 +223,9 @@ describe("fresh-v1 ZK public-signal assertions", () => {
     ).rejects.toThrow("derivedSecretField must be nonzero");
     const signals = [
       identity.identityCommitment,
-      computeDisclosureBinding(identity.nameField, identity.packedBirthGenderField, params),
+      ...Object.values(
+        computeMintDisclosureFields(identity.nameField, identity.packedBirthGenderField, params),
+      ),
       BigInt(submitterAddress),
       identity.suiteCommitment,
     ].map(String);
@@ -234,7 +246,7 @@ describe("fresh-v1 ZK public-signal assertions", () => {
       disclosureMask: "0",
       birthCutoff: "20080101",
       mintContext: "123",
-      minter: BigInt(submitterAddress).toString(),
+      minterAddress: BigInt(submitterAddress).toString(),
       selfSuiteId: "1",
     });
     expect(result).toEqual({ proof: {}, publicSignals: signals });

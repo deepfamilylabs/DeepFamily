@@ -6,7 +6,10 @@ import { ArgumentType } from "hardhat/types/arguments";
 import mintDisclosureProof from "../lib/mintDisclosureProof.js";
 import { MINT_DISCLOSURE_PROOF_DESCRIPTOR } from "../lib/proofDescriptors.js";
 import { resolveDescriptorNodeArtifactCandidates } from "../lib/proofCommon.js";
-import { canonicalizeFullName } from "@deepfamily/protocol-core";
+import {
+  canonicalizeFullName,
+  MINT_DISCLOSURE_V1_PUBLIC_SIGNAL_SPEC,
+} from "@deepfamily/protocol-core";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -116,19 +119,15 @@ export function buildMintDisclosureTaskInput(args, defaultMinter = "") {
     person,
     opts,
     built,
-    minter: built.input.minter,
+    minter: built.input.minterAddress,
   };
 }
 
 export function logPublicSignals(publicSignals) {
-  const [identityCommitment, disclosureBinding, minter, suiteCommitment] = publicSignals.map((x) =>
-    x.toString(),
-  );
   console.log("\nPublic signals breakdown:");
-  console.log("  identityCommitment:", identityCommitment);
-  console.log("  disclosureBinding:", disclosureBinding);
-  console.log("  minter:", minter);
-  console.log("  suiteCommitment:", suiteCommitment);
+  for (const [index, name] of MINT_DISCLOSURE_V1_PUBLIC_SIGNAL_SPEC.fieldOrder.entries()) {
+    console.log(`  ${name}:`, publicSignals[index].toString());
+  }
 }
 
 const action = async (args, hre) => {
@@ -144,7 +143,7 @@ const action = async (args, hre) => {
   // Never write the witness or derived secret to logs or disk.
   if (args.skipProof) {
     console.log("Validated mint disclosure input. No proof was written.");
-    return { disclosureBinding: built.disclosureBinding, minter };
+    return { ...built.disclosureFields, minter };
   }
   const outputDir = path.resolve(process.cwd(), args.output);
   ensureDirectory(outputDir);

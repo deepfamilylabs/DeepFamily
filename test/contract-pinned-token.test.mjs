@@ -35,7 +35,7 @@ describe("Per-wallet NFT display preferences", function () {
     await family
       .connect(author)
       .mintPersonVersionNFT(
-        ...(await stubMintArgs(hre.ethers, family, author.address, person.person)),
+        ...(await stubMintArgs(hre.ethers, person.person)),
       );
     const { latestTokenId: second } = await family.versionTokenSummary(hash, 1);
     await family.connect(author).transferFrom(author.address, other.address, first);

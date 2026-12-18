@@ -26,12 +26,12 @@
       "solidityVerifierSha256": "643cbdc09186dc07e16c0b3428f80cfdc5c69bb186794cd9aa411117d3a629bc"
     },
     "mint_disclosure": {
-      "sourceSha256": "bb95d598d6af04bba2040244cd3ac8a90d7cb03a58481a47ba5b92ad73673279",
-      "r1csSha256": "54c4e2437caf29385c95ff669afddf6ce97fb3e55a1aad036ed6dbc666eaee08",
-      "wasmSha256": "ba352f3d978a58d315a370cb03504ba7ad82544264519c5460b481e3a6fb6199",
-      "zkeySha256": "0d8c6cefa8834660645c893bbbc1b1d9f9d1cdd74dfb51820bf57b1a9c179d35",
-      "verificationKeySha256": "c4b8e8e330d1f8e6f7420edcbcdd3f5672cc0be79e6ff31847a7590dd2674775",
-      "solidityVerifierSha256": "0c19eecf5b8d51dfab7a90e79b4f7afce3e003982de9495593dd8a756b74f360"
+      "sourceSha256": "a6ebd2819398a8acfb6310f14e702070d1e37c1e0df70b7af656250799855e35",
+      "r1csSha256": "0603a48ab7123c027d5356f6347ccd45a256665e9ef5a80058cd569415ccd595",
+      "wasmSha256": "631a8f587cf5f4b5b820fab94c875033baf54c60c96d1b41c938647b21e2006d",
+      "zkeySha256": "c5f51f24e7fd26947ea698f55a38b2fc0f6579cba964281ff59c5ed1745a2d0c",
+      "verificationKeySha256": "48bd88d15fcf72e671fc387f09c789c6dcb1afd250dccd27542e318d6d005231",
+      "solidityVerifierSha256": "430eaabef60d6fcab7d279df0f6a4a3659a6c2437ae73a0ca6c828a821a98990"
     }
   }
 }

@@ -7,7 +7,7 @@ import { poseidon4 } from "poseidon-lite";
 import {
   MINT_DISCLOSURE_V1_PUBLIC_SIGNAL_SPEC,
   SNARK_SCALAR_FIELD,
-  computeDisclosureBinding,
+  computeMintDisclosureFields,
 } from "@deepfamily/protocol-core";
 import { resolveDescriptorNodeArtifactCandidates } from "../lib/proofCommon.js";
 import { MINT_DISCLOSURE_PROOF_DESCRIPTOR } from "../lib/proofDescriptors.js";
@@ -64,7 +64,9 @@ function validateMintDisclosureInput(raw) {
       "packedBirthGenderField",
       { maximum: (1n << 41n) - 1n },
     ),
-    minter: normalizeBigIntField(raw.minter, "minter", { maximum: UINT160_MAX }),
+    minterAddress: normalizeBigIntField(raw.minterAddress, "minterAddress", {
+      maximum: UINT160_MAX,
+    }),
     selfSuiteId: normalizeBigIntField(raw.selfSuiteId, "selfSuiteId", { maximum: UINT32_MAX }),
     disclosureMask: normalizeBigIntField(raw.disclosureMask, "disclosureMask", { maximum: 1023n }),
     birthCutoff: normalizeBigIntField(raw.birthCutoff, "birthCutoff", { maximum: UINT32_MAX }),
@@ -96,8 +98,8 @@ async function computeExpectedSignals(input) {
       input.packedBirthGenderField,
       suiteCommitment,
     ]),
-    disclosureBinding: computeDisclosureBinding(input),
-    minter: input.minter,
+    ...computeMintDisclosureFields(input),
+    minter: input.minterAddress,
     suiteCommitment,
   };
   return MINT_DISCLOSURE_V1_PUBLIC_SIGNAL_SPEC.fieldOrder.map((name) => values[name].toString());
@@ -200,10 +202,12 @@ async function main(argv = process.argv.slice(2)) {
     if (!comparison.match) {
       throw new Error(`Generated MintDisclosure signals mismatch: ${JSON.stringify(comparison)}`);
     }
-    const tampered = [...publicSignals];
-    tampered[0] = (BigInt(tampered[0]) + 1n).toString();
-    if (await snarkjs.groth16.verify(verificationKey, tampered, proof)) {
-      throw new Error("MintDisclosure verifier accepted tampered public signals");
+    for (const [index, name] of MINT_DISCLOSURE_V1_PUBLIC_SIGNAL_SPEC.fieldOrder.entries()) {
+      const tampered = [...publicSignals];
+      tampered[index] = (BigInt(tampered[index]) ^ 1n).toString();
+      if (await snarkjs.groth16.verify(verificationKey, tampered, proof)) {
+        throw new Error(`MintDisclosure verifier accepted a changed ${name}`);
+      }
     }
     console.log("Generated proof verifies; tampered public signals are rejected.");
   }

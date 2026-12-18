@@ -27,7 +27,7 @@ describe("zk-mint-disclosure-check helpers", function () {
         birthCutoff: "20080101",
         mintContext: 42,
         packedBirthGenderField: "456",
-        minter: "4660",
+        minterAddress: "4660",
         selfSuiteId: 2,
       };
       const validated = validateMintDisclosureInput(raw);
@@ -37,7 +37,7 @@ describe("zk-mint-disclosure-check helpers", function () {
       expect(validated.birthCutoff).to.equal(20080101n);
       expect(validated.mintContext).to.equal(42n);
       expect(validated.packedBirthGenderField).to.equal(456n);
-      expect(validated.minter).to.equal(4660n);
+      expect(validated.minterAddress).to.equal(4660n);
     });
 
     it("rejects malformed objects", function () {
@@ -83,8 +83,8 @@ describe("zk-mint-disclosure-check helpers", function () {
       const expected = await computeExpectedSignals(validateMintDisclosureInput(built.input));
       expect(expected).to.deep.equal([
         built.person.identityCommitment.toString(),
-        built.disclosureBinding.toString(),
-        built.input.minter,
+        ...Object.values(built.disclosureFields).map(String),
+        built.input.minterAddress,
         built.suiteCommitment.toString(),
       ]);
     });

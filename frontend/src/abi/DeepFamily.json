@@ -36,11 +36,6 @@
     },
     {
       "inputs": [],
-      "name": "BasicInfoMismatch",
-      "type": "error"
-    },
-    {
-      "inputs": [],
       "name": "CallerMismatch",
       "type": "error"
     },
@@ -1563,22 +1558,12 @@
             },
             {
               "internalType": "uint256",
-              "name": "disclosureBinding",
-              "type": "uint256"
-            },
-            {
-              "internalType": "uint256",
-              "name": "minter",
-              "type": "uint256"
-            },
-            {
-              "internalType": "uint256",
               "name": "suiteCommitment",
               "type": "uint256"
             }
           ],
-          "internalType": "struct DeepFamily.MintDisclosurePublicSignals",
-          "name": "publicSignals",
+          "internalType": "struct DeepFamily.MintCommitments",
+          "name": "commitments",
           "type": "tuple"
         },
         {

@@ -6,10 +6,9 @@ import { deployIntegratedFixture } from "./fixtures/integrated.mjs";
 describe("UUPS upgradeability", function () {
   this.timeout(60_000);
 
-  const deployV2Impl = async (poseidonT5, nftProfileLib) => {
+  const deployV2Impl = async (nftProfileLib) => {
     const V2 = await hre.ethers.getContractFactory("DeepFamilyV2Mock", {
       libraries: {
-        PoseidonT5: await poseidonT5.getAddress(),
         NFTProfileLib: await nftProfileLib.getAddress(),
       },
     });
@@ -26,7 +25,7 @@ describe("UUPS upgradeability", function () {
   });
 
   it("upgrades the main contract while preserving storage and adding behavior", async () => {
-    const { deepFamily, poseidonT5, nftProfileLib } =
+    const { deepFamily, nftProfileLib } =
       await hre.networkHelpers.loadFixture(deployIntegratedFixture);
     const proxyAddress = await deepFamily.getAddress();
 
@@ -34,7 +33,7 @@ describe("UUPS upgradeability", function () {
     const ownerBefore = await deepFamily.owner();
     const nameBefore = await deepFamily.name();
 
-    const v2Impl = await deployV2Impl(poseidonT5, nftProfileLib);
+    const v2Impl = await deployV2Impl(nftProfileLib);
     await (await deepFamily.upgradeToAndCall(await v2Impl.getAddress(), "0x")).wait();
 
     const v2 = await hre.ethers.getContractAt("DeepFamilyV2Mock", proxyAddress);
@@ -51,10 +50,10 @@ describe("UUPS upgradeability", function () {
   });
 
   it("rejects upgrades from a non-owner", async () => {
-    const { deepFamily, poseidonT5, nftProfileLib } =
+    const { deepFamily, nftProfileLib } =
       await hre.networkHelpers.loadFixture(deployIntegratedFixture);
     const [, other] = await hre.ethers.getSigners();
-    const v2Impl = await deployV2Impl(poseidonT5, nftProfileLib);
+    const v2Impl = await deployV2Impl(nftProfileLib);
 
     await expect(
       deepFamily.connect(other).upgradeToAndCall(await v2Impl.getAddress(), "0x"),
@@ -71,10 +70,9 @@ describe("UUPS upgradeability", function () {
   });
 
   it("disables initializers on the implementation contract", async () => {
-    const { poseidonT5, nftProfileLib, token } =
-      await hre.networkHelpers.loadFixture(deployIntegratedFixture);
+    const { nftProfileLib, token } = await hre.networkHelpers.loadFixture(deployIntegratedFixture);
     const [owner] = await hre.ethers.getSigners();
-    const impl = await deployV2Impl(poseidonT5, nftProfileLib);
+    const impl = await deployV2Impl(nftProfileLib);
 
     await expect(
       impl.initialize(await token.getAddress(), await owner.getAddress()),
@@ -82,7 +80,7 @@ describe("UUPS upgradeability", function () {
   });
 
   it("upgrades the main contract through a timelock governance owner", async () => {
-    const { deepFamily, poseidonT5, nftProfileLib } =
+    const { deepFamily, nftProfileLib } =
       await hre.networkHelpers.loadFixture(deployIntegratedFixture);
     const [deployer, roleHolder] = await hre.ethers.getSigners();
     const proxyAddress = await deepFamily.getAddress();
@@ -99,7 +97,7 @@ describe("UUPS upgradeability", function () {
     await (await deepFamily.transferOwnership(timelockAddress)).wait();
     expect(await deepFamily.owner()).to.equal(timelockAddress);
 
-    const v2Impl = await deployV2Impl(poseidonT5, nftProfileLib);
+    const v2Impl = await deployV2Impl(nftProfileLib);
     const v2ImplAddress = await v2Impl.getAddress();
 
     // The ex-owner can no longer upgrade directly.

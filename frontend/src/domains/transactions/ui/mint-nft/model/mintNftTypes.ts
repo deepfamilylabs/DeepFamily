@@ -4,10 +4,10 @@ import type { FriendlyError } from "../../../../../shared/lib/errors";
 import type {
   ExecuteMintFlowResult,
   MintProfile,
-  MintDisclosurePublicSignals,
+  MintCommitments,
 } from "../../../services/mintNftService";
 
-export type { ExecuteMintFlowResult, MintProfile, MintDisclosurePublicSignals };
+export type { ExecuteMintFlowResult, MintProfile, MintCommitments };
 
 export type MintNFTT = TFunction;
 
@@ -48,7 +48,7 @@ export interface MintNftFlowArgs {
   versionIndex: number;
   selfSuiteId: number;
   proofEnvelope: any;
-  publicSignals: MintDisclosurePublicSignals;
+  commitments: MintCommitments;
   birthCutoff: number;
   profile: MintProfile;
   avatar: string;

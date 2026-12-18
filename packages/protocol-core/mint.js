@@ -85,7 +85,7 @@ export function mintBirthCutoff(timestampSeconds) {
   return (date.getUTCFullYear() - 18) * 10000 + (date.getUTCMonth() + 1) * 100 + date.getUTCDate();
 }
 
-export function computeMintContext({
+export function computeMintContextField({
   chainId,
   contractAddress,
   versionIndex,

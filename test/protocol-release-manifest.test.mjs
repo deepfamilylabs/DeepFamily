@@ -654,10 +654,11 @@ describe("protocol release manifest", function () {
     assert.equal(interfaceEvidence.contracts.deepFamilyArchive.selectors.sealStory, "0xa65f15a6");
     assert.equal(interfaceEvidence.contracts.deepFamily.selectors.setArchive, "0x499dfd71");
     assert.equal(evidence.manifest.proofRoutes[0].publicSignals.length, 4);
-    assert.equal(evidence.manifest.proofRoutes[1].publicSignals.length, 4);
+    assert.equal(interfaceEvidence.contracts.deepFamily.selectors.mintPersonVersionNFT, "0xfadf80ce");
+    assert.equal(evidence.manifest.proofRoutes[1].publicSignals.length, 7);
     assert.equal(
       evidence.manifest.goldenVectors.sha256,
-      "58ac815c43b4870590d0fbcb28b025655c4e6ace1bb7aabe96b2625419c382d8",
+      "d93bacb08ad53392157e9b2aa25c9397ed9ecefac32ca2528d459c4492aa6672",
     );
   });
 

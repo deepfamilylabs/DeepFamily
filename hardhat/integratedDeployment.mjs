@@ -807,7 +807,6 @@ const deployIntegratedContracts = async (
   const DeepFamily = await ethers.getContractFactory("DeepFamily", {
     signer: deployer,
     libraries: {
-      PoseidonT5: poseidonT5Address,
       NFTProfileLib: nftProfileLibAddress,
     },
   });
@@ -899,8 +898,7 @@ const deployIntegratedContracts = async (
   );
 
   // DeepFamily reports every legitimacy change to the lineage index, so the index must be bound
-  // before the first person is added. PoseidonT5 is shared with DeepFamily; T3, T4 and T6 are
-  // linked only into the index.
+  // before the first person is added. The Poseidon libraries are linked into the index.
   const poseidonT3 = await deployContract(
     "poseidonT3",
     await ethers.getContractFactory("PoseidonT3", deployer),

@@ -1393,7 +1393,6 @@
       "MustEndorseVersionFirst": "请先背书一个版本再执行此操作。",
       "InvalidEndorsementToken": "请选择属于该版本的 NFT。",
       "SafeCastOverflowedUintDowncast": "该数值超出合约支持的范围。",
-      "BasicInfoMismatch": "证明与本次铸造内容不匹配，请核对信息并重新生成证明。",
       "CallerMismatch": "调用者地址与证明提交者不一致。",
       "InvalidParentHash": "父母哈希无效。",
       "MustBeAdult": "人物需满足成年要求。",

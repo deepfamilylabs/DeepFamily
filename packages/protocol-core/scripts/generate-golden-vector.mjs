@@ -8,9 +8,9 @@ import {
   PERSON_RELATION_V1_PUBLIC_SIGNAL_SPEC,
   buildIdentityPasswordBytes,
   bytesToHex,
-  computeDisclosureBinding,
+  computeMintDisclosureFields,
   buildMintProfile,
-  computeMintContext,
+  computeMintContextField,
   mintBirthCutoff,
   computeVersionHash,
   deriveIdentityMaterial,
@@ -69,9 +69,9 @@ const mint = {
 const mintInputs = {
   disclosureMask: profile.disclosureMask,
   birthCutoff: mintBirthCutoff(1767225600),
-  mintContext: decimal(computeMintContext(mint)),
+  mintContext: decimal(computeMintContextField(mint)),
 };
-const disclosureBinding = computeDisclosureBinding({
+const disclosureFields = computeMintDisclosureFields({
   nameField: material.nameField,
   packedBirthGenderField: material.packedBirthGenderField,
   ...mintInputs,
@@ -82,9 +82,9 @@ const personRelationValues = {
   motherIdentityCommitment: 0n,
   submitterAndSelfSuiteId: packedSubmitter,
 };
-const disclosureBindingValues = {
+const mintDisclosureValues = {
   identityCommitment: material.identityCommitment,
-  disclosureBinding,
+  ...disclosureFields,
   minter: BigInt(submitter),
   suiteCommitment: material.suiteCommitment,
 };
@@ -166,7 +166,7 @@ const vector = {
       purpose: MINT_DISCLOSURE_V1_PUBLIC_SIGNAL_SPEC.purpose,
       circuitId: 1,
       publicSignalOrder: [...MINT_DISCLOSURE_V1_PUBLIC_SIGNAL_SPEC.fieldOrder],
-      publicSignals: orderedSignals(MINT_DISCLOSURE_V1_PUBLIC_SIGNAL_SPEC, disclosureBindingValues),
+      publicSignals: orderedSignals(MINT_DISCLOSURE_V1_PUBLIC_SIGNAL_SPEC, mintDisclosureValues),
     },
   },
 };

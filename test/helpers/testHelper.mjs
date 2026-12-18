@@ -1,9 +1,8 @@
 import {
   encodeStoryRecord,
   buildMintProfile,
-  computeMintContext,
   mintBirthCutoff,
-  computeDisclosureBinding as bind,
+  computeMintDisclosureFields as projectDisclosure,
 } from "@deepfamily/protocol-core";
 /**
  * Contract-test helpers for the person relationship proof ABI.
@@ -104,8 +103,8 @@ export function computeIdentityCommitment(
   ]);
 }
 
-export function computeDisclosureBinding(ethers, fullName, basicInfo, mintContext = 1n) {
-  return bind({
+export function computeMintDisclosureFields(ethers, fullName, basicInfo, mintContext = 1n) {
+  return projectDisclosure({
     nameField: computeNameField(ethers, fullName),
     packedBirthGenderField: packBirthGenderField(basicInfo),
     disclosureMask: 31,
@@ -114,7 +113,7 @@ export function computeDisclosureBinding(ethers, fullName, basicInfo, mintContex
   });
 }
 
-export async function stubMintArgs(ethers, family, minter, person, opts = {}) {
+export async function stubMintArgs(ethers, person, opts = {}) {
   const versionIndex = opts.versionIndex ?? 1;
   const avatar = opts.avatar ?? "0x";
   const payload = opts.storyPayload ?? "0x";
@@ -127,29 +126,13 @@ export async function stubMintArgs(ethers, family, minter, person, opts = {}) {
   });
   const birthCutoff = mintBirthCutoff((await ethers.provider.getBlock("latest")).timestamp);
   const identityCommitment = computeProfileIdentityCommitment(ethers, person);
-  const mintContext = computeMintContext({
-    chainId: (await ethers.provider.getNetwork()).chainId,
-    contractAddress: family.target,
-    versionIndex,
-    profile,
-    avatar,
-    storyPayloadHash,
-  });
-  const publicSignals = {
+  const commitments = {
     identityCommitment,
-    minter: BigInt(minter),
     suiteCommitment: computeSuiteCommitment(person.identitySuiteId),
-    disclosureBinding: bind({
-      nameField: computeNameField(ethers, person.fullName),
-      packedBirthGenderField: packBirthGenderField(person),
-      disclosureMask: profile.disclosureMask,
-      birthCutoff,
-      mintContext,
-    }),
   };
   return [
     makeStubProof(opts.mintProofOverrides),
-    publicSignals,
+    commitments,
     versionIndex,
     birthCutoff,
     profile,
@@ -439,7 +422,7 @@ export async function mintPerson(
           attachmentURI: "",
         })
       : "0x");
-  const args = await stubMintArgs(ethers, deepFamily, await signer.getAddress(), person, {
+  const args = await stubMintArgs(ethers, person, {
     ...opts,
     storyPayload,
   });
@@ -451,7 +434,7 @@ export async function mintPerson(
     identityCommitment: resolvedIdentityCommitment,
     person,
     profile: args[4],
-    publicSignals: args[1],
+    commitments: args[1],
     receipt,
   };
 }

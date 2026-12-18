@@ -1465,7 +1465,10 @@ export const inspectProtocolReleaseManifest = ({
   ]);
   assertExactSignalNames(disclosureRoute, [
     "identityCommitment",
-    "disclosureBinding",
+    "packedDisclosureParams",
+    "disclosedNameField",
+    "packedDisclosedBirthGender",
+    "mintContextField",
     "minter",
     "suiteCommitment",
   ]);

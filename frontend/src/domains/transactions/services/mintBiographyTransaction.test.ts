@@ -107,7 +107,7 @@ function setup(story = "  私密传记导入\r\n😀 e\u0301  ".repeat(100)) {
   };
   const args: any[] = [
     { circuitId: 1, proofEncodingId: 1, proofData: "0x" },
-    { identityCommitment: 1n, disclosureBinding: 2n, minter: BigInt(author), suiteCommitment: 3n },
+    { identityCommitment: 1n, suiteCommitment: 3n },
     1,
     20080101,
     {

@@ -42,7 +42,7 @@ export function useMintNftFlow(options: UseMintNftFlowOptions = {}) {
 
       const mintPersonVersionNFT = async (
         proof: any,
-        publicSignals: MintNftFlowArgs["publicSignals"],
+        commitments: MintNftFlowArgs["commitments"],
         versionIndex: number,
         birthCutoff: number,
         profile: MintNftFlowArgs["profile"],
@@ -63,7 +63,7 @@ export function useMintNftFlow(options: UseMintNftFlowOptions = {}) {
           personHash: args.personHash,
           args: [
             proof,
-            publicSignals,
+            commitments,
             versionIndex,
             birthCutoff,
             profile,
@@ -109,7 +109,7 @@ export function useMintNftFlow(options: UseMintNftFlowOptions = {}) {
         versionIndex: args.versionIndex,
         selfSuiteId: args.selfSuiteId,
         proofEnvelope: args.proofEnvelope,
-        publicSignals: args.publicSignals,
+        commitments: args.commitments,
         birthCutoff: args.birthCutoff,
         profile: args.profile,
         avatar: args.avatar,

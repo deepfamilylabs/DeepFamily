@@ -44,7 +44,7 @@ describe("ProofConstants consistency tests", () => {
       proofConstantsSource,
       "PROOF_PURPOSE_PERSON_RELATION",
     ),
-    disclosureBindingPurpose: extractUintConstant(
+    mintDisclosurePurpose: extractUintConstant(
       proofConstantsSource,
       "PROOF_PURPOSE_MINT_DISCLOSURE",
     ),
@@ -83,7 +83,7 @@ describe("ProofConstants consistency tests", () => {
 
   it("keeps proof-purpose ids aligned with DeepFamily.ProofPurpose", () => {
     expect(proofPurposeMembers[solidityConstants.personRelationPurpose]).to.equal("PersonRelation");
-    expect(proofPurposeMembers[solidityConstants.disclosureBindingPurpose]).to.equal(
+    expect(proofPurposeMembers[solidityConstants.mintDisclosurePurpose]).to.equal(
       "MintDisclosure",
     );
   });

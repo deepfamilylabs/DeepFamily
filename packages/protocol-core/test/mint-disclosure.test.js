@@ -1,12 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { keccak256 } from "ethers";
-import { poseidon4 } from "poseidon-lite";
 import {
   SNARK_SCALAR_FIELD,
   buildMintProfile,
-  computeDisclosureBinding,
-  computeMintContext,
+  computeMintDisclosureFields,
+  computeMintContextField,
   computeNameField,
   mintBirthCutoff,
   isValidPartialDate,
@@ -64,32 +63,32 @@ test("all 1024 choices produce only the selected public fields, including era wi
   }
 });
 
-test("the mint digest can be reproduced solely from the public projection for every identity mask", () => {
-  for (let disclosureMask = 0; disclosureMask < 32; disclosureMask++) {
+test("the four disclosure fields match the public projection for all 1024 masks", () => {
+  for (let disclosureMask = 0; disclosureMask < 1024; disclosureMask++) {
     const { identity: visible } = buildMintProfile({ identity, disclosureMask });
     const packed = packBirthGenderField({ ...visible, fullName: "unused" });
-    const expected = poseidon4([
-      1003n + (BigInt(disclosureMask) << 16n) + (BigInt(witness.birthCutoff) << 26n),
-      visible.fullName ? computeNameField(visible.fullName) : 0n,
-      packed,
-      witness.mintContext,
-    ]);
-    assert.equal(computeDisclosureBinding({ ...witness, disclosureMask }), expected);
+    assert.deepEqual(computeMintDisclosureFields({ ...witness, disclosureMask }), {
+      packedDisclosureParams:
+        1003n + (BigInt(disclosureMask) << 16n) + (BigInt(witness.birthCutoff) << 26n),
+      disclosedNameField: visible.fullName ? computeNameField(visible.fullName) : 0n,
+      packedDisclosedBirthGender: packed,
+      mintContextField: witness.mintContext,
+    });
   }
 });
 
-test("hidden values never affect the disclosure digest, explicit zero and hidden stay distinct", () => {
+test("hidden values never affect disclosure fields, explicit zero and hidden stay distinct", () => {
   const hidden = { ...witness, disclosureMask: 0 };
-  const digest = computeDisclosureBinding(hidden);
+  const fields = computeMintDisclosureFields(hidden);
   const zeros = { ...hidden, nameField: 0n, packedBirthGenderField: 0n };
-  assert.equal(computeDisclosureBinding(zeros), digest);
+  assert.deepEqual(computeMintDisclosureFields(zeros), fields);
   for (const patch of [
     { disclosureMask: 2 },
     { disclosureMask: 512 },
     { birthCutoff: hidden.birthCutoff - 1 },
     { mintContext: hidden.mintContext + 1n },
   ]) {
-    assert.notEqual(computeDisclosureBinding({ ...zeros, ...patch }), digest);
+    assert.notDeepEqual(computeMintDisclosureFields({ ...zeros, ...patch }), fields);
   }
   for (const patch of [
     { disclosureMask: 1024 },
@@ -98,7 +97,7 @@ test("hidden values never affect the disclosure digest, explicit zero and hidden
     { mintContext: SNARK_SCALAR_FIELD },
     { packedBirthGenderField: 1n << 41n },
   ]) {
-    assert.throws(() => computeDisclosureBinding({ ...hidden, ...patch }));
+    assert.throws(() => computeMintDisclosureFields({ ...hidden, ...patch }));
   }
 });
 
@@ -112,7 +111,7 @@ test("context binds chain, deployment, version and every public content source",
     avatar: "0x",
     storyPayloadHash: keccak256("0x"),
   };
-  const context = computeMintContext(input);
+  const context = computeMintContextField(input);
   for (const patch of [
     { chainId: 1 },
     { contractAddress: "0x2222222222222222222222222222222222222222" },
@@ -122,7 +121,7 @@ test("context binds chain, deployment, version and every public content source",
     { avatar: "0x1234" },
     { storyPayloadHash: keccak256("0x1234") },
   ]) {
-    assert.notEqual(computeMintContext({ ...input, ...patch }), context);
+    assert.notEqual(computeMintContextField({ ...input, ...patch }), context);
   }
 });
 

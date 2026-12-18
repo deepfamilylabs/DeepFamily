@@ -1006,7 +1006,7 @@
         {
           "type": "function",
           "name": "mintPersonVersionNFT",
-          "selector": "0x736f90cf",
+          "selector": "0xfadf80ce",
           "stateMutability": "nonpayable",
           "inputs": [
             {
@@ -1034,19 +1034,11 @@
                   "type": "uint256"
                 },
                 {
-                  "name": "disclosureBinding",
-                  "type": "uint256"
-                },
-                {
-                  "name": "minter",
-                  "type": "uint256"
-                },
-                {
                   "name": "suiteCommitment",
                   "type": "uint256"
                 }
               ],
-              "name": "publicSignals",
+              "name": "commitments",
               "type": "tuple"
             },
             {
@@ -1208,7 +1200,19 @@
           "bits": 254
         },
         {
-          "name": "disclosureBinding",
+          "name": "packedDisclosureParams",
+          "bits": 58
+        },
+        {
+          "name": "disclosedNameField",
+          "bits": 254
+        },
+        {
+          "name": "packedDisclosedBirthGender",
+          "bits": 41
+        },
+        {
+          "name": "mintContextField",
           "bits": 254
         },
         {
@@ -1403,7 +1407,7 @@
   "goldenVectors": {
     "status": "candidate-not-production-frozen",
     "path": "protocol-vectors/relationship-versions-v1.json",
-    "sha256": "58ac815c43b4870590d0fbcb28b025655c4e6ace1bb7aabe96b2625419c382d8"
+    "sha256": "d93bacb08ad53392157e9b2aa25c9397ed9ecefac32ca2528d459c4492aa6672"
   },
   "releaseEvidence": {
     "kdfDeviceMatrix": {

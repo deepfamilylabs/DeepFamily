@@ -24,7 +24,7 @@ const identityResult = {
 };
 const generatedProof = {
   proof: { pi_a: [], pi_b: [], pi_c: [] },
-  publicSignals: ["1", "99", "170", "3"],
+  publicSignals: ["1", "99", "10", "11", "12", "170", "3"],
 };
 
 const reader = {
@@ -93,7 +93,12 @@ vi.mock("../../../../../shared/workers/cryptoWorkerClient", () => ({
 }));
 
 vi.mock("../../../../../shared/zk/zk", () => ({
-  computeDisclosureBinding: () => 99n,
+  computeMintDisclosureFields: () => ({
+    packedDisclosureParams: 99n,
+    disclosedNameField: 10n,
+    packedDisclosedBirthGender: 11n,
+    mintContextField: 12n,
+  }),
   formatGroth16ProofForContract: (...args: any[]) => mocks.formatGroth16ProofForContract(...args),
 }));
 
@@ -122,7 +127,7 @@ describe("useMintDisclosureProof", () => {
       if (method === "generateMintDisclosureProof") {
         return Promise.resolve({
           proof: { pi_a: [], pi_b: [], pi_c: [] },
-          publicSignals: ["1", "99", "170", "3"],
+          publicSignals: ["1", "99", "10", "11", "12", "170", "3"],
         });
       }
       if (method === "verifyMintDisclosureProof") {
@@ -227,14 +232,19 @@ describe("useMintDisclosureProof", () => {
       circuitId: 1,
       proofEncodingId: 1,
     });
+    expect(proofResult!.commitments).toEqual({ identityCommitment: 1n, suiteCommitment: 3n });
+    expect(proofResult!).not.toHaveProperty("publicSignals");
     expect(result.current.proofStep).toBe("verified");
   });
 
   it.each([
     [0, "Mint identity or minter mismatch"],
     [1, "Mint disclosure mismatch"],
-    [2, "Mint identity or minter mismatch"],
-    [3, "Disclosure suite commitment mismatch"],
+    [2, "Mint disclosure mismatch"],
+    [3, "Mint disclosure mismatch"],
+    [4, "Mint disclosure mismatch"],
+    [5, "Mint identity or minter mismatch"],
+    [6, "Disclosure suite commitment mismatch"],
   ] as const)(
     "rejects a proof with a different public signal at position %i",
     async (index, message) => {

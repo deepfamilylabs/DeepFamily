@@ -3,26 +3,29 @@ pragma circom 2.2.3;
 include "lib/identity.circom";
 include "lib/partial_date.circom";
 
-// Public outputs (in ABI order): identityCommitment, disclosureBinding, minterOut, suiteCommitment.
-// The contract recomputes the binding from this token's public projection and its mint context.
+// The verifier reconstructs these seven public signals from the mint transaction.
+// Only the two commitments are supplied separately from the actual public profile.
 template MintDisclosure() {
     signal input nameField;
     signal input derivedSecretField;
     signal input packedBirthGenderField;
-    signal input minter;
+    signal input minterAddress;
     signal input selfSuiteId;
     signal input disclosureMask;
     signal input birthCutoff;
     signal input mintContext;
 
     signal output identityCommitment;
-    signal output disclosureBinding;
-    signal output minterOut;
+    signal output packedDisclosureParams;
+    signal output disclosedNameField;
+    signal output packedDisclosedBirthGender;
+    signal output mintContextField;
+    signal output minter;
     signal output suiteCommitment;
 
     component minterBits = Num2Bits(160);
-    minterBits.in <== minter;
-    minterOut <== minter;
+    minterBits.in <== minterAddress;
+    minter <== minterAddress;
     component suite = AtomicSuiteCommitment();
     suite.suiteId <== selfSuiteId;
     suiteCommitment <== suite.suiteCommitment;
@@ -78,19 +81,21 @@ template MintDisclosure() {
 
     component mask = Num2Bits(10);
     mask.in <== disclosureMask;
-    signal visibleName <== nameField * mask.out[0];
+    disclosedNameField <== nameField * mask.out[0];
     signal visibleGender <== gender * mask.out[1];
     signal visibleYearEra <== (year * 33554432 + bc) * mask.out[2];
     signal visibleMonth <== month * mask.out[3];
     signal visibleDay <== day * mask.out[4];
 
-    component binding = Poseidon(4);
-    // domain[0..15], mask[16..25], verified YYYYMMDD cutoff[26..57].
-    binding.inputs[0] <== 1003 + disclosureMask * 65536 + birthCutoff * 67108864;
-    binding.inputs[1] <== visibleName;
-    binding.inputs[2] <== visibleYearEra + visibleMonth * 131072 + visibleDay * 512 + visibleGender * 2;
-    binding.inputs[3] <== mintContext;
-    disclosureBinding <== binding.out;
+    // Domain [0..15], mask [16..25], UTC birth cutoff [26..57].
+    packedDisclosureParams <== 1003 + disclosureMask * 65536 + birthCutoff * 67108864;
+    // Preserve registration bit positions and zero all undisclosed components.
+    packedDisclosedBirthGender <== visibleYearEra + visibleMonth * 131072 + visibleDay * 512 + visibleGender * 2;
+
+    // Solidity recomputes the context from this deployment, version and public payload.
+    // Include a nonlinear constraint so the optimizer cannot drop a pass-through signal.
+    mintContextField <== mintContext;
+    signal contextSquared <== mintContextField * mintContextField;
 }
 
 component main = MintDisclosure();

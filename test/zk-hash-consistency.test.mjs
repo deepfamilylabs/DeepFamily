@@ -8,7 +8,7 @@ import {
   computePersonHash,
   computeSuiteCommitment,
   computeNameField,
-  computeDisclosureBinding,
+  computeMintDisclosureFields,
   makeStubProof,
   makeAddPersonPublicSignals,
 } from "./helpers/testHelper.mjs";
@@ -187,7 +187,7 @@ describe("Hash Consistency Tests", function () {
     });
   });
 
-  describe("disclosureBinding", () => {
+  describe("mint disclosure fields", () => {
     it("is deterministic for same inputs", () => {
       const basicInfo = {
         isBirthBC: false,
@@ -196,9 +196,9 @@ describe("Hash Consistency Tests", function () {
         birthDay: 15,
         gender: 1,
       };
-      const a = computeDisclosureBinding(hre.ethers, "Alice", basicInfo, 1);
-      const b = computeDisclosureBinding(hre.ethers, "Alice", basicInfo, 1);
-      expect(a).to.equal(b);
+      const a = computeMintDisclosureFields(hre.ethers, "Alice", basicInfo, 1);
+      const b = computeMintDisclosureFields(hre.ethers, "Alice", basicInfo, 1);
+      expect(a).to.deep.equal(b);
     });
 
     it("binds the full projection, cutoff and mint context", () => {
@@ -212,8 +212,12 @@ describe("Hash Consistency Tests", function () {
       };
       const nameField = computeNameField(hre.ethers, fullName);
       const packedBirthGenderField = packBirthGenderField(basicInfo);
-      const expected = poseidon4([1003n + (31n << 16n) + (20080101n << 26n), nameField, packedBirthGenderField, 1n]);
-      expect(computeDisclosureBinding(hre.ethers, fullName, basicInfo, 1)).to.equal(expected);
+      expect(computeMintDisclosureFields(hre.ethers, fullName, basicInfo, 1)).to.deep.equal({
+        packedDisclosureParams: 1003n + (31n << 16n) + (20080101n << 26n),
+        disclosedNameField: nameField,
+        packedDisclosedBirthGender: packedBirthGenderField,
+        mintContextField: 1n,
+      });
     });
 
     it("varies with different names", () => {
@@ -224,25 +228,25 @@ describe("Hash Consistency Tests", function () {
         birthDay: 15,
         gender: 1,
       };
-      const a = computeDisclosureBinding(hre.ethers, "Alice", basicInfo, 1);
-      const b = computeDisclosureBinding(hre.ethers, "Bob", basicInfo, 1);
-      expect(a).to.not.equal(b);
+      const a = computeMintDisclosureFields(hre.ethers, "Alice", basicInfo, 1);
+      const b = computeMintDisclosureFields(hre.ethers, "Bob", basicInfo, 1);
+      expect(a).to.not.deep.equal(b);
     });
 
     it("varies with different birth or gender data", () => {
-      const a = computeDisclosureBinding(
+      const a = computeMintDisclosureFields(
         hre.ethers,
         "Alice",
         { isBirthBC: false, birthYear: 1999, birthMonth: 5, birthDay: 15, gender: 1 },
         1,
       );
-      const b = computeDisclosureBinding(
+      const b = computeMintDisclosureFields(
         hre.ethers,
         "Alice",
         { isBirthBC: false, birthYear: 2000, birthMonth: 5, birthDay: 15, gender: 1 },
         1,
       );
-      expect(a).to.not.equal(b);
+      expect(a).to.not.deep.equal(b);
     });
   });
 });

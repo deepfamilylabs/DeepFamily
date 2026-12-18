@@ -75,7 +75,7 @@ async function buildMintAttempt(deepFamily, signer, opts = {}) {
   });
   await deepFamily.connect(signer).endorseVersion(personHash, 1, 0, 0);
 
-  return stubMintArgs(hre.ethers, deepFamily, signer.address, person, {
+  return stubMintArgs(hre.ethers, person, {
     mintProofOverrides: opts.proofOverrides,
   });
 }
@@ -115,7 +115,7 @@ describe("Proof transport layer tests", function () {
       const proof = makeStubProof();
 
       await expect(
-        adapter.verifyProof(PURPOSE_MINT_DISCLOSURE, 1, proof.proofData, Array(5).fill(0)),
+        adapter.verifyProof(PURPOSE_MINT_DISCLOSURE, 1, proof.proofData, Array(4).fill(0)),
       ).to.be.revertedWithCustomError(adapter, "MalformedProofData");
     });
   });

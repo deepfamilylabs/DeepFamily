@@ -83,10 +83,8 @@ struct PersonProofPublicSignals {
   uint256 submitterAndSelfSuiteId;
 }
 
-struct MintDisclosurePublicSignals {
+struct MintCommitments {
   uint256 identityCommitment;
-  uint256 disclosureBinding;
-  uint256 minter;
   uint256 suiteCommitment;
 }
 ```
@@ -205,7 +203,7 @@ window.
 ```solidity
 function mintPersonVersionNFT(
     ProofEnvelope calldata proof,
-    MintDisclosurePublicSignals calldata publicSignals,
+    MintCommitments calldata commitments,
     uint256 versionIndex,
     uint32 birthCutoff,
     NFTTypes.MintProfile calldata profile,
@@ -219,8 +217,13 @@ The caller must endorse this version of the person derived from the proven ident
 commitment. The client reads the registered suite from
 `DeepFamilyLineageIndex.versionParents(personHash, versionIndex)`. The verifier checks
 knowledge of the identity inputs, the disclosed registration fields and the submitting
-wallet. The linked `NFTProfileLib` validates the public projection and reconstructs the
-binding. The private birth date is checked even with all fields hidden. The latest permitted
+wallet. The caller supplies only the identity and suite commitments alongside the proof
+and mint parameters. The linked `NFTProfileLib` validates the profile and reconstructs
+the disclosure parameters, name field, packed birth and gender values, and context.
+DeepFamily adds `msg.sender` and verifies [all seven signals](zk-proofs.md#seven-public-signals)
+before writing the profile or deploying avatar storage. The archive checks the biography
+payload digest before the receiver callback. The private birth date is checked even with
+all fields hidden. The latest permitted
 cutoff is the block's UTC date less 18 years as YYYYMMDD. BCE and unknown years are exempt.
 
 The same wallet may submit the same proof again for the same version and unchanged
@@ -643,7 +646,7 @@ A fresh deployment wires protocol components in this order:
 
 ```text
 Token
-→ PoseidonT5 and NFTProfileLib
+→ PoseidonT5 for the lineage index and NFTProfileLib for DeepFamily
 → Groth16 verifiers and their adapter
 → DeepFamily implementation and ERC-1967 proxy
 → initialize proxy with the token and owner, then bind the Token to DeepFamily
@@ -1526,10 +1529,9 @@ Localhost, testnet acceptance and guarded Mainnet release use the same integrate
 
 ### MintDisclosureVerifier.sol
 
-**Purpose**: Validates mint disclosure binding for `mintPersonVersionNFT()`
-**Public Signals**: 4 values (`identityCommitment`, `disclosureBinding`, `minter`,
-`suiteCommitment`)
-**Verification**: Groth16 proof with circuit `mint_disclosure.circom`
+The generated verifier checks the [seven public signals](zk-proofs.md#seven-public-signals)
+for `mintPersonVersionNFT()` in the order defined by `mint_disclosure.circom`. The ABI
+selector for the mint entrypoint with the two-value commitments tuple is `0xfadf80ce`.
 
 ### Shielded action verifiers
 
@@ -1539,20 +1541,20 @@ The person and disclosure verifiers are generated from their Circom circuits by 
 requires a 256-byte ABI encoding of Groth16 `a/b/c`, and the adapter forwards to the typed verifier:
 
 ```solidity
-// PersonCommitmentVerifier (5 public signals)
-function verifyProof(
-  uint256[2] calldata a,
-  uint256[2][2] calldata b,
-  uint256[2] calldata c,
-  uint256[5] calldata publicSignals
-) external view returns (bool);
-
-// MintDisclosureVerifier (4 public signals)
+// PersonCommitmentVerifier (4 public signals)
 function verifyProof(
   uint256[2] calldata a,
   uint256[2][2] calldata b,
   uint256[2] calldata c,
   uint256[4] calldata publicSignals
+) external view returns (bool);
+
+// MintDisclosureVerifier (7 public signals)
+function verifyProof(
+  uint256[2] calldata a,
+  uint256[2][2] calldata b,
+  uint256[2] calldata c,
+  uint256[7] calldata publicSignals
 ) external view returns (bool);
 ```
 

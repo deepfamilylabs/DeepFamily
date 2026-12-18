@@ -231,7 +231,10 @@ describe("Hardhat Tasks Integration", function () {
 
       const inputPath = path.join(outputDir, "mint_disclosure_input.json");
       expect(fs.existsSync(inputPath)).to.equal(false);
-      expect(result).to.have.all.keys("disclosureBinding", "minter");
+      expect(result).to.have.all.keys(
+        "packedDisclosureParams", "disclosedNameField", "packedDisclosedBirthGender",
+        "mintContextField", "minter",
+      );
     } finally {
       fs.rmSync(outputDir, { recursive: true, force: true });
     }

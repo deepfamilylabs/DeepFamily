@@ -152,13 +152,23 @@ export function deriveIdentitySecretBytes(input: {
 export function mapBytesToSnarkField(bytes: BytesLike): bigint;
 export function computeNameField(canonicalFullName: string): bigint;
 export function computeSuiteCommitment(identitySuiteId: BigNumberish): bigint;
-export function computeDisclosureBinding(input: {
+export type MintDisclosureFields = {
+  packedDisclosureParams: bigint;
+  disclosedNameField: bigint;
+  packedDisclosedBirthGender: bigint;
+  mintContextField: bigint;
+};
+export type MintCommitments = { identityCommitment: bigint; suiteCommitment: bigint };
+export type MintDisclosurePublicSignals = MintCommitments &
+  MintDisclosureFields & { minter: bigint };
+export function mintCommitments(signals: MintDisclosurePublicSignals): MintCommitments;
+export function computeMintDisclosureFields(input: {
   nameField: BigNumberish;
   packedBirthGenderField: BigNumberish;
   disclosureMask: BigNumberish;
   birthCutoff: BigNumberish;
   mintContext: BigNumberish;
-}): bigint;
+}): MintDisclosureFields;
 export function computeIdentityFromDerivedSecret(input: {
   identity: IdentityFields;
   identitySuiteId: BigNumberish;
@@ -1346,7 +1356,10 @@ export function decodePersonRelationPublicSignals(
 ): Record<string, unknown>;
 export function decodeMintDisclosurePublicSignals(
   publicSignals: ReadonlyArray<PublicSignalValue>,
-  opts?: DecodePublicSignalsOptions,
+): MintDisclosurePublicSignals;
+export function decodeMintDisclosurePublicSignals(
+  publicSignals: ReadonlyArray<PublicSignalValue>,
+  opts: DecodePublicSignalsOptions,
 ): Record<string, unknown>;
 
 export type ProofDefinition = {
@@ -1388,7 +1401,7 @@ export function buildMintProfile(input: {
   identity: IdentityFields;
   supplement?: Partial<MintSupplement>;
 }): MintProfile;
-export function computeMintContext(input: {
+export function computeMintContextField(input: {
   chainId: BigNumberish;
   contractAddress: string;
   versionIndex: BigNumberish;

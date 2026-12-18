@@ -175,7 +175,7 @@ describe("fresh-v1 proof helpers", function () {
     });
     const expected = [
       built.person.identityCommitment,
-      built.disclosureBinding,
+      ...Object.values(built.disclosureFields),
       built.minter,
       built.suiteCommitment,
     ];
@@ -184,14 +184,20 @@ describe("fresh-v1 proof helpers", function () {
     expect(built.suiteCommitment).to.equal(poseidon4([1000n, 2n, 0n, 0n]));
     expect(() => assertMintDisclosurePublicSignalsMatch(built, expected)).not.to.throw();
 
-    ["identityCommitment", "disclosureBinding", "minter", "suiteCommitment"].forEach(
-      (name, index) => {
-        const mismatched = [...expected];
-        mismatched[index] += 1n;
-        expect(() => assertMintDisclosurePublicSignalsMatch(built, mismatched)).to.throw(
-          `${name} public signal mismatch`,
-        );
-      },
-    );
+    [
+      "identityCommitment",
+      "packedDisclosureParams",
+      "disclosedNameField",
+      "packedDisclosedBirthGender",
+      "mintContextField",
+      "minter",
+      "suiteCommitment",
+    ].forEach((name, index) => {
+      const mismatched = [...expected];
+      mismatched[index] += 1n;
+      expect(() => assertMintDisclosurePublicSignalsMatch(built, mismatched)).to.throw(
+        `${name} public signal mismatch`,
+      );
+    });
   });
 });

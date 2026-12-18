@@ -23,17 +23,23 @@ export const MINT_DISCLOSURE_V1_PUBLIC_SIGNAL_SPEC = Object.freeze({
   purpose: "MintDisclosure",
   fieldOrder: Object.freeze([
     "identityCommitment",
-    "disclosureBinding",
+    "packedDisclosureParams",
+    "disclosedNameField",
+    "packedDisclosedBirthGender",
+    "mintContextField",
     "minter",
     "suiteCommitment",
   ]),
   fieldBitWidths: Object.freeze({
     identityCommitment: 254,
-    disclosureBinding: 254,
+    packedDisclosureParams: 58,
+    disclosedNameField: 254,
+    packedDisclosedBirthGender: 41,
+    mintContextField: 254,
     minter: 160,
     suiteCommitment: 254,
   }),
-  length: 4,
+  length: 7,
 });
 
 export const PUBLIC_SIGNAL_SPECS = Object.freeze({
@@ -105,4 +111,10 @@ export function decodeMintDisclosurePublicSignals(publicSignals, opts = {}) {
     label: "Mint disclosure",
     ...opts,
   });
+}
+
+// Only these commitments cross the contract ABI. Solidity derives all other
+// mint signals from the public transaction data and msg.sender.
+export function mintCommitments({ identityCommitment, suiteCommitment }) {
+  return { identityCommitment, suiteCommitment };
 }

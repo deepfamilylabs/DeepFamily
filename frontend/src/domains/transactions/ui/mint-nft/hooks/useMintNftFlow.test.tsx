@@ -71,10 +71,8 @@ const flowArgs = {
   versionIndex: 2,
   selfSuiteId: 1,
   proofEnvelope: { proof: "ok" },
-  publicSignals: {
+  commitments: {
     identityCommitment: 1n,
-    disclosureBinding: 2n,
-    minter: 3n,
     suiteCommitment: 4n,
   },
   birthCutoff: 20080101,
@@ -115,7 +113,7 @@ function deferred() {
 function invokeMint(params: any) {
   return params.mintPersonVersionNFT(
     flowArgs.proofEnvelope,
-    flowArgs.publicSignals,
+    flowArgs.commitments,
     flowArgs.versionIndex,
     flowArgs.birthCutoff,
     flowArgs.profile,
@@ -180,7 +178,7 @@ describe("useMintNftFlow", () => {
     mocks.executeMintFlow.mockImplementation(async (params) => {
       const receipt = await params.mintPersonVersionNFT(
         flowArgs.proofEnvelope,
-        flowArgs.publicSignals,
+        flowArgs.commitments,
         flowArgs.versionIndex,
         flowArgs.birthCutoff,
         flowArgs.profile,
@@ -208,7 +206,7 @@ describe("useMintNftFlow", () => {
         signer: mocks.wallet.signer,
         args: [
           flowArgs.proofEnvelope,
-          flowArgs.publicSignals,
+          flowArgs.commitments,
           flowArgs.versionIndex,
           flowArgs.birthCutoff,
           flowArgs.profile,
@@ -227,7 +225,7 @@ describe("useMintNftFlow", () => {
         versionIndex: flowArgs.versionIndex,
         selfSuiteId: flowArgs.selfSuiteId,
         proofEnvelope: flowArgs.proofEnvelope,
-        publicSignals: flowArgs.publicSignals,
+        commitments: flowArgs.commitments,
         birthCutoff: flowArgs.birthCutoff,
         profile: flowArgs.profile,
         avatar: flowArgs.avatar,

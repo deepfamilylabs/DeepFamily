@@ -124,7 +124,12 @@ vi.mock("../../../shared/workers/cryptoWorkerClient", () => ({
 }));
 
 vi.mock("../../../shared/zk/zk", () => ({
-  computeDisclosureBinding: () => 99n,
+  computeMintDisclosureFields: () => ({
+    packedDisclosureParams: 99n,
+    disclosedNameField: 10n,
+    packedDisclosedBirthGender: 11n,
+    mintContextField: 12n,
+  }),
   formatGroth16ProofForContract: () => ({
     circuitId: 1,
     proofEncodingId: 1,
@@ -345,7 +350,7 @@ describe("MintNFTModal", () => {
       if (method === "generateMintDisclosureProof") {
         return Promise.resolve({
           proof: { pi_a: [], pi_b: [], pi_c: [] },
-          publicSignals: ["1", "99", "170", "3"],
+          publicSignals: ["1", "99", "10", "11", "12", "170", "3"],
         });
       }
       if (method === "verifyMintDisclosureProof") {
@@ -436,7 +441,7 @@ describe("MintNFTModal", () => {
       await waitForMintableTarget();
       fireEvent.change(screen.getByLabelText("mint identity passphrase test input"), { target: { value: "new form secret" } });
       await act(async () => { gate.resolve(stage === "derive" ? identity : stage === "generate"
-        ? { proof: { pi_a: [], pi_b: [], pi_c: [] }, publicSignals: ["1", "99", "170", "3"] }
+        ? { proof: { pi_a: [], pi_b: [], pi_c: [] }, publicSignals: ["1", "99", "10", "11", "12", "170", "3"] }
         : { ok: true }); });
       expect(mocks.clearSecretInputs).not.toHaveBeenCalled();
       expect(mocks.mintRunOrThrow).not.toHaveBeenCalled();

@@ -14,6 +14,7 @@ library NFTProfileLib {
   error InvalidAvatar();
   error InvalidAvatarData();
 
+  uint256 private constant DOMAIN_DISCLOSURE = 1003;
   uint256 private constant FIELD =
     21888242871839275222246405745257275088548364400416034343698204186575808495617;
   uint256 private constant SECONDS_PER_DAY = 86400;
@@ -173,46 +174,34 @@ library NFTProfileLib {
     revert InvalidAvatar();
   }
 
-  function store(
-    T.NFTProfile storage target,
+  /// @dev Compute the verifier inputs before any profile writes or blob creation.
+  function prepareDisclosure(
     T.MintProfile calldata p,
     bytes calldata avatar,
     uint256 versionIndex,
     uint32 birthCutoff,
     bytes32 storyHash
-  ) external returns (uint256[4] memory inputs) {
+  ) external view returns (T.Disclosure memory disclosure, bytes32 avatarHash) {
     _validate(p);
     (uint256 year, uint256 month, uint256 day) = _timestampToDate(block.timestamp);
     // A proof may cross UTC midnight. Older cutoffs only make the comparison stricter.
     if (birthCutoff > (year - 18) * 10000 + month * 100 + day) revert InvalidBirthCutoff();
-    bytes32 avatarHash = keccak256(avatar);
-    if (avatar.length != 0) {
-      _checkAvatar(avatar);
-      target.avatar = IDeepFamilyArchive.BlobRef(
-        avatarHash,
-        address(new ArchiveData(avatar)),
-        uint64(avatar.length),
-        1
-      );
-    }
-    target.nickname = p.nickname;
-    target.disclosureMask = p.disclosureMask;
-    target.identity = p.identity;
-    target.supplement = p.supplement;
+    if (avatar.length != 0) _checkAvatar(avatar);
+    avatarHash = keccak256(avatar);
 
     T.DisclosedIdentity calldata i = p.identity;
-    inputs[0] = 1003 + (p.disclosureMask << 16) + (uint256(birthCutoff) << 26);
+    disclosure.packedDisclosureParams = DOMAIN_DISCLOSURE + (p.disclosureMask << 16) + (uint256(birthCutoff) << 26);
     if (p.disclosureMask & T.DISCLOSE_FULL_NAME != 0)
-      inputs[1] =
+      disclosure.disclosedNameField =
         uint256(keccak256(abi.encodePacked("deepfamily:name-prehash:v1", bytes(i.fullName)))) %
         FIELD;
-    inputs[2] =
+    disclosure.packedDisclosedBirthGender =
       (uint256(i.birthYear) << 25) |
       (uint256(i.birthMonth) << 17) |
       (uint256(i.birthDay) << 9) |
       (uint256(i.gender) << 1) |
       (i.isBirthBC ? 1 : 0);
-    inputs[3] =
+    disclosure.mintContextField =
       uint256(
         keccak256(
           abi.encode(
@@ -226,6 +215,26 @@ library NFTProfileLib {
         )
       ) %
       FIELD;
+  }
+
+  function store(
+    T.NFTProfile storage target,
+    T.MintProfile calldata p,
+    bytes calldata avatar,
+    bytes32 avatarHash
+  ) external {
+    if (avatar.length != 0) {
+      target.avatar = IDeepFamilyArchive.BlobRef(
+        avatarHash,
+        address(new ArchiveData(avatar)),
+        uint64(avatar.length),
+        1
+      );
+    }
+    target.nickname = p.nickname;
+    target.disclosureMask = p.disclosureMask;
+    target.identity = p.identity;
+    target.supplement = p.supplement;
   }
 
   function _timestampToDate(

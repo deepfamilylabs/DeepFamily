@@ -15,15 +15,6 @@ interface IGroth16PersonRelationVerifier {
   ) external view returns (bool);
 }
 
-interface IGroth16MintDisclosureVerifier {
-  function verifyProof(
-    uint256[2] calldata a,
-    uint256[2][2] calldata b,
-    uint256[2] calldata c,
-    uint256[4] calldata publicSignals
-  ) external view returns (bool);
-}
-
 interface IGroth16Verifier7 {
   function verifyProof(
     uint256[2] calldata a,
@@ -195,11 +186,11 @@ contract Groth16VerifierAdapter is IShieldedPoolVerifierAdapter {
     }
 
     if (purpose == ProofConstants.PROOF_PURPOSE_MINT_DISCLOSURE) {
-      uint256[4] memory disclosureSignals;
+      uint256[7] memory disclosureSignals;
       for (uint256 i = 0; i < ProofConstants.MINT_DISCLOSURE_PUBLIC_SIGNALS_LEN; ++i) {
         disclosureSignals[i] = publicSignals[i];
       }
-      return IGroth16MintDisclosureVerifier(verifier).verifyProof(a, b, c, disclosureSignals);
+      return IGroth16Verifier7(verifier).verifyProof(a, b, c, disclosureSignals);
     }
 
     if (purpose == ProofConstants.PROOF_PURPOSE_SHIELDED_CLAIM && claim32Verifier != address(0)) {

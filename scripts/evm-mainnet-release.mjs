@@ -304,7 +304,6 @@ const buildFingerprint = ({
         ),
       ],
       deepFamilyImplementationLibraries: {
-        PoseidonT5: plannedAddresses.poseidonT5,
         NFTProfileLib: plannedAddresses.nftProfileLib,
       },
       deepFamilyProxyInitializer: {
@@ -535,7 +534,6 @@ const assertProtocolTerminalState = async ({
       {
         needsLibraries: true,
         libraryAddresses: {
-          PoseidonT5: addresses.poseidonT5,
           NFTProfileLib: addresses.nftProfileLib,
         },
       },
@@ -1473,7 +1471,7 @@ export const main = async (chainProfile) => {
 
     const deepFamilyFactory = await ethers.getContractFactory("DeepFamily", {
       signer: deployer,
-      libraries: { PoseidonT5: addresses.poseidonT5, NFTProfileLib: addresses.nftProfileLib },
+      libraries: { NFTProfileLib: addresses.nftProfileLib },
     });
     const proxyInitData = deepFamilyFactory.interface.encodeFunctionData("initialize", [
       addresses.token,
@@ -1508,7 +1506,6 @@ export const main = async (chainProfile) => {
         ],
       ),
       await verificationEntry(hre.artifacts, "DeepFamily", addresses.deepFamilyImplementation, [], {
-        PoseidonT5: addresses.poseidonT5,
         NFTProfileLib: addresses.nftProfileLib,
       }),
       await verificationEntry(hre.artifacts, "UUPSProxy", addresses.deepFamily, [

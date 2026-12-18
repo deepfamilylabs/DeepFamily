@@ -42,6 +42,14 @@ library NFTTypes {
     NFTSupplement supplement;
   }
 
+  // Public signals derived by the contract from the actual mint parameters.
+  struct Disclosure {
+    uint256 packedDisclosureParams;
+    uint256 disclosedNameField;
+    uint256 packedDisclosedBirthGender;
+    uint256 mintContextField;
+  }
+
   struct NFTProfile {
     string nickname;
     uint256 disclosureMask;

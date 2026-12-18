@@ -224,7 +224,7 @@ export function useMintNftSubmit({
           versionIndex: targetVersionIndex,
           selfSuiteId: targetSelfSuiteId,
           proofEnvelope: proof.proofEnvelope,
-          publicSignals: proof.publicSignals,
+          commitments: proof.commitments,
           birthCutoff: proof.birthCutoff,
           profile: proof.profile,
           avatar: proof.avatar,

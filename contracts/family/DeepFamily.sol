@@ -5,7 +5,6 @@ import "@openzeppelin/contracts-upgradeable/token/ERC721/extensions/ERC721Enumer
 import "@openzeppelin/contracts-upgradeable/access/OwnableUpgradeable.sol";
 import "@openzeppelin/contracts-upgradeable/proxy/utils/Initializable.sol";
 import "@openzeppelin/contracts-upgradeable/proxy/utils/UUPSUpgradeable.sol";
-import "poseidon-solidity/PoseidonT5.sol";
 import {IDeepFamilyArchive} from "../interfaces/IDeepFamilyArchive.sol";
 import {IDeepFamilyLineageIndex} from "../interfaces/IDeepFamilyLineageIndex.sol";
 import {ERC165Checker} from "@openzeppelin/contracts/utils/introspection/ERC165Checker.sol";
@@ -51,7 +50,6 @@ contract DeepFamily is
 
   error DuplicateVersion();
   error MustEndorseVersionFirst();
-  error BasicInfoMismatch();
   error CallerMismatch();
   error InvalidParentHash();
   error InvalidArchive();
@@ -119,10 +117,8 @@ contract DeepFamily is
     uint256 submitterAndSelfSuiteId;
   }
 
-  struct MintDisclosurePublicSignals {
+  struct MintCommitments {
     uint256 identityCommitment;
-    uint256 disclosureBinding;
-    uint256 minter;
     uint256 suiteCommitment;
   }
 
@@ -267,14 +263,19 @@ contract DeepFamily is
 
   function _verifyMintProof(
     ProofEnvelope calldata proof,
-    MintDisclosurePublicSignals calldata publicSignals
+    MintCommitments calldata commitments,
+    NFTTypes.Disclosure memory disclosure
   ) internal view {
     address adapter = _getVerifier(proof.circuitId, ProofPurpose.MintDisclosure);
     uint256[] memory ps = new uint256[](ProofConstants.MINT_DISCLOSURE_PUBLIC_SIGNALS_LEN);
-    ps[0] = publicSignals.identityCommitment;
-    ps[1] = publicSignals.disclosureBinding;
-    ps[2] = publicSignals.minter;
-    ps[3] = publicSignals.suiteCommitment;
+    // Match MintDisclosure's public output order. Derive the caller from this transaction.
+    ps[0] = commitments.identityCommitment;
+    ps[1] = disclosure.packedDisclosureParams;
+    ps[2] = disclosure.disclosedNameField;
+    ps[3] = disclosure.packedDisclosedBirthGender;
+    ps[4] = disclosure.mintContextField;
+    ps[5] = uint256(uint160(msg.sender));
+    ps[6] = commitments.suiteCommitment;
 
     if (
       !IProofVerifierAdapter(adapter).verifyProof(
@@ -717,7 +718,7 @@ contract DeepFamily is
 
   function mintPersonVersionNFT(
     ProofEnvelope calldata proof,
-    MintDisclosurePublicSignals calldata publicSignals,
+    MintCommitments calldata commitments,
     uint256 versionIndex,
     uint32 birthCutoff,
     NFTTypes.MintProfile calldata profile,
@@ -725,28 +726,25 @@ contract DeepFamily is
     bytes calldata storyPayload,
     bytes32 expectedStoryPayloadHash
   ) external nonReentrant {
-    bytes32 personHash = _wrapIdentityCommitmentAsPersonHash(publicSignals.identityCommitment);
+    bytes32 personHash = _wrapIdentityCommitmentAsPersonHash(commitments.identityCommitment);
     if (personHash == bytes32(0)) revert InvalidPersonHash();
     if (versionIndex == 0 || versionIndex > personVersions[personHash].length)
       revert InvalidVersionIndex();
-    if (publicSignals.minter != uint256(uint160(msg.sender))) revert CallerMismatch();
     if (_endorsements[personHash][msg.sender].versionIndex != versionIndex)
       revert MustEndorseVersionFirst();
     if (archive == address(0)) revert ArchiveNotSet();
-    _verifyMintProof(proof, publicSignals);
-
-    // Initialize the full profile and biography before the receiver callback.
-    uint256 tokenId = (tokenCounter + 1).toUint64();
-    uint256[4] memory inputs = NFTProfileLib.store(
-      _nftProfiles[tokenId],
+    (NFTTypes.Disclosure memory disclosure, bytes32 avatarHash) = NFTProfileLib.prepareDisclosure(
       profile,
       avatar,
       versionIndex,
       birthCutoff,
       expectedStoryPayloadHash
     );
-    if (publicSignals.disclosureBinding != PoseidonT5.hash(inputs)) revert BasicInfoMismatch();
+    _verifyMintProof(proof, commitments, disclosure);
 
+    // Initialize the full profile and biography before the receiver callback.
+    uint256 tokenId = (tokenCounter + 1).toUint64();
+    NFTProfileLib.store(_nftProfiles[tokenId], profile, avatar, avatarHash);
     tokenCounter = tokenId;
     _tokens[tokenId] = TokenRecord(personHash, versionIndex.toUint64(), 0);
     _versionTokens[personHash][versionIndex].push(tokenId);

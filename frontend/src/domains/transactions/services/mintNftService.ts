@@ -8,20 +8,16 @@ import {
   assertUnicodeScalarString,
   computeSuiteCommitment,
   buildMintProfile,
+  type MintCommitments,
 } from "@deepfamily/protocol-core";
 
-export type MintDisclosurePublicSignals = {
-  identityCommitment: bigint;
-  disclosureBinding: bigint;
-  minter: bigint;
-  suiteCommitment: bigint;
-};
+export type { MintCommitments };
 
 export type MintProfile = ReturnType<typeof buildMintProfile>;
 
 export type MintPersonVersionNFTFn = (
   proof: any,
-  publicSignals: MintDisclosurePublicSignals,
+  commitments: MintCommitments,
   versionIndex: number,
   birthCutoff: number,
   profile: MintProfile,
@@ -45,7 +41,7 @@ export type ExecuteMintFlowParams = {
   personHash: string;
   versionIndex: number;
   proofEnvelope: any;
-  publicSignals: MintDisclosurePublicSignals;
+  commitments: MintCommitments;
   selfSuiteId: number;
   birthCutoff: number;
   profile: MintProfile;
@@ -97,7 +93,7 @@ export async function executeMintFlow({
   personHash,
   versionIndex,
   proofEnvelope,
-  publicSignals,
+  commitments,
   selfSuiteId,
   birthCutoff,
   profile,
@@ -110,7 +106,7 @@ export async function executeMintFlow({
   if (!Number.isInteger(selfSuiteId) || selfSuiteId <= 0 || selfSuiteId > 0xffff_ffff) {
     throw new Error("Target identity suite must be a nonzero uint32");
   }
-  if (publicSignals.suiteCommitment !== computeSuiteCommitment(selfSuiteId)) {
+  if (commitments.suiteCommitment !== computeSuiteCommitment(selfSuiteId)) {
     throw new Error("Disclosure suite commitment does not match the registered identity suite");
   }
 
@@ -126,7 +122,7 @@ export async function executeMintFlow({
   const contractAddress = await contract.getAddress();
   const receipt = await mintPersonVersionNFT(
     proofEnvelope,
-    publicSignals,
+    commitments,
     versionIndex,
     birthCutoff,
     publicProfile,

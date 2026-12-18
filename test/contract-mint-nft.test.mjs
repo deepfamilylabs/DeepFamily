@@ -9,7 +9,7 @@ import {
   addPerson,
   mintPerson,
   stubMintArgs,
-  computeDisclosureBinding,
+  computeMintDisclosureFields,
   computeIdentityCommitment,
   makeTestPerson,
   packBirthGenderField,
@@ -36,8 +36,7 @@ describe("Mint NFT Tests", function () {
     const person = makeTestPerson("Mint Subject", { birthMonth: 3, birthDay: 5, gender: 255 });
     const personHash = await addPerson(hre.ethers, deepFamily, signer, null, { person });
     if (endorse) await deepFamily.connect(signer).endorseVersion(personHash, 1, 0, 0);
-    const args = (options = {}, caller = signer.address) =>
-      stubMintArgs(hre.ethers, deepFamily, caller, person, options);
+    const args = (options = {}) => stubMintArgs(hre.ethers, person, options);
     return { ...setup, person, personHash, args };
   }
 
@@ -73,7 +72,7 @@ describe("Mint NFT Tests", function () {
     });
     const data = deepFamily.interface.encodeFunctionData(
       "mintPersonVersionNFT",
-      await args({ storyPayload: payload, avatar }, address),
+      await args({ storyPayload: payload, avatar }),
     );
     await receiver.setRejectReceipt(true);
     await expect(receiver.execute(await deepFamily.getAddress(), data)).to.be.revertedWith(
@@ -140,14 +139,14 @@ describe("Mint NFT Tests", function () {
       { disclosureMask: 2 },
     );
     await deepFamily.connect(signer).mintPersonVersionNFT(
-      ...(await stubMintArgs(hre.ethers, deepFamily, signer.address, person, {
+      ...(await stubMintArgs(hre.ethers, person, {
         disclosureMask: 33,
         birthPlace: "Shenzhen",
       })),
     );
     await deepFamily.connect(second).endorseVersion(personHash, 1, 0, 0);
     await deepFamily.connect(second).mintPersonVersionNFT(
-      ...(await stubMintArgs(hre.ethers, deepFamily, second.address, person, {
+      ...(await stubMintArgs(hre.ethers, person, {
         disclosureMask: 0,
       })),
     );
@@ -429,43 +428,14 @@ describe("Mint NFT Tests", function () {
     }
   });
 
-  it("rejects a changed profile, biography, minter or future cutoff", async () => {
+  it("rejects a future cutoff before checking the proof", async () => {
     const { deepFamily, args } = await prepare();
-    const a = await args({ disclosureMask: 1023, nickname: "A" });
-    for (const change of [
-      (p) => (p.identity.fullName = "other"),
-      (p) => (p.nickname = "B"),
-      (p) => (p.supplement.deathYear = 2000),
-      (p) => (p.disclosureMask = 511),
-    ]) {
-      const altered = structuredClone(a);
-      change(altered[4]);
-      await expect(deepFamily.mintPersonVersionNFT(...altered)).to.be.revertedWithCustomError(
-        deepFamily,
-        "BasicInfoMismatch",
-      );
-    }
+    const a = await args();
     const future = structuredClone(a);
     future[3] += 10000;
     await expect(deepFamily.mintPersonVersionNFT(...future)).to.be.revertedWithCustomError(
       deepFamily,
       "InvalidBirthCutoff",
-    );
-    const [, other] = await hre.ethers.getSigners();
-    await expect(
-      deepFamily.connect(other).mintPersonVersionNFT(...a),
-    ).to.be.revertedWithCustomError(deepFamily, "CallerMismatch");
-    const changedStory = structuredClone(a);
-    changedStory[6] = encodeStoryRecord({
-      title: "",
-      content: "Different biography",
-      recordType: 0,
-      attachmentURI: "",
-    });
-    changedStory[7] = hre.ethers.keccak256(changedStory[6]);
-    await expect(deepFamily.mintPersonVersionNFT(...changedStory)).to.be.revertedWithCustomError(
-      deepFamily,
-      "BasicInfoMismatch",
     );
     await deepFamily.mintPersonVersionNFT(...a);
   });
@@ -600,8 +570,10 @@ describe("Mint NFT Tests", function () {
       expect(packBirthGenderField(canonicalBasicInfo)).to.not.equal(
         packBirthGenderField(collidingCandidateBasicInfo),
       );
-      expect(computeDisclosureBinding(hre.ethers, fullName, canonicalBasicInfo, 1)).to.not.equal(
-        computeDisclosureBinding(hre.ethers, fullName, collidingCandidateBasicInfo, 1),
+      expect(
+        computeMintDisclosureFields(hre.ethers, fullName, canonicalBasicInfo, 1),
+      ).to.not.deep.equal(
+        computeMintDisclosureFields(hre.ethers, fullName, collidingCandidateBasicInfo, 1),
       );
       expect(computeIdentityCommitment(hre.ethers, fullName, canonicalBasicInfo, 1)).to.not.equal(
         computeIdentityCommitment(hre.ethers, fullName, collidingCandidateBasicInfo, 1),

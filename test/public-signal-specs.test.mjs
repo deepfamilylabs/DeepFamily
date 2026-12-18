@@ -24,15 +24,18 @@ describe("fresh-v1 public signal specs", function () {
     ]);
   });
 
-  it("freezes the MintDisclosure four-signal ABI", function () {
+  it("freezes the MintDisclosure seven-signal ABI", function () {
     expect(MINT_DISCLOSURE_V1_PUBLIC_SIGNAL_SPEC).to.include({
       name: "mint-disclosure-v1",
       purpose: "MintDisclosure",
-      length: 4,
+      length: 7,
     });
     expect(MINT_DISCLOSURE_V1_PUBLIC_SIGNAL_SPEC.fieldOrder).to.deep.equal([
       "identityCommitment",
-      "disclosureBinding",
+      "packedDisclosureParams",
+      "disclosedNameField",
+      "packedDisclosedBirthGender",
+      "mintContextField",
       "minter",
       "suiteCommitment",
     ]);
@@ -70,9 +73,14 @@ describe("fresh-v1 public signal specs", function () {
       motherIdentityCommitment: 33n,
       submitterAndSelfSuiteId: 44n,
     });
-    expect(decodeMintDisclosurePublicSignals(["11", "22", "33", "44"])).to.deep.equal({
+    expect(
+      decodeMintDisclosurePublicSignals(["11", "22", "23", "24", "25", "33", "44"]),
+    ).to.deep.equal({
       identityCommitment: 11n,
-      disclosureBinding: 22n,
+      packedDisclosureParams: 22n,
+      disclosedNameField: 23n,
+      packedDisclosedBirthGender: 24n,
+      mintContextField: 25n,
       minter: 33n,
       suiteCommitment: 44n,
     });

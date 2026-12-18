@@ -88,7 +88,6 @@ async function deployCore({
 
   const DeepFamily = await hre.ethers.getContractFactory("DeepFamily", {
     libraries: {
-      PoseidonT5: await poseidon.getAddress(),
       NFTProfileLib: await nftProfileLib.getAddress(),
     },
   });

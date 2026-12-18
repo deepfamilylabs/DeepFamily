@@ -3,7 +3,8 @@ import { poseidon4 } from "poseidon-lite";
 import {
   DEFAULT_IDENTITY_SUITE_ID,
   canonicalizeFullName,
-  computeDisclosureBinding as protocolDisclosureBinding,
+  computeMintDisclosureFields as protocolMintDisclosureFields,
+  type MintDisclosureFields,
   packGroth16ProofEnvelope,
   type ProofEnvelope as CodecProofEnvelope,
 } from "@deepfamily/protocol-core";
@@ -118,12 +119,12 @@ export function computeIdentityCommitment(
   ]);
 }
 
-export function computeDisclosureBinding(
+export function computeMintDisclosureFields(
   nameField: bigint,
   packedBirthGenderField: bigint,
   context: { disclosureMask: number; birthCutoff: number; mintContext: bigint },
-): bigint {
-  return protocolDisclosureBinding({
+): MintDisclosureFields {
+  return protocolMintDisclosureFields({
     nameField,
     packedBirthGenderField,
     disclosureMask: context.disclosureMask,

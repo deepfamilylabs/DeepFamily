@@ -404,7 +404,11 @@ when thumbnails leave the viewport. Detail views can load immediately. An image 
 leaves the profile and actions available.
 
 The frontend asks the user to unlock the record and generates a proof for each new mint.
-The contract also accepts the same proof from the same wallet for identical inputs.
+The worker and the UI check all [seven public signals](zk-proofs.md#seven-public-signals)
+against the selected identity, disclosure choices and mint context. Only `identityCommitment`
+and `suiteCommitment` are sent in the commitments tuple. The wallet submits a single
+public profile, and the contract reconstructs the other signals from the mint arguments
+and sender. The contract accepts the same proof from the same wallet for identical inputs.
 Another mint during the preview leaves the prepared proof valid.
 
 With multiple supported suites, **Unlock** derives candidates on the device. At one block
