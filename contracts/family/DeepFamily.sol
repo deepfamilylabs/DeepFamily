@@ -808,7 +808,13 @@ contract DeepFamily is
 
   function tokenURI(uint256 tokenId) public view virtual override returns (string memory) {
     _requireOwned(tokenId);
-    return NFTProfileLib.render(tokenId, _nftProfiles[tokenId], artworkRenderer);
+    return
+      NFTProfileLib.render(
+        tokenId,
+        _nftProfiles[tokenId],
+        artworkRenderer,
+        IDeepFamilyArchive(archive)
+      );
   }
 
   function updateEndorsementFee(uint256 newBps) external onlyOwner {

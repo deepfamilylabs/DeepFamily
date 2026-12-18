@@ -119,7 +119,7 @@ export function MintAvatarSection({
       <p id="mint-nickname-hint" className="text-xs text-ink-muted">
         {t(
           "mintNFT.nicknameHint",
-          "A nickname is public and self-chosen. Leave blank to use the disclosed name or NFT number. Neither the nickname nor portrait can be changed later.",
+          "The NFT uses the disclosed full name, then the nickname, then the NFT number. A nickname is always public. The nickname and portrait cannot be changed after minting.",
         )}
       </p>
       <label className="block space-y-1 text-sm font-medium">

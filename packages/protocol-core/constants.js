@@ -77,6 +77,8 @@ export const STORY_ENVELOPE_MAGIC_TEXT = "DFSE";
 export const STORY_ENVELOPE_MAGIC_BYTES = Uint8Array.of(0x44, 0x46, 0x53, 0x45);
 export const STORY_ENVELOPE_FORMAT_1 = 1;
 export const STORY_ENVELOPE_HEADER_BYTES = 48;
+export const STORY_FLAG_BIOGRAPHY_DESCRIPTION = 1;
+export const BIOGRAPHY_DESCRIPTION_MAX_BYTES = 512;
 export const STORY_ENVELOPE_OFFSETS = Object.freeze({
   magic: 0,
   formatVersion: 4,

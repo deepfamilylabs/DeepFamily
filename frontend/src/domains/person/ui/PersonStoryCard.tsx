@@ -149,7 +149,9 @@ function PersonStoryCard({
               {t("people.generationShort", "Gen {{number}}", { number: generation })}
             </span>
           )}
-          {isMinted(person) && <span className="font-mono">#{person.tokenId}</span>}
+          {isMinted(person) && (person.nickname || person.fullName) && (
+            <span className="font-mono">#{person.tokenId}</span>
+          )}
           {endorsementCount > 0 && (
             <button
               type="button"

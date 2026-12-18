@@ -23,6 +23,7 @@ import {
   useNodeDetail,
 } from "../domains/person";
 import { useConfig } from "../domains/config";
+import { treeRootLabel } from "../shared/model";
 import { FamilySettingsDrawer } from "./family/FamilySettingsDrawer";
 import { TreePageBar } from "./tree/sections/TreePageBar";
 import { TreeStatsPill } from "./tree/ui/TreeStatsPill";
@@ -106,15 +107,7 @@ export default function TreePage() {
   const [configOpen, setConfigOpen] = useState(false);
   const showDebugPanel = useMemo(() => isTreeDebugEnabled(), []);
   const hasRoot = Boolean(rootId && rootExists);
-  // Mirrors the dialog's own tally so the bar button can carry it as a badge.
-  // The bar names the genealogy you are looking at. Until the root's public NFT details are available that name
-  // is still a hash — the same thing the node cards fall back to.
-  const rootLabel = useMemo(() => {
-    const fullName = (rootId ? nodesData[rootId]?.nickname || nodesData[rootId]?.fullName : "")?.trim();
-    if (fullName) return fullName;
-    const hash = (rootHash || "").trim();
-    return hash.length > 12 ? `${hash.slice(0, 6)}…${hash.slice(-4)}` : hash;
-  }, [nodesData, rootHash, rootId]);
+  const rootLabel = treeRootLabel(rootId ? nodesData[rootId] : undefined, rootHash);
   const onTrustedEndorsersChanged = useCallback(() => {
     clearAllCaches();
     refresh();

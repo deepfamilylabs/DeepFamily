@@ -690,6 +690,50 @@ describe("MintNFTModal", () => {
     expect(mint.disabled).toBe(false);
   });
 
+  it("uses only the current disclosure choice to rank the name, nickname and number in the preview", async () => {
+    mocks.contract.cumulativeDisclosureMaskByPerson.mockResolvedValue(1n);
+    renderMintModal();
+    await waitForMintableTarget();
+    await unlock();
+    const preview = screen.getByText("Public NFT preview").closest("section")!;
+    const title = () => preview.querySelector("bdi")?.textContent;
+    const nickname = screen.getByLabelText("Nickname (optional)");
+    const fullName = screen.getByRole("checkbox", { name: "Full name" });
+    expect(title()).toBe("#…");
+    fireEvent.change(nickname, { target: { value: "A." } });
+    expect(title()).toBe("A.");
+    expect(preview.textContent).not.toContain("Ada Lovelace");
+    fireEvent.click(fullName);
+    expect(title()).toBe("Ada Lovelace");
+    expect(preview.textContent).toContain("A.");
+    fireEvent.click(fullName);
+    expect(title()).toBe("A.");
+    expect(preview.textContent).not.toContain("Ada Lovelace");
+    fireEvent.change(nickname, { target: { value: "" } });
+    expect(title()).toBe("#…");
+  });
+
+  it("previews the exact NFT description and keeps the full public biography available", async () => {
+    renderMintModal();
+    await waitForMintableTarget();
+    await unlock();
+    const biography = screen.getByRole("checkbox", { name: "Publish a biography" });
+    fireEvent.click(biography);
+    const input = screen.getByLabelText("Public biography");
+    const story = "海".repeat(170) + "🌳";
+    fireEvent.change(input, { target: { value: story } });
+    const preview = screen.getByText("Public NFT preview").closest("section")!;
+    expect(preview.querySelector("details p")?.textContent).toBe(story);
+    const excerpt = screen.getByText("NFT description").nextElementSibling;
+    expect(excerpt?.textContent).toBe("海".repeat(169) + "…");
+    fireEvent.change(input, { target: { value: "  短传记  " } });
+    expect(excerpt?.textContent).toBe("  短传记  ");
+    expect(preview.querySelector("details")).toBeNull();
+    fireEvent.click(biography);
+    expect(screen.queryByText("NFT description")).toBeNull();
+    expect(preview.textContent).not.toContain("短传记");
+  });
+
   it("excludes hidden drafts from the public preview and wallet request", async () => {
     mocks.personPassphrase = "secret-phrase";
     mocks.mintRunOrThrow.mockResolvedValue(successfulMint());
@@ -707,7 +751,7 @@ describe("MintNFTModal", () => {
     await checkAllConsents();
 
     const preview = screen.getByText("Public NFT preview").closest("section");
-    expect(preview?.textContent).toContain("DeepFamily #…");
+    expect(preview?.textContent).toContain("#…");
     expect(preview?.textContent).not.toMatch(/Ada Lovelace|1815|Private town|Private story|secret-phrase/);
     fireEvent.click(screen.getByRole("button", { name: "Mint NFT" }));
     await waitFor(() => expect(mocks.mintRunOrThrow).toHaveBeenCalledOnce());

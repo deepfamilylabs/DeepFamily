@@ -87,7 +87,8 @@ describe("transaction form accessibility", () => {
     const birthPlace = screen.getByPlaceholderText("e.g. Shaoxing, Zhejiang");
 
     expect(story.getAttribute("aria-invalid")).toBe("true");
-    expect(story.getAttribute("aria-describedby")).toBe("mint-nft-story-error");
+    const hint = screen.getByText(/The full biography is public/);
+    expect(story.getAttribute("aria-describedby")?.split(" ")).toEqual([hint.id, "mint-nft-story-error"]);
     expect(screen.getByText("Story is too long").getAttribute("role")).toBe("alert");
 
     expect(birthPlace.getAttribute("aria-invalid")).toBe("true");

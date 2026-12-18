@@ -546,7 +546,7 @@ describe("SearchPage", () => {
       nextOffset: 2,
     });
     mocks.accountGateway.resolveMintedIdentities.mockResolvedValue({
-      [`${childA}:1`]: { tokenId: 55, fullName: "Byron Lovelace" },
+      [`${childA}:1`]: { tokenId: 55, fullName: "Byron Lovelace", nickname: "By" },
     });
 
     renderPage();
@@ -712,7 +712,9 @@ describe("SearchPage", () => {
     submitQuery("128");
 
     await waitFor(() => expect(mocks.personGateway.listStoryRecordsPage).toHaveBeenCalled());
-    expect(await screen.findByText(/familyTree.nodeDetail.tokenId/)).toBeTruthy();
+    const badge = await screen.findByText(/familyTree.nodeDetail.tokenId/);
+    expect(badge.textContent).not.toContain("#128");
+    expect(screen.getByRole("heading", { name: "#128" })).toBeTruthy();
   });
 
   it("pages ordinary stories after the biography and returns from a short last page without skipping", async () => {

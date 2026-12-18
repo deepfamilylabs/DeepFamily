@@ -32,6 +32,7 @@ export function MintSupplementForm({
   const storyA11y = getFieldErrorA11y({
     invalid: Boolean(errors.story),
     errorId: "mint-nft-story-error",
+    describedByIds: [id + "story-hint"],
   });
   return (
     <section className="space-y-3">
@@ -123,6 +124,12 @@ export function MintSupplementForm({
             className={MODAL_TEXTAREA}
             placeholder={t("mintNFT.storyPlaceholder", "Enter a brief life story summary...")}
           />
+          <p id={id + "story-hint"} className="mt-1 text-xs text-ink-muted">
+            {t(
+              "mintNFT.descriptionHint",
+              "The full biography is public. Wallets can show its opening as the NFT description. Check for details you want to keep private.",
+            )}
+          </p>
           {errors.story && (
             <p {...storyA11y.errorProps} className="mt-1 text-xs text-danger">
               {String(errors.story.message)}

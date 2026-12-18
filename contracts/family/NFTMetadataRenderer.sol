@@ -13,33 +13,32 @@ library NFTMetadataRenderer {
   function tokenURI(
     uint256 tokenId,
     NFTTypes.NFTProfile memory profile,
-    INFTArtworkRenderer artworkRenderer
+    INFTArtworkRenderer artworkRenderer,
+    string memory description
   ) internal view returns (string memory) {
-    string memory label = profile.nickname;
-    if (bytes(label).length == 0 && profile.disclosureMask & NFTTypes.DISCLOSE_FULL_NAME != 0) {
-      label = profile.identity.fullName;
-    }
-    string memory serial = string.concat("DeepFamily #", Strings.toString(tokenId));
+    string memory label = profile.disclosureMask & NFTTypes.DISCLOSE_FULL_NAME != 0
+      ? profile.identity.fullName
+      : "";
+    if (bytes(label).length == 0) label = profile.nickname;
+    if (bytes(label).length == 0) label = string.concat("#", Strings.toString(tokenId));
     string memory image;
     if (profile.avatar.payloadLength != 0) {
       image = string.concat(
-        "\"image\":\"data:image/svg+xml;base64,",
+        ",\"image\":\"data:image/svg+xml;base64,",
         Base64.encode(artworkRenderer.image(tokenId, profile.avatar)),
-        "\","
+        "\""
       );
     }
     bytes memory metadata = abi.encodePacked(
       "{\"name\":\"",
-      bytes(label).length == 0 ? serial : label.escapeJSON(),
-      "\",\"description\":\"",
-      serial,
-      ". The identity commitment was verified at mint. Nickname, portrait and supplemental details are self-reported.\",",
+      label.escapeJSON(),
+      "\"",
+      bytes(description).length == 0
+        ? ""
+        : string.concat(",\"description\":\"", description.escapeJSON(), "\""),
       image,
-      "\"attributes\":[{\"trait_type\":\"Token ID\",\"value\":\"",
-      Strings.toString(tokenId),
-      "\"}",
       _attributes(profile),
-      "]}"
+      "}"
     );
     return string.concat("data:application/json;base64,", Base64.encode(metadata));
   }
@@ -81,27 +80,75 @@ library NFTMetadataRenderer {
     uint256 mask = profile.disclosureMask;
     NFTTypes.DisclosedIdentity memory id = profile.identity;
     NFTTypes.NFTSupplement memory extra = profile.supplement;
-    if (bytes(profile.nickname).length > 0) out = _trait("Nickname", profile.nickname);
-    if (mask & NFTTypes.DISCLOSE_FULL_NAME != 0)
-      out = string.concat(out, _trait("Full Name", id.fullName));
-    if (mask & NFTTypes.DISCLOSE_GENDER != 0)
-      out = string.concat(out, _trait("Gender", _number(id.gender)));
-    if (mask & NFTTypes.DISCLOSE_BIRTH_YEAR != 0)
-      out = string.concat(out, _trait("Birth Year", _year(id.birthYear, id.isBirthBC)));
-    if (mask & NFTTypes.DISCLOSE_BIRTH_MONTH != 0)
-      out = string.concat(out, _trait("Birth Month", _number(id.birthMonth)));
-    if (mask & NFTTypes.DISCLOSE_BIRTH_DAY != 0)
-      out = string.concat(out, _trait("Birth Day", _number(id.birthDay)));
+    if (mask & NFTTypes.DISCLOSE_FULL_NAME != 0) out = _trait(out, "Full Name", id.fullName);
+    if (bytes(profile.nickname).length > 0) out = _trait(out, "Nickname", profile.nickname);
+    if (mask & NFTTypes.DISCLOSE_GENDER != 0) out = _trait(out, "Gender", _gender(id.gender));
+    out = _date(
+      out,
+      "Birth",
+      (mask >> 2) & 7,
+      id.birthYear,
+      id.birthMonth,
+      id.birthDay,
+      id.isBirthBC
+    );
     if (mask & NFTTypes.DISCLOSE_BIRTH_PLACE != 0)
-      out = string.concat(out, _trait("Birth Place", extra.birthPlace));
-    if (mask & NFTTypes.DISCLOSE_DEATH_YEAR != 0)
-      out = string.concat(out, _trait("Death Year", _year(extra.deathYear, extra.isDeathBC)));
-    if (mask & NFTTypes.DISCLOSE_DEATH_MONTH != 0)
-      out = string.concat(out, _trait("Death Month", _number(extra.deathMonth)));
-    if (mask & NFTTypes.DISCLOSE_DEATH_DAY != 0)
-      out = string.concat(out, _trait("Death Day", _number(extra.deathDay)));
+      out = _trait(out, "Birth Place", extra.birthPlace);
+    out = _date(
+      out,
+      "Death",
+      (mask >> 6) & 7,
+      extra.deathYear,
+      extra.deathMonth,
+      extra.deathDay,
+      extra.isDeathBC
+    );
     if (mask & NFTTypes.DISCLOSE_DEATH_PLACE != 0)
-      out = string.concat(out, _trait("Death Place", extra.deathPlace));
+      out = _trait(out, "Death Place", extra.deathPlace);
+    if (bytes(out).length != 0) out = string.concat(",\"attributes\":[", out, "]");
+  }
+
+  function _gender(uint8 gender) private pure returns (string memory) {
+    if (gender == 0) return "Unknown";
+    if (gender == 1) return "Male";
+    if (gender == 2) return "Female";
+    if (gender == 3) return "Other";
+    return string.concat("Custom (", Strings.toString(gender), ")");
+  }
+
+  // Date bits are year, month, day. Keep non-contiguous fields and explicit
+  // unknowns separate so a missing component never acquires a value.
+  function _date(
+    string memory out,
+    string memory kind,
+    uint256 bits,
+    uint16 year,
+    uint8 month,
+    uint8 day,
+    bool bc
+  ) private pure returns (string memory) {
+    if (bits == 0) return out;
+    if (bits == 6 && month != 0 && day != 0) {
+      return
+        _trait(
+          out,
+          string.concat(kind, " Month and Day"),
+          string.concat(_twoDigits(month), "-", _twoDigits(day))
+        );
+    }
+    if (year != 0 && month != 0 && (bits == 3 || (bits == 7 && day != 0))) {
+      string memory date = string.concat(Strings.toString(year), "-", _twoDigits(month));
+      if (bits == 7) date = string.concat(date, "-", _twoDigits(day));
+      return _trait(out, string.concat(kind, " Date"), bc ? string.concat(date, " BC") : date);
+    }
+    if (bits & 1 != 0) out = _trait(out, string.concat(kind, " Year"), _year(year, bc));
+    if (bits & 2 != 0) out = _trait(out, string.concat(kind, " Month"), _number(month));
+    if (bits & 4 != 0) out = _trait(out, string.concat(kind, " Day"), _number(day));
+    return out;
+  }
+
+  function _twoDigits(uint8 value) private pure returns (string memory) {
+    return string.concat(value < 10 ? "0" : "", Strings.toString(value));
   }
 
   function _year(uint16 year, bool bc) private pure returns (string memory) {
@@ -113,10 +160,16 @@ library NFTMetadataRenderer {
     return value == 0 ? "Unknown" : Strings.toString(value);
   }
 
-  function _trait(string memory key, string memory value) private pure returns (string memory) {
+  function _trait(
+    string memory out,
+    string memory key,
+    string memory value
+  ) private pure returns (string memory) {
     return
       string.concat(
-        ",{\"trait_type\":\"",
+        out,
+        bytes(out).length == 0 ? "" : ",",
+        "{\"trait_type\":\"",
         key,
         "\",\"value\":\"",
         bytes(value).length == 0 ? "Unknown" : value.escapeJSON(),

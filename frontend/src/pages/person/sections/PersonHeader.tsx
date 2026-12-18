@@ -18,11 +18,8 @@ export function PersonHeader({ person }: { person: PersonPageController }) {
 
   const core = data.nftCoreInfo;
   const facts: { key: string; label: string; value: string }[] = [];
-  if (data.nickname) {
+  if (data.fullName && data.nickname) {
     facts.push({ key: "nickname", label: t("familyTree.nodeDetail.nickname"), value: data.nickname });
-  }
-  if (data.nickname && data.fullName) {
-    facts.push({ key: "name", label: t("familyTree.nodeDetail.fullName"), value: data.fullName });
   }
   const { birth, death } = nftLifeFacts(core, t("search.hashCalculator.genderOptions.unknown", "Unknown"));
   if (birth) facts.push({ key: "birth", label: t("familyTree.nodeDetail.birth", "Birth"), value: birth });

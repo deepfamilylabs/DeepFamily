@@ -241,6 +241,8 @@ export const STORY_ENVELOPE_MAGIC_TEXT: "DFSE";
 export const STORY_ENVELOPE_MAGIC_BYTES: Uint8Array;
 export const STORY_ENVELOPE_FORMAT_1: 1;
 export const STORY_ENVELOPE_HEADER_BYTES: 48;
+export const STORY_FLAG_BIOGRAPHY_DESCRIPTION: 1;
+export const BIOGRAPHY_DESCRIPTION_MAX_BYTES: 512;
 export const STORY_ENVELOPE_OFFSETS: Readonly<Record<string, number>>;
 export const STORY_DEFAULT_COMPRESSION_SUITE: 1;
 export const STORY_MAX_CANONICAL_JSON_BYTES: 16777216;
@@ -261,6 +263,7 @@ export interface DecodedStoryRecord extends StoryRecordInput {
 }
 export function encodeCanonicalStoryRecord(input: StoryRecordInput): Uint8Array;
 export function decodeCanonicalStoryRecord(payload: BytesLike): DecodedStoryRecord;
+export function biographyDescription(content: string): string;
 export function encodeStoryRecord(
   input: StoryRecordInput,
   options?: { compressionSuite?: number },
@@ -273,6 +276,7 @@ export function inspectStoryEnvelope(payload: BytesLike): {
   flags: number;
   originalLength: number;
   originalHash: string;
+  descriptionBytes?: Uint8Array;
   body: Uint8Array;
 };
 export function readStoryRecord(

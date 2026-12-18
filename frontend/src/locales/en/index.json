@@ -1195,7 +1195,7 @@
     "newPublic": "New disclosure",
     "presentation": "Public name and portrait",
     "nickname": "Nickname (optional)",
-    "nicknameHint": "A nickname is public and self-chosen. Leave blank to use the disclosed name or NFT number. Neither the nickname nor portrait can be changed later.",
+    "nicknameHint": "The NFT uses the disclosed full name, then the nickname, then the NFT number. A nickname is always public. The nickname and portrait cannot be changed after minting.",
     "avatar": "Portrait (optional)",
     "avatarHint": "JPEG, PNG or WebP up to 12 MiB. Cropped locally to a 256 × 256 JPEG, up to 16 KiB. A portrait increases gas cost and may identify the person.",
     "removeAvatar": "Remove portrait",
@@ -1219,6 +1219,9 @@
     "notPublic": "Not disclosed",
     "unverified": "These details are supplied by the minter. They are not verified against the identity record.",
     "publishStory": "Publish a biography",
+    "description": "NFT description",
+    "fullBiography": "Full public biography",
+    "descriptionHint": "The full biography is public. Wallets can show its opening as the NFT description. Check for details you want to keep private.",
     "contextUnavailable": "Could not read the current block.",
     "historyError": "Could not read disclosure history. Try again.",
     "acceptAvatar": "Confirm publication or remove the portrait."

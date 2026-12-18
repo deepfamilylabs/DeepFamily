@@ -180,12 +180,22 @@ describe("PersonPage", () => {
     expect(mocks.getNodeByTokenId).not.toHaveBeenCalled();
   });
 
-  it("shows the nickname as the title and the public name as a separate fact", async () => {
+  it("uses the disclosed name as the title and keeps the nickname as a separate fact", async () => {
     const person = makePerson({ nickname: "小鱼" });
     mocks.nodesData = { [person.id]: person };
     renderPersonPage("/person/42");
-    expect(await screen.findByRole("heading", { name: "小鱼", level: 1 })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Ada Lovelace", level: 1 })).toBeTruthy();
     expect(screen.getByText("Ada Lovelace")).toBeTruthy();
+    expect(screen.getByText("小鱼").tagName).toBe("DD");
+  });
+
+  it("uses the nickname once when the name is hidden", async () => {
+    const person = makePerson({ fullName: undefined, nickname: "小鱼", disclosureMask: 0 });
+    mocks.nodesData = { [person.id]: person };
+    renderPersonPage("/person/42");
+    expect(await screen.findByRole("heading", { name: "小鱼", level: 1 })).toBeTruthy();
+    expect(screen.getAllByText("小鱼")).toHaveLength(1);
+    expect(screen.queryByText("Ada Lovelace")).toBeNull();
   });
 
   it("has no image or artwork request for a person without a portrait", async () => {
@@ -207,7 +217,7 @@ describe("PersonPage", () => {
     });
     mocks.nodesData = { [person.id]: person };
     renderPersonPage("/person/42");
-    expect(await screen.findByRole("heading", { name: "DeepFamily #42", level: 1 })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "#42", level: 1 })).toBeTruthy();
     expect((await screen.findByRole("img", { name: "NFT image" })).getAttribute("src")).toBe(image);
     expect(mocks.tokenURI).toHaveBeenCalledWith("42");
     expect(screen.queryByText("Ada Lovelace")).toBeNull();

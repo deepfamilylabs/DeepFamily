@@ -12,9 +12,9 @@ import { TokenThumbnail } from "../../../domains/person";
 import {
   formatUnixSeconds,
   formatYMD,
-  nftDisplayName,
   genderText,
   matchesStoryRecordSearch,
+  nftProfileName,
 } from "../../../shared/model";
 import { CopyIconButton } from "../../../shared/ui";
 import type { UnifiedSearch } from "../hooks/useUnifiedSearch";
@@ -366,6 +366,7 @@ function ChildrenPanel({ unified }: { unified: UnifiedSearch }) {
       {childHashes.map((childHash, index) => {
         const identity =
           unified.rowIdentities[unified.identityKey(childHash, Number(childVersions[index] ?? 0))];
+        const name = nftProfileName(identity);
         return (
           // Two distinct targets: the person, and the NFT minted from them.
           // A single card-wide button swallowed the token badge's click.
@@ -379,9 +380,9 @@ function ChildrenPanel({ unified }: { unified: UnifiedSearch }) {
               title={t("search.unified.searchThis", "Search this")}
               className="min-w-0 flex-1 cursor-pointer text-left transition-colors hover:text-primary"
             >
-              {identity?.nickname || identity?.fullName ? (
+              {name ? (
                 <span className="mb-1 block truncate text-sm font-semibold text-ink">
-                  {identity.nickname || identity.fullName}
+                  {name}
                 </span>
               ) : (
                 <span className="mb-1 block text-xs text-ink-subtle">
@@ -560,6 +561,7 @@ function PersonNftsPanel({ unified }: { unified: UnifiedSearch }) {
     <div className="divide-y divide-hairline">
       {rows.map((row) => {
         const core = row.core;
+        const name = nftProfileName(core);
         const birth = [
           formatYMD(core?.birthYear, core?.birthMonth, core?.birthDay, core?.isBirthBC),
           core?.birthPlace,
@@ -592,9 +594,7 @@ function PersonNftsPanel({ unified }: { unified: UnifiedSearch }) {
               <span className="rounded-full bg-primary/15 px-2.5 py-0.5 text-xs font-medium text-primary">
                 v{row.versionIndex}
               </span>
-              <span className="truncate text-sm font-semibold text-ink">
-                {nftDisplayName(core, row.tokenId)}
-              </span>
+              {name && <span className="truncate text-sm font-semibold text-ink">{name}</span>}
               <div className="flex-1" />
               {row.cumulativeEndorsementCount > 0n ? (
                 <span
@@ -674,11 +674,10 @@ function MintedName({
 }) {
   const identity = unified.rowIdentities[unified.identityKey(personHash, versionIndex)];
   if (!identity) return null;
+  const name = nftProfileName(identity);
   return (
     <>
-      {identity.nickname || identity.fullName ? (
-        <span className="truncate text-sm font-medium text-ink">{identity.nickname || identity.fullName}</span>
-      ) : null}
+      {name && <span className="truncate text-sm font-medium text-ink">{name}</span>}
       <button
         type="button"
         onClick={() => unified.searchFor(String(identity.tokenId))}
@@ -816,8 +815,8 @@ function AccountNftsPanel({ unified }: { unified: UnifiedSearch }) {
           <span className="rounded-full bg-primary/15 px-2.5 py-0.5 text-xs font-medium text-primary">
             v{row.versionIndex}
           </span>
-          {row.nickname || row.fullName ? (
-            <span className="truncate text-sm font-medium text-ink">{row.nickname || row.fullName}</span>
+          {row.fullName || row.nickname ? (
+            <span className="truncate text-sm font-medium text-ink">{nftProfileName(row)}</span>
           ) : null}
           <PersonHashCell unified={unified} personHash={row.personHash} />
           <div className="flex-1" />

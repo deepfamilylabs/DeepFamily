@@ -2,6 +2,7 @@ import type { NodeData, NodeId } from "../../../../shared/model";
 import {
   birthDateString,
   deathDateString,
+  nftProfileName,
   sortNodeIdsByBirthOrder,
 } from "../../../../shared/model";
 import type { TreeGraphData } from "../../selectors";
@@ -238,7 +239,7 @@ function addBirthRankRelations(params: {
     if (!sameGender.length) continue;
 
     const ranked = sortNodeIdsByBirthOrder(sameGender, nodesData);
-    const parentName = nodesData[parentId]?.nickname || nodesData[parentId]?.fullName;
+    const parentName = nftProfileName(nodesData[parentId]);
     ranked.forEach((id, siblingIndex) => {
       relationByChild.set(id, {
         parentId,

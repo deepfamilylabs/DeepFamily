@@ -372,13 +372,20 @@ are omitted even when selected. An explicit zero on a selected date component is
 unknown. The preview distinguishes earlier disclosures, new registration fields and
 self-reported details, including a nickname, portrait and biography.
 The optional nickname, portrait and biography are public independently of those switches.
+The mint form and wallet confirmation preview show the exact NFT description derived
+from the public biography. Up to 512 UTF-8 bytes fit, including an ellipsis for longer
+text. Expand the full biography to review everything that will be archived. Turning
+off biography publication removes both the full text and the description from the
+submission. Earlier biographies without an excerpt remain available in the archive.
 The browser crops JPEG, PNG and WebP locally, re-encodes the pixels to a 256 × 256 JPEG,
 strips metadata and targets at most 8 KiB with a 16 KiB hard limit. A custom portrait needs
 its own confirmation. The preview shows a portrait only when the user selects and confirms one.
 
 The [on-chain profile](contracts.md#nft-minting-with-disclosure-proof) fixes the choices
-for that token. Views use only its selected fields. The page title uses the nickname,
-disclosed full name or serial number in that order. When a portrait is missing, the
+for that token. Views use only its selected fields. The page title uses the full name
+disclosed on that NFT, its nickname or `#<id>` in that order. If both names are
+public, the preview lists the nickname under the full name. When neither name is
+public, it shows `#…` until the mint receipt identifies the token. When a portrait is missing, the
 People page uses a local person icon on cards, list rows and the story dialog.
 The family tree and encyclopedia leave the portrait out. The mint confirmation shows
 the NFT identified by its receipt. People cards, list rows and the three interactive

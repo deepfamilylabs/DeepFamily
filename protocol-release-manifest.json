@@ -704,6 +704,13 @@
             },
             "originalHash": "keccak256(complete canonical story JSON bytes)",
             "biographyType": 0,
+            "biographyDescription": {
+              "flag": 1,
+              "maximumUtf8Bytes": 512,
+              "encoding": "uint16be(length) || UTF-8 excerpt || gzip-v1 member",
+              "excerpt": "complete content or longest Unicode scalar prefix fitting 509 bytes plus U+2026",
+              "unflagged": "gzip-v1 member only, no NFT description"
+            },
             "editableTypes": [
               1,
               19

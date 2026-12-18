@@ -153,7 +153,7 @@ describe("Mint NFT Tests", function () {
     );
     expect(await deepFamily.cumulativeDisclosureMaskByPerson(personHash)).to.equal(3n);
     expect((await deepFamily.getNFTProfile(3)).disclosureMask).to.equal(0n);
-    expect((await readMetadata(deepFamily, 3)).name).to.equal("DeepFamily #3");
+    expect(await readMetadata(deepFamily, 3)).to.deep.equal({ name: "#3" });
 
     const details = await reader.getVersionDetails(personHash, 1);
     expect(details.latestTokenId).to.equal(3n);
@@ -228,29 +228,25 @@ describe("Mint NFT Tests", function () {
     const { deepFamily, args, reader } = await prepare();
     await deepFamily.mintPersonVersionNFT(...(await args({ disclosureMask: 992 })));
     const unknown = await readMetadata(deepFamily, 1);
-    expect(unknown.name).to.equal("DeepFamily #1");
-    expect(unknown.attributes.slice(1).map(({ value }) => value)).to.deep.equal(
-      Array(5).fill("Unknown"),
-    );
+    expect(unknown.name).to.equal("#1");
+    expect(unknown.attributes.map(({ value }) => value)).to.deep.equal(Array(5).fill("Unknown"));
     await deepFamily.mintPersonVersionNFT(...(await args({ disclosureMask: 1 })));
     const named = await readMetadata(deepFamily, 2);
     expect(named.name).to.equal("Mint Subject");
-    expect(named.attributes[1]).to.deep.equal({ trait_type: "Full Name", value: "Mint Subject" });
+    expect(named.attributes).to.deep.equal([{ trait_type: "Full Name", value: "Mint Subject" }]);
     await deepFamily.mintPersonVersionNFT(
       ...(await args({ disclosureMask: 0, nickname: "海棠", avatar })),
     );
     const alias = await readMetadata(deepFamily, 3);
     expect(alias.name).to.equal("海棠");
-    expect(alias.attributes[1]).to.deep.equal({ trait_type: "Nickname", value: "海棠" });
+    expect(alias.attributes).to.deep.equal([{ trait_type: "Nickname", value: "海棠" }]);
     await deepFamily.mintPersonVersionNFT(...(await args({ disclosureMask: 0, nickname: "海棠" })));
     const withoutPortrait = await readMetadata(deepFamily, 4);
     expect(withoutPortrait.name).to.equal("海棠");
     for (const metadata of [unknown, named, withoutPortrait]) {
-      expect(metadata).to.have.all.keys("name", "description", "attributes");
-      expect(metadata.description).to.include("The identity commitment was verified at mint.");
+      expect(metadata).to.have.all.keys("name", "attributes");
     }
-    expect(alias).to.have.all.keys("name", "description", "image", "attributes");
-    expect(alias.description).to.include("The identity commitment was verified at mint.");
+    expect(alias).to.have.all.keys("name", "image", "attributes");
     const svg = decodeUri(alias.image);
     expect(svg).to.include("data:image/jpeg;base64," + avatar.toString("base64"));
     expect(svg).not.to.include("<text").and.not.to.include("<rect");
@@ -262,6 +258,82 @@ describe("Mint NFT Tests", function () {
     expect(details).not.to.have.property("nftTokenURI");
     expect(details.profile.avatar.payloadHash).to.equal(hre.ethers.keccak256(avatar));
     expect(await reader.getNFTDetails.estimateGas(3)).to.be.lessThan(150000n);
+  });
+
+  it("prefers the disclosed name over a nickname across all eight name and portrait combinations", async () => {
+    const { deepFamily, args } = await prepare();
+    expect(await deepFamily.name()).to.equal("DeepFamily");
+    expect(await deepFamily.symbol()).to.equal("Family");
+    let id = 0;
+    for (const portrait of ["0x", avatar]) {
+      for (const disclosureMask of [0, 1]) {
+        for (const nickname of ["", "海棠"]) {
+          await deepFamily.mintPersonVersionNFT(
+            ...(await args({ disclosureMask, nickname, avatar: portrait })),
+          );
+          const metadata = await readMetadata(deepFamily, ++id);
+          const traits = [];
+          if (disclosureMask) traits.push({ trait_type: "Full Name", value: "Mint Subject" });
+          if (nickname) traits.push({ trait_type: "Nickname", value: nickname });
+          const expected = { name: disclosureMask ? "Mint Subject" : nickname || "#" + id };
+          if (traits.length) expected.attributes = traits;
+          if (portrait !== "0x") {
+            expect(decodeUri(metadata.image)).to.include(avatar.toString("base64"));
+            expected.image = metadata.image;
+          }
+          expect(metadata).to.deep.equal(expected);
+        }
+      }
+    }
+  });
+
+  it("keeps partial dates, unknown components and era at their disclosed precision", async () => {
+    const { deepFamily, args } = await prepare();
+    const cases = [
+      [4, [["Birth Year", "1999"]]],
+      [8, [["Birth Month", "3"]]],
+      [12, [["Birth Date", "1999-03"]]],
+      [16, [["Birth Day", "5"]]],
+      [
+        20,
+        [
+          ["Birth Year", "1999"],
+          ["Birth Day", "5"],
+        ],
+      ],
+      [24, [["Birth Month and Day", "03-05"]]],
+      [28, [["Birth Date", "1999-03-05"]]],
+    ];
+    for (const [mask, values] of cases) {
+      await deepFamily.mintPersonVersionNFT(...(await args({ disclosureMask: mask })));
+      const meta = await readMetadata(deepFamily, await deepFamily.tokenCounter());
+      expect(meta.attributes).to.deep.equal(
+        values.map(([trait_type, value]) => ({ trait_type, value })),
+      );
+    }
+    for (const [month, expected] of [
+      [3, [{ trait_type: "Death Date", value: "551-03-05 BC" }]],
+      [
+        0,
+        [
+          { trait_type: "Death Year", value: "551 BC" },
+          { trait_type: "Death Month", value: "Unknown" },
+          { trait_type: "Death Day", value: "5" },
+        ],
+      ],
+    ]) {
+      await deepFamily.mintPersonVersionNFT(
+        ...(await args({
+          disclosureMask: 448,
+          deathYear: 551,
+          isDeathBC: true,
+          deathMonth: month,
+          deathDay: 5,
+        })),
+      );
+      const meta = await readMetadata(deepFamily, await deepFamily.tokenCounter());
+      expect(meta.attributes).to.deep.equal(expected);
+    }
   });
 
   it("returns no artwork for an empty avatar reference", async () => {
@@ -378,7 +450,7 @@ describe("Mint NFT Tests", function () {
     }
     await deepFamily.mintPersonVersionNFT(...(await args({ disclosureMask: 0 })));
     const minted = await readMetadata(deepFamily, 3);
-    expect(minted.name).to.equal("DeepFamily #3");
+    expect(minted.name).to.equal("#3");
     expect(minted).not.to.have.property("image");
     await deepFamily.mintPersonVersionNFT(...(await args({ disclosureMask: 0, avatar })));
     expect(decodeUri((await readMetadata(deepFamily, 4)).image)).to.include(">uploaded<");
@@ -565,11 +637,15 @@ describe("Mint NFT Tests", function () {
   });
 
   describe("Birth field canonical encoding", () => {
-    for (const gender of [0, 1, 2, 128, 255]) {
+    for (const gender of [0, 1, 2, 3, 128, 255]) {
       it("accepts uint8 gender " + gender, async () => {
         const { deepFamily, signer } = await baseSetup();
         await mintPerson(hre.ethers, deepFamily, signer, null, "Person", { gender });
         expect((await deepFamily.getNFTProfile(1)).identity.gender).to.equal(BigInt(gender));
+        const meta = await readMetadata(deepFamily, 1);
+        expect(meta.attributes.find((a) => a.trait_type === "Gender").value).to.equal(
+          ["Unknown", "Male", "Female", "Other"][gender] ?? `Custom (${gender})`,
+        );
       });
     }
 

@@ -264,8 +264,7 @@ export function NftIdentityCard({
   const gender = genderText(core?.gender, t as any);
 
   const facts = [
-    { label: t("familyTree.nodeDetail.nickname"), value: core?.nickname },
-    { label: t("familyTree.nodeDetail.fullName"), value: core?.nickname && core?.fullName },
+    { label: t("familyTree.nodeDetail.nickname"), value: core?.fullName && core?.nickname },
     { label: t("familyTree.nodeDetail.gender"), value: gender },
     { label: t("familyTree.nodeDetail.birth"), value: birth },
     { label: t("familyTree.nodeDetail.death"), value: death },
@@ -278,7 +277,7 @@ export function NftIdentityCard({
           <div className="mb-2 flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-info/10 px-2.5 py-1 text-xs font-semibold text-info">
               <ImageIcon size={12} aria-hidden="true" />
-              {t("familyTree.nodeDetail.tokenId")} #{tokenId}
+              {t("familyTree.nodeDetail.tokenId")}{core?.fullName || core?.nickname ? ` #${tokenId}` : ""}
             </span>
             {personHash ? (
               <span className="flex min-w-0 items-center gap-1 rounded-md bg-surface-muted px-2 py-1">

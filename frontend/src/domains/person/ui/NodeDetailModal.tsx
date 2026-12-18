@@ -1,6 +1,6 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
-import { type NodeData, type PinChange, isMinted } from "../../../shared/model";
+import { type NodeData, type PinChange, isMinted, nftProfileName } from "../../../shared/model";
 import { useNavigate } from "react-router-dom";
 import {
   ModalSectionHeading,
@@ -152,7 +152,7 @@ export default function NodeDetailModal({
   };
 
   const summaryParts = [
-    nodeData?.nickname || nodeData?.fullName,
+    nftProfileName(nodeData),
     nodeData?.versionIndex !== undefined
       ? `${t("familyTree.nodeDetail.versionLabel", "Version")} ${nodeData.versionIndex}`
       : undefined,

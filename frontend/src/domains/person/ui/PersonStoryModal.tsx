@@ -317,9 +317,9 @@ export default function PersonStoryModal({
   const modalDescription = (
     <div className="flex flex-wrap items-center gap-2">
       {genderText && <span className="text-xs text-ink-muted">{genderText}</span>}
-      {isMinted(person) && (
+      {isMinted(person) && (person.nickname || person.fullName) && (
         <>
-          <span className="w-1 h-1 rounded-full bg-hairline-strong" aria-hidden />
+          {genderText && <span className="w-1 h-1 rounded-full bg-hairline-strong" aria-hidden />}
           <span className="font-mono text-xs text-ink-muted">#{person.tokenId}</span>
         </>
       )}

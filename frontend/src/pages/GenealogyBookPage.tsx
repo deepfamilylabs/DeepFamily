@@ -29,7 +29,7 @@ import {
   useTreeStatus,
 } from "../domains/tree";
 import { useConfig } from "../domains/config";
-import type { NodeId } from "../shared/model";
+import { treeRootLabel, type NodeId } from "../shared/model";
 import { FamilySettingsDrawer } from "./family/FamilySettingsDrawer";
 import { TreePageBar } from "./tree/sections/TreePageBar";
 import { PaperBookBar } from "./genealogyBook/PaperBookBar";
@@ -210,12 +210,7 @@ export default function GenealogyBookPage() {
   );
   const paperVars = useMemo(() => buildPaperVars(appearance), [appearance]);
   const hasRoot = Boolean(projection.rootId && rootExists);
-  const rootLabel = useMemo(() => {
-    const fullName = (rootId ? nodesData[rootId]?.nickname || nodesData[rootId]?.fullName : "")?.trim();
-    if (fullName) return fullName;
-    const hash = (rootHash || "").trim();
-    return hash.length > 12 ? `${hash.slice(0, 6)}…${hash.slice(-4)}` : hash;
-  }, [nodesData, rootHash, rootId]);
+  const rootLabel = treeRootLabel(rootId ? nodesData[rootId] : undefined, rootHash);
   const defaultHallName = t("genealogyBook.ouHallName", "DeepFamily");
   const hallNameInputValue = appearance.hallName ?? defaultHallName;
 

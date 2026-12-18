@@ -18,13 +18,67 @@ library NFTProfileLib {
     21888242871839275222246405745257275088548364400416034343698204186575808495617;
   uint256 private constant SECONDS_PER_DAY = 86400;
   int256 private constant OFFSET19700101 = 2440588;
+  bytes32 private constant BIOGRAPHY_SCHEMA_ID =
+    keccak256("deepfamily/story-biography-envelope@1.0");
+  // DFSE v1, canonical JSON, gzip-v1, biography description flag.
+  bytes8 private constant DESCRIPTION_HEADER = 0x4446534501010101;
+  uint256 private constant DFSE_HEADER_BYTES = 48;
+  uint256 private constant MAX_DESCRIPTION_BYTES = 512;
 
   function render(
     uint256 tokenId,
     T.NFTProfile storage profile,
-    INFTArtworkRenderer artworkRenderer
+    INFTArtworkRenderer artworkRenderer,
+    IDeepFamilyArchive archive
   ) external view returns (string memory) {
-    return NFTMetadataRenderer.tokenURI(tokenId, profile, artworkRenderer);
+    return
+      NFTMetadataRenderer.tokenURI(
+        tokenId,
+        profile,
+        artworkRenderer,
+        _description(archive, tokenId)
+      );
+  }
+
+  // Only the immutable mint biography can supply an excerpt. The mint proof
+  // binds the entire payload, including the excerpt. The shared codec checks
+  // it against the decompressed text. Old envelopes have no description flag.
+  function _description(
+    IDeepFamilyArchive archive,
+    uint256 tokenId
+  ) private view returns (string memory) {
+    IDeepFamilyArchive.StoryRecordRef memory record = archive.storyRecordRef(tokenId, 0);
+    if (record.schemaId != BIOGRAPHY_SCHEMA_ID || record.blob.segmentCount == 0) return "";
+    address segment = record.blob.pointer;
+    if (record.blob.segmentCount > 1) {
+      // DFBP v1 starts the packed segment addresses at payload offset 85.
+      // The entire excerpt always fits in the first 16 KiB segment.
+      if (bytes5(_readData(segment, 0, 5)) != 0x4446425001) return "";
+      segment = address(bytes20(_readData(segment, 85, 20)));
+    }
+    if (bytes8(_readData(segment, 0, 8)) != DESCRIPTION_HEADER) return "";
+    uint256 length = uint16(bytes2(_readData(segment, DFSE_HEADER_BYTES, 2)));
+    uint256 start = DFSE_HEADER_BYTES + 2;
+    if (
+      length == 0 ||
+      length > MAX_DESCRIPTION_BYTES ||
+      record.blob.payloadLength < start + length + 20 ||
+      bytes4(_readData(segment, start + length, 4)) != 0x1f8b0800
+    ) return "";
+    string memory excerpt = string(_readData(segment, start, length));
+    return NFTMetadataRenderer.validateText(excerpt) ? excerpt : "";
+  }
+
+  // Read a bounded slice of immutable ArchiveData, skipping its leading STOP.
+  function _readData(
+    address pointer,
+    uint256 offset,
+    uint256 length
+  ) private view returns (bytes memory data) {
+    data = new bytes(length);
+    assembly ("memory-safe") {
+      extcodecopy(pointer, add(data, 32), add(offset, 1), length)
+    }
   }
 
   // Zero denotes an unknown or undisclosed component. A private birth date is

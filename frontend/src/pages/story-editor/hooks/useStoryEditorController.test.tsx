@@ -247,17 +247,20 @@ describe("useStoryEditorController biography presentation", () => {
     expect(mocks.toast.success).toHaveBeenCalledWith("Story sealed successfully (2 records)");
   });
 
-  it("uses only this token's nickname and ignores details prefetched for other tokens", () => {
+  it("prefers this token's public name and ignores details prefetched for other tokens", () => {
     mocks.location.state = {
       prefetchedStory: { tokenId: "7", nickname: "小鱼", fullName: "Ada" },
     };
     const { result, rerender } = renderHook(() => useStoryEditorController());
+    expect(result.current.personName).toBe("Ada");
+    mocks.location.state = { prefetchedStory: { tokenId: "7", nickname: "小鱼" } };
+    rerender();
     expect(result.current.personName).toBe("小鱼");
     mocks.location.state = {
       prefetchedStory: { tokenId: "8", fullName: "Ada", storyRecords: [record(0)] },
     };
     rerender();
-    expect(result.current.personName).toBe("DeepFamily #7");
+    expect(result.current.personName).toBe("#7");
     expect(result.current.sortedRecords).toEqual([]);
   });
 

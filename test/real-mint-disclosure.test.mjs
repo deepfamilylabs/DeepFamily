@@ -1,4 +1,10 @@
-import { buildMintProfile, computeMintContext, mintBirthCutoff } from "@deepfamily/protocol-core";
+import {
+  buildMintProfile,
+  computeMintContext,
+  encodeStoryRecord,
+  mintBirthCutoff,
+  STORY_ENVELOPE_HEADER_BYTES,
+} from "@deepfamily/protocol-core";
 import { readFileSync } from "node:fs";
 import "../hardhat-test-setup.mjs";
 import { expect } from "chai";
@@ -35,7 +41,6 @@ describe("Real mint disclosure proof", function () {
 
     const birthCutoff = mintBirthCutoff((await hre.ethers.provider.getBlock("latest")).timestamp);
     const chainId = (await hre.ethers.provider.getNetwork()).chainId;
-    const storyPayloadHash = hre.ethers.keccak256("0x");
     const supplement = {
       birthPlace: "海港",
       deathYear: 2020,
@@ -43,7 +48,14 @@ describe("Real mint disclosure proof", function () {
       deathDay: 7,
       deathPlace: "海岛",
     };
-    async function prove(disclosureMask, avatar = "0x", nickname = "", versionIndex = 1) {
+    async function prove(
+      disclosureMask,
+      avatar = "0x",
+      nickname = "",
+      versionIndex = 1,
+      story = "0x",
+    ) {
+      const storyPayloadHash = hre.ethers.keccak256(story);
       const profile = buildMintProfile({ identity: person, nickname, disclosureMask, supplement });
       const mintContext = computeMintContext({
         chainId,
@@ -67,7 +79,7 @@ describe("Real mint disclosure proof", function () {
           birthCutoff,
           profile,
           avatar,
-          "0x",
+          story,
           storyPayloadHash,
         ],
       };
@@ -137,13 +149,12 @@ describe("Real mint disclosure proof", function () {
       return metadata;
     };
     const firstMeta = await read(first, 1);
-    expect(firstMeta.attributes.map((a) => a.trait_type)).to.deep.equal(["Token ID", "Gender"]);
+    expect(firstMeta.attributes).to.deep.equal([{ trait_type: "Gender", value: "Custom (255)" }]);
 
     const hidden = await prove(0);
     const hiddenTx = await mint(...hidden.args);
     const hiddenMeta = await read(hiddenTx, 2);
-    expect(hiddenMeta.name).to.equal("DeepFamily #2");
-    expect(hiddenMeta.attributes.map((a) => a.trait_type)).to.deep.equal(["Token ID"]);
+    expect(hiddenMeta).to.deep.equal({ name: "#2" });
 
     const jpeg = readFileSync(new URL("./fixtures/avatar-256.jpg", import.meta.url));
     const custom = await prove(0, jpeg, "云山");
@@ -154,23 +165,33 @@ describe("Real mint disclosure proof", function () {
     expect((await read(customTx, 3)).name).to.equal("云山");
     expect(await deepFamily.cumulativeDisclosureMaskByPerson(personHash)).to.equal(2n);
     expect(await deepFamily.tokenURI(1)).to.include("data:application/json;base64,");
-    const full = await prove(1023);
+    const content = "海棠花开。";
+    const story = encodeStoryRecord({
+      title: "生平",
+      content,
+      recordType: 0,
+      attachmentURI: "",
+    });
+    const full = await prove(1023, jpeg, "海棠", 1, story);
+    const altered = structuredClone(full.args);
+    altered[6][STORY_ENVELOPE_HEADER_BYTES + 2] ^= 1;
+    altered[7] = hre.ethers.keccak256(altered[6]);
+    await expect(mint(...altered)).to.be.revertedWithCustomError(deepFamily, "BasicInfoMismatch");
     await mint(...full.args);
     expect((await deepFamily.getNFTProfile(4)).identity.fullName).to.equal(person.fullName);
     const unpack = (uri) => Buffer.from(uri.split(",")[1], "base64").toString();
     const fullMeta = JSON.parse(unpack(await deepFamily.tokenURI(4)));
-    expect(fullMeta.attributes.map(({ value }) => value)).to.deep.equal([
-      "4",
-      person.fullName,
-      "255",
-      "1990",
-      "5",
-      "15",
-      "海港",
-      "2020",
-      "11",
-      "7",
-      "海岛",
+    expect(fullMeta.name).to.equal(person.fullName);
+    expect(fullMeta.description).to.equal(content);
+    expect(unpack(fullMeta.image)).to.include(jpeg.toString("base64"));
+    expect(fullMeta.attributes).to.deep.equal([
+      { trait_type: "Full Name", value: person.fullName },
+      { trait_type: "Nickname", value: "海棠" },
+      { trait_type: "Gender", value: "Custom (255)" },
+      { trait_type: "Birth Date", value: "1990-05-15" },
+      { trait_type: "Birth Place", value: "海港" },
+      { trait_type: "Death Date", value: "2020-11-07" },
+      { trait_type: "Death Place", value: "海岛" },
     ]);
     expect(await deepFamily.cumulativeDisclosureMaskByPerson(personHash)).to.equal(31n);
     expect(await deepFamily.tokenURI(2)).to.not.equal(await deepFamily.tokenURI(4));
@@ -190,8 +211,7 @@ describe("Real mint disclosure proof", function () {
     );
     const next = await prove(0, "0x", "", 2);
     const nextMeta = await read(await mint(...next.args), 5);
-    expect(nextMeta.name).to.equal("DeepFamily #5");
-    expect(nextMeta.attributes).to.deep.equal([{ trait_type: "Token ID", value: "5" }]);
+    expect(nextMeta).to.deep.equal({ name: "#5" });
     expect((await deepFamily.getNFTProfile(5)).disclosureMask).to.equal(0n);
     expect((await deepFamily.tokenRecord(5)).versionIndex).to.equal(2n);
     expect(await deepFamily.cumulativeDisclosureMaskByPerson(personHash)).to.equal(31n);
@@ -273,7 +293,7 @@ describe("Real mint disclosure proof", function () {
     expect((await deepFamily.tokenRecord(2)).personHash).to.equal(second.personHash);
     const raw = await deepFamily.tokenURI(2);
     const meta = JSON.parse(Buffer.from(raw.split(",")[1], "base64").toString());
-    expect(meta.attributes[1]).to.deep.equal({ trait_type: "Gender", value: "Unknown" });
+    expect(meta.attributes).to.deep.equal([{ trait_type: "Gender", value: "Unknown" }]);
   });
 
   it("enforces the age boundary even with an empty disclosure mask", async () => {

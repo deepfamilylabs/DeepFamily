@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { makeNodeId, sortNodeIdsByBirthOrder, type NodeData } from "./graph";
+import { makeNodeId, sortNodeIdsByBirthOrder, treeRootLabel, type NodeData } from "./graph";
 
 function makeHash(index: number): string {
   return `0x${index.toString(16).padStart(64, "0")}`;
@@ -13,6 +13,17 @@ function person(index: number, birth?: Partial<NodeData>): { id: string; data: N
     data: { id, personHash, versionIndex: 1, ...birth },
   };
 }
+
+describe("treeRootLabel", () => {
+  it("follows the displayed NFT and keeps a short hash for an unnamed, unminted root", () => {
+    const { data } = person(1, { tokenId: "7", fullName: "张三", nickname: "海棠", disclosureMask: 1 });
+    expect(treeRootLabel(data, data.personHash)).toBe("张三");
+    const hidden = { ...data, disclosureMask: 0 };
+    expect(treeRootLabel(hidden, data.personHash)).toBe("海棠");
+    expect(treeRootLabel({ ...hidden, nickname: undefined }, data.personHash)).toBe("#7");
+    expect(treeRootLabel(person(1).data, data.personHash)).toBe("0x0000…0001");
+  });
+});
 
 describe("sortNodeIdsByBirthOrder", () => {
   it("orders eldest-first by birth year/month/day", () => {

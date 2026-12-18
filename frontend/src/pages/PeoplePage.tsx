@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { PersonStoryModal, type EndorseSuccessHandler } from "../domains/person";
 import {
@@ -8,6 +8,7 @@ import {
   useTreeStatus,
 } from "../domains/tree";
 import { useConfig } from "../domains/config";
+import { treeRootLabel } from "../shared/model";
 import { usePeoplePageController } from "./people/hooks/usePeoplePageController";
 import { PeoplePageHead } from "./people/sections/PeoplePageHead";
 import { PeopleResultsSection } from "./people/sections/PeopleResultsSection";
@@ -36,12 +37,7 @@ export default function PeoplePage() {
     [bumpEndorsementCount, invalidateByTx],
   );
 
-  const rootLabel = useMemo(() => {
-    const fullName = (rootId ? nodesData[rootId]?.nickname || nodesData[rootId]?.fullName : "")?.trim();
-    if (fullName) return fullName;
-    const hash = (rootHash || "").trim();
-    return hash.length > 12 ? `${hash.slice(0, 6)}…${hash.slice(-4)}` : hash;
-  }, [nodesData, rootHash, rootId]);
+  const rootLabel = treeRootLabel(rootId ? nodesData[rootId] : undefined, rootHash);
 
   return (
     <div className="min-h-screen bg-surface-body pb-[var(--app-statusbar-h)] text-ink selection:bg-primary/30">

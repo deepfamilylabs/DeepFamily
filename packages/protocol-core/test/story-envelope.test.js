@@ -8,6 +8,8 @@ import {
   encodeCanonicalStoryRecord,
   inspectStoryEnvelope,
   readStoryRecord,
+  biographyDescription,
+  STORY_ENVELOPE_HEADER_BYTES,
   STORY_ENVELOPE_SCHEMA_ID,
   STORY_BIOGRAPHY_SCHEMA_ID,
 } from "../index.js";
@@ -18,6 +20,54 @@ const input = {
   recordType: 1,
   attachmentURI: "ipfs://test",
 };
+test("only mint biographies add a bounded UTF-8 description before the original gzip member", () => {
+  const ordinary = inspectStoryEnvelope(encodeStoryRecord(input));
+  assert.equal(ordinary.flags, 0);
+  assert.equal(ordinary.descriptionBytes, undefined);
+  for (const [content, expected] of [
+    [input.content, input.content],
+    ["a".repeat(512), "a".repeat(512)],
+    ["a".repeat(513), "a".repeat(509) + "…"],
+    ["甲".repeat(170) + "é", "甲".repeat(170) + "é"],
+    ["甲".repeat(170) + "乙", "甲".repeat(169) + "…"],
+    ["a".repeat(506) + "🌳🌳", "a".repeat(506) + "…"],
+  ]) {
+    const record = { ...input, recordType: 0, content };
+    const payload = encodeStoryRecord(record);
+    const envelope = inspectStoryEnvelope(payload);
+    assert.equal(envelope.flags, 1);
+    assert.equal(biographyDescription(content), expected);
+    assert.equal(hexlify(envelope.descriptionBytes), hexlify(Buffer.from(expected)));
+    assert.equal(hexlify(envelope.body.subarray(0, 4)), "0x1f8b0800");
+    assert.equal(decodeStoryRecord(payload).content, content);
+    const legacy = Buffer.concat([payload.subarray(0, STORY_ENVELOPE_HEADER_BYTES), envelope.body]);
+    legacy[7] = 0;
+    assert.equal(decodeStoryRecord(legacy).content, content);
+    assert.equal(inspectStoryEnvelope(legacy).descriptionBytes, undefined);
+  }
+});
+
+test("rejects invalid lengths, mismatched excerpts and description flags on ordinary records", () => {
+  const payload = encodeStoryRecord({ ...input, recordType: 0 });
+  const header = STORY_ENVELOPE_HEADER_BYTES;
+  for (const length of [0, 513, payload.length]) {
+    const changed = payload.slice();
+    new DataView(changed.buffer).setUint16(header, length);
+    assert.throws(() => decodeStoryRecord(changed), { code: "INVALID_BIOGRAPHY_DESCRIPTION" });
+  }
+  const tampered = payload.slice();
+  tampered[header + 2] ^= 1;
+  assert.throws(() => decodeStoryRecord(tampered), { code: "BIOGRAPHY_DESCRIPTION_MISMATCH" });
+  const ordinary = encodeStoryRecord(input);
+  const changed = Buffer.concat([
+    ordinary.subarray(0, header),
+    payload.subarray(header, header + 2 + inspectStoryEnvelope(payload).descriptionBytes.length),
+    ordinary.subarray(header),
+  ]);
+  changed[7] = 1;
+  assert.throws(() => decodeStoryRecord(changed), { code: "BIOGRAPHY_DESCRIPTION_MISMATCH" });
+});
+
 test("public writes always gzip, including a short record that grows; exact source survives", () => {
   const payload = encodeStoryRecord(input);
   const header = inspectStoryEnvelope(payload);

@@ -211,7 +211,8 @@ export default task("mint-nft", "Mint NFT for a person version (requires prior e
   })
   .addOption({
     name: "story",
-    description: "Public biography text (capacity depends on network gas)",
+    description:
+      "Public biography text. Its opening appears in the NFT description. Capacity depends on network gas.",
     type: ArgumentType.STRING,
     defaultValue: "",
   })

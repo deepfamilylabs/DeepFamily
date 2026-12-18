@@ -1,5 +1,6 @@
 import { AbiCoder, getBytes, hexlify, keccak256 } from "ethers";
 import {
+  BIOGRAPHY_DESCRIPTION_MAX_BYTES,
   COMPRESSION_SUITE_GZIP_V1,
   MAX_UINT64,
   PLAINTEXT_CODEC_CANONICAL_JSON_V1,
@@ -10,6 +11,7 @@ import {
   STORY_ENVELOPE_FORMAT_1,
   STORY_ENVELOPE_HEADER_BYTES,
   STORY_ENVELOPE_MAGIC_BYTES,
+  STORY_FLAG_BIOGRAPHY_DESCRIPTION,
   STORY_HEAD_DOMAIN,
   STORY_MAX_CANONICAL_JSON_BYTES,
   STORY_MAX_ATTACHMENT_URI_BYTES,
@@ -151,9 +153,22 @@ export function decodeCanonicalStoryRecord(payload) {
   return record;
 }
 
+const encoder = new TextEncoder();
+
+// encodeInto stops before a partial Unicode scalar. Keep the ellipsis inside
+// the byte limit and the full text (including whitespace) in the archive.
+export function biographyDescription(content) {
+  const buffer = new Uint8Array(BIOGRAPHY_DESCRIPTION_MAX_BYTES);
+  if (encoder.encodeInto(content, buffer).read === content.length) return content;
+  const { read } = encoder.encodeInto(content, buffer.subarray(0, -3));
+  return content.slice(0, read) + "…";
+}
+
 /**
  * DFSE v1: magic[4], version[1], codec[1], compression[1], flags[1],
- * originalLength[8, big endian], originalKeccak256[32], compressed body.
+ * originalLength[8, big endian], originalKeccak256[32], optional description,
+ * compressed body. Flag 1 prefixes the gzip member with a big-endian uint16
+ * byte length and the UTF-8 description for a mint biography only.
  * Suite numbers are permanent protocol identifiers, independent of the
  * application's configured writer suite. No size-dependent fallback occurs.
  */
@@ -168,7 +183,10 @@ export function encodeStoryRecord(input, options = {}) {
   const compressed = gzipV1(plaintext, {
     maximumInputBytes: STORY_MAX_CANONICAL_JSON_BYTES,
   });
-  const payload = new Uint8Array(STORY_ENVELOPE_HEADER_BYTES + compressed.length);
+  const description =
+    input.recordType === 0 ? utf8Bytes(biographyDescription(input.content)) : null;
+  const bodyOffset = STORY_ENVELOPE_HEADER_BYTES + (description ? 2 + description.length : 0);
+  const payload = new Uint8Array(bodyOffset + compressed.length);
   payload.set(STORY_ENVELOPE_MAGIC_BYTES);
   payload[4] = STORY_ENVELOPE_FORMAT_1;
   payload[5] = PLAINTEXT_CODEC_CANONICAL_JSON_V1;
@@ -176,7 +194,12 @@ export function encodeStoryRecord(input, options = {}) {
   writeUint32BE(payload, 8, BigInt(plaintext.length) >> 32n);
   writeUint32BE(payload, 12, BigInt(plaintext.length) & 0xffff_ffffn);
   payload.set(getBytes(keccak256(plaintext)), 16);
-  payload.set(compressed, STORY_ENVELOPE_HEADER_BYTES);
+  if (description) {
+    payload[7] = STORY_FLAG_BIOGRAPHY_DESCRIPTION;
+    new DataView(payload.buffer).setUint16(STORY_ENVELOPE_HEADER_BYTES, description.length);
+    payload.set(description, STORY_ENVELOPE_HEADER_BYTES + 2);
+  }
+  payload.set(compressed, bodyOffset);
   return payload;
 }
 
@@ -205,7 +228,7 @@ export function inspectStoryEnvelope(payload) {
     `Unsupported story compression suite: ${bytes[6]}`,
   );
   protocolAssert(
-    bytes[7] === 0,
+    bytes[7] === 0 || bytes[7] === STORY_FLAG_BIOGRAPHY_DESCRIPTION,
     "UNSUPPORTED_STORY_ENVELOPE_FLAGS",
     `Unsupported story envelope flags: ${bytes[7]}`,
   );
@@ -220,6 +243,19 @@ export function inspectStoryEnvelope(payload) {
     "STORY_PLAINTEXT_TOO_LARGE",
     `Story plaintext length must be 1 through ${STORY_MAX_CANONICAL_JSON_BYTES} bytes`,
   );
+  let bodyOffset = STORY_ENVELOPE_HEADER_BYTES;
+  let descriptionBytes;
+  if (bytes[7] === STORY_FLAG_BIOGRAPHY_DESCRIPTION) {
+    const length = (bytes[bodyOffset] << 8) | bytes[bodyOffset + 1];
+    bodyOffset += 2;
+    protocolAssert(
+      length > 0 && length <= BIOGRAPHY_DESCRIPTION_MAX_BYTES && bodyOffset + length < bytes.length,
+      "INVALID_BIOGRAPHY_DESCRIPTION",
+      "Invalid biography description length",
+    );
+    descriptionBytes = bytes.subarray(bodyOffset, bodyOffset + length);
+    bodyOffset += length;
+  }
   return {
     formatVersion: bytes[4],
     plaintextCodec: bytes[5],
@@ -227,7 +263,8 @@ export function inspectStoryEnvelope(payload) {
     flags: bytes[7],
     originalLength: Number(originalLength),
     originalHash: hexlify(bytes.subarray(16, 48)),
-    body: bytes.subarray(STORY_ENVELOPE_HEADER_BYTES),
+    descriptionBytes,
+    body: bytes.subarray(bodyOffset),
   };
 }
 
@@ -246,7 +283,19 @@ export function decodeStoryRecord(payload) {
     "STORY_PLAINTEXT_HASH_MISMATCH",
     "Decompressed story hash does not match its envelope",
   );
-  return decodeCanonicalStoryRecord(plaintext);
+  const record = decodeCanonicalStoryRecord(plaintext);
+  if (envelope.descriptionBytes) {
+    protocolAssert(
+      record.recordType === 0 &&
+        equalBytesConstantTime(
+          envelope.descriptionBytes,
+          utf8Bytes(biographyDescription(record.content)),
+        ),
+      "BIOGRAPHY_DESCRIPTION_MISMATCH",
+      "NFT description does not match the archived biography",
+    );
+  }
+  return record;
 }
 
 const UNSUPPORTED_ENVELOPE_CODES = new Set([

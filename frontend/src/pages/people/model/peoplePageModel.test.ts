@@ -301,7 +301,7 @@ describe("peoplePageModel", () => {
   });
   it("sorts names with the given collator and leaves unnamed people last", () => {
     const people = [
-      makePerson({ personHash: "0xzhang", tokenId: "1", fullName: "张辽" }),
+      makePerson({ personHash: "0xzhang", tokenId: "1", fullName: "张辽", nickname: "阿辽" }),
       makePerson({ personHash: "0xnameless", tokenId: "2", fullName: "" }),
       makePerson({ personHash: "0xchen", tokenId: "3", fullName: "陈群" }),
       makePerson({ personHash: "0xbai", tokenId: "4", fullName: "白起" }),

@@ -9,7 +9,7 @@ describe("NFT profile disclosure", () => {
   it("excludes hidden values even when a response contains non-empty fields", () => {
     const profile = parseNftProfile(["", 0n, identity, supplement]);
     expect(Object.values(profile).filter(value => value !== undefined)).toEqual([0]);
-    expect(nftDisplayName(profile, 42)).toBe("DeepFamily #42");
+    expect(nftDisplayName(profile, 42)).toBe("#42");
     expect(birthDateString(profile)).toBe("");
     expect(deathDateString(profile)).toBe("");
   });
@@ -20,11 +20,16 @@ describe("NFT profile disclosure", () => {
     expect(parseNftProfile({ disclosureMask: 0n }).hasAvatar).toBeUndefined();
   });
 
-  it("keeps the public nickname distinct from the verified name", () => {
+  it("prefers the full name only when disclosed on the current NFT", () => {
     const profile = parseNftProfile({ nickname: "小鱼", disclosureMask: 1n, identity, supplement });
     expect(profile.fullName).toBe("Ada");
-    expect(nftDisplayName(profile, 42)).toBe("小鱼");
+    expect(profile.nickname).toBe("小鱼");
+    expect(nftDisplayName(profile, 42)).toBe("Ada");
     expect(nftDisplayName({ ...profile, nickname: undefined }, 42)).toBe("Ada");
+    const hidden = parseNftProfile({ nickname: "小鱼", disclosureMask: 0n, identity, supplement });
+    expect(nftDisplayName(hidden, 42)).toBe("小鱼");
+    expect(nftDisplayName({ ...profile, disclosureMask: 0 }, 42)).toBe("小鱼");
+    expect(nftDisplayName({ ...profile, disclosureMask: 0, nickname: "" }, 42)).toBe("#42");
   });
 
   it("distinguishes disclosed zero from an undisclosed gender", () => {

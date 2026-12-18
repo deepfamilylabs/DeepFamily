@@ -1195,7 +1195,7 @@
     "newPublic": "本次新增公开",
     "presentation": "公开名称与头像",
     "nickname": "昵称（选填）",
-    "nicknameHint": "昵称由你自定并公开显示。留空时将显示已公开的姓名或 NFT 编号。铸造后无法修改昵称或头像。",
+    "nicknameHint": "NFT 优先显示公开的姓名。未公开姓名时显示昵称，未填昵称时显示 NFT 编号。填写的昵称始终公开，铸造后无法修改昵称或头像。",
     "avatar": "头像（可选）",
     "avatarHint": "支持不超过 12 MiB 的 JPEG、PNG 或 WebP。图片将在本机裁剪为 256 × 256 的 JPEG，最大 16 KiB。上传头像会增加链上手续费，也可能暴露身份。",
     "removeAvatar": "移除头像",
@@ -1219,6 +1219,9 @@
     "notPublic": "未公开",
     "unverified": "以下信息由铸造者填写，未经身份记录验证。",
     "publishStory": "公开传记",
+    "description": "NFT 描述",
+    "fullBiography": "查看公开传记全文",
+    "descriptionHint": "传记全文将公开上链，钱包可将传记开头显示为 NFT 描述。请检查正文中是否有你想保密的信息。",
     "contextUnavailable": "无法读取最新区块。",
     "historyError": "无法读取历史公开记录，请重试。",
     "acceptAvatar": "请确认公开头像或移除头像。"

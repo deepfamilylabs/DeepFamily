@@ -184,12 +184,12 @@ describe("TokenArtwork", () => {
     mocks.tokenURI.mockRejectedValueOnce(new Error("RPC unavailable"));
     render(
       <article>
-        DeepFamily #73
+        #73
         <TokenArtwork tokenId="73" />
       </article>,
     );
     await waitFor(() => expect(mocks.tokenURI).toHaveBeenCalledWith("73"));
-    expect(screen.getByText("DeepFamily #73")).toBeTruthy();
+    expect(screen.getByText("#73")).toBeTruthy();
     expect(screen.queryByRole("img")).toBeNull();
   });
 

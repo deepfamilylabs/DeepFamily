@@ -122,11 +122,26 @@ export function isMinted(nd: Partial<NodeData> | undefined | null): boolean {
   return !!(nd.tokenId && String(nd.tokenId) !== "0");
 }
 
-export function nftDisplayName(
-  profile: { nickname?: string; fullName?: string } | undefined,
-  tokenId: string | number,
-): string {
-  return profile?.nickname || profile?.fullName || `DeepFamily #${tokenId}`;
+type NftNameFields = Pick<NodeData, "fullName" | "nickname" | "disclosureMask">;
+
+/** A projected profile can omit the mask. An explicit hidden name never wins. */
+export function nftProfileName(profile: NftNameFields | null | undefined): string | undefined {
+  if (!profile) return undefined;
+  const { fullName, nickname, disclosureMask } = profile;
+  if (disclosureMask !== undefined && (disclosureMask & 1) === 0) return nickname;
+  return fullName || nickname;
+}
+
+export function nftDisplayName(profile: NftNameFields | undefined, tokenId: string | number): string {
+  return nftProfileName(profile) || `#${tokenId}`;
+}
+
+export function treeRootLabel(root: NodeData | undefined, rootHash?: string): string {
+  if (root?.tokenId && isMinted(root)) return nftDisplayName(root, root.tokenId);
+  const name = nftProfileName(root)?.trim();
+  if (name) return name;
+  const hash = (rootHash || "").trim();
+  return hash.length > 12 ? `${hash.slice(0, 6)}…${hash.slice(-4)}` : hash;
 }
 
 export function formatYMD(year?: number, month?: number, day?: number, isBC?: boolean): string {

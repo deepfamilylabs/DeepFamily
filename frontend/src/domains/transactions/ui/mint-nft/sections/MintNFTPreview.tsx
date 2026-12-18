@@ -1,4 +1,6 @@
+import { biographyDescription } from "@deepfamily/protocol-core";
 import { encodeBase64 } from "ethers";
+import { nftDisplayName } from "../../../../../shared/model/graph";
 import { ModalSectionHeading } from "../../../../../shared/ui";
 import {
   bitFor,
@@ -20,7 +22,8 @@ export function MintNFTPreview({
 }) {
   const { profile, avatar, storyTitle, story } = publication;
   const { identity, supplement, nickname, disclosureMask } = profile;
-  const name = nickname || identity.fullName;
+  const name = nftDisplayName({ disclosureMask, fullName: identity.fullName, nickname }, "…");
+  const description = biographyDescription(story);
   const labels = fieldLabels(t);
   const values = identityText(t, identity);
   const disclosed = IDENTITY_FIELDS.filter((field) => disclosureMask & bitFor(field));
@@ -50,11 +53,13 @@ export function MintNFTPreview({
           )}
           <div>
             <bdi className="block font-semibold text-lg whitespace-pre-wrap">
-              {name || "DeepFamily #…"}
+              {name}
             </bdi>
             {nickname && (
               <p className="text-xs text-ink-muted">
-                {t("mintNFT.nicknameSelf", "Nickname chosen by minter")}
+                {disclosureMask & bitFor("fullName") ? (
+                  <>{t("mintNFT.nicknameLabel", "Nickname")}　<bdi className="whitespace-pre-wrap">{nickname}</bdi></>
+                ) : t("mintNFT.nicknameSelf", "Nickname chosen by minter")}
               </p>
             )}
           </div>
@@ -90,10 +95,19 @@ export function MintNFTPreview({
             ))}
           </div>
         )}
-        {story && (
-          <div>
-            <p className="font-medium">{storyTitle || t("mintNFT.story", "Public biography")}</p>
-            <p className="max-h-40 overflow-auto whitespace-pre-wrap">{story}</p>
+        {description && (
+          <div className="space-y-1">
+            <p className="font-medium">{t("mintNFT.description", "NFT description")}</p>
+            <p dir="auto" className="max-h-40 overflow-auto whitespace-pre-wrap">{description}</p>
+            {storyTitle && <p className="font-medium whitespace-pre-wrap">{storyTitle}</p>}
+            {description !== story && (
+              <details>
+                <summary className="cursor-pointer text-primary">
+                  {t("mintNFT.fullBiography", "Full public biography")}
+                </summary>
+                <p dir="auto" className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap">{story}</p>
+              </details>
+            )}
           </div>
         )}
       </div>

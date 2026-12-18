@@ -4,6 +4,7 @@ import {
   getBirthOrderKey,
   hasDetailedStory,
   isMinted,
+  nftProfileName,
   type NodeData,
 } from "../../../shared/model";
 
@@ -294,8 +295,8 @@ export function filterPeople(
       // for Chinese, alphabetical for Latin. People with no name recorded sort
       // last either way.
       filtered = filtered.sort((a, b) => {
-        const nameA = (a.nickname || a.fullName)?.trim() || "";
-        const nameB = (b.nickname || b.fullName)?.trim() || "";
+        const nameA = nftProfileName(a)?.trim() || "";
+        const nameB = nftProfileName(b)?.trim() || "";
         if (!nameA || !nameB) return nameA ? -1 : nameB ? 1 : 0;
         const result = collator ? collator.compare(nameA, nameB) : nameA.localeCompare(nameB);
         return filters.sortOrder === "desc" ? -result : result;
@@ -351,7 +352,8 @@ export function filterPeople(
   if (searchTerm) {
     filtered = filtered.sort(
       (a, b) =>
-        Number(!matchesText(a.nickname || a.fullName, searchTerm)) - Number(!matchesText(b.nickname || b.fullName, searchTerm)),
+        Number(!matchesText(nftProfileName(a), searchTerm)) -
+        Number(!matchesText(nftProfileName(b), searchTerm)),
     );
   }
 

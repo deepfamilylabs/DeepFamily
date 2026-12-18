@@ -257,11 +257,35 @@ A nickname can be shared by many tokens and takes up to 128 UTF-8 bytes. The nam
 each place allow 256 bytes. A custom portrait is a 256 × 256 JPEG up to 16 KiB stored in
 one `ArchiveData` segment. The JPEG fills the SVG with no text overlay. Without a portrait,
 minting creates no avatar segment and `tokenURI(tokenId)` skips the renderer and omits
-the `image` field. The metadata description records identity commitment verification.
-`tokenURI(tokenId)` builds a Base64 JSON data URI on demand. Its attributes include the
-selected fields and its title uses the nickname, disclosed name or `DeepFamily #<id>` in that order.
-A selected unknown gender or date component is displayed as `Unknown`. Hidden fields
-are absent from the attributes.
+the `image` field.
+
+`tokenURI(tokenId)` builds a Base64 JSON data URI on demand. The collection keeps
+`name() = DeepFamily` and `symbol() = Family`. An NFT's `name` uses the full name
+disclosed on that NFT, its nickname, or `#<id>`, in that order. With no public fields,
+nickname, biography or portrait, token 1 returns only `{"name":"#1"}` after decoding.
+
+The optional `description` contains the opening of the public mint biography. The title
+stays in the archive. Later stories and sealing leave the NFT description unchanged.
+Old biographies without a description flag remain readable in the archive and
+produce no description.
+
+For deployments already using this disclosure ABI and storage layout, update the
+readers first, deploy the new `NFTProfileLib`, and record its address for the
+target network before building the proxy upgrade.
+The new implementation calls the library with the archive address, so linking the
+old library would break `tokenURI`. Verify both an existing NFT and a new mint
+before enabling the updated writers. The upgrade changes metadata for existing
+tokens without rewriting their profiles or biographies.
+
+`attributes` includes each selected field and any supplied nickname. When both
+names are public, `Full Name` comes first, followed by `Nickname`. The array is omitted when empty.
+Gender codes 0–3 render as `Unknown`, `Male`, `Female` and `Other`. Higher codes render
+as `Custom (n)`. Birth and death dates group known year-month-day or year-month
+components into a date string, with a ` BC` suffix when applicable. A known month
+and day alone use a separate month-and-day trait. Non-contiguous components and
+dates with explicit unknowns keep their individual labels. A selected zero is
+`Unknown` and an undisclosed component is omitted.
+
 The contract stores no separate SVG field. For uploaded portraits the proxy calls its active
 [`INFTArtworkRenderer`](../contracts/interfaces/INFTArtworkRenderer.sol) through
 `NFTProfileLib` with only the token ID and optional JPEG reference.
@@ -276,8 +300,8 @@ Each mint receives its own token ID in the receipt. Version views default to the
 The Hardhat `mint-nft` task accepts `--mask` (default 0), `--nickname`, and `--avatar`
 for a prepared JPEG file. For example, `--mask 6` selects gender and birth year only.
 Use synthetic credentials for command-line demos because arguments can enter shell history.
-This pre-release ABI and storage layout require a fresh deployment with the matching
-verifier, Reader and clients.
+Deployments predating this disclosure ABI and storage layout require a fresh
+deployment with the matching verifier, Reader and clients.
 
 #### Personal display preferences
 
@@ -327,6 +351,22 @@ types `1` through `255`. The outer envelope schema is `deepfamily/story-envelope
 separate `deepfamily/story-biography-envelope@1.0` schema for the mint biography.
 `payloadHash` commits to the encoded payload, `recordHash` also binds the record's context and
 metadata, and `recordsHead` commits to the ordered record history.
+
+New mint biographies set bit 0 of the DFSE v1 flags byte at offset 7. After the
+48-byte header, they store a two-byte big-endian length, that many UTF-8 description
+bytes, then the gzip member containing the full canonical record. A body of up to
+512 UTF-8 bytes appears in full. Longer bodies contribute the longest Unicode scalar
+prefix fitting 509 bytes followed by `…`. The original length and hash still refer
+to the complete canonical JSON. Ordinary stories and legacy biographies use flags
+zero and start the gzip member at byte 48.
+
+The mint proof binds the description and compressed body together through the
+payload hash. The renderer reads only record zero with the biography schema and
+copies the bounded excerpt from the first segment. It checks framing and UTF-8.
+The shared decoder compares the excerpt with the decompressed content. A custom
+writer can submit inconsistent self-reported text that fails this client check.
+Update readers before enabling new writers. Older decoders treat the new flag
+as unsupported.
 
 The CLI exposes `add-story-record --tokenid <id> --recordindex <index> --title <title> --content <text>` and
 `list-story-records --tokenid <id> --offset <offset> --limit <limit>` through Hardhat.
