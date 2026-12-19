@@ -7,6 +7,7 @@ import {
   type Snapshot,
 } from "./readSnapshot";
 import { pairKey, PROFILE_LIMIT, profilesAt, versionsAt } from "./familyBatches";
+import { endorsementTarget, mintState } from "../model/versionView";
 import type { QueryCache } from "../cache/QueryCache";
 import { getEventScanConfig } from "../config/env";
 
@@ -21,8 +22,9 @@ export type AccountEndorsementRow = {
   personHash: string;
   versionIndex: number;
   endorsementCount?: number | string;
-  latestTokenId?: number | string;
-  endorsedTokenId?: string;
+  latestTokenId: string;
+  isMinted: boolean;
+  target: ReturnType<typeof endorsementTarget>;
 };
 
 export type AccountNftRow = {
@@ -263,8 +265,8 @@ export function createAccountReadGateway(
             personHash: String(hash),
             versionIndex: safeIndex(out.versionIndices[i]),
             endorsementCount: chainUint(out.endorsementCounts[i]),
-            latestTokenId: chainUint(out.latestTokenIds[i]),
-            endorsedTokenId: String(out.endorsedTokenIds[i]),
+            ...mintState(out.latestTokenIds[i]),
+            target: endorsementTarget(out.endorsedTokenIds[i]),
           })),
           totalCount: chainUint(out.totalCount),
           hasMore: out.hasMore,
@@ -290,8 +292,7 @@ export function createAccountReadGateway(
       const selected = new Map<string, string>();
       for (const [key, version] of versions) {
         if ("error" in version) resolved[key] = { profileUnavailable: true };
-        else if (version.value && version.value.displayTokenId !== "0")
-          selected.set(key, version.value.displayTokenId);
+        else if (version.value?.isMinted) selected.set(key, version.value.displayTokenId);
       }
       const profiles = await profilesAt(snapshot, [...selected.values()]);
       for (const [key, id] of selected) {

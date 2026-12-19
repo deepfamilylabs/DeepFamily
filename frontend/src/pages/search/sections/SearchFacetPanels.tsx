@@ -122,10 +122,9 @@ function VersionsPanel({ unified }: { unified: UnifiedSearch }) {
 
   return (
     <div className="divide-y divide-hairline">
-      {rows.map((version: any, index: number) => {
-        const versionIndex = Number(version.versionIndex);
-        const stats = unified.versionStats[versionIndex];
-        const minted = stats && BigInt(stats.tokenId) > 0n ? stats : undefined;
+      {rows.map((version, index) => {
+        const { versionIndex, stats } = version;
+        const minted = stats?.isMinted ? stats : undefined;
         return (
           <div key={index} className={ROW}>
             <div className="mb-3 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
@@ -151,22 +150,23 @@ function VersionsPanel({ unified }: { unified: UnifiedSearch }) {
                   : t("search.versionsQuery.unknown")}
               </span>
               <div className="flex flex-wrap items-center gap-1.5">
-                {stats && BigInt(stats.endorsementCount) > 0n ? (
+                {BigInt(version.endorsementCount) > 0n ? (
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/15 px-3 py-1.5 text-xs font-semibold text-primary">
                     <Star size={12} aria-hidden="true" />
-                    {stats.endorsementCount}
+                    {version.endorsementCount}
                   </span>
                 ) : null}
+                {!stats && <span className="text-xs text-ink-muted">{t("search.nftUnavailable")}</span>}
                 {minted ? (
                   <RowAction
                     tone="info"
-                    onClick={() => unified.searchFor(String(minted.tokenId))}
+                    onClick={() => unified.searchFor(String(minted.displayTokenId))}
                     icon={<ImageIcon size={12} aria-hidden="true" />}
                   >
-                    NFT #{minted.tokenId}
+                    NFT #{minted.displayTokenId}
                   </RowAction>
                 ) : null}
-                {minted ? <EncyclopediaLink unified={unified} tokenId={minted.tokenId} /> : null}
+                {minted ? <EncyclopediaLink unified={unified} tokenId={minted.displayTokenId} /> : null}
                 {versionIndex >= 1 ? (
                   <RowAction
                     onClick={() => unified.focusVersion(versionIndex, "trustedEndorsers")}
@@ -286,8 +286,7 @@ function TrustedEndorsersPanel({ unified }: { unified: UnifiedSearch }) {
 
 function EndorsementPanel({ unified }: { unified: UnifiedSearch }) {
   const { t, search } = unified;
-  const stats = search.endorsement.state.data;
-  const rows = stats.versionIndices ?? [];
+  const rows = search.endorsement.state.data;
 
   if (rows.length === 0) {
     return <NoRows unified={unified} icon={<Star size={22} aria-hidden="true" />} />;
@@ -295,8 +294,7 @@ function EndorsementPanel({ unified }: { unified: UnifiedSearch }) {
 
   return (
     <div className="divide-y divide-hairline">
-      {rows.map((versionIndex, index) => {
-        const tokenId = stats.displayTokenIds?.[index] ?? 0;
+      {rows.map(({ versionIndex, displayTokenId: tokenId, endorsementCount, isMinted }, index) => {
         return (
           <div key={index} className={`${ROW} flex flex-wrap items-center gap-x-8 gap-y-2 text-sm`}>
             <div className="flex items-center gap-2">
@@ -309,11 +307,11 @@ function EndorsementPanel({ unified }: { unified: UnifiedSearch }) {
               <span className="text-ink-muted">
                 {t("search.endorsementQuery.endorsementCount")}:
               </span>
-              <span className="font-bold text-primary">{stats.endorsementCounts?.[index]}</span>
+              <span className="font-bold text-primary">{endorsementCount}</span>
             </div>
             <div className="flex items-center gap-2">
               <span className="text-ink-muted">{t("search.endorsementQuery.tokenId")}:</span>
-              {BigInt(tokenId) > 0n ? (
+              {isMinted ? (
                 <button
                   type="button"
                   onClick={() => unified.searchFor(String(tokenId))}
@@ -323,10 +321,10 @@ function EndorsementPanel({ unified }: { unified: UnifiedSearch }) {
                   #{tokenId}
                 </button>
               ) : (
-                <span className="font-mono text-ink-subtle">#{stats.displayTokenIds?.[index]}</span>
+                <span className="font-mono text-ink-subtle">#{tokenId}</span>
               )}
             </div>
-            {BigInt(tokenId) > 0n ? (
+            {isMinted ? (
               <div className="flex flex-wrap items-center gap-1.5">
                 <RowAction
                   onClick={() => unified.focusToken(tokenId, "storyRecords", Number(versionIndex))}
@@ -610,6 +608,13 @@ function PersonNftsPanel({ unified }: { unified: UnifiedSearch }) {
   return (
     <div className="divide-y divide-hairline">
       {rows.map((row) => {
+        if ("unavailableAt" in row) {
+          return (
+            <div key={`missing-${row.unavailableAt}`} className={ROW} role="status">
+              v{row.versionIndex} · {t("search.nftUnavailable", "NFT temporarily unavailable")}
+            </div>
+          );
+        }
         const core = row.core;
         const name = nftProfileName(core);
         const birth = [
@@ -808,7 +813,7 @@ function AccountEndorsementsPanel({ unified }: { unified: UnifiedSearch }) {
               {row.endorsementCount}
             </span>
           ) : null}
-          {row.latestTokenId ? (
+          {row.isMinted ? (
             <>
               <RowAction
                 tone="info"
@@ -820,9 +825,9 @@ function AccountEndorsementsPanel({ unified }: { unified: UnifiedSearch }) {
               <EncyclopediaLink unified={unified} tokenId={row.latestTokenId} />
             </>
           ) : null}
-          {row.endorsedTokenId && row.endorsedTokenId !== "0" ? (
-            <a className="text-sm text-primary underline" href={`/person/${row.endorsedTokenId}`} target="_blank" rel="noopener noreferrer">
-              {t("endorse.currentChoice", "Current NFT choice")} #{row.endorsedTokenId}
+          {row.target.kind === "nft" ? (
+            <a className="text-sm text-primary underline" href={`/person/${row.target.tokenId}`} target="_blank" rel="noopener noreferrer">
+              {t("endorse.currentChoice", "Current NFT choice")} #{row.target.tokenId}
             </a>
           ) : (
             <span className="text-xs text-ink-muted">{t("endorse.payContributor", "Version contributor")}</span>

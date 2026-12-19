@@ -118,6 +118,17 @@ changes the block hash after the last batch. The retry repeats the recommended
 source filter, traversal and node enrichment. Only the validated branch is shown.
 This delays display of new nodes until validation while progress remains visible.
 
+Version views share one derivation in
+[`versionView.ts`](../frontend/src/shared/model/versionView.ts). The SDK keeps the
+latest mint and viewer pin separate, then derives `displayTokenId`, mint and pin
+state, endorsement targets and the default best version. Person and family
+queries combine version records with statistics from the same block. Token and
+node detail reads assemble the public profile, owner, archive metadata and
+verified records at a verified block. Node detail merges keep previously
+verified profile, owner or story fields when an optional read fails for the
+same token, and token pages keep the readable sections while reporting partial
+failure.
+
 ## Write comparison
 
 | Operation | Reference gas | Current gas |
@@ -151,7 +162,7 @@ its own verified setup.
   deployment limit. The five existing page methods matched byte for byte,
   with unchanged counts of direct calls and storage reads.
 - The fast checks and frontend build passed. The default frontend run passed
-  2,983 tests across 244 files. The three opt-in proof tests passed separately
+  2,996 tests across 245 files. The three opt-in proof tests passed separately
   with the flags below. Browser acceptance passed all 45 checks, including real
   mint proofs, on-demand portraits and viewer pins.
 - The frontend ABIs for DeepFamily, Reader and Archive match the production

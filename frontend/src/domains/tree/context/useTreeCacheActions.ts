@@ -15,18 +15,14 @@ import {
   vdKey,
 } from "../../../shared/cache/queryKeys";
 import {
-  applyNodeDetailNftDetails,
-  applyNodeDetailVersionDetails,
+  hasToken,
+  mergeReadNode,
   applyNodeEnrichmentPatches,
   bumpNodeEndorsementCount,
   fetchNodeEnrichmentBatch,
   type NodeData,
   type NodeId,
-  type NodeKeyMinimal,
   type VersionTokenChange,
-  type ParsedNftDetails,
-  type ParsedVersionDetails,
-  type StoryDataResult,
 } from "../../../shared/model";
 import type { EdgeStoreStrict, EdgeStoreUnion } from "../model/treeStore";
 import {
@@ -105,7 +101,7 @@ export function useTreeCacheActions(options: UseTreeCacheActionsOptions) {
           seenVersionKeys.add(csKey(node.personHash, Number(node.versionIndex)));
           seenVersionKeys.add(cuKey(node.personHash));
         }
-        if (node?.tokenId && String(node.tokenId) !== "0") {
+        if (hasToken(node?.tokenId)) {
           seenTokenIds.add(String(node.tokenId));
         }
       }
@@ -319,41 +315,9 @@ export function useTreeCacheActions(options: UseTreeCacheActionsOptions) {
     [setNodesData, invalidateByTx, scope, options.nodesDataRef, refresh],
   );
 
-  const mergeNodeDetail = useCallback(
-    (
-      selected: NodeKeyMinimal,
-      details: {
-        versionDetails?: ParsedVersionDetails | null;
-        nftDetails?: { tokenId: string; parsed: ParsedNftDetails } | null;
-        storyData?: StoryDataResult | null;
-      },
-    ) => {
-      if (!selected) return;
-      const { versionDetails, nftDetails, storyData } = details;
-      if (versionDetails) {
-        setNodesData((prev) =>
-          applyNodeDetailVersionDetails({
-            nodesData: prev,
-            selected,
-            parsed: versionDetails,
-            fetchedAt: Date.now(),
-          }),
-        );
-      }
-      if (nftDetails) {
-        setNodesData((prev) =>
-          applyNodeDetailNftDetails({
-            nodesData: prev,
-            selected,
-            tokenId: nftDetails.tokenId,
-            nftDetails: nftDetails.parsed,
-            storyData: storyData ?? undefined,
-          }),
-        );
-      }
-    },
-    [setNodesData],
-  );
+  const mergeNodeDetail = useCallback((node: NodeData) => {
+    setNodesData((prev) => activeScope.current === scope ? mergeReadNode(prev, node) : prev);
+  }, [scope, setNodesData]);
 
   return {
     clearAllCaches,

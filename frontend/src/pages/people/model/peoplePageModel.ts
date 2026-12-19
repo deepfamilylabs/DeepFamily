@@ -199,6 +199,16 @@ export function hasPeopleRuleFilters(filters: PeopleFiltersState): boolean {
   return filters.selectedAddresses.length > 0 || filters.selectedGenerations.length > 0;
 }
 
+function compareTokenIds(a?: string, b?: string): number {
+  try {
+    const left = BigInt(a || "0");
+    const right = BigInt(b || "0");
+    return left < right ? -1 : left > right ? 1 : 0;
+  } catch {
+    return 0;
+  }
+}
+
 /**
  * Tiebreak for the sorts whose key repeats a lot: elder first, then mint order so
  * the result is fully determined instead of falling back to load order. Most
@@ -216,7 +226,7 @@ function compareBirthThenToken(a: NodeData, b: NodeData): number {
   } else if (keyA || keyB) {
     return keyA ? -1 : 1;
   }
-  return parseInt(a.tokenId || "0", 10) - parseInt(b.tokenId || "0", 10);
+  return compareTokenIds(a.tokenId, b.tokenId);
 }
 
 function matchesText(value: string | undefined, term: string): boolean {
@@ -274,9 +284,8 @@ export function filterPeople(
   switch (filters.filterType) {
     case "all":
       filtered = filtered.sort((a, b) => {
-        const aTokenId = parseInt(a.tokenId || "0");
-        const bTokenId = parseInt(b.tokenId || "0");
-        return filters.sortOrder === "desc" ? bTokenId - aTokenId : aTokenId - bTokenId;
+        const order = compareTokenIds(a.tokenId, b.tokenId);
+        return filters.sortOrder === "desc" ? -order : order;
       });
       break;
     case "by_create_time":

@@ -1,3 +1,4 @@
+import { hasEndorsedVersion } from "../../../../../shared/model/versionView";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { UnsupportedProtocolError } from "@deepfamily/protocol-core";
 import { sanitizeErrorForLogging } from "../../../../../shared/lib/errors";
@@ -71,7 +72,7 @@ export function useMintTargetStatus({
 
         setStatus({
           targetKey,
-          isEndorsed: Number(endorsement.versionIndex) === Number(targetVersionIndex),
+          isEndorsed: hasEndorsedVersion(endorsement.versionIndex, targetVersionIndex),
           isCheckingStatus: false,
           selfSuiteId,
           identitySuiteError: null,

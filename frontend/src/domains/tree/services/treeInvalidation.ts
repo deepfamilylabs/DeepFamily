@@ -1,5 +1,5 @@
 import { ethers } from "ethers";
-import { makeNodeId } from "../../../shared/model";
+import { hasToken, makeNodeId } from "../../../shared/model";
 import { unionParentKey } from "../model/treeStore";
 import { nftKey, tvKey, vdKey } from "../../../shared/cache/queryKeys";
 import type { ContractReceipt } from "../../../shared/clients/transactionTypes";
@@ -213,7 +213,7 @@ export function buildTreeTxInvalidation(
     versionDetailKeys.add(vdKey(event.personHash, event.versionIndex));
   }
   for (const { tokenId } of parsedEvents.PersonVersionEndorsed) {
-    if (tokenId && tokenId !== "0") nftKeys.add(nftKey(tokenId));
+    if (tokenId && hasToken(tokenId)) nftKeys.add(nftKey(tokenId));
   }
 
   for (const event of parsedEvents.PersonNFTMinted) {

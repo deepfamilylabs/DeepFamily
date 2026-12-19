@@ -6,6 +6,7 @@ import { TTL } from "../../../shared/cache/ttl";
 import { createDeepFamilyContract, createDeepFamilyReaderContract } from "../../../shared/clients/contractFactory";
 import { getReadonlyProvider } from "../../../shared/clients/providerRegistry";
 import { parseNftProfile, type ParsedNftDetails } from "../../../shared/model/personDetailParsers";
+import { hasToken } from "../../../shared/model/versionView";
 
 type ArtworkScope = Pick<AppConfig, "readerAddress" | "contractAddress" | "rpcUrl" | "chainId">;
 
@@ -75,7 +76,7 @@ export function useTokenArtwork(
 
   useEffect(() => {
     const { contractAddress, rpcUrl, tokenId, hasAvatar } = request;
-    if (!contractAddress || !rpcUrl || !tokenId || tokenId === "0" || hasAvatar === false) return;
+    if (!contractAddress || !rpcUrl || !tokenId || !hasToken(tokenId) || hasAvatar === false) return;
     let current = true;
     const load = async () => {
       try {

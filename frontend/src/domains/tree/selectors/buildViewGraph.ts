@@ -1,5 +1,10 @@
 import type { NodeId, NodeData } from "../../../shared/model";
-import { makeNodeId, parseNodeId, sortNodeIdsByBirthOrder } from "../../../shared/model";
+import {
+  pickBestVersionIndex,
+  makeNodeId,
+  parseNodeId,
+  sortNodeIdsByBirthOrder,
+} from "../../../shared/model";
 import type { EdgeStoreStrict, EdgeStoreUnion } from "../model/treeStore";
 import { unionParentKey } from "../model/treeStore";
 import type { BaseEdge, BaseNode } from "../model/familyTreeTypes";
@@ -33,30 +38,12 @@ function chooseBestVersion(
   nodesData: Record<string, NodeData>,
   endorsementsReady: boolean,
 ): NodeId {
-  if (!endorsementsReady) {
-    return ids.reduce(
-      (best, current) =>
-        parseNodeId(current).versionIndex < parseNodeId(best).versionIndex ? current : best,
-      ids[0],
-    );
-  }
-
-  let best = ids[0];
-  let bestCount = nodesData[best]?.endorsementCount ?? 0;
-  let bestVersion = parseNodeId(best).versionIndex;
-
-  for (let i = 1; i < ids.length; i++) {
-    const id = ids[i];
-    const count = nodesData[id]?.endorsementCount ?? 0;
-    const version = parseNodeId(id).versionIndex;
-    if (BigInt(count) > BigInt(bestCount) || (count === bestCount && version < bestVersion)) {
-      best = id;
-      bestCount = count;
-      bestVersion = version;
-    }
-  }
-
-  return best;
+  const candidates = ids.map((id) => ({
+    versionIndex: parseNodeId(id).versionIndex,
+    endorsementCount: endorsementsReady ? (nodesData[id]?.endorsementCount ?? 0) : 0,
+  }));
+  const best = pickBestVersionIndex(candidates);
+  return ids[candidates.findIndex((candidate) => candidate.versionIndex === best)];
 }
 
 function projectDeduplicatedChildIds(

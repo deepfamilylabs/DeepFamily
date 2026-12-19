@@ -1,3 +1,4 @@
+import { hasPin } from "../../../shared/model/versionView";
 import React from "react";
 import type { TFunction } from "i18next";
 import {
@@ -509,7 +510,7 @@ export function NodeDetailNftSection({
   const [choosing, setChoosing] = React.useState(false);
   const pin = usePinnedToken(nodeData.personHash, nodeData.versionIndex, onPinConfirmed);
   const canPin = onPinConfirmed && pin.connected && pin.correctChain;
-  const pinned = nodeData.pinnedTokenId && nodeData.pinnedTokenId !== "0";
+  const pinned = hasPin(nodeData.pinnedTokenId);
   const { birth, death } = nftLifeFacts(nodeData, t("search.hashCalculator.genderOptions.unknown", "Unknown"));
   const copyLabel = t("search.copy", "Copy");
 

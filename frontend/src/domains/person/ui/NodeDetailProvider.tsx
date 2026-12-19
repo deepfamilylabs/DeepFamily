@@ -2,18 +2,14 @@ import React, { createContext, useContext, useState, useCallback, useEffect } fr
 import NodeDetailModal from "./NodeDetailModal";
 import type { TrustedEndorserAccess } from "../model/trustedEndorserTypes";
 import {
-  resolveNodeDetailTokenId,
   resolveSelectedNodeData,
   type NodeData,
   type PinChange,
   type NodeKeyMinimal,
-  type StoryDataResult,
 } from "../../../shared/model";
-import type {
-  ParsedNftDetails,
-  ParsedVersionDetails,
-} from "../../../shared/clients/personReadGateway";
-import { usePersonDetails, useNFTDetails, useStoryData } from "../queries";
+import { usePersonGateway } from "../queries";
+import { useTranslation } from "react-i18next";
+import { getFriendlyErrorMessage } from "../../../shared/lib/errors";
 
 interface NodeDetailValue {
   open: boolean;
@@ -32,14 +28,7 @@ export interface NodeDetailProviderProps {
   nodesData: Record<string, NodeData>;
   trustedEndorserAccess?: TrustedEndorserAccess;
   onPinConfirmed?: (change: PinChange) => Promise<void>;
-  mergeNodeDetail: (
-    selected: NodeKeyMinimal,
-    details: {
-      versionDetails?: ParsedVersionDetails | null;
-      nftDetails?: { tokenId: string; parsed: ParsedNftDetails } | null;
-      storyData?: StoryDataResult | null;
-    },
-  ) => void;
+  mergeNodeDetail: (node: NodeData) => void;
 }
 
 export function NodeDetailProvider({
@@ -60,37 +49,48 @@ export function NodeDetailProvider({
 
   const selectedNodeData = resolveSelectedNodeData(nodesData, selected);
 
-  const versionDetails = usePersonDetails(
-    selected?.personHash ?? null,
-    selected?.versionIndex ?? null,
-  );
-
-  // The tree can refresh the version while the modal's earlier RPC is still in flight.
-  const treeHasNewerVersion = versionDetails.requestedAt !== undefined &&
-    (selectedNodeData?.versionDetailsFetchedAt ?? 0) > versionDetails.requestedAt &&
-    (selectedNodeData?.latestTokenId !== versionDetails.data?.latestTokenId ||
-      selectedNodeData?.pinnedTokenId !== versionDetails.data?.pinnedTokenId);
-  const currentVersion = treeHasNewerVersion ? null : versionDetails.data;
-  const effectiveTokenId = resolveNodeDetailTokenId(currentVersion?.displayTokenId, selectedNodeData?.tokenId);
-
-  const nftDetails = useNFTDetails(effectiveTokenId);
-  const storyData = useStoryData(effectiveTokenId);
+  const gateway = usePersonGateway();
+  const { t } = useTranslation();
+  const [loading, setLoading] = useState(false);
+  const [failure, setFailure] = useState<unknown>(null);
+  const error = failure
+    ? getFriendlyErrorMessage(failure, t, t("person.partialDetail", "Some details could not be loaded."))
+    : null;
+  const revision = selectedNodeData?.tokenId;
+  const loaded = React.useRef<{ selected: NodeKeyMinimal; gateway: typeof gateway; tokenId?: string }>();
 
   useEffect(() => {
-    if (!selected || !currentVersion) return;
-    mergeNodeDetail(selected, { versionDetails: currentVersion });
-  }, [selected, currentVersion, mergeNodeDetail]);
-
-  useEffect(() => {
-    if (!selected || !effectiveTokenId || !nftDetails.data) return;
-    mergeNodeDetail(selected, {
-      nftDetails: { tokenId: String(effectiveTokenId), parsed: nftDetails.data },
-      storyData: storyData.data,
-    });
-  }, [selected, effectiveTokenId, nftDetails.data, storyData.data, mergeNodeDetail]);
-
-  const loading = versionDetails.loading || nftDetails.loading || storyData.loading;
-  const error = versionDetails.error || nftDetails.error || storyData.error;
+    if (!gateway || !selected) {
+      loaded.current = undefined;
+      setLoading(false);
+      setFailure(null);
+      return;
+    }
+    // The merge itself updates the tree. Only a different selection or an external
+    // token change should start another read.
+    const previous = loaded.current;
+    if (previous?.selected === selected && previous.gateway === gateway && previous.tokenId === revision)
+      return;
+    let cancelled = false;
+    setLoading(true);
+    setFailure(null);
+    const showError = (err: unknown) => {
+      if (!cancelled) setFailure(err);
+    };
+    void gateway.getNodeDetail(selected.personHash, selected.versionIndex, () => cancelled)
+      .then(({ node, warning }) => {
+        if (cancelled) return;
+        loaded.current = { selected, gateway, tokenId: node.tokenId };
+        setLoading(false);
+        mergeNodeDetail(node);
+        if (warning) showError(warning);
+      })
+      .catch((err) => {
+        if (!cancelled) setLoading(false);
+        showError(err);
+      });
+    return () => { cancelled = true; };
+  }, [gateway, selected, revision, mergeNodeDetail]);
 
   return (
     <NodeDetailProviderContext.Provider

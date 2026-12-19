@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { defaultErrorTranslator, getFriendlyErrorMessage } from "../../../shared/lib/errors";
 import type { StoryDataResult } from "../../../shared/model";
+import { hasToken } from "../../../shared/model/versionView";
 import { usePersonGateway } from "./usePersonGateway";
 
 const STORY_PAGE_SIZE = 50;
@@ -35,7 +36,7 @@ export function useStoryData(tokenId: string | null | undefined): UseStoryDataRe
   }, []);
 
   useEffect(() => {
-    if (!gateway || !tokenId || tokenId === "0") return;
+    if (!gateway || !tokenId || !hasToken(tokenId)) return;
     let cancelled = false;
     setLoading(true);
     setError(null);

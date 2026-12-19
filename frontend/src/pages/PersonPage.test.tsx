@@ -11,9 +11,7 @@ const zeroHash = `0x${"0".repeat(64)}`;
 
 const mocks = vi.hoisted(() => ({
   nodesData: {} as Record<string, NodeData>,
-  getStoryData: vi.fn(),
-  getNodeByTokenId: vi.fn(),
-  getOwnerOf: vi.fn(),
+  gateway: { getTokenDetail: vi.fn() },
   storyAccess: { canEdit: false, checking: false },
   configUpdate: vi.fn(),
   tokenURI: vi.fn(),
@@ -59,20 +57,13 @@ vi.mock("../shared/clients/contractFactory", async (importOriginal) => ({
 }));
 vi.mock("../shared/clients/providerRegistry", () => ({ getReadonlyProvider: () => ({}) }));
 
+vi.mock("../domains/person/queries/usePersonGateway", () => ({
+  usePersonGateway: () => mocks.gateway,
+}));
+
 vi.mock("../domains/person", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../domains/person")>()),
   useNftStoryAccess: () => mocks.storyAccess,
-}));
-
-vi.mock("../domains/tree", () => ({
-  useTreeGraphData: () => ({
-    nodesData: mocks.nodesData,
-  }),
-  useTreeNodeAccess: () => ({
-    getStoryData: mocks.getStoryData,
-    getNodeByTokenId: mocks.getNodeByTokenId,
-    getOwnerOf: mocks.getOwnerOf,
-  }),
 }));
 
 vi.mock("../shared/ui", async (importOriginal) => {
@@ -152,9 +143,10 @@ describe("PersonPage", () => {
       [person.id]: person,
     };
     mocks.storyAccess = { canEdit: false, checking: false };
-    mocks.getStoryData.mockReset();
-    mocks.getNodeByTokenId.mockReset();
-    mocks.getOwnerOf.mockReset();
+    mocks.gateway.getTokenDetail.mockReset().mockImplementation(async (tokenId) => {
+      const node = Object.values(mocks.nodesData).find((item) => item.tokenId === tokenId)!;
+      return { node, story: { records: node.storyRecords, metadata: node.storyMetadata } };
+    });
     mocks.configUpdate.mockReset();
     mocks.tokenURI.mockReset();
     mocks.toastShow.mockReset();
@@ -168,15 +160,14 @@ describe("PersonPage", () => {
     vi.restoreAllMocks();
   });
 
-  it("renders cached person story data without refetching fresh records", async () => {
+  it("renders the profile and story from one SDK result", async () => {
     renderPersonPage("/person/42");
 
     await waitFor(() => expect(screen.getAllByText("Ada Lovelace").length).toBeGreaterThan(0));
     expect(screen.getAllByText("Life Story").length).toBeGreaterThan(0);
     expect(screen.getAllByText(/hello/).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/world/).length).toBeGreaterThan(0);
-    expect(mocks.getStoryData).not.toHaveBeenCalled();
-    expect(mocks.getNodeByTokenId).not.toHaveBeenCalled();
+    expect(mocks.gateway.getTokenDetail).toHaveBeenCalledWith("42", expect.any(Function));
   });
 
   it("uses the disclosed name as the title and keeps the nickname as a separate fact", async () => {
@@ -220,7 +211,7 @@ describe("PersonPage", () => {
     expect((await screen.findByRole("img", { name: "NFT image" })).getAttribute("src")).toBe(image);
     expect(mocks.tokenURI).toHaveBeenCalledWith("42");
     expect(screen.queryByText("Ada Lovelace")).toBeNull();
-    expect(mocks.getNodeByTokenId).not.toHaveBeenCalled();
+    expect(mocks.gateway.getTokenDetail).toHaveBeenCalledWith("42", expect.any(Function));
   });
 
   it("keeps stories readable and hides the edit entry without ownership access", async () => {

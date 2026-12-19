@@ -1,3 +1,4 @@
+import { hasPin } from "../../../shared/model/versionView";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { NodeData } from "../../../shared/model";
@@ -63,7 +64,7 @@ export function NodeDetailVersionTokens({
             {t("familyTree.nodeDetail.pinNftLabel", { id: choice })}
           </button>
         )}
-        {pinnedTokenId && pinnedTokenId !== "0" && (
+        {hasPin(pinnedTokenId) && (
           <button
             type="button"
             disabled={pin.busy}

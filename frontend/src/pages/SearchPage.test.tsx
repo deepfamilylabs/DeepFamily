@@ -116,6 +116,7 @@ function renderPage() {
 function switchViewer(view: ReturnType<typeof renderPage>) {
   // usePersonGateway returns a fresh gateway for the new connected address.
   mocks.personGateway = { ...mocks.personGateway };
+  mocks.treeGateway = { ...mocks.treeGateway };
   view.rerender(<MemoryRouter><SearchPage /></MemoryRouter>);
 }
 
@@ -135,6 +136,7 @@ const versionsPage1 = {
   versions: [
     {
       versionIndex: 2,
+      endorsementCount: 9,
       addedBy: "0x00000000000000000000000000000000000000aa",
       timestamp: 1710000000,
       fatherHash: personHashB,
@@ -147,6 +149,16 @@ const versionsPage1 = {
   hasMore: true,
   nextOffset: 1,
 };
+
+function mintedPage(tokenId: number) {
+  return {
+    ...versionsPage1,
+    versions: versionsPage1.versions.map((row) => ({
+      ...row,
+      stats: { versionIndex: row.versionIndex, displayTokenId: String(tokenId), isMinted: true },
+    })),
+  };
+}
 
 describe("SearchPage", () => {
   beforeEach(() => {
@@ -217,18 +229,16 @@ describe("SearchPage", () => {
         totalCount: 250, hasMore: end < 250, nextOffset: end,
       };
     });
-    mocks.personGateway.listVersionEndorsements.mockResolvedValue({ versionIndices: [] });
     renderPage();
     submitQuery(personHashA);
     const button = (name: string) => screen.getByText(name, { selector: "button" }) as HTMLButtonElement;
     for (const [offset, action] of [[0, "search.next"], [100, "search.next"], [200, "search.prev"]] as const) {
-      await waitFor(() => expect(mocks.personGateway.listVersionEndorsements).toHaveBeenLastCalledWith(
-        personHashA, offset, Math.min(100, 250 - offset),
-      ));
+      await waitFor(() => expect(list).toHaveBeenLastCalledWith(personHashA, offset, 100, expect.any(Object)));
+      await screen.findByText(`v${offset + 1}`, { selector: "span" });
       expect(button("search.prev").disabled).toBe(offset === 0);
       fireEvent.click(button(action));
     }
-    await waitFor(() => expect(mocks.personGateway.listVersionEndorsements).toHaveBeenLastCalledWith(personHashA, 100, 100));
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith(personHashA, 100, 100, expect.any(Object)));
     expect(list.mock.calls.map((call) => call[1])).toEqual([0, 100, 200, 100]);
   });
 
@@ -237,7 +247,6 @@ describe("SearchPage", () => {
     list.mockImplementation(async (_hash, offset) => ({
       ...versionsPage1, hasMore: offset === 0, nextOffset: offset + 100, totalCount: 101,
     }));
-    mocks.personGateway.listVersionEndorsements.mockResolvedValue({ versionIndices: [] });
     renderPage();
     submitQuery(personHashA);
     await waitFor(() => expect(list).toHaveBeenCalledOnce());
@@ -260,6 +269,7 @@ describe("SearchPage", () => {
         versions: [
           {
             versionIndex: 3,
+            endorsementCount: 0,
             addedBy: "0x00000000000000000000000000000000000000bb",
             timestamp: 1710000100,
             fatherHash: personHashB,
@@ -296,63 +306,42 @@ describe("SearchPage", () => {
     expect(await screen.findByText("v3")).toBeTruthy();
   });
 
-  it("shows mint and endorsement state on version rows without opening the stats tab", async () => {
-    mocks.treeGateway.listPersonVersionsPage.mockResolvedValue(versionsPage1);
-    mocks.personGateway.listVersionEndorsements.mockResolvedValue({
-      versionIndices: [2],
-      endorsementCounts: [9],
-      displayTokenIds: [128],
-      totalVersions: 1,
-      hasMore: false,
-      nextOffset: 1,
-    });
-
+  it("renders mint state from the SDK without a separate stats request", async () => {
+    mocks.treeGateway.listPersonVersionsPage.mockResolvedValue(mintedPage(128));
     renderPage();
     submitQuery(personHashA);
-
-    await waitFor(() => expect(mocks.treeGateway.listPersonVersionsPage).toHaveBeenCalled());
-    // Enrichment covers exactly the index window the versions page returned.
-    await waitFor(() =>
-      expect(mocks.personGateway.listVersionEndorsements).toHaveBeenCalledWith(personHashA, 0, 1),
-    );
-
     expect(await screen.findByText("NFT #128")).toBeTruthy();
     expect(screen.getByText("9")).toBeTruthy();
+    expect(mocks.personGateway.listVersionEndorsements).not.toHaveBeenCalled();
   });
 
-  it("restarts the whole version page once when its label snapshot disappears", async () => {
-    const list = mocks.treeGateway.listPersonVersionsPage;
-    list.mockResolvedValueOnce({ ...versionsPage1, anchor: { epoch: {} } })
-      .mockResolvedValue({ ...versionsPage1, anchor: { epoch: {} }, totalCount: "9007199254740993" });
-    const stats = mocks.personGateway.listVersionEndorsements;
-    stats.mockRejectedValueOnce(new Error("missing trie node"))
-      .mockResolvedValue({ versionIndices: [2], displayTokenIds: [128], endorsementCounts: [9] });
+  it("keeps the verified version when the SDK cannot read its mint state", async () => {
+    mocks.treeGateway.listPersonVersionsPage.mockResolvedValue({
+      ...versionsPage1, totalCount: "9007199254740993",
+    });
     renderPage();
     submitQuery(personHashA);
-    expect(await screen.findByText("NFT #128")).toBeTruthy();
+    expect(await screen.findByText("search.nftUnavailable")).toBeTruthy();
     expect(screen.getByText("search.totalResults: 9007199254740993")).toBeTruthy();
-    expect(list).toHaveBeenCalledTimes(2);
-    expect(list.mock.calls[0][3]).not.toBe(list.mock.calls[1][3]);
-    expect(stats.mock.calls[0][3]).not.toBe(stats.mock.calls[1][3]);
+    expect(screen.getByText("9")).toBeTruthy();
   });
 
   it("reloads the active endorsement page for a new wallet and ignores the previous wallet's late reply", async () => {
     const stats = (token: number) => ({
-      versionIndices: [2], displayTokenIds: [token], endorsementCounts: [1],
+      rows: [{ versionIndex: 2, endorsementCount: 0, displayTokenId: String(token), isMinted: true, tokenCount: 1 }],
       totalVersions: 1, hasMore: false, nextOffset: 1,
     });
     let resolveOld!: (data: ReturnType<typeof stats>) => void;
     const oldPage = new Promise<ReturnType<typeof stats>>((resolve) => { resolveOld = resolve; });
-    mocks.treeGateway.listPersonVersionsPage.mockResolvedValue(versionsPage1);
+    mocks.treeGateway.listPersonVersionsPage.mockResolvedValueOnce(mintedPage(91)).mockResolvedValue(mintedPage(128));
     mocks.personGateway.listVersionEndorsements
-      .mockResolvedValueOnce(stats(91))
       .mockReturnValueOnce(oldPage)
       .mockResolvedValue(stats(128));
     const view = renderPage();
     submitQuery(personHashA);
     await screen.findByText("NFT #91");
     fireEvent.click(screen.getByRole("tab", { name: /Endorsement stats/ }));
-    await waitFor(() => expect(mocks.personGateway.listVersionEndorsements).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(mocks.personGateway.listVersionEndorsements).toHaveBeenCalledTimes(1));
     switchViewer(view);
     expect(await screen.findByText("#128")).toBeTruthy();
     await act(async () => { resolveOld(stats(91)); });
@@ -361,10 +350,7 @@ describe("SearchPage", () => {
   });
 
   it("changes an automatically selected NFT with the wallet and discards stale story results", async () => {
-    mocks.treeGateway.listPersonVersionsPage.mockResolvedValue(versionsPage1);
-    mocks.personGateway.listVersionEndorsements
-      .mockResolvedValueOnce({ versionIndices: [2], displayTokenIds: [91] })
-      .mockResolvedValue({ versionIndices: [2], displayTokenIds: [128] });
+    mocks.treeGateway.listPersonVersionsPage.mockResolvedValueOnce(mintedPage(91)).mockResolvedValue(mintedPage(128));
     const page = (content: string) => ({
       records: [{ title: "", content, recordType: 1, recordIndex: 0, payloadHash: "0x1234", author: "0x9876" }],
       totalRecords: 1, hasMore: false, nextOffset: 1,
@@ -377,10 +363,10 @@ describe("SearchPage", () => {
     submitQuery(personHashA);
     await screen.findByText("NFT #91");
     fireEvent.click(screen.getByRole("tab", { name: /Story records/ }));
-    await waitFor(() => expect(mocks.personGateway.listStoryRecordsPage).toHaveBeenCalledWith(91, 0, 100));
+    await waitFor(() => expect(mocks.personGateway.listStoryRecordsPage).toHaveBeenCalledWith("91", 0, 100));
     switchViewer(view);
     expect(await screen.findByText("#128")).toBeTruthy();
-    await waitFor(() => expect(mocks.personGateway.listStoryRecordsPage).toHaveBeenLastCalledWith(128, 0, 100));
+    await waitFor(() => expect(mocks.personGateway.listStoryRecordsPage).toHaveBeenLastCalledWith("128", 0, 100));
     await act(async () => { resolveOld(page("Previous story")); });
     expect(screen.getByText("Latest story")).toBeTruthy();
     expect(screen.queryByText("Previous story")).toBeNull();
@@ -411,10 +397,7 @@ describe("SearchPage", () => {
   });
 
   it("keeps the chosen older submission across wallet switches on the story tab", async () => {
-    mocks.treeGateway.listPersonVersionsPage.mockResolvedValue(versionsPage1);
-    mocks.personGateway.listVersionEndorsements.mockResolvedValue({
-      versionIndices: [2], displayTokenIds: [128], tokenCounts: [2], hasMore: false,
-    });
+    mocks.treeGateway.listPersonVersionsPage.mockResolvedValue(mintedPage(128));
     mocks.personGateway.listPersonNfts.mockResolvedValue({
       totalCount: 2, nextOffset: 2, hasMore: false, truncated: false,
       rows: [
@@ -445,16 +428,7 @@ describe("SearchPage", () => {
   it.each(["  Mathematical legacy 😀  ", "", " \t "])(
     "offers a person's NFT tab with a named biography or its fallback (%j)",
     async (storyTitle) => {
-      mocks.treeGateway.listPersonVersionsPage.mockResolvedValue(versionsPage1);
-      mocks.personGateway.listVersionEndorsements.mockResolvedValue({
-        versionIndices: [2, 3],
-        endorsementCounts: [9, 1],
-        displayTokenIds: [128, 0],
-        tokenCounts: [1, 0],
-        totalVersions: 2,
-        hasMore: false,
-        nextOffset: 2,
-      });
+      mocks.treeGateway.listPersonVersionsPage.mockResolvedValue(mintedPage(128));
       mocks.personGateway.listPersonNfts.mockResolvedValue({
         totalCount: 1, nextOffset: 1, hasMore: false, truncated: false,
         rows: [{ tokenId: "128", versionIndex: 2, cumulativeEndorsementCount: 6n,
@@ -541,15 +515,7 @@ describe("SearchPage", () => {
   });
 
   it("scopes story records to the person's own NFT instead of asking for a token id", async () => {
-    mocks.treeGateway.listPersonVersionsPage.mockResolvedValue(versionsPage1);
-    mocks.personGateway.listVersionEndorsements.mockResolvedValue({
-      versionIndices: [2],
-      endorsementCounts: [9],
-      displayTokenIds: [128],
-      totalVersions: 1,
-      hasMore: false,
-      nextOffset: 1,
-    });
+    mocks.treeGateway.listPersonVersionsPage.mockResolvedValue(mintedPage(128));
     mocks.personGateway.listStoryRecordsPage.mockResolvedValue({
       records: [],
       totalRecords: 0,
@@ -559,13 +525,13 @@ describe("SearchPage", () => {
 
     renderPage();
     submitQuery(personHashA);
-    await waitFor(() => expect(mocks.personGateway.listVersionEndorsements).toHaveBeenCalled());
+    await screen.findByText("NFT #128");
 
     fireEvent.click(screen.getByRole("tab", { name: /Story records/ }));
 
     // The version scope resolves the NFT; there is no separate token control.
     await waitFor(() =>
-      expect(mocks.personGateway.listStoryRecordsPage).toHaveBeenCalledWith(128, 0, 100),
+      expect(mocks.personGateway.listStoryRecordsPage).toHaveBeenCalledWith("128", 0, 100),
     );
     expect(screen.queryByTitle("search.storyRecordsQuery.tokenId")).toBeNull();
     expect(screen.getByText("Version")).toBeTruthy();
@@ -622,9 +588,7 @@ describe("SearchPage", () => {
   it("reuses the resolved hash when switching facets, without re-entering it", async () => {
     mocks.treeGateway.listPersonVersionsPage.mockResolvedValue(versionsPage1);
     mocks.personGateway.listVersionEndorsements.mockResolvedValue({
-      versionIndices: [3, 4],
-      endorsementCounts: [11, 7],
-      displayTokenIds: [101, 202],
+      rows: [{ versionIndex: 3, endorsementCount: 11, displayTokenId: String(101), isMinted: true, tokenCount: 1 }, { versionIndex: 4, endorsementCount: 7, displayTokenId: String(202), isMinted: true, tokenCount: 1 }],
       totalVersions: 2,
       hasMore: false,
       nextOffset: 2,

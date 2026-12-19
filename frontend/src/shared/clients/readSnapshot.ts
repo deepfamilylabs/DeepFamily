@@ -1,5 +1,8 @@
-import { checkResultErrors, ZeroAddress } from "ethers";
+import { checkResultErrors, Contract, Interface, ZeroAddress } from "ethers";
 import type { QueryCache } from "../cache/QueryCache";
+
+// The NFT lives on the family contract bound to this Reader.
+const erc721 = new Interface(["function ownerOf(uint256) view returns (address)"]);
 
 type Block = { number: string; hash: string };
 export type ReadCursor = { block?: Block; epoch?: object; scope?: string; fixed?: boolean };
@@ -8,6 +11,8 @@ export type Snapshot = {
   memo: <T>(key: string, load: () => Promise<T>) => Promise<T>;
   blockTag?: string;
   getCode: (address: string, blockTag?: string | number) => Promise<string>;
+  /** Read the ERC-721 owner from the family contract bound to this Reader. */
+  ownerOf: (tokenId: string | number | bigint) => Promise<string>;
   /** A supplementary label may only describe rows from this exact block. */
   anchor?: ReadCursor;
 };
@@ -102,6 +107,20 @@ export function createSnapshotReader(
           ),
         memo: (_, load) => load(),
         getCode: (address, blockTag) => schedule(() => provider.getCode(address, blockTag)),
+        ownerOf: async (tokenId) => {
+          if (typeof reader?.ownerOf === "function") {
+            return String(await schedule(() => reader.ownerOf(tokenId)));
+          }
+          const family =
+            typeof reader?.DEEP_FAMILY === "function"
+              ? await schedule(() => reader.DEEP_FAMILY())
+              : undefined;
+          const runner = reader?.runner ?? reader;
+          if (!family || !runner) throw new Error("Family contract unavailable");
+          return String(
+            await schedule(() => new Contract(String(family), erc721, runner).ownerOf(tokenId)),
+          );
+        },
       });
     }
 
@@ -175,7 +194,7 @@ export function createSnapshotReader(
               }
             }
           };
-          const call = async (method: string, ...args: unknown[]) => {
+          const call: Snapshot["call"] = async (method, ...args) => {
             const data = reader.interface.encodeFunctionData(method, args);
             return memo(method + ":" + data, async () => {
               const encoded = await atBlock("eth_call", { to: source, from, data }, method);
@@ -190,6 +209,17 @@ export function createSnapshotReader(
               }
             });
           };
+          const ownerOf: Snapshot["ownerOf"] = async (tokenId) => {
+            const data = erc721.encodeFunctionData("ownerOf", [tokenId]);
+            return memo("ownerOf:" + data, async () => {
+              const family = await call("DEEP_FAMILY");
+              const encoded = await atBlock("eth_call", { to: family, from, data }, "ownerOf");
+              const result = erc721.decodeFunctionResult("ownerOf", encoded);
+              const invalid = checkResultErrors(result);
+              if (invalid.length) throw invalid[0].error;
+              return String(result[0]);
+            });
+          };
           const anchor = { block, scope, epoch, fixed: true };
           const value = await read({
             call,
@@ -197,6 +227,7 @@ export function createSnapshotReader(
             blockTag: block.number,
             anchor,
             getCode: (address) => atBlock("eth_getCode", address, "eth_getCode"),
+            ownerOf,
           });
           const [end, endChain] = await Promise.all([
             blockAt(block.number),

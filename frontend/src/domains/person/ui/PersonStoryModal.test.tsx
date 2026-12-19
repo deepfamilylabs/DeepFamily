@@ -8,11 +8,13 @@ import { buildStorySnapshot, type StoryRecord, type StoryMetadata } from "../../
 
 const mocks = vi.hoisted(() => ({
   canEditStory: false,
+  gateway: { getTokenDetail: vi.fn() },
   t: (key: string, fallback?: string, options?: Record<string, unknown>) =>
     (fallback ?? key).replace(/{{\s*(\w+)\s*}}/g, (_match, name) => String(options?.[name] ?? "")),
 }));
 
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: mocks.t }) }));
+vi.mock("../queries/usePersonGateway", () => ({ usePersonGateway: () => mocks.gateway }));
 vi.mock("../queries/useNftStoryAccess", () => ({
   useNftStoryAccess: () => ({ canEdit: mocks.canEditStory }),
 }));
@@ -66,7 +68,16 @@ function renderStory(records: StoryRecord[], metadataOverrides: Partial<StoryMet
     isSealed: false,
     ...metadataOverrides,
   };
-  const getStoryData = vi.fn().mockResolvedValue(buildStorySnapshot(records, metadata));
+  mocks.gateway.getTokenDetail.mockResolvedValue({
+    node: {
+      id: "person-v-1",
+      personHash: "person",
+      versionIndex: 1,
+      tokenId: "42",
+      storyMetadata: metadata,
+    },
+    story: { ...buildStorySnapshot(records, metadata), metadata },
+  });
   return render(
     <PersonStoryModal
       person={{
@@ -78,7 +89,6 @@ function renderStory(records: StoryRecord[], metadataOverrides: Partial<StoryMet
       }}
       isOpen
       onClose={() => {}}
-      getStoryData={getStoryData}
     />,
   );
 }

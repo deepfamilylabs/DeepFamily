@@ -8,18 +8,21 @@ import {
 } from "./readSnapshot";
 import { pairKey, profilesAt, versionsAt, personNftsAt } from "./familyBatches";
 import type { NodeEnrichmentApi } from "../model/nodeEnrichment";
+import { mintState, versionStatsPage, type VersionStats } from "../model/versionView";
 import type { PersonVersionLookup } from "../model/personVersionTypes";
 import { QueryCache } from "../cache/QueryCache";
 import { nftKey, storyKey, vdKey } from "../cache/queryKeys";
 import {
   parseVersionDetailsResult,
-  resolveDisplayTokenId,
   parseNftDetailsResult,
   type ParsedVersionDetails,
   type ParsedNftDetails,
   type DetailQueryOptions,
 } from "../model/personDetailParsers";
-import type { StoryRecord, StoryMetadata } from "../model";
+import type { NodeData, StoryRecord, StoryMetadata } from "../model";
+import { buildNodeFromNftDetails } from "../model/tokenNode";
+import { buildVersionDetailsPatch } from "../model/nodeEnrichment";
+import { makeNodeId } from "../model/graph";
 import { buildStoryDataResult, type StoryDataResult } from "../model/storyData";
 import { ethers } from "ethers";
 import {
@@ -43,7 +46,19 @@ export interface VersionTokenPage {
   nextOffset: number;
 }
 
+export type TokenDetail = {
+  node: NodeData;
+  story?: StoryDataResult;
+  warning?: unknown;
+};
+
 export interface PersonReadGateway extends NodeEnrichmentApi {
+  getTokenDetail: (tokenId: string, cancelled?: () => boolean) => Promise<TokenDetail>;
+  getNodeDetail: (
+    hash: string,
+    versionIndex: number,
+    cancelled?: () => boolean,
+  ) => Promise<TokenDetail>;
   listVersionOptions: (
     personHash: string,
   ) => Promise<Pick<PersonVersionLookup, "versions" | "totalVersions">>;
@@ -85,11 +100,7 @@ export interface PersonReadGateway extends NodeEnrichmentApi {
     limit: number,
     cursor?: ReadCursor,
   ) => Promise<{
-    versionIndices: number[];
-    endorsementCounts: (number | string)[];
-    latestTokenIds: (number | string)[];
-    displayTokenIds: (number | string)[];
-    tokenCounts: (number | string)[];
+    rows: VersionStats[];
     totalVersions: number | string;
     hasMore: boolean;
     nextOffset: number;
@@ -136,8 +147,8 @@ export function createPersonReadGateway(
         if ("error" in result) return { error: result.error };
         const version = result.value;
         if (!version) return {};
-        const id = version.displayTokenId;
-        return { version, id: id !== "0" && needsProfile(target, id) ? id : undefined };
+        const id = version.isMinted ? version.displayTokenId : undefined;
+        return { version, id: id && needsProfile(target, id) ? id : undefined };
       });
       const profiles = await profilesAt(
         snapshot,
@@ -157,21 +168,29 @@ export function createPersonReadGateway(
       const versions: PersonVersionLookup["versions"] = [];
       let offset = 0;
       let totalVersions: number | string = 0;
-      for (let page = 0; page < 20; ++page) {
+      for (;;) {
         const out = await call("listVersionOptions", hash, offset, 100);
-        totalVersions = chainUint(out.totalVersions);
+        const total = chainUint(out.totalVersions);
+        const next = safeIndex(out.nextOffset);
+        if (
+          (offset > 0 && total !== totalVersions) ||
+          next !== offset + out.items.length ||
+          BigInt(next) > BigInt(total) ||
+          out.hasMore !== BigInt(next) < BigInt(total) ||
+          (out.hasMore && next <= offset)
+        )
+          throw new Error("Inconsistent version page");
+        totalVersions = total;
         for (const row of out.items) {
           versions.push({
             versionIndex: safeIndex(row.versionIndex),
             endorsementCount: chainUint(row.endorsementCount),
-            tokenId: chainUint(row.latestTokenId),
+            ...mintState(row.latestTokenId),
             addedBy: row.addedBy,
             timestamp: safeIndex(row.timestamp),
           });
         }
         if (!out.hasMore) break;
-        const next = safeIndex(out.nextOffset);
-        if (next <= offset) throw new Error("Invalid version page");
         offset = next;
       }
       return { versions, totalVersions };
@@ -201,66 +220,64 @@ export function createPersonReadGateway(
       nextOffset: safeIndex(nextOffset),
     };
   };
-  const getVersionDetails = async (
-    personHash: string,
-    versionIndex: number,
-    options?: DetailQueryOptions,
-  ): Promise<ParsedVersionDetails> => {
-    const key = vdKey(personHash, versionIndex, viewer);
-    const ttlMs = options?.ttlMs ?? 0;
-    // Fire cache hooks before delegating to fetchQuery
-    if (ttlMs > 0) {
-      const cached = queryCache.get<ParsedVersionDetails>(key, ttlMs);
-      if (cached) {
-        options?.onCacheHit?.();
-        return cached;
-      }
-      options?.onCacheMiss?.();
-    }
-
-    const load = async () => {
-      const ret = await snapshots.run(({ call }) =>
-        call("getVersionDetails", personHash, versionIndex),
-      );
-      const parsed = parseVersionDetailsResult(ret);
+  function readDetail<T>(
+    snapshot: Snapshot,
+    key: string,
+    options: DetailQueryOptions | undefined,
+    load: () => Promise<T>,
+  ) {
+    const fetch = async () => {
+      const result = await load();
       options?.onFetched?.();
-      return parsed;
+      return result;
     };
-    return ttlMs > 0 ? queryCache.fetchQuery(key, load, ttlMs) : load();
-  };
+    // RPC reads must select the block first, even on a TTL hit.
+    if (snapshot.anchor) return snapshot.memo(key, fetch);
+    const ttl = options?.ttlMs ?? 0;
+    if (ttl <= 0) return fetch();
+    if (queryCache.get<T>(key, ttl)) options?.onCacheHit?.();
+    else options?.onCacheMiss?.();
+    return queryCache.fetchQuery(key, fetch, ttl);
+  }
+
+  const versionAt = (
+    snapshot: Snapshot,
+    hash: string,
+    index: number,
+    options?: DetailQueryOptions,
+  ) =>
+    readDetail(snapshot, vdKey(hash, index, viewer), options, async () =>
+      parseVersionDetailsResult(await snapshot.call("getVersionDetails", hash, index)),
+    );
+
+  const getVersionDetails: PersonReadGateway["getVersionDetails"] = (hash, index, options) =>
+    snapshots.run((snapshot) => versionAt(snapshot, hash, index, options));
+
+  const nftAt = (snapshot: Snapshot, tokenId: string, options?: DetailQueryOptions) =>
+    readDetail(snapshot, nftKey(tokenId), options, async () =>
+      parseNftDetailsResult(await snapshot.call("getNFTDetails", tokenId)),
+    );
 
   const getNFTDetails = async (
     tokenId: string,
     options?: DetailQueryOptions,
   ): Promise<ParsedNftDetails> => {
-    const key = nftKey(tokenId);
-    const ttlMs = options?.ttlMs ?? 0;
     return snapshots.run(async (snapshot) => {
-      // A cached core and its verified biography must refer to the same block.
-      // An archive failure leaves the core usable and the biography retryable.
-      const cached = <T>(name: string, read: () => Promise<T>) => {
-        if (snapshot.anchor) return snapshot.memo(name, read);
-        return ttlMs > 0 ? queryCache.fetchQuery(name, read, ttlMs) : read();
-      };
-      if (ttlMs > 0 && !snapshot.anchor) {
-        if (queryCache.get<ParsedNftDetails>(key, ttlMs)) options?.onCacheHit?.();
-        else options?.onCacheMiss?.();
-      }
-      const details = await cached(key, async () => {
-        const parsed = parseNftDetailsResult(await snapshot.call("getNFTDetails", tokenId));
-        options?.onFetched?.();
-        return parsed;
-      });
-
+      const details = await nftAt(snapshot, tokenId, options);
       try {
-        const biography = await cached(key + ":biography", async () => {
-          const { records } = await snapshot.call("listStoryRecords", tokenId, 0, 1);
-          const initial = records[0];
-          if (initial?.schemaId !== STORY_BIOGRAPHY_SCHEMA_ID) return null;
-          const [record] = await hydrateStoryRecords(tokenId, 0, [initial], snapshot);
-          if (record.unsupportedSchema) return { biographyUnavailable: true };
-          return { nftPublicStory: record.content, nftPublicStoryTitle: record.title };
-        });
+        const biography = await readDetail(
+          snapshot,
+          nftKey(tokenId) + ":biography",
+          { ttlMs: options?.ttlMs },
+          async () => {
+            const { records } = await snapshot.call("listStoryRecords", tokenId, 0, 1);
+            const initial = records[0];
+            if (initial?.schemaId !== STORY_BIOGRAPHY_SCHEMA_ID) return null;
+            const [record] = await hydrateStoryRecords(tokenId, 0, [initial], snapshot);
+            if (record.unsupportedSchema) return { biographyUnavailable: true };
+            return { nftPublicStory: record.content, nftPublicStoryTitle: record.title };
+          },
+        );
         return biography ? { ...details, core: { ...details.core, ...biography } } : details;
       } catch (error) {
         if (lostBlock(error)) throw error;
@@ -269,31 +286,14 @@ export function createPersonReadGateway(
     });
   };
 
-  const getStoryMetadata = async (
-    tokenId: string,
-    options?: DetailQueryOptions,
-  ): Promise<StoryMetadata> => {
-    const key = storyKey(tokenId) + ":meta";
-    const ttlMs = options?.ttlMs ?? 0;
-    // Fire cache hooks before delegating to fetchQuery
-    if (ttlMs > 0) {
-      const cached = queryCache.get<StoryMetadata>(key, ttlMs);
-      if (cached) {
-        options?.onCacheHit?.();
-        return cached;
-      }
-      options?.onCacheMiss?.();
-    }
+  const getStoryMetadata: PersonReadGateway["getStoryMetadata"] = (tokenId, options) =>
+    snapshots.run((snapshot) =>
+      readDetail(snapshot, storyKey(tokenId) + ":meta", options, () =>
+        storyMetadataAt(snapshot, tokenId),
+      ),
+    );
 
-    const load = async () => {
-      const result = await snapshots.run((snapshot) => storyMetadataAt(snapshot, tokenId));
-      options?.onFetched?.();
-      return result;
-    };
-    return ttlMs > 0 ? queryCache.fetchQuery(key, load, ttlMs) : load();
-  };
-
-  const storyMetadataAt = async ({ call }: Snapshot, tokenId: string) => {
+  const storyMetadataAt = async ({ call }: Snapshot, tokenId: string, includeBiography = true) => {
     const ret = await call("getStoryState", tokenId);
     const metadata: StoryMetadata = {
       totalRecords: safeIndex(ret.totalRecords),
@@ -302,7 +302,7 @@ export function createPersonReadGateway(
       lastUpdateTime: safeIndex(ret.lastUpdateTime),
       recordsHead: String(ret.recordsHead),
     };
-    if (metadata.totalRecords > 0) {
+    if (includeBiography && metadata.totalRecords > 0) {
       const initial = await call("getStoryRecordRef", tokenId, 0);
       if (initial.schemaId === STORY_BIOGRAPHY_SCHEMA_ID) {
         metadata.biographyPayloadLength = safeIndex(initial.blob.payloadLength);
@@ -387,16 +387,8 @@ export function createPersonReadGateway(
       ({ call }) => call("listVersionEndorsements", personHash, offset, limit),
       cursor,
     );
-    const latest = Array.from(out.latestTokenIds ?? out[2], String);
-    const pins = out.pinnedTokenIds ?? out[7];
     return {
-      versionIndices: Array.from(out[0], safeIndex),
-      endorsementCounts: Array.from(out[1], (v: any) => chainUint(v)),
-      latestTokenIds: latest.map(chainUint),
-      displayTokenIds: latest.map((id, i) =>
-        chainUint(resolveDisplayTokenId(id, String(pins?.[i] ?? 0))),
-      ),
-      tokenCounts: Array.from(out[6], (v: any) => chainUint(v)),
+      rows: versionStatsPage(out),
       totalVersions: chainUint(out[3]),
       hasMore: Boolean(out?.[4]),
       nextOffset: safeIndex(out[5]),
@@ -439,31 +431,106 @@ export function createPersonReadGateway(
     );
 
   // Accumulate inside the retry boundary. A reorg discards metadata and every page.
+  const completeStoryAt = async (
+    snapshot: Snapshot,
+    tokenId: string,
+    pageSize: number,
+    cancelled?: () => boolean,
+  ) => {
+    const metadata = await storyMetadataAt(snapshot, tokenId, false);
+    const records: StoryRecord[] = [];
+    while (records.length < metadata.totalRecords) {
+      if (cancelled?.()) throw new Error("Story read cancelled");
+      const page = await storyPageAt(snapshot, tokenId, records.length, Math.min(pageSize, 100));
+      if (
+        page.totalRecords !== metadata.totalRecords ||
+        !page.records.length ||
+        page.nextOffset !== records.length + page.records.length ||
+        page.nextOffset > metadata.totalRecords ||
+        page.hasMore !== page.nextOffset < metadata.totalRecords
+      )
+        throw new Error("Inconsistent story page");
+      records.push(...page.records);
+    }
+    if (records[0]?.schemaId === STORY_BIOGRAPHY_SCHEMA_ID)
+      metadata.biographyPayloadLength = records[0].payloadLength;
+    return buildStoryDataResult(records, metadata, Date.now());
+  };
+
   const getCompleteStory: PersonReadGateway["getCompleteStory"] = (tokenId, pageSize, cancelled) =>
-    withStorySnapshot(async (story) => {
-      const metadata = await story.getStoryMetadata(tokenId);
-      const records: StoryRecord[] = [];
-      while (records.length < metadata.totalRecords) {
-        if (cancelled?.()) throw new Error("Story read cancelled");
-        const page = await story.listStoryRecordsPage(
-          tokenId,
-          records.length,
-          Math.min(pageSize, 100),
-        );
-        if (
-          page.totalRecords !== metadata.totalRecords ||
-          !page.records.length ||
-          page.nextOffset !== records.length + page.records.length ||
-          page.nextOffset > metadata.totalRecords ||
-          page.hasMore !== page.nextOffset < metadata.totalRecords
-        )
-          throw new Error("Inconsistent story page");
-        records.push(...page.records);
-      }
-      return buildStoryDataResult(records, metadata, Date.now());
+    snapshots.run((snapshot) => completeStoryAt(snapshot, tokenId, pageSize, cancelled));
+
+  // Optional fields can fail independently. A lost block invalidates the entire detail.
+  async function optional<T>(read: Promise<T>) {
+    try {
+      return { value: await read };
+    } catch (error) {
+      if (lostBlock(error)) throw error;
+      return { error };
+    }
+  }
+
+  const tokenDetailAt = async (
+    snapshot: Snapshot,
+    tokenId: string,
+    cancelled?: () => boolean,
+  ): Promise<TokenDetail> => {
+    const [parsed, owner, archive] = await Promise.all([
+      nftAt(snapshot, tokenId),
+      optional<string>(snapshot.ownerOf(tokenId)),
+      optional(completeStoryAt(snapshot, tokenId, 50, cancelled)),
+    ]);
+    const story = archive.value;
+    const initial = story?.records[0];
+    const biography =
+      initial?.schemaId === STORY_BIOGRAPHY_SCHEMA_ID && !initial.unsupportedSchema
+        ? initial
+        : undefined;
+    const node = {
+      ...buildNodeFromNftDetails(tokenId, parsed),
+      owner: owner.value,
+      storyMetadata: story?.metadata,
+      storyRecords: story?.records,
+      storyFetchedAt: story?.fetchedAt,
+      nftPublicStory: biography?.content,
+      nftPublicStoryTitle: biography?.title,
+    };
+    return { node, story, warning: archive.error ?? owner.error };
+  };
+
+  const getTokenDetail: PersonReadGateway["getTokenDetail"] = (tokenId, cancelled) =>
+    snapshots.run((snapshot) => tokenDetailAt(snapshot, tokenId, cancelled));
+
+  const getNodeDetail: PersonReadGateway["getNodeDetail"] = (hash, index, cancelled) => {
+    const requestedAt = Date.now();
+    return snapshots.run(async (snapshot) => {
+      const parsed = await versionAt(snapshot, hash, index);
+      const id = makeNodeId(hash, index);
+      const version = {
+        id,
+        personHash: hash,
+        versionIndex: index,
+        ...buildVersionDetailsPatch({
+          id,
+          parsed,
+          original: { h: hash, v: index },
+          versionDetailsFetchedAt: requestedAt,
+        }),
+      };
+      if (!parsed.isMinted || cancelled?.()) return { node: version };
+      const detail = await optional(tokenDetailAt(snapshot, parsed.displayTokenId, cancelled));
+      if (!detail.value)
+        return { node: { ...version, profileUnavailable: true }, warning: detail.error };
+      const { node } = detail.value;
+      if (node.personHash.toLowerCase() !== hash.toLowerCase() || node.versionIndex !== index)
+        throw new Error("NFT does not belong to this version");
+      return { ...detail.value, node: { ...node, ...version } };
     });
+  };
 
   return {
+    getTokenDetail,
+    getNodeDetail,
     getVersionDetails,
     withStorySnapshot,
     getCompleteStory,

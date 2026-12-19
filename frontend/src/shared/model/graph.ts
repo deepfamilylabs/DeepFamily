@@ -1,3 +1,4 @@
+import { hasToken } from "./versionView";
 import { getStoryPresentation } from "./storyPresentation";
 
 export type NodeLabelInput = { personHash: string; versionIndex: number };
@@ -120,7 +121,7 @@ export function hasDetailedStory(nd: Partial<NodeData> | undefined | null): bool
 
 export function isMinted(nd: Partial<NodeData> | undefined | null): boolean {
   if (!nd) return false;
-  return !!(nd.tokenId && String(nd.tokenId) !== "0");
+  return hasToken(nd.latestTokenId ?? nd.tokenId);
 }
 
 type NftNameFields = Pick<NodeData, "fullName" | "nickname" | "disclosureMask">;

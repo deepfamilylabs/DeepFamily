@@ -30,15 +30,17 @@ describe("accountReadGateway", () => {
         personHash: personA,
         versionIndex: 1,
         endorsementCount: 5,
-        latestTokenId: 101,
-        endorsedTokenId: "100",
+        latestTokenId: "101",
+        isMinted: true,
+        target: { kind: "nft", tokenId: "100" },
       },
       {
         personHash: personB,
         versionIndex: 2,
         endorsementCount: 3,
-        latestTokenId: 0,
-        endorsedTokenId: "0",
+        latestTokenId: "0",
+        isMinted: false,
+        target: { kind: "contributor" },
       },
     ]);
     expect(page.totalCount).toBe(7);

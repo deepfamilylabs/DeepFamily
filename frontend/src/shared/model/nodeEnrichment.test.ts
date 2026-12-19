@@ -26,7 +26,7 @@ describe("nodeEnrichment patch builders", () => {
           timestamp: 123,
         },
         endorsementCount: 9,
-        latestTokenId: "42", pinnedTokenId: "0", displayTokenId: "42",
+        latestTokenId: "42", pinnedTokenId: "0", isPinned: false, isMinted: true, displayTokenId: "42",
       },
       current: {
         personHash: "0xabc",
@@ -103,7 +103,7 @@ describe("nodeEnrichment fetchNodeEnrichmentBatch", () => {
         getCurrentNode: () => latest,
       });
       clock.mockReturnValue(300);
-      resolveVersion({ version: {}, endorsementCount: 1, latestTokenId: "88", pinnedTokenId: "0", displayTokenId: "88" });
+      resolveVersion({ version: {}, endorsementCount: 1, latestTokenId: "88", pinnedTokenId: "0", isPinned: false, isMinted: true, displayTokenId: "88" });
       const { patches } = await pending;
 
       expect(applyNodeEnrichmentPatches({ [id]: latest }, patches)[id]).toBe(latest);
@@ -113,7 +113,7 @@ describe("nodeEnrichment fetchNodeEnrichmentBatch", () => {
   });
 
   const targets = [{ h: "0xabc", v: 2 }, { h: "0xdef", v: 3 }];
-  const version = { version: {}, endorsementCount: 1, latestTokenId: "88", pinnedTokenId: "0", displayTokenId: "88" };
+  const version = { version: {}, endorsementCount: 1, latestTokenId: "88", pinnedTokenId: "0", isPinned: false, isMinted: true, displayTokenId: "88" };
 
   it("merges the batch without overwriting previously verified biography data", async () => {
     const readNodes = vi.fn(async () => [{ version, core: { fullName: "Ada" } }]);

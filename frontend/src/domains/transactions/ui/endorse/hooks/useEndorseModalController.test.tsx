@@ -118,7 +118,7 @@ describe("endorsement cancellation and public receipt settlement", () => {
       version: { addedBy: walletAddress, endorsementCount: 2 },
     });
     mocks.gateway.listVersionOptions.mockResolvedValue({
-      versions: [{ versionIndex: 2, endorsementCount: 2, tokenId: 0, addedBy: walletAddress, timestamp: 1 }],
+      versions: [{ versionIndex: 2, endorsementCount: 2, latestTokenId: "0", isMinted: false, addedBy: walletAddress, timestamp: 1 }],
       totalVersions: 1,
       hasMore: false,
       nextOffset: 0,

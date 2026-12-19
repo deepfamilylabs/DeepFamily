@@ -1,3 +1,5 @@
+import { Interface, ZeroAddress, ZeroHash, id } from "ethers";
+import Reader from "../../../abi/DeepFamilyReader.json";
 import { describe, it, expect, vi } from "vitest";
 import { QueryCache } from "../../../shared/cache/QueryCache";
 import { makeNodeId } from "../../../shared/model";
@@ -173,5 +175,77 @@ describe("treeReadGateway trusted endorser reads", () => {
       accountA.toLowerCase(),
       accountB.toLowerCase(),
     ]);
+  });
+});
+
+describe("version search window", () => {
+  it("retries both reads after a lost block and requests only the short last window", async () => {
+    const abi = new Interface(Reader.abi);
+    const hash = id("person");
+    const calls: string[] = [];
+    let head = 1;
+    const provider = {
+      getNetwork: async () => ({ chainId: 1n }),
+      send: async (method: string, params: any[]) => {
+        if (method === "eth_chainId") return "0x1";
+        if (method === "eth_getBlockByNumber") return { number: "0x1", hash: id(String(head)) };
+        const { name, args } = abi.parseTransaction(params[0])!;
+        calls.push(name);
+        expect(params[1]).toEqual({ blockHash: id(String(head)), requireCanonical: true });
+        if (name === "listPersonVersions") {
+          const row = [hash, ZeroHash, ZeroHash, 201, 0, 0, head, ZeroAddress, 123];
+          return abi.encodeFunctionResult(name, [[row], 201, false, 201]);
+        }
+        expect(args.slice(1)).toEqual([200n, 1n]);
+        if (head === 1) {
+          ++head;
+          throw new Error("missing trie node");
+        }
+        return abi.encodeFunctionResult(name, [[201], [head], [9], 201, false, 201, [2], [7]]);
+      },
+    };
+    const api = createTreeReadGateway(
+      { interface: abi, target: ZeroAddress, runner: provider },
+      new QueryCache(),
+    );
+    const page = await api.listPersonVersionsPage(hash, 200, 100);
+    expect(page.versions).toMatchObject([
+      {
+        versionIndex: 201,
+        endorsementCount: 2,
+        stats: { isMinted: true, latestTokenId: "9", displayTokenId: "7" },
+      },
+    ]);
+    expect(calls).toEqual([
+      "listPersonVersions",
+      "listVersionEndorsements",
+      "listPersonVersions",
+      "listVersionEndorsements",
+    ]);
+  });
+
+  it("retains version records with unknown mint state on a stats failure", async () => {
+    const reader = {
+      listPersonVersions: async () => [
+        [{ versionIndex: 1, endorsementCount: 5, addedBy: "Ada" }],
+        1,
+        false,
+        1,
+      ],
+      listVersionEndorsements: async () => {
+        throw new Error("read failed");
+      },
+    };
+    const page = await createTreeReadGateway(reader, new QueryCache()).listPersonVersionsPage(
+      "h",
+      0,
+      100,
+    );
+    expect(page.versions[0]).toMatchObject({
+      versionIndex: 1,
+      addedBy: "Ada",
+      endorsementCount: 5,
+    });
+    expect(page.versions[0].stats).toBeUndefined();
   });
 });

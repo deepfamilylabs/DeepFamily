@@ -24,7 +24,7 @@ function sameLookup(a: PersonVersionLookup, b: PersonVersionLookup): boolean {
       return (
         version.versionIndex === other.versionIndex &&
         version.endorsementCount === other.endorsementCount &&
-        version.tokenId === other.tokenId &&
+        version.latestTokenId === other.latestTokenId &&
         version.addedBy === other.addedBy &&
         version.timestamp === other.timestamp
       );

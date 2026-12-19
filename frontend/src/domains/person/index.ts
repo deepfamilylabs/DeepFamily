@@ -1,6 +1,7 @@
 export * from "./config/recordTypes";
 export * from "./config/recordTypeGroups";
 export { TokenArtwork, TokenThumbnail } from "./ui/TokenArtwork";
+export { useTokenDetail } from "./queries/useTokenDetail";
 export { usePersonGateway } from "./queries/usePersonGateway";
 export { useVersionTokens } from "./queries/useVersionTokens";
 export { VersionTokenPagination } from "./ui/VersionTokenPagination";

@@ -28,49 +28,47 @@ import {
 } from "./PersonStoryModalSections";
 import { DetailToolbarButton } from "./NodeDetailModalSections";
 import { PersonModalIcon } from "./TokenArtwork";
-// owner/address resolution is delegated to the tree node access layer.
+import { useTokenDetail } from "../queries/useTokenDetail";
 
 interface PersonStoryModalProps {
   person: NodeData;
   isOpen: boolean;
   onClose: () => void;
-  getStoryData?: (
-    tokenId: string,
-  ) => Promise<Pick<StoryData, "records" | "fullStory" | "integrity"> | null>;
-  getOwnerOf?: (tokenId: string) => Promise<string | null | undefined>;
   onEndorseSuccess?: EndorseSuccessHandler;
 }
 
-// Story integrity is derived by the shared tree node access helpers.
-
 export default function PersonStoryModal({
-  person,
+  person: selected,
   isOpen,
   onClose,
-  getStoryData,
-  getOwnerOf,
   onEndorseSuccess,
 }: PersonStoryModalProps) {
   const { t } = useTranslation();
   const toast = useToast();
+  const { detail, loading, error } = useTokenDetail(isOpen ? selected.tokenId : undefined);
+  const person = detail?.node ?? selected;
+  // Keep the last verified owner visible only until the refreshed detail lands.
+  const owner = detail ? detail.node.owner : selected.owner;
   const storyAccess = useNftStoryAccess(isOpen ? person.tokenId : null);
   const nameContainerRef = useRef<HTMLDivElement | null>(null);
   const nameTextRef = useRef<HTMLSpanElement | null>(null);
   const [marquee, setMarquee] = useState(false);
 
-  const [storyData, setStoryData] = useState<StoryData>({
-    records: [],
-    fullStory: "",
-    integrity: { missing: [], lengthMatch: true, hashMatch: null, computedLength: 0 },
-    loading: false,
+  const storyData: StoryData = {
+    records: detail?.story?.records ?? [],
+    fullStory: detail?.story?.fullStory ?? "",
+    integrity: detail?.story?.integrity ?? { missing: [], lengthMatch: true, hashMatch: null, computedLength: 0 },
+    loading,
     integrityChecking: false,
-  });
+    error: error || (detail && !detail.story)
+      ? t("storyRecordsModal.fetchError", "Failed to load story data")
+      : undefined,
+  };
 
   const [expandedRecords, setExpandedRecords] = useState<Set<number>>(new Set());
   const [viewMode, setViewMode] = useState<"records" | "full">("records");
   const [recordOrder, setRecordOrder] = useStoryRecordOrder();
   const [entered, setEntered] = useState(false);
-  const [owner, setOwner] = useState<string | undefined>(person.owner);
   const [showEndorseModal, setShowEndorseModal] = useState(false);
   const [endorsementCount, setEndorsementCount] = useState<number | string>(person.endorsementCount ?? 0);
   const isDesktop = useResponsiveModalMode();
@@ -94,10 +92,6 @@ export default function PersonStoryModal({
     [recordTypeOptions, t],
   );
 
-  // Keep local owner state in sync with NodeData updates
-  useEffect(() => {
-    if (isOpen) setOwner(person.owner);
-  }, [person.owner, isOpen]);
   useEffect(() => {
     setEndorsementCount(person.endorsementCount ?? 0);
   }, [person.endorsementCount, person.personHash, person.versionIndex]);
@@ -165,102 +159,6 @@ export default function PersonStoryModal({
     },
     [t, toast],
   );
-
-  // Fetch story data through the tree node access layer.
-  const fetchStoryData = useCallback(async () => {
-    if (!person.tokenId) {
-      return;
-    }
-    if (!getStoryData) {
-      setStoryData({
-        records: [],
-        fullStory: "",
-        integrity: { missing: [], lengthMatch: true, hashMatch: null, computedLength: 0 },
-        loading: false,
-        integrityChecking: false,
-        error: t("storyRecordsModal.noStoryData", "No story data available"),
-      });
-      return;
-    }
-
-    setStoryData((prev) => ({
-      ...prev,
-      loading: true,
-      integrityChecking: false,
-      error: undefined,
-    }));
-
-    try {
-      const data = await getStoryData(person.tokenId);
-      // Handle offline mode with no cached data
-      if (!data) {
-        setStoryData({
-          records: [],
-          fullStory: "",
-          integrity: { missing: [], lengthMatch: true, hashMatch: null, computedLength: 0 },
-          loading: false,
-          integrityChecking: false,
-          error: t("storyRecordsModal.noStoryData", "No story data available"),
-        });
-        return;
-      }
-
-      // If there are records, show integrity checking status first
-      if (data.records.length > 0) {
-        setStoryData((prev) => ({
-          ...prev,
-          records: data.records,
-          fullStory: data.fullStory,
-          loading: false,
-          integrityChecking: true,
-        }));
-
-        // Small delay to show "checking..." status
-        await new Promise((resolve) => setTimeout(resolve, 300));
-      }
-
-      setStoryData({
-        records: data.records,
-        fullStory: data.fullStory,
-        integrity: data.integrity,
-        loading: false,
-        integrityChecking: false,
-      });
-    } catch (err: any) {
-      console.error("Failed to fetch story records:", err);
-      setStoryData((prev) => ({
-        ...prev,
-        loading: false,
-        integrityChecking: false,
-        error: err.message || t("storyRecordsModal.fetchError", "Failed to load story data"),
-      }));
-    }
-  }, [person.tokenId, getStoryData, t]);
-
-  // Load data when opened
-  useEffect(() => {
-    if (isOpen) {
-      fetchStoryData();
-    }
-  }, [isOpen, fetchStoryData]);
-
-  // Refresh ownership on open because the NFT may have been transferred.
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        if (!isOpen) return;
-        if (!person.tokenId || person.tokenId === "0") return;
-        const addr = await getOwnerOf?.(person.tokenId);
-        if (!cancelled) setOwner(addr || undefined);
-      } catch {
-        if (!cancelled) setOwner(undefined);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [isOpen, person.tokenId, getOwnerOf]);
 
   // Toggle record expansion
   const toggleRecord = (index: number) => {
@@ -413,6 +311,11 @@ export default function PersonStoryModal({
           <StoryLifeEventsSection t={t} {...lifeFacts} />
 
           <StoryIdentitySection t={t} person={person} owner={owner} copyText={copyText} />
+          {!!detail?.warning && detail.story && (
+            <p role="status" className="text-sm text-danger">
+              {t("person.partialDetail", "Some details could not be loaded.")}
+            </p>
+          )}
 
           {/* Story Content */}
           <div className="space-y-6">
@@ -439,7 +342,7 @@ export default function PersonStoryModal({
               getRecordTypeLabel={getRecordTypeLabel}
               copyText={copyText}
             />
-            {!person.nftPublicStory &&
+            {!storyData.error && !person.nftPublicStory &&
               !(
                 personHasDetailedStory ||
                 person.storyMetadata ||

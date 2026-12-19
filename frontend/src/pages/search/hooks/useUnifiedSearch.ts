@@ -1,3 +1,4 @@
+import type { VersionStats } from "../../../shared/model/versionView";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useAccountGateway, usePersonGateway } from "../../../domains/person";
 import { identityKey, type MintedIdentity } from "../../../shared/clients/accountReadGateway";
@@ -50,9 +51,6 @@ export function useUnifiedSearch() {
   const [recent, setRecent] = useState<string[]>([]);
   const [calculatorOpen, setCalculatorOpen] = useState(false);
   const [nftIdentity, setNftIdentity] = useState<ParsedNftDetails | null>(null);
-  const [versionStats, setVersionStats] = useState<
-    Record<number, { tokenId: number | string; endorsementCount: number | string }>
-  >({});
   const [rowIdentities, setRowIdentities] = useState<Record<string, MintedIdentity>>({});
 
   useEffect(() => {
@@ -68,24 +66,12 @@ export function useUnifiedSearch() {
    */
   /** Version -> token id, for the token scope picker and the row chips. */
   const tokenOptions = useMemo(() => {
-    const fromStats = Object.entries(versionStats)
-      .filter(([, value]) => BigInt(value.tokenId) > 0n)
-      .map(([versionIndex, value]) => ({
-        versionIndex: Number(versionIndex),
-        tokenId: value.tokenId,
-      }));
-    if (fromStats.length > 0) return fromStats;
-
-    const stats = search.endorsement.state.data;
-    const pairs: { versionIndex: number; tokenId: number | string }[] = [];
-    (stats.displayTokenIds ?? []).forEach((raw, index) => {
-      const id = raw;
-      if (BigInt(id) > 0n) {
-        pairs.push({ versionIndex: Number(stats.versionIndices?.[index] ?? 0), tokenId: id });
-      }
-    });
-    return pairs;
-  }, [search.endorsement.state.data, versionStats]);
+    const options = (rows: VersionStats[]) => rows
+      .filter((row) => row.isMinted)
+      .map(({versionIndex, displayTokenId}) => ({versionIndex, tokenId: displayTokenId}));
+    const fromStats = options(search.versions.state.data.flatMap((row) => row.stats ?? []));
+    return fromStats.length ? fromStats : options(search.endorsement.state.data);
+  }, [search.endorsement.state.data, search.versions.state.data]);
 
   /** Use the viewer's display choice only when no explicit token was selected. */
   const tokenForVersion = useCallback(
@@ -174,7 +160,6 @@ export function useUnifiedSearch() {
   useLayoutEffect(() => {
     if (viewer.current !== personGateway) {
       viewer.current = personGateway;
-      setVersionStats({});
       setRowIdentities({});
       // A manual choice or a direct token query stays on that exact NFT.
       if (tokenChoice.fromVersion) {
@@ -387,7 +372,7 @@ export function useUnifiedSearch() {
   const versionOptions = useMemo(() => {
     const rows = search.versions.state.data ?? [];
     const options = rows
-      .map((row: any) => Number(row?.versionIndex))
+      .map((row) => row.versionIndex)
       .filter((value: number) => Number.isFinite(value));
     // The NFT page can include versions outside the current versions page.
     if (versionIndex !== undefined && !options.includes(versionIndex)) options.push(versionIndex);
@@ -407,49 +392,6 @@ export function useUnifiedSearch() {
   useEffect(() => {
     autoVersionApplied.current = false;
   }, [submitted]);
-
-  // `listPersonVersions` carries no mint state, so a version row cannot tell you
-  // whether it became an NFT. `listVersionEndorsements` returns displayTokenIds and
-  // endorsement counts for the same index window in a single call, so pull it
-  // alongside every versions page rather than waiting for the stats tab.
-  const versionsData = search.versions.state.data;
-  const versionsOffset = search.versions.state.offset;
-  const versionsAnchor = search.versions.state.anchor;
-  const versionsLoading = search.versions.state.loading;
-  const restartVersions = search.versions.state.restart;
-
-  useLayoutEffect(() => {
-    setVersionStats({});
-    const rows = versionsData ?? [];
-    if (!submitted || submitted.kind !== "personHash" || !personGateway) return;
-    if (versionsLoading || rows.length === 0) return;
-
-    let cancelled = false;
-    void (async () => {
-      try {
-        const out = await personGateway.listVersionEndorsements(
-          submitted.personHash,
-          versionsOffset,
-          rows.length,
-          ...(versionsAnchor ? [versionsAnchor] : []),
-        );
-        if (cancelled) return;
-        const next: Record<number, { tokenId: number | string; endorsementCount: number | string }> = {};
-        (out.versionIndices ?? []).forEach((versionIndex, index) => {
-          next[Number(versionIndex)] = {
-            tokenId: out.displayTokenIds?.[index] ?? 0,
-            endorsementCount: out.endorsementCounts?.[index] ?? 0,
-          };
-        });
-        setVersionStats(next);
-      } catch (error) {
-        if (!cancelled && lostBlock(error)) restartVersions?.();
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [personGateway, submitted, versionsData, versionsOffset, versionsLoading, versionsAnchor, restartVersions]);
 
   // Bare person hashes are unreadable. Names become public only once a version
   // is minted, so resolve the mints behind whichever list is on screen.
@@ -643,7 +585,6 @@ export function useUnifiedSearch() {
     setTokenId,
     tokenOptions,
     tokenForVersion,
-    versionStats,
     focusVersion,
     focusToken,
     pageSize,

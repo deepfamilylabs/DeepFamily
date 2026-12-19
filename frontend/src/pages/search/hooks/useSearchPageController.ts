@@ -1,3 +1,4 @@
+import type { PersonVersionRow } from "../../../shared/model/versionView";
 import type { ReadCursor } from "../../../shared/clients/readSnapshot";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -205,7 +206,7 @@ export function useSearchPageController() {
   const [versionsPage, setVersionsPage] = useState(firstPage);
   const [versionsLoading, setVersionsLoading] = useState<boolean>(false);
   const [versionsError, setVersionsError] = useState<string | null>(null);
-  const [versionsData, setVersionsData] = useState<any[]>([]);
+  const [versionsData, setVersionsData] = useState<PersonVersionRow[]>([]);
   const [versionsTotal, setVersionsTotal] = useState<number | string>(0);
   const [versionsHasMore, setVersionsHasMore] = useState<boolean>(false);
   const [versionsQueried, setVersionsQueried] = useState<boolean>(false);
@@ -314,9 +315,8 @@ export function useSearchPageController() {
           cursor,
         );
         if (endorsementRequest.current !== request) return;
-        const { versionIndices, endorsementCounts, displayTokenIds, totalVersions, hasMore, nextOffset } =
-          out;
-        setEndorsementData({ versionIndices, endorsementCounts, displayTokenIds });
+        const { rows, totalVersions, hasMore, nextOffset } = out;
+        setEndorsementData(rows);
         setEndorsementTotal(totalVersions);
         setEndorsementHasMore(hasMore);
         setEndorsementPage({ offset, nextOffset });

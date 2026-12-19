@@ -4,7 +4,7 @@ import {
   parseVersionDetailsResult,
   type CoreInfoFields,
 } from "../model/personDetailParsers";
-import { chainUint, readBatches, safeIndex, type Snapshot } from "./readSnapshot";
+import { canSplit, chainUint, readBatches, safeIndex, type Snapshot } from "./readSnapshot";
 
 export const PROFILE_LIMIT = 50;
 type Pair = { personHash: string; versionIndex: number };
@@ -54,13 +54,17 @@ export async function versionsAt(
   return new Map([...distinct.keys()].map((key, i) => [key, rows[i]]));
 }
 
-export type PersonNftRow = {
+type TokenRow = {
   tokenId: string;
   versionIndex: number;
   cumulativeEndorsementCount: bigint;
   core?: CoreInfoFields;
   profileUnavailable?: boolean;
 };
+
+// Preserve the absolute position of a failed read without inventing an NFT ID.
+type MissingToken = { versionIndex: number; unavailableAt: number; tokenId?: never };
+export type PersonNftRow = TokenRow | MissingToken;
 
 type Range = { versionIndex: number; start: bigint; end: bigint };
 
@@ -101,35 +105,45 @@ export async function personNftsAt(
       ? []
       : ranges.filter((range) => range.end > start && range.start < nextOffset);
   const pages = await Promise.all(
-    windows.map(async (range) => {
+    windows.map(async (range): Promise<PersonNftRow[]> => {
       const first = start > range.start ? start : range.start;
       const size = safeIndex((nextOffset < range.end ? nextOffset : range.end) - first);
-      const page = await snapshot.call(
-        "listVersionTokens",
-        hash,
-        range.versionIndex,
-        safeIndex(first - range.start),
-        size,
-      );
-      if (
-        page.tokenIds.length !== size ||
-        page.cumulativeEndorsementCounts.length !== size ||
-        BigInt(page.totalCount) !== range.end - range.start
-      )
-        throw new Error("Incomplete token range");
-      return Array.from(page.tokenIds, (tokenId, i) => ({
-        tokenId: String(tokenId),
-        versionIndex: range.versionIndex,
-        cumulativeEndorsementCount: BigInt(page.cumulativeEndorsementCounts[i]),
-      }));
+      const { versionIndex } = range;
+      try {
+        const page = await snapshot.call(
+          "listVersionTokens",
+          hash,
+          versionIndex,
+          safeIndex(first - range.start),
+          size,
+        );
+        if (
+          page.tokenIds.length !== size ||
+          page.cumulativeEndorsementCounts.length !== size ||
+          BigInt(page.totalCount) !== range.end - range.start
+        )
+          throw new Error("Incomplete token range");
+        return Array.from(page.tokenIds, (tokenId, i) => ({
+          tokenId: String(tokenId),
+          versionIndex,
+          cumulativeEndorsementCount: BigInt(page.cumulativeEndorsementCounts[i]),
+        }));
+      } catch (error) {
+        if (!canSplit(error)) throw error;
+        return Array.from({ length: size }, (_, i) => ({
+          versionIndex,
+          unavailableAt: safeIndex(first + BigInt(i)),
+        }));
+      }
     }),
   );
   const tokens = pages.flat();
   const profiles = await profilesAt(
     snapshot,
-    tokens.map(({ tokenId }) => tokenId),
+    tokens.flatMap((row) => (row.tokenId ? [row.tokenId] : [])),
   );
   const rows: PersonNftRow[] = tokens.map((row) => {
+    if ("unavailableAt" in row) return row;
     const profile = profiles.get(row.tokenId)!;
     return "value" in profile
       ? { ...row, core: profile.value }

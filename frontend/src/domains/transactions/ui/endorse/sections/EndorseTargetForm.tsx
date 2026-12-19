@@ -38,20 +38,15 @@ export function EndorseTargetForm({
     const origin = describeVersionOrigin(version);
     return {
       value: version.versionIndex,
-      label:
-        BigInt(version.tokenId) > 0n
-          ? t(
-              "endorse.versionOptionNft",
-              "Version {{index}} · NFT · {{endorsements}} endorsements",
-              {
-                index: version.versionIndex,
-                endorsements: version.endorsementCount,
-              },
-            )
-          : t("endorse.versionOption", "Version {{index}} · {{endorsements}} endorsements", {
-              index: version.versionIndex,
-              endorsements: version.endorsementCount,
-            }),
+      label: version.isMinted
+        ? t("endorse.versionOptionNft", "Version {{index}} · NFT · {{endorsements}} endorsements", {
+            index: version.versionIndex,
+            endorsements: version.endorsementCount,
+          })
+        : t("endorse.versionOption", "Version {{index}} · {{endorsements}} endorsements", {
+            index: version.versionIndex,
+            endorsements: version.endorsementCount,
+          }),
       meta: origin.submitter
         ? t("endorse.versionOptionMeta", "{{submitter}} · {{date}}", {
             submitter: origin.submitter,
@@ -72,7 +67,7 @@ export function EndorseTargetForm({
     versionOptions.sort((a, b) => a.value - b.value);
   }
 
-  const mintedVersions = versionLookup.versions.filter((version) => BigInt(version.tokenId) > 0n);
+  const mintedVersions = versionLookup.versions.filter((version) => version.isMinted);
 
   const versionPlaceholder =
     versionLookup.status === "loading"
@@ -145,7 +140,7 @@ export function EndorseTargetForm({
               {mintedVersions.map((version) => (
                 <Link
                   key={version.versionIndex}
-                  to={`/person/${version.tokenId}`}
+                  to={`/person/${version.latestTokenId}`}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-hairline px-2.5 py-1 text-xs text-ink-muted transition-colors hover:text-ink"

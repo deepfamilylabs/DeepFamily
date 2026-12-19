@@ -209,6 +209,7 @@
     }
   },
   "search": {
+    "nftUnavailable": "NFT temporarily unavailable",
     "profileUnavailable": "NFT profile temporarily unavailable",
     "query": "Query",
     "copy": "Copy",
@@ -897,6 +898,7 @@
     "ownerOnly": "Only the current NFT owner can edit this story."
   },
   "person": {
+    "partialDetail": "Some details could not be loaded.",
     "recordOrdinal": "No. {{index}}",
     "encyclopedia": "Encyclopedia",
     "pageTitle": "{{name}} Encyclopedia",

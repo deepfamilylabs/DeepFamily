@@ -209,6 +209,7 @@
     }
   },
   "search": {
+    "nftUnavailable": "NFT 暂时无法读取",
     "profileUnavailable": "暂时无法读取 NFT 资料",
     "query": "查询",
     "copy": "复制",
@@ -897,6 +898,7 @@
     "ownerOnly": "只有当前 NFT 所有者可以编辑此档案。"
   },
   "person": {
+    "partialDetail": "部分详情暂时无法读取。",
     "recordOrdinal": "第 {{index}} 条",
     "encyclopedia": "人物百科",
     "pageTitle": "{{name}} 人物百科",

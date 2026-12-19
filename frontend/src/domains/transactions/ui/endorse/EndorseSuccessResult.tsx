@@ -1,5 +1,6 @@
 import { TransactionSuccessSummary, type SuccessRow } from "../../../../shared/ui/TransactionSuccessSummary";
 import { formatUnits } from "ethers";
+import { hasToken } from "../../../../shared/model/versionView";
 import type { EndorseSuccessResultView } from "./model/endorseTypes";
 
 type EndorseSuccessResultProps = {
@@ -29,7 +30,7 @@ export function EndorseSuccessResult({
     },
   ];
   const event = successResult.events.PersonVersionEndorsed;
-  if (event?.tokenId && event.tokenId !== "0") {
+  if (hasToken(event?.tokenId)) {
     rows.push({ label: t("transaction.rowTokenId", "Token ID"), value: `#${event.tokenId}` });
   }
   if (successResult.feeRecipient && event?.recipientShare !== undefined) {

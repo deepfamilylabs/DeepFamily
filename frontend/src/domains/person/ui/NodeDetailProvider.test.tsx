@@ -8,16 +8,10 @@ import { makeNodeId, type NodeData } from "../../../shared/model";
 const mocks = vi.hoisted(() => ({
   nodesData: {} as Record<string, NodeData>,
   mergeNodeDetail: vi.fn(),
-  usePersonDetails: vi.fn(),
-  useNFTDetails: vi.fn(),
-  useStoryData: vi.fn(),
+  gateway: { getNodeDetail: vi.fn() },
 }));
 
-vi.mock("../queries", () => ({
-  usePersonDetails: (...args: any[]) => mocks.usePersonDetails(...args),
-  useNFTDetails: (...args: any[]) => mocks.useNFTDetails(...args),
-  useStoryData: (...args: any[]) => mocks.useStoryData(...args),
-}));
+vi.mock("../queries", () => ({ usePersonGateway: () => mocks.gateway }));
 
 vi.mock("./NodeDetailModal", () => ({
   default: (props: any) => (
@@ -34,13 +28,6 @@ vi.mock("./NodeDetailModal", () => ({
     </div>
   ),
 }));
-
-const emptyQuery = {
-  data: null,
-  loading: false,
-  error: null,
-  refetch: vi.fn(),
-};
 
 function Harness() {
   const nodeDetail = useNodeDetail();
@@ -71,12 +58,7 @@ describe("NodeDetailProvider", () => {
       },
     };
     mocks.mergeNodeDetail.mockReset();
-    mocks.usePersonDetails.mockReset();
-    mocks.useNFTDetails.mockReset();
-    mocks.useStoryData.mockReset();
-    mocks.usePersonDetails.mockReturnValue(emptyQuery);
-    mocks.useNFTDetails.mockReturnValue(emptyQuery);
-    mocks.useStoryData.mockReturnValue(emptyQuery);
+    mocks.gateway.getNodeDetail.mockReset().mockResolvedValue({ node: mocks.nodesData[id] });
   });
 
   afterEach(() => {
@@ -113,127 +95,37 @@ describe("NodeDetailProvider", () => {
     expect(screen.getByTestId("context-open").textContent).toBe("false");
   });
 
-  it("passes selected keys to queries, aggregates state, and writes fetched details back to tree data", async () => {
-    mocks.usePersonDetails.mockImplementation((personHash, versionIndex) => {
-      if (!personHash || !versionIndex) return emptyQuery;
-      return {
-        data: {
-          version: {
-            personHash: "0xperson",
-            versionIndex: "2",
-            fatherHash: "0xfather",
-            motherHash: "0xmother",
-            fatherVersionIndex: 1,
-            motherVersionIndex: 1,
-            addedBy: "0xadder",
-            timestamp: 123,
-          },
-          endorsementCount: 8,
-          latestTokenId: "42", pinnedTokenId: "0", displayTokenId: "42",
-        },
-        loading: true,
-        error: null,
-        refetch: vi.fn(),
-      };
-    });
-    mocks.useNFTDetails.mockImplementation((tokenId) => {
-      if (!tokenId) return emptyQuery;
-      return {
-        data: {
-          personHash: "0xperson",
-          versionIndex: 2,
-          version: { timestamp: 123 },
-          core: {
-            fullName: "Fetched Ada",
-            gender: 2,
-            birthPlace: "London",
-            nftPublicStory: "Public NFT story",
-          },
-          endorsementCount: 9,
-        },
-        loading: false,
-        error: "nft warning",
-        refetch: vi.fn(),
-      };
-    });
-    mocks.useStoryData.mockImplementation((tokenId) => {
-      if (!tokenId) return emptyQuery;
-      return {
-        data: {
-          records: [
-            {
-              title: "",
-              recordIndex: 0,
-              payloadHash: "0xrecord",
-              content: "story",
-              timestamp: 456,
-              author: "0xeditor",
-              recordType: 0,
-              attachmentURI: "",
-            },
-          ],
-          fullStory: "story",
-          integrity: {
-            missing: [],
-            lengthMatch: true,
-            hashMatch: true,
-            computedLength: 5,
-            computedHash: "0xstory",
-          },
-          metadata: {
-            totalRecords: 1,
-            totalPayloadLength: 5,
-            isSealed: true,
-            lastUpdateTime: 456,
-            recordsHead: "0xstory",
-          },
-          loading: false,
-          fetchedAt: 999,
-        },
-        loading: false,
-        error: null,
-        refetch: vi.fn(),
-      };
-    });
+  it("merges a single SDK result with its warning, without refetching on its own merge", async () => {
+    const node = { ...Object.values(mocks.nodesData)[0], tokenId: "42", fullName: "Fetched Ada" };
+    mocks.gateway.getNodeDetail.mockResolvedValue({ node, warning: new Error("archive unavailable") });
+    const renderProvider = (nodes: Record<string, NodeData>) => (
+      <NodeDetailProvider nodesData={nodes} mergeNodeDetail={mocks.mergeNodeDetail}>
+        <Harness />
+      </NodeDetailProvider>
+    );
+    const view = render(renderProvider(mocks.nodesData));
+    await act(async () => { screen.getByText("open").click(); });
+    expect(mocks.gateway.getNodeDetail).toHaveBeenCalledWith("0xperson", 2, expect.any(Function));
+    await waitFor(() => expect(mocks.mergeNodeDetail).toHaveBeenCalledWith(node));
+    view.rerender(renderProvider({[node.id]: node}));
+    expect(screen.getByTestId("node-name").textContent).toBe("Fetched Ada");
+    expect(screen.getByTestId("loading").textContent).toBe("false");
+    expect(screen.getByTestId("error").textContent).toBeTruthy();
+    expect(mocks.gateway.getNodeDetail).toHaveBeenCalledTimes(1);
+    expect(mocks.mergeNodeDetail).toHaveBeenCalledTimes(1);
+  });
 
+  it("discards a detail that finishes after closing", async () => {
+    let finish!: (value: unknown) => void;
+    mocks.gateway.getNodeDetail.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
     render(
       <NodeDetailProvider nodesData={mocks.nodesData} mergeNodeDetail={mocks.mergeNodeDetail}>
         <Harness />
       </NodeDetailProvider>,
     );
-
-    await act(async () => {
-      screen.getByText("open").click();
-    });
-
-    expect(mocks.usePersonDetails).toHaveBeenLastCalledWith("0xperson", 2);
-    expect(mocks.useNFTDetails).toHaveBeenLastCalledWith("42");
-    expect(mocks.useStoryData).toHaveBeenLastCalledWith("42");
-    expect(screen.getByTestId("loading").textContent).toBe("true");
-    expect(screen.getByTestId("error").textContent).toBe("nft warning");
-
-    await waitFor(() => expect(mocks.mergeNodeDetail).toHaveBeenCalledTimes(2));
-
-    const selected = { personHash: "0xperson", versionIndex: 2 };
-    expect(mocks.mergeNodeDetail).toHaveBeenNthCalledWith(
-      1,
-      selected,
-      expect.objectContaining({
-        versionDetails: expect.objectContaining({ displayTokenId: "42" }),
-      }),
-    );
-    expect(mocks.mergeNodeDetail).toHaveBeenNthCalledWith(
-      2,
-      selected,
-      expect.objectContaining({
-        nftDetails: {
-          tokenId: "42",
-          parsed: expect.objectContaining({ personHash: "0xperson", versionIndex: 2 }),
-        },
-        storyData: expect.objectContaining({
-          metadata: expect.objectContaining({ totalRecords: 1 }),
-        }),
-      }),
-    );
+    await act(async () => { screen.getByText("open").click(); });
+    await act(async () => { screen.getByText("close").click(); });
+    await act(async () => { finish({ node: Object.values(mocks.nodesData)[0] }); });
+    expect(mocks.mergeNodeDetail).not.toHaveBeenCalled();
   });
 });

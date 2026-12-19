@@ -69,7 +69,7 @@ const mocks = vi.hoisted(() => ({
   motherPresent: false,
   personGateway: {
     listVersionOptions: vi.fn(async () => ({
-      versions: [] as { versionIndex: number; endorsementCount: number; tokenId: number; addedBy: string; timestamp: number }[],
+      versions: [] as { versionIndex: number; endorsementCount: number; latestTokenId: string; isMinted: boolean; addedBy: string; timestamp: number }[],
       totalVersions: 0,
       hasMore: false,
       nextOffset: 0,
@@ -354,7 +354,7 @@ async function prepareFailedParentSubmission(role: "father" | "mother") {
   mocks[role === "father" ? "fatherPresent" : "motherPresent"] = true;
   const versionForHash = (hash: unknown) => (hash === changedHash ? 7 : 4);
   mocks.personGateway.listVersionOptions.mockImplementation(async (...args: unknown[]) => ({
-    versions: [{ versionIndex: versionForHash(args[0]), endorsementCount: 7, tokenId: 0, addedBy: submitter, timestamp: 1 }],
+    versions: [{ versionIndex: versionForHash(args[0]), endorsementCount: 7, latestTokenId: "0", isMinted: false, addedBy: submitter, timestamp: 1 }],
     totalVersions: versionForHash(args[0]),
     hasMore: false,
     nextOffset: 0,
@@ -675,7 +675,7 @@ describe("AddVersionModal", () => {
   it("keeps the selected parent version after secret cleanup and retries the same package", async () => {
     mocks.fatherPresent = true;
     mocks.personGateway.listVersionOptions.mockResolvedValue({
-      versions: [{ versionIndex: 4, endorsementCount: 7, tokenId: 0, addedBy: submitter, timestamp: 1 }],
+      versions: [{ versionIndex: 4, endorsementCount: 7, latestTokenId: "0", isMinted: false, addedBy: submitter, timestamp: 1 }],
       totalVersions: 1,
       hasMore: false,
       nextOffset: 0,

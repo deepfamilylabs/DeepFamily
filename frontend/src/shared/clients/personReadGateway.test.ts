@@ -145,6 +145,7 @@ describe("personReadGateway", () => {
       latestTokenId: "42",
       pinnedTokenId: "0",
       displayTokenId: "42",
+      isMinted: true, isPinned: false,
       tokenCount: 2,
     });
     expect(second).toEqual(first);
@@ -175,6 +176,7 @@ describe("personReadGateway", () => {
       latestTokenId: "42",
       pinnedTokenId: "0",
       displayTokenId: "42",
+      isMinted: true, isPinned: false,
       tokenCount: 2,
     });
     resolveOlder(olderResult);
@@ -183,6 +185,7 @@ describe("personReadGateway", () => {
       latestTokenId: "42",
       pinnedTokenId: "0",
       displayTokenId: "42",
+      isMinted: true, isPinned: false,
       tokenCount: 2,
     });
     expect(contract.getVersionDetails).toHaveBeenCalledTimes(2);
@@ -424,11 +427,10 @@ describe("personReadGateway", () => {
     };
     const gateway = createPersonReadGateway(contract, new QueryCache());
     await expect(gateway.listVersionEndorsements("0xabc", 0, 2)).resolves.toEqual({
-      versionIndices: [1, 2],
-      endorsementCounts: [3, 5],
-      latestTokenIds: [10, 11],
-      displayTokenIds: [9, 11],
-      tokenCounts: [2, 1],
+      rows: [
+        {versionIndex: 1, endorsementCount: 3, latestTokenId: "10", pinnedTokenId: "9", displayTokenId: "9", isMinted: true, isPinned: true, tokenCount: 2},
+        {versionIndex: 2, endorsementCount: 5, latestTokenId: "11", pinnedTokenId: "0", displayTokenId: "11", isMinted: true, isPinned: false, tokenCount: 1},
+      ],
       totalVersions: 7,
       hasMore: true,
       nextOffset: 2,

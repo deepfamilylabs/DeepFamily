@@ -2,24 +2,20 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useConfig } from "../../../domains/config";
-import { useNftStoryAccess } from "../../../domains/person";
-import { useTreeGraphData, useTreeNodeAccess } from "../../../domains/tree";
-import { findNodeByTokenId, nftDisplayName, type NodeData } from "../../../shared/model";
+import { useNftStoryAccess, useTokenDetail } from "../../../domains/person";
+import { nftDisplayName } from "../../../shared/model";
 import { useToast } from "../../../shared/ui";
 import {
   buildPrefetchedStoryDetailData,
   buildStoryDetailData,
   getRecordParagraphs,
-  getFreshCachedStoryDetail,
   getFullStoryParagraphs,
   groupStoryRecords,
   isValidPersonTokenId,
   mapPersonStoryFetchError,
-  type CachedStoryDetail,
   type PersonSectionKey,
   type PersonStoryViewMode,
   type PrefetchedStoryDetailState,
-  type StoryDetailData,
 } from "../model/personPageModel";
 import { isRecordFolded, sortSectionsForReading } from "../model/personStoryLayout";
 
@@ -41,23 +37,39 @@ export function usePersonPageController() {
   const navigate = useNavigate();
   const location = useLocation();
   const { t } = useTranslation();
-  const { nodesData } = useTreeGraphData();
-  const { getStoryData, getNodeByTokenId, getOwnerOf } = useTreeNodeAccess();
   const config = useConfig();
   const toast = useToast();
   const storyAccess = useNftStoryAccess(tokenId);
 
   const prefetched = (location.state as PrefetchedStoryDetailState | undefined)?.prefetchedStory;
-  const dataRef = useRef<StoryDetailData | null>(null);
-  const request = useRef(0);
+  const validId = tokenId && isValidPersonTokenId(tokenId) ? tokenId : undefined;
+  const { detail, error: failure, loading: pending, retry } = useTokenDetail(validId);
+  const data = useMemo(() => {
+    if (!validId) return null;
+    if (!detail) return buildPrefetchedStoryDetailData(validId, prefetched);
+    return buildStoryDetailData({
+      tokenId: validId,
+      node: detail.node,
+      story: detail.story,
+      owner: detail.node.owner,
+    });
+  }, [validId, detail, prefetched]);
+  const loading = pending && !data;
+  const warning = detail?.warning
+    ? t("person.partialDetail", "Some details could not be loaded.")
+    : null;
+  const error = !validId
+    ? t("person.invalidTokenId", "Invalid token ID")
+    : failure
+      ? mapPersonStoryFetchError(failure, (key, fallback) =>
+          fallback === undefined ? t(key) : t(key, fallback),
+        )
+      : null;
   const sectionRefs = useRef<Map<PersonSectionKey, HTMLElement>>(new Map());
   const recordRefs = useRef<Map<number, HTMLElement>>(new Map());
   /** Set while a Contents jump is scrolling the page; calling it hands the reading position back. */
   const navLockRef = useRef<(() => void) | null>(null);
 
-  const [data, setData] = useState<StoryDetailData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [expandedRecords, setExpandedRecords] = useState<Set<number>>(new Set());
   const [expandedSections, setExpandedSections] = useState<Set<number>>(new Set());
   const [viewMode, setViewMode] = useState<PersonStoryViewMode>("sections");
@@ -149,64 +161,6 @@ export function usePersonPageController() {
     storyAccess.canEdit,
     storyAccess.checking,
   ]);
-
-  useEffect(() => {
-    if (!tokenId) return;
-    const prefetchedData = buildPrefetchedStoryDetailData(tokenId, prefetched);
-    if (!prefetchedData) return;
-    setData((prev) => prev || prefetchedData);
-    setLoading(false);
-  }, [prefetched, tokenId]);
-
-  useEffect(() => {
-    dataRef.current = data;
-  }, [data]);
-
-  const fetchStoryData = useCallback(async () => {
-    const attempt = ++request.current;
-    if (!tokenId || !isValidPersonTokenId(tokenId)) {
-      setError(t("person.invalidTokenId", "Invalid token ID"));
-      setLoading(false);
-      return;
-    }
-
-    try {
-      const hasExistingData = dataRef.current?.tokenId === tokenId;
-      if (!hasExistingData) {
-        setLoading(true);
-      }
-      setError(null);
-
-      let node: NodeData | null = findNodeByTokenId(nodesData || {}, tokenId) ?? null;
-      if (node?.disclosureMask === undefined) {
-        node = (await getNodeByTokenId(tokenId)) ?? node;
-      }
-
-      let story: CachedStoryDetail | null = getFreshCachedStoryDetail(node);
-      if (!story) {
-        story = (await getStoryData(tokenId)) as CachedStoryDetail | null;
-      }
-
-      let ownerAddr: string | undefined = node?.owner;
-      if (!ownerAddr) ownerAddr = (await getOwnerOf(tokenId)) || undefined;
-
-      if (attempt !== request.current) return;
-      setData(buildStoryDetailData({ tokenId, node, story, owner: ownerAddr }));
-    } catch (err) {
-      if (attempt !== request.current) return;
-      setError(
-        mapPersonStoryFetchError(err, (key, fallback) =>
-          fallback === undefined ? t(key) : t(key, fallback),
-        ),
-      );
-    } finally {
-      if (attempt === request.current) setLoading(false);
-    }
-  }, [getNodeByTokenId, getOwnerOf, getStoryData, nodesData, t, tokenId]);
-
-  useEffect(() => {
-    void fetchStoryData();
-  }, [fetchStoryData]);
 
   /**
    * Which section and which record are being read: the last of each whose top
@@ -404,6 +358,7 @@ export function usePersonPageController() {
     data: data?.tokenId === tokenId ? data : null,
     loading,
     error,
+    warning,
     expandedRecords,
     expandedSections,
     viewMode,
@@ -415,7 +370,7 @@ export function usePersonPageController() {
     setViewMode,
     toggleRecord,
     toggleSection,
-    retry: fetchStoryData,
+    retry,
     goBack,
     viewFamilyTree,
     openEditorInNewTab,

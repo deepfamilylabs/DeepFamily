@@ -1,3 +1,4 @@
+import { hasEndorsedVersion } from "../../../../../shared/model/versionView";
 import { adjustCount } from "../../../../../shared/model/chainUint";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { VersionTokenRow } from "../../../../../shared/clients/personReadGateway";
@@ -67,7 +68,7 @@ export function useEndorseTargetStatus({
       ]);
       if (!active || !details) return;
       const { version, endorsementCount } = parseVersionDetailsResult(details);
-      const hasEndorsed = Number(endorsement?.versionIndex) === targetVersionIndex;
+      const hasEndorsed = hasEndorsedVersion(endorsement?.versionIndex, targetVersionIndex);
       setLoaded({
         target,
         status: {

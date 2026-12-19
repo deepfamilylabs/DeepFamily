@@ -147,9 +147,13 @@ describe("snapshot-bound Reader RPC", () => {
       totalCount: String(large),
     });
     expect(await gateway.listVersionEndorsements(hash, 0, 1)).toMatchObject({
-      endorsementCounts: [String(large)],
-      displayTokenIds: [String(large)],
-      tokenCounts: [String(large)],
+      rows: [
+        {
+          endorsementCount: String(large),
+          displayTokenId: String(large),
+          tokenCount: String(large),
+        },
+      ],
       totalVersions: String(large),
     });
   });
@@ -370,5 +374,186 @@ describe("snapshot-bound Reader RPC", () => {
     rpc.chain = toQuantity(2);
     await expect(gateway.listNftsByOwner(ZeroAddress, 0, 50)).rejects.toThrow(/chain changed/);
     expect(rpc.call).not.toHaveBeenCalled();
+  });
+});
+
+describe("person queries at one verified block", () => {
+  const profile = [
+    "Ada",
+    0,
+    ["", 0, false, 0, 0, 0],
+    ["", false, 0, 0, 0, ""],
+    [ZeroHash, ZeroAddress, 0, 0],
+  ];
+  const version = [hash, ZeroHash, ZeroHash, 1, 0, 0, 5, owner, 123];
+  const family = "0x0000000000000000000000000000000000000003";
+  const erc721 = new Interface(["function ownerOf(uint256) view returns (address)"]);
+
+  it("does not let a TTL hit replace a newer pin, owner or archive state", async () => {
+    const { rpc, reader, cache } = fixture();
+    const gateway = createPersonReadGateway(reader, cache, owner);
+    const detail = () => gateway.getVersionDetails(hash, 1, { ttlMs: 300_000 });
+    const story = () => gateway.getStoryMetadata("7", { ttlMs: 300_000 });
+    let pin = 7;
+    rpc.call.mockImplementation(async (tx, tag) => {
+      expect(tag).toEqual({ blockHash: rpc.head.hash, requireCanonical: true });
+      if (tx.to === family) {
+        expect(erc721.decodeFunctionData("ownerOf", tx.data)[0]).toBe(BigInt(pin));
+        return erc721.encodeFunctionResult("ownerOf", [pin === 7 ? owner : target]);
+      }
+      expect(tx.to).toBe(target);
+      const { name, args } = abi.parseTransaction(tx)!;
+      const encode = (values: unknown[]) => abi.encodeFunctionResult(name, values);
+      if (name === "getVersionDetails") return encode([version, 9, 3, pin]);
+      if (name === "DEEP_FAMILY") return encode([family]);
+      if (name === "getNFTDetails") {
+        expect(args[0]).toBe(BigInt(pin));
+        return encode([version, profile, 1]);
+      }
+      if (name === "getStoryState") return encode([[ZeroHash, 0, 0, pin, false]]);
+      throw new Error(name);
+    });
+    expect((await detail()).displayTokenId).toBe("7");
+    expect((await story()).lastUpdateTime).toBe(7);
+    expect((await gateway.getNodeDetail(hash, 1)).node.owner).toBe(owner);
+    pin = 9;
+    rpc.head.hash = id("new head");
+    rpc.head.number = "0x11";
+    expect((await detail()).displayTokenId).toBe("9");
+    expect((await story()).lastUpdateTime).toBe(9);
+    rpc.send.mockClear();
+    const result = await gateway.getNodeDetail(hash, 1);
+    expect(result.warning).toBeUndefined();
+    expect(result.node).toMatchObject({
+      latestTokenId: "9",
+      tokenId: "9",
+      pinnedTokenId: "9",
+      owner: target,
+      storyMetadata: { lastUpdateTime: 9 },
+      storyRecords: [],
+    });
+    expect(rpc.send.mock.calls.filter(([name]) => name === "eth_getBlockByNumber")).toHaveLength(2);
+  });
+
+  it("keeps readable token details when the archive or owner lookup fails", async () => {
+    const { rpc, reader, cache } = fixture();
+    const gateway = createPersonReadGateway(reader, cache, owner);
+    let archiveFailed = true;
+    let ownerFailed = false;
+    rpc.call.mockImplementation(async (tx) => {
+      if (tx.to === family) {
+        if (ownerFailed) throw new Error("owner unavailable");
+        return erc721.encodeFunctionResult("ownerOf", [owner]);
+      }
+      const { name } = abi.parseTransaction(tx)!;
+      const encode = (values: unknown[]) => abi.encodeFunctionResult(name, values);
+      if (name === "DEEP_FAMILY") return encode([family]);
+      if (name === "getNFTDetails") return encode([version, profile, 0]);
+      if (name === "getStoryState") {
+        if (archiveFailed) throw new Error("archive unavailable");
+        return encode([[ZeroHash, 0, 0, 1, false]]);
+      }
+      throw new Error(name);
+    });
+
+    const archivePartial = await gateway.getTokenDetail("7");
+    expect(archivePartial).toMatchObject({
+      node: { nickname: "Ada", owner },
+      warning: expect.any(Error),
+    });
+    expect(archivePartial.story).toBeUndefined();
+
+    archiveFailed = false;
+    ownerFailed = true;
+    rpc.head.hash = id("new owner block");
+    const ownerPartial = await gateway.getTokenDetail("7");
+    expect(ownerPartial).toMatchObject({
+      node: { nickname: "Ada", owner: undefined },
+      warning: expect.any(Error),
+    });
+    expect(ownerPartial.story).toBeDefined();
+  });
+
+  it("keeps page positions and working versions when one token range fails", async () => {
+    const { rpc, reader, cache } = fixture();
+    const gateway = createPersonReadGateway(reader, cache, owner);
+    let unavailable = true;
+    rpc.call.mockImplementation(async (tx) => {
+      const { name, args } = abi.parseTransaction(tx)!;
+      const encode = (values: unknown[]) => abi.encodeFunctionResult(name, values);
+      if (name === "listVersionEndorsements")
+        return encode([[1, 2, 3], [1, 1, 1], [1, 2, 3], 3, false, 3, [1, 1, 1], [0, 0, 0]]);
+      if (name === "listVersionTokens") {
+        if (unavailable && args[1] === 2n) throw new Error("bad range");
+        return encode([[args[1]], [owner], [0], 1, false, 1]);
+      }
+      if (name === "getNFTProfiles") return encode([args[0].map(() => profile)]);
+      throw new Error(name);
+    });
+    const page = () => gateway.listPersonNfts(hash, 0, 3);
+    expect(await page()).toMatchObject({
+      totalCount: 3,
+      nextOffset: 3,
+      hasMore: false,
+      rows: [
+        { tokenId: "1", core: { nickname: "Ada" } },
+        { unavailableAt: 1, versionIndex: 2 },
+        { tokenId: "3", core: { nickname: "Ada" } },
+      ],
+    });
+    unavailable = false;
+    expect((await page()).rows.map((row) => row.tokenId)).toEqual(["1", "2", "3"]);
+  });
+
+  it("restarts the entire person page if a token range loses its block", async () => {
+    const { rpc, reader, cache } = fixture();
+    const gateway = createPersonReadGateway(reader, cache, owner);
+    let scans = 0;
+    rpc.call.mockImplementation(async (tx) => {
+      const { name } = abi.parseTransaction(tx)!;
+      const encode = (values: unknown[]) => abi.encodeFunctionResult(name, values);
+      if (name === "listVersionEndorsements") {
+        scans++;
+        return encode([[1], [0], [scans], 1, false, 1, [1], [0]]);
+      }
+      if (name === "listVersionTokens") {
+        if (scans === 1) {
+          rpc.head.hash = id("new");
+          throw new Error("missing trie node");
+        }
+        return encode([[2], [owner], [0], 1, false, 1]);
+      }
+      return encode([[profile]]);
+    });
+    const page = await gateway.listPersonNfts(hash, 0, 1);
+    expect(page.rows[0].tokenId).toBe("2");
+    expect(scans).toBe(2);
+  });
+
+  it("loads every version beyond page 20 without silently truncating", async () => {
+    const { rpc, reader, cache } = fixture();
+    const gateway = createPersonReadGateway(reader, cache, owner);
+    const total = 2001;
+    rpc.call.mockImplementation(async (tx) => {
+      const { name, args } = abi.parseTransaction(tx)!;
+      const first = Number(args[1]);
+      const end = Math.min(total, first + Number(args[2]));
+      const items = Array.from({ length: end - first }, (_, i) => [
+        first + i + 1,
+        owner,
+        1,
+        2,
+        large,
+      ]);
+      return abi.encodeFunctionResult(name, [items, total, end < total, end]);
+    });
+    const result = await gateway.listVersionOptions(hash);
+    expect(result.versions).toHaveLength(total);
+    expect(result.versions[total - 1]).toMatchObject({
+      versionIndex: total,
+      isMinted: true,
+      latestTokenId: String(large),
+    });
+    expect(rpc.call).toHaveBeenCalledTimes(21);
   });
 });

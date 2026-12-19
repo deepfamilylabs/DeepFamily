@@ -4,12 +4,18 @@ import {
 } from "../../../shared/clients/personReadGateway";
 import {
   createSnapshotReader,
+  lostBlock,
   chainUint,
   safeIndex,
   type ReadCursor,
   type Snapshot,
 } from "../../../shared/clients/readSnapshot";
-import { resolveDisplayTokenId } from "../../../shared/model/personDetailParsers";
+import { parseVersionStruct } from "../../../shared/model/personDetailParsers";
+import {
+  versionStatsPage,
+  type PersonVersionRow,
+  type VersionStats,
+} from "../../../shared/model/versionView";
 import { makeNodeId, type NodeId } from "../../../shared/model";
 import { QueryCache } from "../../../shared/cache/QueryCache";
 import {
@@ -71,7 +77,7 @@ export interface TreeReadGateway {
     cursor?: ReadCursor,
   ) => Promise<{
     anchor?: ReadCursor;
-    versions: any[];
+    versions: PersonVersionRow[];
     totalCount: number | string;
     hasMore: boolean;
     nextOffset: number;
@@ -280,29 +286,61 @@ export function createTreeReadGateway(
     }
   };
 
-  const listPersonVersionsPage = async (
-    personHash: string,
-    offset: number,
-    limit: number,
-    cursor?: ReadCursor,
-  ) => {
-    const { out, anchor } = await snapshots.page(
+  const listPersonVersionsPage: TreeReadGateway["listPersonVersionsPage"] = (
+    personHash,
+    offset,
+    limit,
+    cursor,
+  ) =>
+    snapshots.page(
       "versions:" + personHash,
       offset,
-      async ({ call, anchor }) => ({
-        out: await call("listPersonVersions", personHash, offset, limit),
-        anchor,
-      }),
+      async ({ call, anchor }) => {
+        const [records, total, hasMore, nextOffset] = await call(
+          "listPersonVersions",
+          personHash,
+          offset,
+          limit,
+        );
+        const parsed = Array.from(records, (record: any) => parseVersionStruct(record));
+        let stats: VersionStats[] = [];
+        if (records.length) {
+          try {
+            const response = await call(
+              "listVersionEndorsements",
+              personHash,
+              offset,
+              records.length,
+            );
+            const window = versionStatsPage(response);
+            if (
+              window.length !== records.length ||
+              BigInt(response[3]) !== BigInt(total) ||
+              window.some((row, i) => row.versionIndex !== safeIndex(parsed[i].versionIndex))
+            )
+              throw new Error("Version window mismatch");
+            stats = window;
+          } catch (error) {
+            if (lostBlock(error)) throw error;
+            // Preserve the verified version records without inferring mint state.
+          }
+        }
+        const versions = Array.from(records, (record: any, i) => ({
+          ...parsed[i],
+          versionIndex: safeIndex(parsed[i].versionIndex),
+          endorsementCount: chainUint(record.endorsementCount ?? record[6]),
+          stats: stats[i],
+        }));
+        return {
+          anchor,
+          versions,
+          totalCount: chainUint(total),
+          hasMore,
+          nextOffset: safeIndex(nextOffset),
+        };
+      },
       cursor,
     );
-    return {
-      anchor,
-      versions: Array.from(out?.[0] || []),
-      totalCount: chainUint(out?.[1] || 0),
-      hasMore: Boolean(out?.[2]),
-      nextOffset: safeIndex(out?.[3] || 0),
-    };
-  };
 
   // Lists every version of a person with its endorsement count + tokenId (paginated, deduped via
   // inflight). Feeds resolveBestVersion: an unversioned (v0) co-parent reference is resolved to the
@@ -321,16 +359,8 @@ export function createTreeReadGateway(
       while (true) {
         options.checkAbort?.();
         const resp = await call("listVersionEndorsements", personHash, offset, options.pageLimit);
-        const versionIndices = Array.from(resp[0], safeIndex);
-        const endorsementCounts = Array.from(resp[1], (n: any) => chainUint(n));
-        const latest = Array.from(resp.latestTokenIds ?? resp[2], String);
-        const pins = resp.pinnedTokenIds ?? resp[7];
-        for (let i = 0; i < versionIndices.length; i++) {
-          out.push({
-            versionIndex: versionIndices[i],
-            endorsementCount: endorsementCounts[i],
-            tokenId: resolveDisplayTokenId(latest[i], String(pins?.[i] ?? 0)),
-          });
+        for (const { versionIndex, endorsementCount, displayTokenId } of versionStatsPage(resp)) {
+          out.push({ versionIndex, endorsementCount, tokenId: displayTokenId });
         }
         const hasMore = Boolean(resp?.[4]);
         const nextOffset = Number(resp?.[5] || 0);

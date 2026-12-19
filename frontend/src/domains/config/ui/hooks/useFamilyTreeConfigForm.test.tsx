@@ -47,7 +47,8 @@ const mocks = vi.hoisted(() => ({
     versions: [] as {
       versionIndex: number;
       endorsementCount: number;
-      tokenId: number;
+      latestTokenId: string;
+      isMinted: boolean;
       addedBy: string;
       timestamp: number;
     }[],
@@ -124,7 +125,14 @@ describe("useFamilyTreeConfigForm", () => {
       personHash: mocks.config.rootHash,
       status: "ready",
       versions: [
-        { versionIndex: 3, endorsementCount: 9, tokenId: 0, addedBy: "0x1", timestamp: 1 },
+        {
+          versionIndex: 3,
+          endorsementCount: 9,
+          latestTokenId: "0",
+          isMinted: false,
+          addedBy: "0x1",
+          timestamp: 1,
+        },
       ],
       totalVersions: 1,
     };
@@ -143,8 +151,22 @@ describe("useFamilyTreeConfigForm", () => {
       personHash: nextHash,
       status: "ready",
       versions: [
-        { versionIndex: 1, endorsementCount: 2, tokenId: 0, addedBy: "0x1", timestamp: 1 },
-        { versionIndex: 4, endorsementCount: 8, tokenId: 0, addedBy: "0x2", timestamp: 2 },
+        {
+          versionIndex: 1,
+          endorsementCount: 2,
+          latestTokenId: "0",
+          isMinted: false,
+          addedBy: "0x1",
+          timestamp: 1,
+        },
+        {
+          versionIndex: 4,
+          endorsementCount: 8,
+          latestTokenId: "0",
+          isMinted: false,
+          addedBy: "0x2",
+          timestamp: 2,
+        },
       ],
       totalVersions: 2,
     };
@@ -284,7 +306,16 @@ describe("useFamilyTreeConfigForm", () => {
     mocks.versionLookup = {
       personHash: "0x" + "c".repeat(64),
       status: "ready",
-      versions: [{ versionIndex: 2, endorsementCount: 0, tokenId: 0, addedBy: "", timestamp: 0 }],
+      versions: [
+        {
+          versionIndex: 2,
+          endorsementCount: 0,
+          latestTokenId: "0",
+          isMinted: false,
+          addedBy: "",
+          timestamp: 0,
+        },
+      ],
       totalVersions: 2,
     };
     rerender();

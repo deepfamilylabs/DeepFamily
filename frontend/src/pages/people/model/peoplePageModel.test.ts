@@ -56,6 +56,23 @@ describe("peoplePageModel", () => {
     expect(stats.totalCount).toBe(1);
   });
 
+  it("sorts token ids beyond the JavaScript safe integer without rounding ties", () => {
+    const people = [
+      makePerson({ personHash: "0xnear", tokenId: "9007199254740992" }),
+      makePerson({ personHash: "0xfar", tokenId: "9007199254740993" }),
+    ];
+    expect(
+      filterPeople(people, { ...baseFilters, filterType: "all", sortOrder: "asc" }).map(
+        (person) => person.personHash,
+      ),
+    ).toEqual(["0xnear", "0xfar"]);
+    expect(
+      filterPeople(people, { ...baseFilters, filterType: "all", sortOrder: "desc" }).map(
+        (person) => person.personHash,
+      ),
+    ).toEqual(["0xfar", "0xnear"]);
+  });
+
   it("resolves URL person queries by id, 64-hex hash, or token id", () => {
     const hash = `0x${"a".repeat(64)}`;
     const ada = makePerson({ personHash: hash, tokenId: "7" });

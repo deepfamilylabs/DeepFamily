@@ -1,3 +1,4 @@
+import type { VersionStats } from "../../../shared/model/versionView";
 import type { TFunction } from "i18next";
 
 export type SearchPageT = TFunction;
@@ -31,11 +32,7 @@ export type ChildrenForm = {
   pageSize: number;
 };
 
-export type EndorsementStatsData = {
-  versionIndices: number[];
-  endorsementCounts: (number | string)[];
-  displayTokenIds: (number | string)[];
-};
+export type EndorsementStatsData = VersionStats[];
 
 export type ChildrenPageData = {
   childHashes: string[];
@@ -46,11 +43,7 @@ export type TrustedEndorsersPageData = {
   accounts: string[];
 };
 
-export const emptyEndorsementStatsData: EndorsementStatsData = {
-  versionIndices: [],
-  endorsementCounts: [],
-  displayTokenIds: [],
-};
+export const emptyEndorsementStatsData: EndorsementStatsData = [];
 
 export const emptyChildrenPageData: ChildrenPageData = {
   childHashes: [],

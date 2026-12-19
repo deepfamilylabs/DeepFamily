@@ -39,7 +39,7 @@ const mocks = vi.hoisted(() => ({
   readDeepFamilyContract: null as any,
   personGateway: {
     listVersionOptions: vi.fn(async () => ({
-      versions: [] as { versionIndex: number; endorsementCount: number; tokenId: number; addedBy: string; timestamp: number }[],
+      versions: [] as { versionIndex: number; endorsementCount: number; latestTokenId: string; isMinted: boolean; addedBy: string; timestamp: number }[],
       totalVersions: 0,
       hasMore: false,
       nextOffset: 0,
@@ -581,7 +581,7 @@ describe("MintNFTModal", () => {
   it("waits for the endorsed version before finishing automatic preselection", async () => {
     const endorsement = deferred<{ versionIndex: bigint; tokenId: bigint }>();
     mocks.endorsementOf.mockReturnValue(endorsement.promise);
-    mocks.personGateway.listVersionOptions.mockResolvedValue({ versions: [{ versionIndex: 1, endorsementCount: 2, tokenId: 0, addedBy: ownerAddress, timestamp: 1 }, { versionIndex: 2, endorsementCount: 1, tokenId: 0, addedBy: ownerAddress, timestamp: 2 }], totalVersions: 2, hasMore: false, nextOffset: 0 });
+    mocks.personGateway.listVersionOptions.mockResolvedValue({ versions: [{ versionIndex: 1, endorsementCount: 2, latestTokenId: "0", isMinted: false, addedBy: ownerAddress, timestamp: 1 }, { versionIndex: 2, endorsementCount: 1, latestTokenId: "0", isMinted: false, addedBy: ownerAddress, timestamp: 2 }], totalVersions: 2, hasMore: false, nextOffset: 0 });
     renderMintModal({ initialVersionIndex: undefined });
     await waitFor(() => expect(mocks.personGateway.listVersionOptions).toHaveBeenCalled());
     expect(mocks.getVersionDetails).not.toHaveBeenCalled();

@@ -1,4 +1,6 @@
 import type { NodeData, NodeId } from "../../../shared/model";
+import { pickBestVersionIndex } from "../../../shared/model/versionView";
+export { pickBestVersionIndex };
 import { makeNodeId } from "../../../shared/model";
 import type { TreeGraphData } from "./buildViewGraph";
 
@@ -94,26 +96,6 @@ function spouseRefsForPerson(
       personHash: entry.hash,
       versionIndex: chooseSpouseVersion(entry.hash, entry.concreteVersions, nodesData),
     }));
-}
-
-// Pick the version with the highest endorsement count (tie → smallest versionIndex), matching the
-// graph's chooseBestVersion rule. Used to resolve an unversioned (v0) co-parent reference to a
-// concrete, fetchable version. Returns null when there are no versions.
-export function pickBestVersionIndex(
-  versions: Array<{ versionIndex: number; endorsementCount: number | string }>,
-): number | null {
-  let best: { versionIndex: number; endorsementCount: number | string } | null = null;
-  for (const candidate of versions) {
-    if (
-      !best ||
-      BigInt(candidate.endorsementCount) > BigInt(best.endorsementCount) ||
-      (candidate.endorsementCount === best.endorsementCount &&
-        candidate.versionIndex < best.versionIndex)
-    ) {
-      best = candidate;
-    }
-  }
-  return best ? best.versionIndex : null;
 }
 
 // Per-person spouse links for views: each graph node id → its co-parent node ids. resolveVersion

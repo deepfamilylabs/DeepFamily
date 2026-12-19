@@ -1,13 +1,5 @@
 import React, { createContext, useContext } from "react";
-import type {
-  NodeData,
-  NodeId,
-  NodeKeyMinimal,
-  VersionTokenChange,
-  ParsedNftDetails,
-  ParsedVersionDetails,
-  StoryDataResult,
-} from "../../../shared/model";
+import type { NodeData, NodeId, VersionTokenChange } from "../../../shared/model";
 import type { EdgeStoreStrict, EdgeStoreUnion } from "../model/treeStore";
 import type { TreeTxInvalidationInput } from "../services/treeInvalidation";
 import type { TreeDebugStats, TreeProgress } from "./types";
@@ -55,14 +47,7 @@ export interface TreeMutationsValue {
   bumpEndorsementCount: (personHash: string, versionIndex: number, delta?: number) => void;
   invalidateByTx: (input?: TreeTxInvalidationInput | null) => void;
   refreshVersionTokens: (change: VersionTokenChange) => Promise<void>;
-  mergeNodeDetail: (
-    selected: NodeKeyMinimal,
-    details: {
-      versionDetails?: ParsedVersionDetails | null;
-      nftDetails?: { tokenId: string; parsed: ParsedNftDetails } | null;
-      storyData?: StoryDataResult | null;
-    },
-  ) => void;
+  mergeNodeDetail: (node: NodeData) => void;
 }
 
 export interface TreeDebugValue {

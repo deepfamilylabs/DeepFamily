@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { TTL } from "../../../shared/cache/ttl";
 import { defaultErrorTranslator, getFriendlyErrorMessage } from "../../../shared/lib/errors";
 import type { ParsedNftDetails } from "../../../shared/clients/personReadGateway";
+import { hasToken } from "../../../shared/model/versionView";
 import { usePersonGateway } from "./usePersonGateway";
 
 export interface UseNFTDetailsResult {
@@ -28,7 +29,7 @@ export function useNFTDetails(
   }, []);
 
   useEffect(() => {
-    if (!gateway || !tokenId || tokenId === "0") return;
+    if (!gateway || !tokenId || !hasToken(tokenId)) return;
     let cancelled = false;
     setLoading(true);
     setError(null);

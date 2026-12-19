@@ -1,3 +1,4 @@
+import { endorsementTarget } from "../../../../../shared/model/versionView";
 import { useEffect, useId, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useWallet } from "../../../../wallet";
@@ -47,14 +48,15 @@ export function EndorseTokenPicker({
   }, [selectedToken?.tokenId, tokens.offset]);
 
   if (hasEndorsed) {
+    const target = endorsementTarget(endorsedTokenId);
     return (
       <div className={`${MODAL_CARD} space-y-3 p-4`}>
         <div className="flex flex-wrap items-center gap-2 text-sm font-medium text-ink">
-          {endorsedTokenId !== "0" && (
+          {target.kind === "nft" && (
             <TokenThumbnail tokenId={endorsedTokenId} className="size-16" />
           )}
           {t("endorse.currentChoice", "Current NFT choice")}{" "}
-          {endorsedTokenId === "0" ? (
+          {target.kind === "contributor" ? (
             t("endorse.payContributor", "Version contributor")
           ) : (
             <a

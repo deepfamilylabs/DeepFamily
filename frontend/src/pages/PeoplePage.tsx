@@ -23,7 +23,7 @@ export default function PeoplePage() {
   const { rootId, rootExists, nodesData } = useTreeGraphData();
   const { loading, progress, refresh, clearAllCaches } = useTreeStatus();
   const { rootHash, rootVersionIndex } = useConfig();
-  const { getOwnerOf, getStoryData, preloadStoryData } = useTreeNodeAccess();
+  const { preloadStoryData } = useTreeNodeAccess();
   const { bumpEndorsementCount, invalidateByTx } = useTreeMutations();
 
   const handleEndorseSuccess = useCallback<EndorseSuccessHandler>(
@@ -91,8 +91,6 @@ export default function PeoplePage() {
               person={peoplePage.modal.selectedPerson}
               isOpen={!!peoplePage.modal.selectedPerson}
               onClose={peoplePage.modal.closePerson}
-              getStoryData={getStoryData}
-              getOwnerOf={getOwnerOf}
               onEndorseSuccess={handleEndorseSuccess}
             />
           ) : null}

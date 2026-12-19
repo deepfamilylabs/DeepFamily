@@ -1,3 +1,4 @@
+import { versionTokens } from "./versionView";
 import { chainUint, safeIndex } from "./chainUint";
 
 export type CacheHook = () => void;
@@ -41,12 +42,9 @@ export interface CoreInfoFields {
   biographyUnavailable?: boolean;
 }
 
-export interface ParsedVersionDetails {
+export interface ParsedVersionDetails extends ReturnType<typeof versionTokens> {
   version: VersionStructFields;
   endorsementCount: number | string;
-  latestTokenId: string;
-  pinnedTokenId: string;
-  displayTokenId: string;
   tokenCount?: number | string;
 }
 
@@ -129,10 +127,6 @@ export function parseNftProfile(profile: any): CoreInfoFields {
   };
 }
 
-export function resolveDisplayTokenId(latestTokenId: string, pinnedTokenId: string): string {
-  return pinnedTokenId === "0" ? latestTokenId : pinnedTokenId;
-}
-
 export function parseVersionDetailsResult(ret: any): ParsedVersionDetails {
   const latestTokenId = String(ret?.latestTokenId ?? ret?.[1] ?? 0);
   const pinnedTokenId = String(ret?.pinnedTokenId ?? ret?.[3] ?? 0);
@@ -140,9 +134,7 @@ export function parseVersionDetailsResult(ret: any): ParsedVersionDetails {
   return {
     version: parseVersionStruct(version),
     endorsementCount: chainUint(version?.endorsementCount ?? version?.[6] ?? 0),
-    latestTokenId,
-    pinnedTokenId,
-    displayTokenId: resolveDisplayTokenId(latestTokenId, pinnedTokenId),
+    ...versionTokens(latestTokenId, pinnedTokenId),
     tokenCount: chainUint(ret?.tokenCount ?? ret?.[2] ?? 0),
   };
 }

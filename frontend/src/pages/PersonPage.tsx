@@ -34,6 +34,11 @@ export default function PersonPage() {
 
       <article className="min-w-0">
         <PersonHeader person={person} />
+        {person.warning && (
+          <p role="status" className="text-sm text-danger">
+            {person.warning}
+          </p>
+        )}
         <PersonMobileRecord person={person} />
         <PersonBiography person={person} />
         <PersonStory person={person} />

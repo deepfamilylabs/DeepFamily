@@ -37,18 +37,17 @@ export default function VersionPicker({
     const origin = describeVersionOrigin(version);
     return {
       value: version.versionIndex,
-      label:
-        BigInt(version.tokenId) > 0n
-          ? t(
-              "familyTree.config.versionOptionNft",
-              "Version {{index}} · NFT · {{endorsements}} endorsements",
-              { index: version.versionIndex, endorsements: version.endorsementCount },
-            )
-          : t(
-              "familyTree.config.versionOption",
-              "Version {{index}} · {{endorsements}} endorsements",
-              { index: version.versionIndex, endorsements: version.endorsementCount },
-            ),
+      label: version.isMinted
+        ? t(
+            "familyTree.config.versionOptionNft",
+            "Version {{index}} · NFT · {{endorsements}} endorsements",
+            { index: version.versionIndex, endorsements: version.endorsementCount },
+          )
+        : t(
+            "familyTree.config.versionOption",
+            "Version {{index}} · {{endorsements}} endorsements",
+            { index: version.versionIndex, endorsements: version.endorsementCount },
+          ),
       meta: origin.submitter
         ? t("familyTree.config.versionOptionMeta", "{{submitter}} · {{date}}", {
             submitter: origin.submitter,

@@ -16,7 +16,7 @@ function lookup(overrides: Partial<PersonVersionLookup> = {}): PersonVersionLook
 }
 
 function version(versionIndex: number, endorsementCount = 0, tokenId = 0) {
-  return { versionIndex, endorsementCount, tokenId, addedBy: "0xabc", timestamp: 1 };
+  return { versionIndex, endorsementCount, latestTokenId: String(tokenId), isMinted: tokenId > 0, addedBy: "0xabc", timestamp: 1 };
 }
 
 describe("reconcileMintVersionSelection", () => {

@@ -77,7 +77,7 @@ export function ParentIdentitySection({
       return {
         value: version.versionIndex,
         label:
-          BigInt(version.tokenId) > 0n
+          version.isMinted
             ? t(
                 "addVersion.parentVersionOptionNft",
                 "Version {{index}} · NFT · {{endorsements}} endorsements",
@@ -110,7 +110,7 @@ export function ParentIdentitySection({
     versionOptions.sort((a, b) => a.value - b.value);
   }
 
-  const mintedVersions = versionLookup.versions.filter((version) => BigInt(version.tokenId) > 0n);
+  const mintedVersions = versionLookup.versions.filter((version) => version.isMinted);
 
   const lookupNote = !passphraseConfirmed
     ? t(
@@ -231,7 +231,7 @@ export function ParentIdentitySection({
                 {mintedVersions.map((version) => (
                   <Link
                     key={version.versionIndex}
-                    to={`/person/${version.tokenId}`}
+                    to={`/person/${version.latestTokenId}`}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-hairline px-2.5 py-1 text-xs text-ink-muted transition-colors hover:text-ink"
