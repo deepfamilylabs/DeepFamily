@@ -1,13 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { TTL } from "../../../shared/cache/ttl";
 import { defaultErrorTranslator, getFriendlyErrorMessage } from "../../../shared/lib/errors";
-import {
-  buildStoryDataResult,
-  mergeStoryRecords,
-  getMissingStoryOffset,
-  type StoryRecord,
-  type StoryDataResult,
-} from "../../../shared/model";
+import type { StoryDataResult } from "../../../shared/model";
 import { usePersonGateway } from "./usePersonGateway";
 
 const STORY_PAGE_SIZE = 50;
@@ -49,28 +42,9 @@ export function useStoryData(tokenId: string | null | undefined): UseStoryDataRe
 
     (async () => {
       try {
-        const metadata = await gateway.getStoryMetadata(tokenId, { ttlMs: TTL.story });
-        if (cancelled) return;
-
-        if (metadata.totalRecords === 0) {
-          setResult({ target, data: buildStoryDataResult([], metadata, Date.now()) });
-          setLoading(false);
-          return;
-        }
-
-        let allRecords: StoryRecord[] = [];
-        let offset = 0;
-        while (offset < metadata.totalRecords) {
-          if (cancelled) return;
-          const batch = await gateway.getStoryRecords(tokenId, offset, STORY_PAGE_SIZE);
-          allRecords = mergeStoryRecords(allRecords, batch, metadata.totalRecords);
-          if (batch.length === 0) break;
-          offset = getMissingStoryOffset(allRecords);
-          if (offset >= metadata.totalRecords) break;
-        }
-
+        const data = await gateway.getCompleteStory(tokenId, STORY_PAGE_SIZE, () => cancelled);
         if (!cancelled) {
-          setResult({ target, data: buildStoryDataResult(allRecords, metadata, Date.now()) });
+          setResult({ target, data });
           setLoading(false);
         }
       } catch (err: any) {

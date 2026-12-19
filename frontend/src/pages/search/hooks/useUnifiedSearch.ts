@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useAccountGateway, usePersonGateway } from "../../../domains/person";
 import { identityKey, type MintedIdentity } from "../../../shared/clients/accountReadGateway";
+import { lostBlock } from "../../../shared/clients/readSnapshot";
 import type { ParsedNftDetails } from "../../../shared/clients/personReadGateway";
 import { MAX_SEARCH_PAGE_SIZE } from "../model/searchPageModel";
 import {
@@ -21,7 +22,7 @@ import { useSearchPageController, type SearchPageController } from "./useSearchP
 type RunContext = {
   subject: ResolvedSearchSubject;
   versionIndex?: number;
-  tokenId?: number;
+  tokenId?: number | string;
   pageSize: number;
 };
 
@@ -43,14 +44,14 @@ export function useUnifiedSearch() {
   const [submitted, setSubmitted] = useState<ResolvedSearchSubject | null>(null);
   const [activeFacet, setActiveFacet] = useState<SearchFacetKey>("versions");
   const [versionIndex, setVersionIndexState] = useState<number | undefined>(undefined);
-  const [tokenChoice, setTokenChoice] = useState<{ id?: number; fromVersion?: boolean }>({});
+  const [tokenChoice, setTokenChoice] = useState<{ id?: number | string; fromVersion?: boolean }>({});
   const tokenId = tokenChoice.id;
   const [pageSize, setPageSize] = useState<number>(MAX_SEARCH_PAGE_SIZE);
   const [recent, setRecent] = useState<string[]>([]);
   const [calculatorOpen, setCalculatorOpen] = useState(false);
   const [nftIdentity, setNftIdentity] = useState<ParsedNftDetails | null>(null);
   const [versionStats, setVersionStats] = useState<
-    Record<number, { tokenId: number; endorsementCount: number }>
+    Record<number, { tokenId: number | string; endorsementCount: number | string }>
   >({});
   const [rowIdentities, setRowIdentities] = useState<Record<string, MintedIdentity>>({});
 
@@ -68,7 +69,7 @@ export function useUnifiedSearch() {
   /** Version -> token id, for the token scope picker and the row chips. */
   const tokenOptions = useMemo(() => {
     const fromStats = Object.entries(versionStats)
-      .filter(([, value]) => value.tokenId > 0)
+      .filter(([, value]) => BigInt(value.tokenId) > 0n)
       .map(([versionIndex, value]) => ({
         versionIndex: Number(versionIndex),
         tokenId: value.tokenId,
@@ -76,10 +77,10 @@ export function useUnifiedSearch() {
     if (fromStats.length > 0) return fromStats;
 
     const stats = search.endorsement.state.data;
-    const pairs: { versionIndex: number; tokenId: number }[] = [];
+    const pairs: { versionIndex: number; tokenId: number | string }[] = [];
     (stats.displayTokenIds ?? []).forEach((raw, index) => {
-      const id = Number(raw);
-      if (Number.isFinite(id) && id > 0) {
+      const id = raw;
+      if (BigInt(id) > 0n) {
         pairs.push({ versionIndex: Number(stats.versionIndices?.[index] ?? 0), tokenId: id });
       }
     });
@@ -142,7 +143,7 @@ export function useUnifiedSearch() {
       }
       if (key === "storyRecords") {
         const id = ctx.tokenId;
-        if (id === undefined || !Number.isFinite(id)) return;
+        if (id === undefined || !/^[1-9]\d*$/.test(String(id))) return;
         search.storyRecords.form.setValue("tokenId", id);
         search.storyRecords.form.setValue("pageSize", size);
         await search.storyRecords.actions.query({ tokenId: id, pageSize: size }, 0);
@@ -285,7 +286,7 @@ export function useUnifiedSearch() {
   );
 
   const setTokenId = useCallback(
-    async (next: number | undefined) => {
+    async (next: number | string | undefined) => {
       setTokenChoice({ id: next });
       if (!submitted) return;
       const descriptor = getFacetDescriptor(activeFacet);
@@ -317,7 +318,7 @@ export function useUnifiedSearch() {
 
   /** Jump from a minted version into a token-scoped facet. */
   const focusToken = useCallback(
-    async (nextTokenId: number, key: SearchFacetKey, nextVersionIndex: number) => {
+    async (nextTokenId: number | string, key: SearchFacetKey, nextVersionIndex: number) => {
       if (!submitted) return;
       setVersionIndexState(nextVersionIndex);
       setTokenChoice({ id: nextTokenId });
@@ -413,14 +414,14 @@ export function useUnifiedSearch() {
   // alongside every versions page rather than waiting for the stats tab.
   const versionsData = search.versions.state.data;
   const versionsOffset = search.versions.state.offset;
+  const versionsAnchor = search.versions.state.anchor;
   const versionsLoading = search.versions.state.loading;
+  const restartVersions = search.versions.state.restart;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    setVersionStats({});
     const rows = versionsData ?? [];
-    if (!submitted || submitted.kind !== "personHash" || !personGateway) {
-      setVersionStats({});
-      return;
-    }
+    if (!submitted || submitted.kind !== "personHash" || !personGateway) return;
     if (versionsLoading || rows.length === 0) return;
 
     let cancelled = false;
@@ -430,25 +431,25 @@ export function useUnifiedSearch() {
           submitted.personHash,
           versionsOffset,
           rows.length,
+          ...(versionsAnchor ? [versionsAnchor] : []),
         );
         if (cancelled) return;
-        const next: Record<number, { tokenId: number; endorsementCount: number }> = {};
+        const next: Record<number, { tokenId: number | string; endorsementCount: number | string }> = {};
         (out.versionIndices ?? []).forEach((versionIndex, index) => {
           next[Number(versionIndex)] = {
-            tokenId: Number(out.displayTokenIds?.[index] ?? 0),
-            endorsementCount: Number(out.endorsementCounts?.[index] ?? 0),
+            tokenId: out.displayTokenIds?.[index] ?? 0,
+            endorsementCount: out.endorsementCounts?.[index] ?? 0,
           };
         });
         setVersionStats(next);
-      } catch {
-        // Enrichment only: the version list itself stays usable without it.
-        if (!cancelled) setVersionStats({});
+      } catch (error) {
+        if (!cancelled && lostBlock(error)) restartVersions?.();
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [personGateway, submitted, versionsData, versionsOffset, versionsLoading]);
+  }, [personGateway, submitted, versionsData, versionsOffset, versionsLoading, versionsAnchor, restartVersions]);
 
   // Bare person hashes are unreadable. Names become public only once a version
   // is minted, so resolve the mints behind whichever list is on screen.
@@ -481,26 +482,38 @@ export function useUnifiedSearch() {
     search.children.state.data,
   ]);
 
-  useEffect(() => {
+  const identityPage = activeFacet === "children"
+    ? search.children.state
+    : activeFacet === "accountVersions" ? accountFacets.versions.state : accountFacets.endorsements.state;
+  const { anchor: identityAnchor, restart: restartIdentities } = identityPage;
+  useLayoutEffect(() => {
+    setRowIdentities({});
     if (!accountGateway || identityPairs.length === 0) {
-      setRowIdentities({});
       return;
     }
     let cancelled = false;
     void (async () => {
       try {
-        const resolved = await accountGateway.resolveMintedIdentities(identityPairs);
+        const resolved = await accountGateway.resolveMintedIdentities(
+          identityPairs,
+          ...(identityAnchor ? [identityAnchor] : []),
+        );
         // Never let a gateway returning nothing turn the map into undefined.
         if (!cancelled) setRowIdentities(resolved ?? {});
-      } catch {
-        // Labels only: the lists stay usable as hashes.
-        if (!cancelled) setRowIdentities({});
+      } catch (error) {
+        if (!cancelled && lostBlock(error) && restartIdentities) {
+          restartIdentities();
+          return;
+        }
+        // Keep verified hashes visible and distinguish unavailable labels from unminted versions.
+        if (!cancelled) setRowIdentities(Object.fromEntries(identityPairs.map(({ personHash, versionIndex }) =>
+          [identityKey(personHash, versionIndex), { profileUnavailable: true }])));
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [accountGateway, identityPairs]);
+  }, [accountGateway, identityPairs, identityAnchor, restartIdentities]);
 
   // A token id alone says nothing about who it is. Minting reveals the person
   // on-chain, so resolve it and show the identity above the facets.

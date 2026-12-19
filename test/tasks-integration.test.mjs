@@ -132,7 +132,7 @@ describe("Hardhat Tasks Integration", function () {
     const tokenId = (await deepFamily.versionTokenSummary(personHash, 1)).latestTokenId;
     expect(tokenId).to.equal(1n);
     expect(await deepFamily.ownerOf(tokenId)).to.equal(signerAddress);
-    const mintedProfile = await deepFamily.getNFTProfile(tokenId);
+    const mintedProfile = await deepFamilyReader.getNFTProfile(tokenId);
     expect(mintedProfile.nickname).to.equal("Test nickname");
     expect(mintedProfile.avatar.payloadLength).to.be.gt(0n);
     expect(mintedProfile.identity.fullName).to.equal("Task Runner Example");

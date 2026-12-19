@@ -51,7 +51,7 @@ export function useStoryEditorController() {
   const { tokenId } = useParams<{ tokenId: string }>();
   const location = useLocation();
   const { t } = useTranslation();
-  const { contractAddress, rpcUrl, chainId } = useConfig();
+  const { contractAddress, readerAddress, rpcUrl, chainId } = useConfig();
   const toast = useToast();
   const validTokenId = useMemo(() => getValidTokenId(tokenId), [tokenId]);
   const access = useNftStoryAccess(validTokenId);
@@ -161,9 +161,15 @@ export function useStoryEditorController() {
   const recordTypeDropdownRef = useRef<HTMLDivElement | null>(null);
 
   const scopedQueryClient = useMemo(
-    () => getScopedQueryClient({ rpcUrl, contractAddress, chainId }),
-    [rpcUrl, contractAddress, chainId],
+    () => getScopedQueryClient({ rpcUrl, contractAddress, readerAddress, chainId }),
+    [rpcUrl, contractAddress, readerAddress, chainId],
   );
+  const invalidateStory = useCallback(() => {
+    if (!validTokenId) return;
+    scopedQueryClient.clear("batch:");
+    scopedQueryClient.clear(storyKey(validTokenId));
+    scopedQueryClient.clear(`${storyKey(validTokenId)}:meta`);
+  }, [scopedQueryClient, validTokenId]);
   const addStoryRecordFlow = useAddStoryRecordFlow();
   const sealStoryFlow = useSealStoryFlow();
   const nftQuery = useNFTDetails(validTokenId);
@@ -423,10 +429,7 @@ export function useStoryEditorController() {
           : undefined;
         setOptimistic({ meta: newMeta, records: newRecords });
 
-        if (validTokenId) {
-          scopedQueryClient.clear(storyKey(validTokenId));
-          scopedQueryClient.clear(`${storyKey(validTokenId)}:meta`);
-        }
+        invalidateStory();
         refetchStory();
 
         if (result.events.StoryRecordAppended) {
@@ -447,10 +450,7 @@ export function useStoryEditorController() {
         }
       } catch (error: any) {
         if (getTransactionErrorContext(error).transactionConfirmed === true && mounted.current && accessRef.current.scope === accessScope) {
-          if (validTokenId) {
-            scopedQueryClient.clear(storyKey(validTokenId));
-            scopedQueryClient.clear(`${storyKey(validTokenId)}:meta`);
-          }
+          invalidateStory();
           refetchStory({ keepData: true });
         }
         // Reported by the caller, at the composer. A toast here as well meant two
@@ -466,8 +466,7 @@ export function useStoryEditorController() {
       t,
       records,
       meta,
-      validTokenId,
-      scopedQueryClient,
+      invalidateStory,
       refetchStory,
     ],
   );
@@ -491,10 +490,7 @@ export function useStoryEditorController() {
           records: prev?.records ?? records,
         }));
 
-        if (validTokenId) {
-          scopedQueryClient.clear(storyKey(validTokenId));
-          scopedQueryClient.clear(`${storyKey(validTokenId)}:meta`);
-        }
+        invalidateStory();
         refetchStory();
 
         if (result.events.StorySealed) {
@@ -514,10 +510,7 @@ export function useStoryEditorController() {
         }
       } catch (error: any) {
         if (getTransactionErrorContext(error).transactionConfirmed === true && mounted.current && accessRef.current.scope === accessScope) {
-          if (validTokenId) {
-            scopedQueryClient.clear(storyKey(validTokenId));
-            scopedQueryClient.clear(`${storyKey(validTokenId)}:meta`);
-          }
+          invalidateStory();
           refetchStory({ keepData: true });
         }
         // Reported by the caller, on the seal card. See onAddRecord.
@@ -531,8 +524,7 @@ export function useStoryEditorController() {
       t,
       meta,
       records,
-      validTokenId,
-      scopedQueryClient,
+      invalidateStory,
       refetchStory,
       confirmTransactionPreview,
     ],
@@ -604,10 +596,7 @@ export function useStoryEditorController() {
       // the snapshot and reload it so the next attempt lands on the real head,
       // and say that, rather than asking for a refresh the writer already made.
       if (isStaleStoryError(error)) {
-        if (validTokenId) {
-          scopedQueryClient.clear(storyKey(validTokenId));
-          scopedQueryClient.clear(`${storyKey(validTokenId)}:meta`);
-        }
+        invalidateStory();
         // Revalidate in place: dropping the records to a spinner mid-write reads
         // as the page reloading itself for no reason the writer can see.
         refetchStory({ keepData: true });
@@ -631,7 +620,7 @@ export function useStoryEditorController() {
     meta,
     onAddRecord,
     handleCancelEdit,
-    scopedQueryClient,
+    invalidateStory,
     refetchStory,
     t,
   ]);

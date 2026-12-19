@@ -34,6 +34,8 @@ export function invalidateCacheAfterTx(
   });
   const cache = options?.queryCache ?? queryClient;
 
+  cache.clear("batch:");
+  cache.clear("account.versions:");
   for (const key of result.totalVersionsKeys) {
     cache.clear(key);
   }

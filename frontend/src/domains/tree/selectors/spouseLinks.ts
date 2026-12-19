@@ -100,13 +100,13 @@ function spouseRefsForPerson(
 // graph's chooseBestVersion rule. Used to resolve an unversioned (v0) co-parent reference to a
 // concrete, fetchable version. Returns null when there are no versions.
 export function pickBestVersionIndex(
-  versions: Array<{ versionIndex: number; endorsementCount: number }>,
+  versions: Array<{ versionIndex: number; endorsementCount: number | string }>,
 ): number | null {
-  let best: { versionIndex: number; endorsementCount: number } | null = null;
+  let best: { versionIndex: number; endorsementCount: number | string } | null = null;
   for (const candidate of versions) {
     if (
       !best ||
-      candidate.endorsementCount > best.endorsementCount ||
+      BigInt(candidate.endorsementCount) > BigInt(best.endorsementCount) ||
       (candidate.endorsementCount === best.endorsementCount &&
         candidate.versionIndex < best.versionIndex)
     ) {

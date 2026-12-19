@@ -3,6 +3,7 @@ pragma solidity ^0.8.28;
 
 library QueryPage {
   uint256 internal constant ACCOUNTS = 200;
+  uint256 internal constant PROFILES = 50;
   uint256 internal constant STORIES = 100;
 
   function fits(

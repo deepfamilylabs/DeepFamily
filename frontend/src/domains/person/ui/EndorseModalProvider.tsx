@@ -6,7 +6,7 @@ export type EndorseTarget = {
   personHash: string;
   versionIndex: number;
   fullName?: string;
-  endorsementCount?: number;
+  endorsementCount?: number | string;
 };
 
 export type EndorseReceiptLike = ContractReceipt | null;

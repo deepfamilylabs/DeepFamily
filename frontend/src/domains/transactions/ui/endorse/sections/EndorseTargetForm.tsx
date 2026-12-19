@@ -39,7 +39,7 @@ export function EndorseTargetForm({
     return {
       value: version.versionIndex,
       label:
-        version.tokenId > 0
+        BigInt(version.tokenId) > 0n
           ? t(
               "endorse.versionOptionNft",
               "Version {{index}} · NFT · {{endorsements}} endorsements",
@@ -72,7 +72,7 @@ export function EndorseTargetForm({
     versionOptions.sort((a, b) => a.value - b.value);
   }
 
-  const mintedVersions = versionLookup.versions.filter((version) => version.tokenId > 0);
+  const mintedVersions = versionLookup.versions.filter((version) => BigInt(version.tokenId) > 0n);
 
   const versionPlaceholder =
     versionLookup.status === "loading"

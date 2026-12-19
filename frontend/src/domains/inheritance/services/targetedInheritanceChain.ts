@@ -340,29 +340,32 @@ export async function loadTargetedLineageSnapshot(
     );
     charge(count);
     const accounts: string[] = [];
-    for (let offset = 0; offset < count; offset++) {
-      const account = lower(
-        getAddress(await deepFamily.trustedEndorserAt(personHash, versionIndex, offset, overrides)),
-      );
-      if (BigInt(account) === 0n || accounts.includes(account))
-        fail("Trusted endorser list is inconsistent");
-      const slot = await lineageIndex.trustedLeafIndex(
-        personHash,
-        versionIndex,
-        account,
-        overrides,
-      );
-      if (!slot.exists) fail("Trusted endorser is absent from its indexed tree");
-      await readPath(
-        1,
-        BigInt(slot.leafIndex),
-        computeLineageTrustedLeaf({
-          rootIdentityCommitment: rootIdentity,
-          rootVersionIndex: versionIndex,
+    for (let offset = 0; offset < count; offset += 200) {
+      const size = Math.min(200, count - offset);
+      const page = await deepFamily.trustedEndorsersPage(personHash, versionIndex, offset, size, overrides);
+      if (page.length !== size) fail("Trusted endorser list is incomplete");
+      for (const address of page) {
+        const account = lower(getAddress(address));
+        if (BigInt(account) === 0n || accounts.includes(account))
+          fail("Trusted endorser list is inconsistent");
+        const slot = await lineageIndex.trustedLeafIndex(
+          personHash,
+          versionIndex,
           account,
-        }),
-      );
-      accounts.push(account);
+          overrides,
+        );
+        if (!slot.exists) fail("Trusted endorser is absent from its indexed tree");
+        await readPath(
+          1,
+          BigInt(slot.leafIndex),
+          computeLineageTrustedLeaf({
+            rootIdentityCommitment: rootIdentity,
+            rootVersionIndex: versionIndex,
+            account,
+          }),
+        );
+        accounts.push(account);
+      }
     }
     trustedCache.set(key, accounts);
     trustedEndorsers.set(key, new Set(accounts));

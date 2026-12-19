@@ -1,3 +1,4 @@
+import { adjustCount } from "../../../shared/model/chainUint";
 import { memo, useMemo, useCallback, MouseEvent, useState, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { User, BookOpen, Star, ChevronRight, MapPin, Rows3 } from "lucide-react";
@@ -37,7 +38,7 @@ function PersonStoryCard({
 }: PersonStoryCardProps) {
   const { t } = useTranslation();
   const [showEndorseModal, setShowEndorseModal] = useState(false);
-  const [endorsementCount, setEndorsementCount] = useState<number>(person.endorsementCount ?? 0);
+  const [endorsementCount, setEndorsementCount] = useState<number | string>(person.endorsementCount ?? 0);
 
   const hasDetailedStory = useMemo(() => hasDetailedStoryFn(person), [person]);
   const storyLabel = t("people.viewEncyclopedia", "View Encyclopedia");
@@ -152,7 +153,7 @@ function PersonStoryCard({
           {isMinted(person) && (person.nickname || person.fullName) && (
             <span className="font-mono">#{person.tokenId}</span>
           )}
-          {endorsementCount > 0 && (
+          {BigInt(endorsementCount) > 0n && (
             <button
               type="button"
               onClick={(e) => {
@@ -189,7 +190,7 @@ function PersonStoryCard({
             endorsementCount,
           }}
           onSuccess={(receipt) => {
-            setEndorsementCount((c) => c + 1);
+            setEndorsementCount((c) => adjustCount(c, 1));
             onEndorseSuccess?.(
               {
                 personHash: person.personHash,
@@ -202,7 +203,7 @@ function PersonStoryCard({
             );
           }}
           onCancelled={(receipt) => {
-            setEndorsementCount((count) => Math.max(0, count - 1));
+            setEndorsementCount((count) => adjustCount(count, -1));
             onEndorseSuccess?.(person, -1, receipt);
           }}
         />

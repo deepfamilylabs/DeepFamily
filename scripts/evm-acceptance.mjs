@@ -1775,7 +1775,7 @@ export const main = async (chainProfile) => {
     const {
       token,
       poseidonT5,
-      nftProfileLib,
+      familyLogicLib,
       personCommitmentVerifier,
       mintDisclosureVerifier,
       groth16VerifierAdapter,
@@ -1914,7 +1914,7 @@ export const main = async (chainProfile) => {
     const deepFamilyFactory = await ethers.getContractFactory("DeepFamily", {
       signer: runDeployer,
       libraries: {
-        NFTProfileLib: addresses.nftProfileLib,
+        FamilyLogicLib: addresses.familyLogicLib,
       },
     });
     const proxyInitData = deepFamilyFactory.interface.encodeFunctionData("initialize", [
@@ -1928,7 +1928,7 @@ export const main = async (chainProfile) => {
       ]),
       await verificationEntry(hre.artifacts, "DeepFamilyToken", addresses.token),
       await verificationEntry(hre.artifacts, "PoseidonT5", addresses.poseidonT5),
-      await verificationEntry(hre.artifacts, "NFTProfileLib", addresses.nftProfileLib),
+      await verificationEntry(hre.artifacts, "FamilyLogicLib", addresses.familyLogicLib),
       await verificationEntry(
         hre.artifacts,
         "PersonCommitmentVerifier",
@@ -1950,7 +1950,7 @@ export const main = async (chainProfile) => {
         ],
       ),
       await verificationEntry(hre.artifacts, "DeepFamily", addresses.deepFamilyImplementation, [], {
-        NFTProfileLib: addresses.nftProfileLib,
+        FamilyLogicLib: addresses.familyLogicLib,
       }),
       await verificationEntry(hre.artifacts, "UUPSProxy", addresses.deepFamily, [
         addresses.deepFamilyImplementation,
@@ -2707,7 +2707,7 @@ export const main = async (chainProfile) => {
       await assertImplementationStorageSafe(hre, "DeepFamily", "DeepFamilyV2Mock");
       const v2 = await deploy("DeepFamilyV2Mock", runDeployer, [], {
         libraries: {
-          NFTProfileLib: addresses.nftProfileLib,
+          FamilyLogicLib: addresses.familyLogicLib,
         },
       });
       const v2Address = await v2.getAddress();
@@ -2720,7 +2720,7 @@ export const main = async (chainProfile) => {
         spec: {
           needsLibraries: true,
           libraryAddresses: {
-            NFTProfileLib: addresses.nftProfileLib,
+            FamilyLogicLib: addresses.familyLogicLib,
           },
         },
       });
@@ -2729,7 +2729,7 @@ export const main = async (chainProfile) => {
 
       const candidateVerificationEntries = [
         await verificationEntry(hre.artifacts, "DeepFamilyV2Mock", v2Address, [], {
-          NFTProfileLib: addresses.nftProfileLib,
+          FamilyLogicLib: addresses.familyLogicLib,
         }),
       ];
       if (config.verify) {
@@ -2798,7 +2798,7 @@ export const main = async (chainProfile) => {
       assertCondition(
         (await deepFamilyV2.personVersionsCount(personHash)) === 1n &&
           upgradedTokens.latestTokenId === latestTokenId &&
-          (await deepFamilyV2.versionTokenAt(personHash, 1, 0)).tokenId === tokenId &&
+          (await deepFamilyReader.versionTokenAt(personHash, 1, 0)).tokenId === tokenId &&
           upgradedTokens.tokenCount === 2n,
         "Upgrade did not preserve person/NFT state",
       );

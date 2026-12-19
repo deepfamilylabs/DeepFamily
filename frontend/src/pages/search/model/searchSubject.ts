@@ -9,7 +9,7 @@
 export type SearchSubject =
   | { kind: "empty" }
   | { kind: "personHash"; personHash: string }
-  | { kind: "tokenId"; tokenId: number }
+  | { kind: "tokenId"; tokenId: number | string }
   | { kind: "address"; address: string }
   | { kind: "invalid"; reason: "hexLength"; hexLength: number }
   | { kind: "invalid"; reason: "unrecognized" };
@@ -19,7 +19,7 @@ export type SearchSubjectKind = SearchSubject["kind"];
 /** A resolved subject is one the page can actually query against. */
 export type ResolvedSearchSubject =
   | { kind: "personHash"; personHash: string }
-  | { kind: "tokenId"; tokenId: number }
+  | { kind: "tokenId"; tokenId: number | string }
   | { kind: "address"; address: string };
 
 const HEX_BODY = /^[0-9a-fA-F]*$/;
@@ -35,8 +35,9 @@ export function detectSearchSubject(raw: string): SearchSubject {
   if (!value) return { kind: "empty" };
 
   if (DIGITS.test(value)) {
-    const tokenId = Number(value);
-    if (Number.isSafeInteger(tokenId) && tokenId >= 1) return { kind: "tokenId", tokenId };
+    const id = value.length <= 20 ? BigInt(value) : 0n;
+    if (id > 0n && id < 1n << 64n)
+      return { kind: "tokenId", tokenId: id <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(id) : String(id) };
     return { kind: "invalid", reason: "unrecognized" };
   }
 
@@ -125,11 +126,11 @@ export function isFacetRunnable(
   facet: SearchFacetDescriptor,
   subject: ResolvedSearchSubject | null,
   versionIndex: number | undefined,
-  tokenId: number | undefined,
+  tokenId: number | string | undefined,
 ): boolean {
   if (!subject) return false;
   if (facet.scope === "account") return subject.kind === "address";
-  if (facet.scope === "token") return tokenId !== undefined && Number.isFinite(tokenId);
+  if (facet.scope === "token") return tokenId !== undefined && (typeof tokenId === "string" ? DIGITS.test(tokenId) : Number.isSafeInteger(tokenId));
   if (subject.kind !== "personHash") return false;
   if (facet.scope === "person") return true;
   return (

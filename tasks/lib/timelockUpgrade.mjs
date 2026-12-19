@@ -178,8 +178,8 @@ export const assertImplementationMatchesArtifact = async ({
   const libraries = {};
   if (spec?.needsLibraries) {
     const explicitLibraries = spec.libraryAddresses;
-    libraries.NFTProfileLib =
-      explicitLibraries?.NFTProfileLib ?? (await readDeploymentAddress(connection, "NFTProfileLib"));
+    libraries.FamilyLogicLib =
+      explicitLibraries?.FamilyLogicLib ?? (await readDeploymentAddress(connection, "FamilyLogicLib"));
   }
   if (spec?.libraries) Object.assign(libraries, spec.libraries);
   let expected = linkDeployedBytecode(artifact, libraries);
@@ -254,7 +254,7 @@ export const deployImplementation = async (connection, ethers, signer, spec, con
   const factoryOpts = { signer };
   if (spec.needsLibraries) {
     factoryOpts.libraries = {
-      NFTProfileLib: await readDeploymentAddress(connection, "NFTProfileLib"),
+      FamilyLogicLib: await readDeploymentAddress(connection, "FamilyLogicLib"),
     };
   }
   const factory = await ethers.getContractFactory(contractName, factoryOpts);

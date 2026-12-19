@@ -1,3 +1,4 @@
+import { adjustCount } from "../../../shared/model/chainUint";
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { User, BookOpen, Star } from "lucide-react";
@@ -71,7 +72,7 @@ export default function PersonStoryModal({
   const [entered, setEntered] = useState(false);
   const [owner, setOwner] = useState<string | undefined>(person.owner);
   const [showEndorseModal, setShowEndorseModal] = useState(false);
-  const [endorsementCount, setEndorsementCount] = useState<number>(person.endorsementCount ?? 0);
+  const [endorsementCount, setEndorsementCount] = useState<number | string>(person.endorsementCount ?? 0);
   const isDesktop = useResponsiveModalMode();
 
   const personHasDetailedStory = useMemo(() => hasDetailedStoryFn(person), [person]);
@@ -243,7 +244,7 @@ export default function PersonStoryModal({
     }
   }, [isOpen, fetchStoryData]);
 
-  // Fetch owner address for token when modal opens (uses cached getter and backfills NodeData)
+  // Refresh ownership on open because the NFT may have been transferred.
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -327,7 +328,7 @@ export default function PersonStoryModal({
   );
 
   const personMinted = isMinted(person);
-  const showEndorse = endorsementCount > 0;
+  const showEndorse = BigInt(endorsementCount) > 0n;
 
   // Same entries and priority as the node detail toolbar: once minted, reading the
   // encyclopedia leads and the paid endorsement becomes secondary.
@@ -390,7 +391,7 @@ export default function PersonStoryModal({
           endorsementCount,
         }}
         onSuccess={(receipt) => {
-          setEndorsementCount((c) => c + 1);
+          setEndorsementCount((c) => adjustCount(c, 1));
           onEndorseSuccess?.(
             {
               personHash: person.personHash,
@@ -403,7 +404,7 @@ export default function PersonStoryModal({
           );
         }}
         onCancelled={(receipt) => {
-          setEndorsementCount((count) => Math.max(0, count - 1));
+          setEndorsementCount((count) => adjustCount(count, -1));
           onEndorseSuccess?.(person, -1, receipt);
         }}
       />

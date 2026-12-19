@@ -52,7 +52,7 @@ DeepFamily creates the decentralized family tree infrastructure, using zero-know
 - Each endorsed version supports multiple NFTs with independent [disclosure choices](docs/contracts.md#nft-minting-with-disclosure-proof)
 - Public NFT biographies and Story records can be permanently sealed.
 - All ten fields start hidden. Minting verifies a match to the registered identity commitment. The NFT displays its disclosed full name, then falls back to a nickname or its number. An optional portrait and the opening of a public biography can appear in wallets.
-- The linked `NFTProfileLib` checks the uploaded JPEG and builds the portrait and metadata on-chain. Changing the display rules requires a governed DeepFamily implementation upgrade.
+- The linked `FamilyLogicLib` checks the uploaded JPEG and builds the portrait and metadata on-chain. Changing the display rules requires a governed DeepFamily implementation upgrade.
 
 ### Family Inheritance
 
@@ -168,6 +168,7 @@ npm run lint           # Solhint, verifier review checks and a fresh Slither sca
 npm test               # Protocol and contract tests, including real receive/full-depth proofs
 npm run frontend:check # Run frontend lint + typecheck + tests
 npm run check:fast     # Run the same fast checks as the commit hook and first CI job
+npm run check:batch-reads # Compare the production build with ccdaefb1 on a local chain
 npm run check          # Fast checks, circuit constraints, integration and Solidity analysis
 ```
 
@@ -718,6 +719,7 @@ governance task rejects upgrade and ownership-transfer functions. See
 ## Documentation
 
 - [Smart Contracts Reference](docs/contracts.md) - Complete contract API and implementation details
+- [Batch read measurements](docs/batch-read-optimization.md) - Wallet RPC counts, contract sizes and reproducible comparisons
 - [Conflux eSpace Mainnet release](docs/espace-mainnet-release.md) - Guarded Safe and release runbook
 - [Ethereum Mainnet release](docs/ethereum-mainnet-release.md) - Guarded Safe and release runbook
 - [Zero-Knowledge Proofs](docs/zk-proofs.md) - ZK proof system and circuit documentation

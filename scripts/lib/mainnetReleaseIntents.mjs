@@ -113,7 +113,7 @@ export const buildMainnetReleaseIntents = async ({
     "GovernanceTimelock",
     "DeepFamilyToken",
     "PoseidonT5",
-    "NFTProfileLib",
+    "FamilyLogicLib",
     "PersonCommitmentVerifier",
     "MintDisclosureVerifier",
     "Groth16VerifierAdapter",
@@ -160,7 +160,7 @@ export const buildMainnetReleaseIntents = async ({
     ethers,
     artifact: artifact.DeepFamily,
     libraries: {
-      NFTProfileLib: addresses.nftProfileLib,
+      FamilyLogicLib: addresses.familyLogicLib,
     },
   });
   const lineageIndexBytecode = linkBytecode({
@@ -184,7 +184,7 @@ export const buildMainnetReleaseIntents = async ({
     ["governanceTimelock", "GovernanceTimelock", [delay, normalizedMultisig]],
     ["deepFamilyToken", "DeepFamilyToken", []],
     ["poseidonT5", "PoseidonT5", []],
-    ["nftProfileLib", "NFTProfileLib", []],
+    ["familyLogicLib", "FamilyLogicLib", []],
     ["personCommitmentVerifier", "PersonCommitmentVerifier", []],
     ["mintDisclosureVerifier", "MintDisclosureVerifier", []],
     ...Object.values(SHIELDED_DEPLOYMENT_CIRCUITS).map((spec) => [

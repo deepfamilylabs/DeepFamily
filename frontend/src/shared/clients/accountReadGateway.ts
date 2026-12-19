@@ -1,4 +1,12 @@
-import { parseNftProfile } from "../model/personDetailParsers";
+import {
+  canSplit,
+  chainUint,
+  createSnapshotReader,
+  safeIndex,
+  type ReadCursor,
+  type Snapshot,
+} from "./readSnapshot";
+import { pairKey, PROFILE_LIMIT, profilesAt, versionsAt } from "./familyBatches";
 import type { QueryCache } from "../cache/QueryCache";
 import { getEventScanConfig } from "../config/env";
 
@@ -12,35 +20,40 @@ export type AccountVersionRow = {
 export type AccountEndorsementRow = {
   personHash: string;
   versionIndex: number;
-  endorsementCount?: number;
-  latestTokenId?: number;
+  endorsementCount?: number | string;
+  latestTokenId?: number | string;
   endorsedTokenId?: string;
 };
 
 export type AccountNftRow = {
-  tokenId: number;
+  tokenId: number | string;
   personHash: string;
   versionIndex: number;
   nickname?: string;
   fullName?: string;
   hasAvatar?: boolean;
+  profileUnavailable?: boolean;
 };
 
 export type AccountPage<T> = {
+  anchor?: ReadCursor;
   rows: T[];
-  totalCount: number;
+  totalCount: number | string;
   hasMore: boolean;
   nextOffset: number;
   /** True when the log scan stopped on its chunk budget rather than reaching fromBlock. */
   truncated: boolean;
 };
 
-export type MintedIdentity = { tokenId: number; nickname?: string; fullName?: string };
+export type MintedIdentity = {
+  tokenId?: number | string;
+  nickname?: string;
+  fullName?: string;
+  profileUnavailable?: boolean;
+};
 
 /** Key for a (personHash, versionIndex) pair. */
-export function identityKey(personHash: string, versionIndex: number): string {
-  return `${String(personHash).toLowerCase()}:${versionIndex}`;
-}
+export const identityKey = pairKey;
 
 export interface AccountReadGateway {
   /**
@@ -52,44 +65,31 @@ export interface AccountReadGateway {
    */
   resolveMintedIdentities: (
     pairs: { personHash: string; versionIndex: number }[],
+    cursor?: ReadCursor,
   ) => Promise<Record<string, MintedIdentity>>;
   listVersionsByCreator: (
     account: string,
     offset: number,
     limit: number,
+    cursor?: ReadCursor,
   ) => Promise<AccountPage<AccountVersionRow>>;
   listEndorsementsByAccount: (
     account: string,
     offset: number,
     limit: number,
+    cursor?: ReadCursor,
   ) => Promise<AccountPage<AccountEndorsementRow>>;
   listNftsByOwner: (
     account: string,
     offset: number,
     limit: number,
+    cursor?: ReadCursor,
   ) => Promise<AccountPage<AccountNftRow>>;
 }
 
 const SCAN_TTL_MS = 60_000;
 
-function toNumber(value: unknown): number {
-  if (typeof value === "bigint") return Number(value);
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : 0;
-}
-
-function readNftPresentation(profile: unknown) {
-  if (!profile) return {};
-  const { nickname, fullName, hasAvatar } = parseNftProfile(profile);
-  return { nickname, fullName, hasAvatar };
-}
-
-function paginate<T>(
-  rows: T[],
-  offset: number,
-  limit: number,
-  truncated = false,
-): AccountPage<T> {
+function paginate<T>(rows: T[], offset: number, limit: number, truncated = false): AccountPage<T> {
   const start = Math.max(0, offset);
   const page = rows.slice(start, start + Math.max(0, limit));
   return {
@@ -110,6 +110,7 @@ function paginate<T>(
 async function scanVersionsByCreator(
   contract: any,
   account: string,
+  blockTag?: string,
 ): Promise<{ rows: AccountVersionRow[]; truncated: boolean }> {
   const { fromBlock, blockChunk, maxChunks, maxResults } = getEventScanConfig();
   const provider = contract?.runner?.provider ?? contract?.provider;
@@ -117,7 +118,7 @@ async function scanVersionsByCreator(
     throw new Error("No provider available for log scan");
   }
 
-  const latest = toNumber(await provider.getBlockNumber());
+  const latest = safeIndex(blockTag ?? (await provider.getBlockNumber()));
   const filter = contract.filters.PersonVersionAdded(null, null, account);
 
   const collected: AccountVersionRow[] = [];
@@ -140,9 +141,9 @@ async function scanVersionsByCreator(
       const args = log?.args ?? {};
       collected.push({
         personHash: String(args.personHash ?? args[0] ?? ""),
-        versionIndex: toNumber(args.versionIndex ?? args[1]),
-        blockNumber: toNumber(log?.blockNumber),
-        timestamp: toNumber(args.timestamp ?? args[3]),
+        versionIndex: safeIndex(args.versionIndex ?? args[1]),
+        blockNumber: safeIndex(log?.blockNumber),
+        timestamp: safeIndex(args.timestamp ?? args[3]),
       });
       if (collected.length >= maxResults) return { rows: collected, truncated: true };
     }
@@ -154,150 +155,155 @@ async function scanVersionsByCreator(
   return { rows: collected, truncated };
 }
 
-/**
- * Account-scoped reads. Backed by the MAIN DeepFamily contract, not the reader:
- * `userEndorsedPersons*`, ERC721Enumerable ownership and the event log all live
- * there and are absent from DeepFamilyReader's ABI.
- */
+async function ownedPage(snapshot: Snapshot, account: string, offset: number, limit: number) {
+  const rows: AccountNftRow[] = [];
+  let total: bigint | undefined;
+  async function read(start: number, size: number): Promise<void> {
+    let page;
+    let recovered: Awaited<ReturnType<typeof profilesAt>> | undefined;
+    try {
+      page = await snapshot.call("listOwnedNFTs", account, start, size);
+    } catch (error) {
+      if (!size || !canSplit(error)) throw error;
+      // Establish the whole ordered ownership window before isolating bad profiles.
+      page = await snapshot.call("listOwnedRecords", account, start, size);
+      recovered = await profilesAt(
+        snapshot,
+        Array.from(page.items, (item: any) => String(item.tokenId)),
+      );
+    }
+    const count = BigInt(page.totalCount);
+    const end = BigInt(start) + BigInt(size);
+    const next = end < count ? end : count;
+    const expected = start < next ? safeIndex(next - BigInt(start)) : 0;
+    if (
+      (total !== undefined && count !== total) ||
+      page.items.length !== expected ||
+      BigInt(page.nextOffset) !== next ||
+      page.hasMore !== (size > 0 && next < count)
+    ) {
+      throw new Error("Inconsistent ownership page");
+    }
+    total = count;
+    for (const item of page.items) {
+      const fallback = recovered?.get(String(item.tokenId));
+      const profile = fallback && "value" in fallback ? fallback.value : item;
+      rows.push({
+        tokenId: chainUint(item.tokenId),
+        personHash: item.personHash,
+        versionIndex: safeIndex(item.versionIndex),
+        ...(fallback && "error" in fallback
+          ? { profileUnavailable: true }
+          : {
+              fullName: profile.fullName || undefined,
+              nickname: profile.nickname || undefined,
+              hasAvatar: profile.hasAvatar,
+            }),
+      });
+    }
+  }
+
+  const start = safeIndex(Math.max(0, offset));
+  const size = safeIndex(Math.max(0, limit));
+  do {
+    await read(safeIndex(start + rows.length), Math.min(PROFILE_LIMIT, size - rows.length));
+  } while (rows.length < size && start + rows.length < total!);
+  const nextOffset = safeIndex(total! < start + rows.length ? total! : start + rows.length);
+  return {
+    rows,
+    totalCount: chainUint(total!),
+    nextOffset,
+    hasMore: size > 0 && nextOffset < total!,
+    truncated: false,
+  };
+}
+
 export function createAccountReadGateway(
   contract: any,
   reader: any,
   queryCache: QueryCache,
   viewer?: string | null,
 ): AccountReadGateway {
-  const listVersionsByCreator = async (account: string, offset: number, limit: number) => {
-    const key = `account.versions:${String(account).toLowerCase()}`;
-    let cached = queryCache.get<{ rows: AccountVersionRow[]; truncated: boolean }>(
-      key,
-      SCAN_TTL_MS,
+  const snapshots = createSnapshotReader(reader, queryCache, viewer);
+
+  const listVersionsByCreator: AccountReadGateway["listVersionsByCreator"] = (
+    account,
+    offset,
+    limit,
+    cursor,
+  ) =>
+    snapshots.page(
+      "creator:" + account,
+      offset,
+      async ({ blockTag, memo, anchor }) => {
+        const key = "account.versions:" + account.toLowerCase();
+        const scan = () => scanVersionsByCreator(contract, account, blockTag);
+        const data = blockTag
+          ? await memo(key, scan)
+          : await queryCache.fetchQuery(key, scan, SCAN_TTL_MS);
+        return { ...paginate(data.rows, offset, limit, data.truncated), anchor };
+      },
+      cursor,
     );
-    if (!cached) {
-      cached = await scanVersionsByCreator(contract, account);
-      queryCache.set(key, cached);
-    }
-    return paginate(cached.rows, offset, limit, cached.truncated);
-  };
 
-  const listEndorsementsByAccount = async (account: string, offset: number, limit: number) => {
-    // The Reader aggregates the whole page in one call.
-    if (typeof reader?.listUserEndorsements === "function") {
-      const out = await reader.listUserEndorsements(account, offset, limit);
-      const personHashes: string[] = out?.personHashes ?? out?.[0] ?? [];
-      const versionIndices = out?.versionIndices ?? out?.[1] ?? [];
-      const endorsementCounts = out?.endorsementCounts ?? out?.[2] ?? [];
-      const latestTokenIds = out?.latestTokenIds ?? out?.[3] ?? [];
-      const endorsedTokenIds = out?.endorsedTokenIds ?? out?.[4] ?? [];
-      return {
-        rows: personHashes.map((personHash, index) => ({
-          personHash: String(personHash),
-          versionIndex: toNumber(versionIndices[index]),
-          endorsementCount: toNumber(endorsementCounts[index]),
-          latestTokenId: toNumber(latestTokenIds[index]),
-          endorsedTokenId: String(endorsedTokenIds[index] ?? 0),
-        })),
-        totalCount: toNumber(out?.totalCount ?? out?.[5]),
-        hasMore: Boolean(out?.hasMore ?? out?.[6]),
-        nextOffset: toNumber(out?.nextOffset ?? out?.[7]),
-        truncated: false,
-      };
-    }
-
-    // Fallback: walk the on-chain index directly.
-    const total = toNumber(await contract.userEndorsedPersonsCount(account));
-    const start = Math.max(0, offset);
-    const end = Math.min(total, start + Math.max(0, limit));
-
-    const indices: number[] = [];
-    for (let i = start; i < end; i += 1) indices.push(i);
-
-    const personHashes = await Promise.all(
-      indices.map(async (index) => String(await contract.userEndorsedPersonAt(account, index))),
-    );
-    const rows = await Promise.all(
-      personHashes.map(async (personHash) => {
-        const { versionIndex, tokenId } = await contract.endorsementOf(personHash, account);
-        const { latestTokenId } = await contract.versionTokenSummary(personHash, versionIndex);
+  const listEndorsementsByAccount: AccountReadGateway["listEndorsementsByAccount"] = (
+    account,
+    offset,
+    limit,
+    cursor,
+  ) =>
+    snapshots.page(
+      "endorsed:" + account,
+      offset,
+      async ({ call, anchor }) => {
+        const out = await call("listUserEndorsements", account, offset, limit);
         return {
-          personHash,
-          versionIndex: toNumber(versionIndex),
-          latestTokenId: toNumber(latestTokenId),
-          endorsedTokenId: String(tokenId),
+          anchor,
+          rows: Array.from(out.personHashes, (hash, i) => ({
+            personHash: String(hash),
+            versionIndex: safeIndex(out.versionIndices[i]),
+            endorsementCount: chainUint(out.endorsementCounts[i]),
+            latestTokenId: chainUint(out.latestTokenIds[i]),
+            endorsedTokenId: String(out.endorsedTokenIds[i]),
+          })),
+          totalCount: chainUint(out.totalCount),
+          hasMore: out.hasMore,
+          nextOffset: safeIndex(out.nextOffset),
+          truncated: false,
         };
-      }),
+      },
+      cursor,
     );
 
-    return {
-      rows,
-      totalCount: total,
-      hasMore: end < total,
-      nextOffset: end,
-      truncated: false,
-    };
-  };
-
-  const listNftsByOwner = async (account: string, offset: number, limit: number) => {
-    const total = toNumber(await contract.balanceOf(account));
-    const start = Math.max(0, offset);
-    const end = Math.min(total, start + Math.max(0, limit));
-
-    const indices: number[] = [];
-    for (let i = start; i < end; i += 1) indices.push(i);
-
-    const tokenIds = await Promise.all(
-      indices.map(async (index) => toNumber(await contract.tokenOfOwnerByIndex(account, index))),
-    );
-    const rows = await Promise.all(
-      tokenIds.map(async (tokenId) => {
-        const [record, profile] = await Promise.all([
-          contract.tokenRecord(tokenId),
-          Promise.resolve(contract.getNFTProfile(tokenId)).catch(() => undefined),
-        ]);
-        return {
-          tokenId,
-          personHash: String(record.personHash),
-          versionIndex: toNumber(record.versionIndex),
-          ...readNftPresentation(profile),
-        };
-      }),
+  const listNftsByOwner: AccountReadGateway["listNftsByOwner"] = (account, offset, limit, cursor) =>
+    snapshots.page(
+      "owner:" + account,
+      offset,
+      (snapshot) => ownedPage(snapshot, account, offset, limit),
+      cursor,
     );
 
-    return {
-      rows,
-      totalCount: total,
-      hasMore: end < total,
-      nextOffset: end,
-      truncated: false,
-    };
-  };
-
-  const resolveMintedIdentities = async (
-    pairs: { personHash: string; versionIndex: number }[],
-  ): Promise<Record<string, MintedIdentity>> => {
-    const resolved: Record<string, MintedIdentity> = {};
-    if (typeof contract?.versionTokenSummary !== "function") return resolved;
-
-    await Promise.all(
-      pairs.map(async ({ personHash, versionIndex }) => {
-        try {
-          const pinned = viewer ? await contract.pinnedTokenIdOf(personHash, versionIndex, viewer) : 0n;
-          const tokenId = toNumber(pinned || (await contract.versionTokenSummary(personHash, versionIndex)).latestTokenId);
-          if (tokenId <= 0) return;
-          let names = {};
-          try {
-            const { nickname, fullName } = readNftPresentation(await contract.getNFTProfile(tokenId));
-            names = { nickname, fullName };
-          } catch {
-            // Minted but unreadable: still worth showing the token.
-          }
-          resolved[identityKey(personHash, versionIndex)] = { tokenId, ...names };
-        } catch {
-          // A single unreadable pair must not blank the whole list.
-        }
-      }),
-    );
-
-    return resolved;
-  };
+  const resolveMintedIdentities: AccountReadGateway["resolveMintedIdentities"] = (pairs, cursor) =>
+    snapshots.run(async (snapshot) => {
+      const resolved: Record<string, MintedIdentity> = {};
+      const versions = await versionsAt(snapshot, pairs, viewer, false);
+      const selected = new Map<string, string>();
+      for (const [key, version] of versions) {
+        if ("error" in version) resolved[key] = { profileUnavailable: true };
+        else if (version.value && version.value.displayTokenId !== "0")
+          selected.set(key, version.value.displayTokenId);
+      }
+      const profiles = await profilesAt(snapshot, [...selected.values()]);
+      for (const [key, id] of selected) {
+        const profile = profiles.get(id)!;
+        const names =
+          "value" in profile
+            ? { fullName: profile.value.fullName, nickname: profile.value.nickname }
+            : { profileUnavailable: true };
+        resolved[key] = { tokenId: chainUint(id), ...names };
+      }
+      return resolved;
+    }, cursor);
 
   return {
     listVersionsByCreator,

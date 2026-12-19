@@ -153,7 +153,7 @@ describe("Mint NFT Tests", function () {
       })),
     );
     expect(await deepFamily.cumulativeDisclosureMaskByPerson(personHash)).to.equal(3n);
-    expect((await deepFamily.getNFTProfile(3)).disclosureMask).to.equal(0n);
+    expect((await reader.getNFTProfile(3)).disclosureMask).to.equal(0n);
     expect(await readMetadata(deepFamily, 3)).to.deep.equal({ name: "#3" });
 
     const details = await reader.getVersionDetails(personHash, 1);
@@ -189,7 +189,7 @@ describe("Mint NFT Tests", function () {
   });
 
   it("checks Gregorian dates on the public tuple and accepts partial dates", async () => {
-    const { deepFamily, args } = await prepare();
+    const { deepFamily, reader, args } = await prepare();
     for (const [deathYear, deathMonth, deathDay, isDeathBC] of [
       [2001, 2, 29, false],
       [1900, 2, 29, false],
@@ -221,8 +221,8 @@ describe("Mint NFT Tests", function () {
         ...(await args({ disclosureMask, deathYear, deathMonth, deathDay, isDeathBC })),
       );
     }
-    expect((await deepFamily.getNFTProfile(3)).supplement.deathYear).to.equal(0n);
-    expect((await deepFamily.getNFTProfile(4)).supplement.deathMonth).to.equal(0n);
+    expect((await reader.getNFTProfile(3)).supplement.deathYear).to.equal(0n);
+    expect((await reader.getNFTProfile(4)).supplement.deathMonth).to.equal(0n);
   });
 
   it("includes an image only on the token with an uploaded portrait", async () => {
@@ -372,9 +372,9 @@ describe("Mint NFT Tests", function () {
   });
 
   it("rejects damaged portrait bytes while keeping the original profile readable", async () => {
-    const { deepFamily, args } = await prepare();
+    const { deepFamily, reader, args } = await prepare();
     await deepFamily.mintPersonVersionNFT(...(await args({ avatar })));
-    const profile = await deepFamily.getNFTProfile(1);
+    const profile = await reader.getNFTProfile(1);
     const pointer = profile.avatar.pointer;
     const original = await hre.ethers.provider.getCode(pointer);
     const changed = hre.ethers.getBytes(original);
@@ -386,7 +386,7 @@ describe("Mint NFT Tests", function () {
         deepFamily,
         "InvalidAvatarData",
       );
-      expect(await deepFamily.getNFTProfile(1)).to.deep.equal(profile);
+      expect(await reader.getNFTProfile(1)).to.deep.equal(profile);
     }
   });
 
@@ -463,11 +463,11 @@ describe("Mint NFT Tests", function () {
   });
 
   it("escapes self-reported text, embeds the submitted JPEG and freezes the profile across transfer", async () => {
-    const { deepFamily, args, signer } = await prepare();
+    const { deepFamily, reader, args, signer } = await prepare();
     const nickname = '山&<script>"🚀';
     const a = await args({ nickname, avatar, disclosureMask: 0 });
     await deepFamily.mintPersonVersionNFT(...a);
-    const profile = await deepFamily.getNFTProfile(1);
+    const profile = await reader.getNFTProfile(1);
     expect(profile.avatar.payloadHash).to.equal(hre.ethers.keccak256(avatar));
     expect(await hre.ethers.provider.getCode(profile.avatar.pointer)).to.equal(
       "0x00" + avatar.toString("hex"),
@@ -564,9 +564,9 @@ describe("Mint NFT Tests", function () {
   describe("Birth field canonical encoding", () => {
     for (const gender of [0, 1, 2, 3, 128, 255]) {
       it("accepts uint8 gender " + gender, async () => {
-        const { deepFamily, signer } = await baseSetup();
+        const { deepFamily, reader, signer } = await baseSetup();
         await mintPerson(hre.ethers, deepFamily, signer, null, "Person", { gender });
-        expect((await deepFamily.getNFTProfile(1)).identity.gender).to.equal(BigInt(gender));
+        expect((await reader.getNFTProfile(1)).identity.gender).to.equal(BigInt(gender));
         const meta = await readMetadata(deepFamily, 1);
         expect(meta.attributes.find((a) => a.trait_type === "Gender").value).to.equal(
           ["Unknown", "Male", "Female", "Other"][gender] ?? `Custom (${gender})`,

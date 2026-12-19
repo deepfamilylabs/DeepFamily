@@ -58,7 +58,7 @@ describe("eSpace Mainnet resumable deployment integration", function () {
     expect(nonceAfterSecond).to.equal(nonceAfterFirst);
     expect(await second.token.getAddress()).to.equal(await first.token.getAddress());
     expect(await second.deepFamily.getAddress()).to.equal(await first.deepFamily.getAddress());
-    expect(await second.nftProfileLib.getAddress()).to.equal(await first.nftProfileLib.getAddress());
+    expect(await second.familyLogicLib.getAddress()).to.equal(await first.familyLogicLib.getAddress());
     expect(await second.archive.getAddress()).to.equal(await first.archive.getAddress());
     expect(await second.deepFamilyReader.getAddress()).to.equal(
       await first.deepFamilyReader.getAddress(),
@@ -106,7 +106,7 @@ describe("eSpace Mainnet resumable deployment integration", function () {
     const Timelock = await ethers.getContractFactory("GovernanceTimelock", deployer);
     const Token = await ethers.getContractFactory("DeepFamilyToken", deployer);
     const PoseidonT5 = await ethers.getContractFactory("PoseidonT5", deployer);
-    const NFTProfileLib = await ethers.getContractFactory("NFTProfileLib", deployer);
+    const FamilyLogicLib = await ethers.getContractFactory("FamilyLogicLib", deployer);
     const PersonVerifier = await ethers.getContractFactory("PersonCommitmentVerifier", deployer);
     const DisclosureVerifier = await ethers.getContractFactory(
       "MintDisclosureVerifier",
@@ -116,7 +116,7 @@ describe("eSpace Mainnet resumable deployment integration", function () {
     const DeepFamily = await ethers.getContractFactory("DeepFamily", {
       signer: deployer,
       libraries: {
-        NFTProfileLib: address("nftProfileLib"),
+        FamilyLogicLib: address("familyLogicLib"),
       },
     });
     const Proxy = await ethers.getContractFactory("UUPSProxy", deployer);
@@ -142,7 +142,7 @@ describe("eSpace Mainnet resumable deployment integration", function () {
       governanceTimelock: await Timelock.getDeployTransaction(604_800, multisig),
       deepFamilyToken: await Token.getDeployTransaction(),
       poseidonT5: await PoseidonT5.getDeployTransaction(),
-      nftProfileLib: await NFTProfileLib.getDeployTransaction(),
+      familyLogicLib: await FamilyLogicLib.getDeployTransaction(),
       personCommitmentVerifier: await PersonVerifier.getDeployTransaction(),
       mintDisclosureVerifier: await DisclosureVerifier.getDeployTransaction(),
       groth16VerifierAdapter: await Adapter.getDeployTransaction(

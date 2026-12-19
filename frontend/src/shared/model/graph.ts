@@ -53,7 +53,7 @@ export interface NodeData {
   motherVersionIndex?: number | string;
   addedBy?: string;
   timestamp?: number;
-  endorsementCount?: number;
+  endorsementCount?: number | string;
   /** The NFT whose content is displayed on this node. */
   tokenId?: string;
   latestTokenId?: string;
@@ -62,6 +62,7 @@ export interface NodeData {
   owner?: string;
   nickname?: string;
   hasAvatar?: boolean;
+  profileUnavailable?: boolean;
   disclosureMask?: number;
   fullName?: string;
   gender?: number;

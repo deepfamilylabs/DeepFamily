@@ -8,7 +8,7 @@ import {
   Users,
 } from "lucide-react";
 import { Link } from "react-router-dom";
-import { TokenThumbnail } from "../../../domains/person";
+import { TokenThumbnail, usePersonGateway } from "../../../domains/person";
 import {
   formatUnixSeconds,
   formatYMD,
@@ -86,7 +86,7 @@ function SubjectValue({
 }
 
 /** Every minted token has a canonical page; a result row should offer it. */
-function EncyclopediaLink({ unified, tokenId }: { unified: UnifiedSearch; tokenId: number }) {
+function EncyclopediaLink({ unified, tokenId }: { unified: UnifiedSearch; tokenId: number | string }) {
   return (
     <Link
       to={`/person/${tokenId}`}
@@ -125,7 +125,7 @@ function VersionsPanel({ unified }: { unified: UnifiedSearch }) {
       {rows.map((version: any, index: number) => {
         const versionIndex = Number(version.versionIndex);
         const stats = unified.versionStats[versionIndex];
-        const minted = unified.tokenOptions.find((option) => option.versionIndex === versionIndex);
+        const minted = stats && BigInt(stats.tokenId) > 0n ? stats : undefined;
         return (
           <div key={index} className={ROW}>
             <div className="mb-3 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
@@ -151,7 +151,7 @@ function VersionsPanel({ unified }: { unified: UnifiedSearch }) {
                   : t("search.versionsQuery.unknown")}
               </span>
               <div className="flex flex-wrap items-center gap-1.5">
-                {stats && stats.endorsementCount > 0 ? (
+                {stats && BigInt(stats.endorsementCount) > 0n ? (
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/15 px-3 py-1.5 text-xs font-semibold text-primary">
                     <Star size={12} aria-hidden="true" />
                     {stats.endorsementCount}
@@ -296,7 +296,7 @@ function EndorsementPanel({ unified }: { unified: UnifiedSearch }) {
   return (
     <div className="divide-y divide-hairline">
       {rows.map((versionIndex, index) => {
-        const tokenId = Number(stats.displayTokenIds?.[index] ?? 0);
+        const tokenId = stats.displayTokenIds?.[index] ?? 0;
         return (
           <div key={index} className={`${ROW} flex flex-wrap items-center gap-x-8 gap-y-2 text-sm`}>
             <div className="flex items-center gap-2">
@@ -313,7 +313,7 @@ function EndorsementPanel({ unified }: { unified: UnifiedSearch }) {
             </div>
             <div className="flex items-center gap-2">
               <span className="text-ink-muted">{t("search.endorsementQuery.tokenId")}:</span>
-              {tokenId > 0 ? (
+              {BigInt(tokenId) > 0n ? (
                 <button
                   type="button"
                   onClick={() => unified.searchFor(String(tokenId))}
@@ -326,7 +326,7 @@ function EndorsementPanel({ unified }: { unified: UnifiedSearch }) {
                 <span className="font-mono text-ink-subtle">#{stats.displayTokenIds?.[index]}</span>
               )}
             </div>
-            {tokenId > 0 ? (
+            {BigInt(tokenId) > 0n ? (
               <div className="flex flex-wrap items-center gap-1.5">
                 <RowAction
                   onClick={() => unified.focusToken(tokenId, "storyRecords", Number(versionIndex))}
@@ -392,7 +392,8 @@ function ChildrenPanel({ unified }: { unified: UnifiedSearch }) {
               <HashInline value={childHash} className="block font-mono text-xs text-ink-muted" />
             </button>
             <span className="flex shrink-0 items-center gap-2">
-              {identity ? (
+              {identity?.profileUnavailable && <ProfileUnavailable unified={unified} />}
+              {identity?.tokenId !== undefined ? (
                 <button
                   type="button"
                   onClick={() => unified.searchFor(String(identity.tokenId))}
@@ -539,7 +540,56 @@ function DataRow({
   );
 }
 
-/** NFTs minted from this person's versions — each mint has its own disclosures. */
+function PortraitButton({ tokenId, unified }: { tokenId: number | string; unified: UnifiedSearch }) {
+  const [show, setShow] = useState(false);
+  return show ? <TokenThumbnail tokenId={tokenId} hasAvatar className="size-14" /> : (
+    <RowAction onClick={() => setShow(true)} icon={<ImageIcon size={12} aria-hidden="true" />}>
+      {unified.t("mintNFT.avatarPublic", "Public portrait")}
+    </RowAction>
+  );
+}
+
+function BiographyPreview({ tokenId, unified }: { tokenId: string; unified: UnifiedSearch }) {
+  const gateway = usePersonGateway();
+  const { t } = unified;
+  const [status, setStatus] = useState<"idle" | "loading" | "failed" | "empty">("idle");
+  const [story, setStory] = useState<{ title?: string; text: string }>();
+  const title = t("storyRecordsModal.biographyTitle", "Biography");
+  async function load() {
+    setStatus("loading");
+    try {
+      const core = (await gateway?.getNFTDetails(tokenId))?.core;
+      if (!core || core.biographyUnavailable) setStatus("failed");
+      else if (!core.nftPublicStory?.trim()) setStatus("empty");
+      else setStory({ title: core.nftPublicStoryTitle, text: core.nftPublicStory });
+    } catch {
+      setStatus("failed");
+    }
+  }
+  if (story) return (
+    <div className="rounded-lg bg-surface-alt px-3 py-2 text-xs leading-relaxed text-ink-muted">
+      <h4 className="mb-1.5 break-words font-semibold text-ink">{story.title?.trim() ? story.title : title}</h4>
+      <p className="line-clamp-2">{story.text}</p>
+    </div>
+  );
+  return (
+    <div className="flex items-center gap-2 text-xs text-ink-muted">
+      <button type="button" className="text-primary hover:underline" disabled={status === "loading" || status === "empty"}
+        onClick={() => void load()}>{title}{status === "loading" ? "…" : ""}</button>
+      {status === "failed" && t("storyRecordsModal.biographyUnavailable", "The biography could not be loaded.")}
+      {status === "empty" && t("storyRecordsModal.noStory", "No story content")}
+    </div>
+  );
+}
+
+function ProfileUnavailable({ unified }: { unified: UnifiedSearch }) {
+  return (
+    <span className="text-xs text-ink-muted">
+      {unified.t("search.profileUnavailable", "NFT profile temporarily unavailable")}
+    </span>
+  );
+}
+
 function PersonNftsPanel({ unified }: { unified: UnifiedSearch }) {
   const { t } = unified;
   const rows = unified.personNfts.state.data;
@@ -583,7 +633,8 @@ function PersonNftsPanel({ unified }: { unified: UnifiedSearch }) {
         return (
           <div key={row.tokenId} className={`${ROW} flex flex-col gap-2.5`}>
             <div className="flex flex-wrap items-center gap-3">
-              <TokenThumbnail tokenId={row.tokenId} hasAvatar={core?.hasAvatar} className="size-14" />
+              {row.profileUnavailable && <ProfileUnavailable unified={unified} />}
+              {core?.hasAvatar && <PortraitButton tokenId={row.tokenId} unified={unified} />}
               <RowAction
                 tone="info"
                 onClick={() => unified.searchFor(String(row.tokenId))}
@@ -627,20 +678,7 @@ function PersonNftsPanel({ unified }: { unified: UnifiedSearch }) {
               </div>
             ) : null}
 
-            {core?.biographyUnavailable ? (
-              <p className="text-xs text-ink-muted">
-                {t("storyRecordsModal.biographyUnavailable", "The biography could not be loaded.")}
-              </p>
-            ) : core?.nftPublicStory?.trim() ? (
-              <div className="rounded-lg bg-surface-alt px-3 py-2 text-xs leading-relaxed text-ink-muted">
-                <h4 className="mb-1.5 break-words font-semibold text-ink">
-                  {core.nftPublicStoryTitle?.trim()
-                    ? core.nftPublicStoryTitle
-                    : t("storyRecordsModal.biographyTitle", "Biography")}
-                </h4>
-                <p className="line-clamp-2">{core.nftPublicStory}</p>
-              </div>
-            ) : null}
+            <BiographyPreview tokenId={row.tokenId} unified={unified} />
           </div>
         );
       })}
@@ -674,10 +712,12 @@ function MintedName({
 }) {
   const identity = unified.rowIdentities[unified.identityKey(personHash, versionIndex)];
   if (!identity) return null;
+  if (identity.tokenId === undefined) return <ProfileUnavailable unified={unified} />;
   const name = nftProfileName(identity);
   return (
     <>
       {name && <span className="truncate text-sm font-medium text-ink">{name}</span>}
+      {identity.profileUnavailable && <ProfileUnavailable unified={unified} />}
       <button
         type="button"
         onClick={() => unified.searchFor(String(identity.tokenId))}
@@ -804,7 +844,8 @@ function AccountNftsPanel({ unified }: { unified: UnifiedSearch }) {
     <div className="divide-y divide-hairline">
       {rows.map((row) => (
         <div key={row.tokenId} className={`${ROW} flex flex-wrap items-center gap-3`}>
-          <TokenThumbnail tokenId={row.tokenId} hasAvatar={row.hasAvatar} className="size-14" />
+          {row.profileUnavailable && <ProfileUnavailable unified={unified} />}
+          {row.hasAvatar && <PortraitButton tokenId={row.tokenId} unified={unified} />}
           <RowAction
             tone="info"
             onClick={() => unified.searchFor(String(row.tokenId))}

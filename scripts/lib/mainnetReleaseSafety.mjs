@@ -20,7 +20,7 @@ export const MAINNET_TRANSACTION_LABELS = Object.freeze([
   "governanceTimelock",
   "deepFamilyToken",
   "poseidonT5",
-  "nftProfileLib",
+  "familyLogicLib",
   "personCommitmentVerifier",
   "mintDisclosureVerifier",
   ...Object.values(SHIELDED_DEPLOYMENT_CIRCUITS).map((spec) => spec.verifierLabel),

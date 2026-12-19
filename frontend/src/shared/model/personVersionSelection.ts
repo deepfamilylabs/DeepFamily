@@ -11,7 +11,7 @@ export function preferredPersonVersion(
   return versions.reduce<PersonVersionOption | undefined>((best, candidate) => {
     if (!best) return candidate;
     if (candidate.endorsementCount !== best.endorsementCount) {
-      return candidate.endorsementCount > best.endorsementCount ? candidate : best;
+      return BigInt(candidate.endorsementCount) > BigInt(best.endorsementCount) ? candidate : best;
     }
     return candidate.versionIndex < best.versionIndex ? candidate : best;
   }, undefined);

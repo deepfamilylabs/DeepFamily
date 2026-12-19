@@ -105,9 +105,11 @@ detector or an obsolete review cannot use an exception.
   and emits their events before notifying the lineage index. Endorsement fees and both
   recipients are determined before callbacks. A failed call reverts the entire transaction.
 - [DeepFamilyReader](../contracts/family/DeepFamilyReader.sol) reads a bounded batch from
-  the contract that owns each list. Each batch contains up to 200 rows or 100 story records.
+  the contract that owns each list. The limits are 200 ordinary rows, 100 story records,
+  and 50 NFT profiles or owner records. The size check reserves at least 1,024 bytes
+  of runtime code space for the DeepFamily implementation.
   The frontend divides larger endorser lists into batches and stops at the first match.
-- [NFTProfileLib](../contracts/family/NFTProfileLib.sol) verifies the seven public signals
+- [FamilyLogicLib](../contracts/family/FamilyLogicLib.sol) verifies the seven public signals
   against the mint request before storing the profile. Archive segments use Solady SSTORE2
   with a leading STOP byte. The reader checks the code length before reading a byte range.
 - [ValidityWindow](../contracts/libraries/ValidityWindow.sol) takes the block timestamp

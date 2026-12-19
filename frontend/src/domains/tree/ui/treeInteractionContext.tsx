@@ -7,7 +7,7 @@ export type TreeNodeTarget = {
 
 export type TreeEndorseTarget = TreeNodeTarget & {
   fullName?: string;
-  endorsementCount?: number;
+  endorsementCount?: number | string;
 };
 
 export interface TreeInteractionValue {

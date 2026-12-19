@@ -12,24 +12,20 @@ import {
   type AccountReadGateway,
 } from "../../../shared/clients/accountReadGateway";
 
-/**
- * Account-scoped gateway. Unlike `usePersonGateway` this binds the MAIN
- * DeepFamily contract: endorsement-by-account, NFT ownership and the
- * `PersonVersionAdded` event are not part of DeepFamilyReader's ABI.
- */
+/** The main contract supplies creation logs. Reader supplies all paginated records. */
 export function useAccountGateway(): AccountReadGateway | null {
   const { address } = useWallet();
   const { rpcUrl, contractAddress, readerAddress, chainId } = useConfig();
 
   return useMemo(() => {
-    if (!rpcUrl || !contractAddress) return null;
+    if (!rpcUrl || !contractAddress || !readerAddress) return null;
     const provider = getReadonlyProvider(rpcUrl, chainId);
     const contract = createDeepFamilyContract(contractAddress, provider);
-    const reader = readerAddress ? createDeepFamilyReaderContract(readerAddress, provider) : null;
+    const reader = createDeepFamilyReaderContract(readerAddress, provider);
     return createAccountReadGateway(
       contract,
       reader,
-      getScopedQueryClient({ rpcUrl, contractAddress, chainId }),
+      getScopedQueryClient({ rpcUrl, contractAddress, readerAddress, chainId }),
       address,
     );
   }, [rpcUrl, contractAddress, readerAddress, chainId, address]);

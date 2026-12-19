@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { StoryRecord, StoryMetadata } from "../../../shared/model";
+import { buildStoryDataResult, type StoryRecord, type StoryMetadata } from "../../../shared/model";
 import { TTL } from "../../../shared/cache/ttl";
 import { useNFTDetails } from "./useNFTDetails";
 import { usePersonDetails } from "./usePersonDetails";
@@ -27,8 +27,7 @@ const mocks = vi.hoisted(() => ({
   gateway: {
     getVersionDetails: vi.fn(),
     getNFTDetails: vi.fn(),
-    getStoryMetadata: vi.fn(),
-    getStoryRecords: vi.fn(),
+    getCompleteStory: vi.fn(),
   },
   gatewayEnabled: true,
 }));
@@ -64,8 +63,7 @@ describe("person query hooks", () => {
     mocks.gatewayEnabled = true;
     mocks.gateway.getVersionDetails.mockReset();
     mocks.gateway.getNFTDetails.mockReset();
-    mocks.gateway.getStoryMetadata.mockReset();
-    mocks.gateway.getStoryRecords.mockReset();
+    mocks.gateway.getCompleteStory.mockReset();
   });
 
   it("refetches a missing person even when clearing data leaves the same null value", async () => {
@@ -141,27 +139,15 @@ describe("person query hooks", () => {
   });
 
   it("useStoryData fetches metadata and records into a story result", async () => {
-    mocks.gateway.getStoryMetadata.mockResolvedValue(
-      storyMetadata({
-        totalRecords: 2,
-        totalPayloadLength: 10,
-        isSealed: true,
-        lastUpdateTime: 123,
-        recordsHead: "0xstory",
-      }),
-    );
-    mocks.gateway.getStoryRecords.mockResolvedValue([
-      storyRecord(0, "hello"),
-      storyRecord(1, "world"),
-    ]);
+    const records = [storyRecord(0, "hello"), storyRecord(1, "world")];
+    const metadata = storyMetadata({
+      totalRecords: 2, totalPayloadLength: 10, isSealed: true, lastUpdateTime: 123, recordsHead: "0xstory",
+    });
+    mocks.gateway.getCompleteStory.mockResolvedValue(buildStoryDataResult(records, metadata, 0));
 
     const { result } = renderHook(() => useStoryData("42"));
-
     await waitFor(() => expect(result.current.loading).toBe(false));
-    expect(mocks.gateway.getStoryMetadata).toHaveBeenCalledWith("42", {
-      ttlMs: TTL.story,
-    });
-    expect(mocks.gateway.getStoryRecords).toHaveBeenCalledWith("42", 0, 50);
+    expect(mocks.gateway.getCompleteStory).toHaveBeenCalledWith("42", 50, expect.any(Function));
     expect(result.current.error).toBeNull();
     expect(result.current.data?.metadata.totalRecords).toBe(2);
     expect(result.current.data?.records.map((record) => record.content)).toEqual([
@@ -172,16 +158,16 @@ describe("person query hooks", () => {
   });
 
   it("useStoryData handles empty stories and gateway errors", async () => {
-    mocks.gateway.getStoryMetadata.mockResolvedValue(storyMetadata());
+    mocks.gateway.getCompleteStory.mockResolvedValue(buildStoryDataResult([], storyMetadata(), 0));
     const empty = renderHook(() => useStoryData("7"));
 
     await waitFor(() => expect(empty.result.current.loading).toBe(false));
     expect(empty.result.current.data?.records).toEqual([]);
     expect(empty.result.current.data?.fullStory).toBe("");
-    expect(mocks.gateway.getStoryRecords).not.toHaveBeenCalled();
+    expect(mocks.gateway.getCompleteStory).toHaveBeenCalledOnce();
 
-    mocks.gateway.getStoryMetadata.mockReset();
-    mocks.gateway.getStoryMetadata.mockRejectedValue(new Error("story unavailable"));
+    mocks.gateway.getCompleteStory.mockReset();
+    mocks.gateway.getCompleteStory.mockRejectedValue(new Error("story unavailable"));
     const failed = renderHook(() => useStoryData("8"));
 
     await waitFor(() => expect(failed.result.current.loading).toBe(false));

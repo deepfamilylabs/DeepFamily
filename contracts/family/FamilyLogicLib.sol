@@ -6,12 +6,18 @@ import {ProofConstants} from "../libraries/ProofConstants.sol";
 import {NFTTypes as T} from "./NFTTypes.sol";
 import {NFTMetadataRenderer} from "./NFTMetadataRenderer.sol";
 import {MintCalendar} from "../libraries/MintCalendar.sol";
+import {ERC165Checker} from "@openzeppelin/contracts/utils/introspection/ERC165Checker.sol";
+import {FamilyBound} from "./FamilyBound.sol";
+import {IDeepFamilyLineageIndex} from "../interfaces/IDeepFamilyLineageIndex.sol";
 import {ArchiveData} from "./ArchiveData.sol";
 import {IDeepFamilyArchive} from "../interfaces/IDeepFamilyArchive.sol";
 
 /// @dev Linked library. Storage and address(this) belong to the NFT proxy.
-library NFTProfileLib {
+library FamilyLogicLib {
   error InvalidDisclosure();
+  error InvalidVerifierAddress();
+  error InvalidArchive();
+  error InvalidLineageIndex();
   error InvalidZKProof();
   error InvalidBirthCutoff();
   error InvalidNickname();
@@ -38,6 +44,68 @@ library NFTProfileLib {
   uint256 private constant DFSE_HEADER_BYTES = 48;
   uint256 private constant MAX_DESCRIPTION_BYTES = 512;
   uint256 private constant MAX_AVATAR_BYTES = 16_384;
+
+  function requireVerifierPurpose(address adapter, uint8 purpose) external view {
+    try IProofVerifierAdapter(adapter).supportsPurpose(purpose) returns (bool supported) {
+      if (!supported) revert InvalidVerifierAddress();
+    } catch {
+      revert InvalidVerifierAddress();
+    }
+  }
+
+  function _isBoundModule(address candidate, bytes4 interfaceId) private view returns (bool) {
+    if (candidate.code.length == 0 || !ERC165Checker.supportsInterface(candidate, interfaceId))
+      return false;
+    try FamilyBound(candidate).DEEP_FAMILY() returns (address bound) {
+      return bound == address(this);
+    } catch {
+      return false;
+    }
+  }
+
+  function validateArchive(address candidate) external view {
+    if (!_isBoundModule(candidate, type(IDeepFamilyArchive).interfaceId)) revert InvalidArchive();
+    IDeepFamilyArchive target = IDeepFamilyArchive(candidate);
+    try target.archiveKind() returns (bytes32 kind) {
+      if (kind != keccak256("deepfamily.archive.v1")) revert InvalidArchive();
+    } catch {
+      revert InvalidArchive();
+    }
+  }
+
+  function validateIndex(address candidate) external view {
+    if (!_isBoundModule(candidate, type(IDeepFamilyLineageIndex).interfaceId))
+      revert InvalidLineageIndex();
+    IDeepFamilyLineageIndex target = IDeepFamilyLineageIndex(candidate);
+    try target.indexKind() returns (bytes32 kind) {
+      if (kind != keccak256("deepfamily.lineage-index.v1")) revert InvalidLineageIndex();
+    } catch {
+      revert InvalidLineageIndex();
+    }
+  }
+
+  /// @dev One fixed library call for all IDs. The compact branch never touches the
+  /// supplement, image contents or archive. No state is kept by the library.
+  function readProfiles(
+    mapping(uint256 => T.NFTProfile) storage profiles,
+    uint256[] calldata ids,
+    bool compact
+  ) external view returns (bytes memory) {
+    if (compact) {
+      T.Presentation[] memory items = new T.Presentation[](ids.length);
+      for (uint256 i; i < ids.length; ++i) {
+        T.NFTProfile storage profile = profiles[ids[i]];
+        if (profile.disclosureMask & T.DISCLOSE_FULL_NAME != 0)
+          items[i].fullName = profile.identity.fullName;
+        items[i].nickname = profile.nickname;
+        items[i].hasAvatar = profile.avatar.payloadLength != 0;
+      }
+      return abi.encode(items);
+    }
+    T.NFTProfile[] memory rows = new T.NFTProfile[](ids.length);
+    for (uint256 i; i < ids.length; ++i) rows[i] = profiles[ids[i]];
+    return abi.encode(rows);
+  }
 
   function render(
     uint256 tokenId,

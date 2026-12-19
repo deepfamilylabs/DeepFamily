@@ -58,6 +58,15 @@ describe("tree runtime cache binding", () => {
     expect(result.current.queryCacheRef.current.get(tvKey(personHash), 60_000)).toBe(22);
   });
 
+  it("isolates storage across endpoints without storing the RPC URL", () => {
+    const { result, rerender } = renderHook(() => useTreeRuntime());
+    const previous = result.current.storageNS;
+    mocks.config = { ...mocks.config, rpcUrl: "https://example.invalid/private-key" };
+    act(() => rerender());
+    expect(result.current.storageNS).not.toEqual(previous);
+    expect(result.current.storageNS).not.toContain("private-key");
+  });
+
   it("isolates pins by viewer in both the version cache and the persisted tree", async () => {
     const alice = `0x${"ab".repeat(20)}`;
     const bob = `0x${"cd".repeat(20)}`;

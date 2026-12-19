@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.28;
 
-import {FamilyBound} from "./FamilyBound.sol";
+import {FamilyReadCodec as Codec} from "../libraries/FamilyReadCodec.sol";
+import {QueryPage} from "../libraries/QueryPage.sol";
 import "@openzeppelin/contracts-upgradeable/token/ERC721/extensions/ERC721EnumerableUpgradeable.sol";
 import "@openzeppelin/contracts-upgradeable/access/OwnableUpgradeable.sol";
 import "@openzeppelin/contracts-upgradeable/proxy/utils/Initializable.sol";
 import "@openzeppelin/contracts-upgradeable/proxy/utils/UUPSUpgradeable.sol";
 import {IDeepFamilyArchive} from "../interfaces/IDeepFamilyArchive.sol";
 import {IDeepFamilyLineageIndex} from "../interfaces/IDeepFamilyLineageIndex.sol";
-import {ERC165Checker} from "@openzeppelin/contracts/utils/introspection/ERC165Checker.sol";
 import {SafeCast} from "@openzeppelin/contracts/utils/math/SafeCast.sol";
 import {IProofVerifierAdapter} from "../interfaces/IProofVerifierAdapter.sol";
 import {DeepFamilyRecords} from "./DeepFamilyRecords.sol";
 import {NFTTypes} from "./NFTTypes.sol";
-import {NFTProfileLib} from "./NFTProfileLib.sol";
+import {FamilyLogicLib} from "./FamilyLogicLib.sol";
 import {ProofConstants} from "../libraries/ProofConstants.sol";
 import {ReentrancyGuardTransient} from "@openzeppelin/contracts/utils/ReentrancyGuardTransient.sol";
 
@@ -253,39 +253,16 @@ contract DeepFamily is
     if (verifierRegistry[uint8(purpose)][circuitId] != address(0)) {
       revert VerifierRouteAlreadySet();
     }
-    _requireVerifierPurpose(adapter, purpose);
+    FamilyLogicLib.requireVerifierPurpose(adapter, uint8(purpose));
     verifierRegistry[uint8(purpose)][circuitId] = adapter;
     emit CircuitVerifierSet(uint8(purpose), circuitId, adapter);
-  }
-
-  function _requireVerifierPurpose(address adapter, ProofPurpose purpose) private view {
-    try IProofVerifierAdapter(adapter).supportsPurpose(uint8(purpose)) returns (bool supported) {
-      if (!supported) revert InvalidVerifierAddress();
-    } catch {
-      revert InvalidVerifierAddress();
-    }
-  }
-
-  function _isBoundModule(address candidate, bytes4 interfaceId) private view returns (bool) {
-    if (candidate.code.length == 0 || !ERC165Checker.supportsInterface(candidate, interfaceId))
-      return false;
-    try FamilyBound(candidate).DEEP_FAMILY() returns (address bound) {
-      return bound == address(this);
-    } catch {
-      return false;
-    }
   }
 
   /// @notice The story archive can only be set once.
   function setArchive(address candidate) external onlyProxy onlyOwner {
     if (archive != address(0)) revert ArchiveAlreadySet();
-    if (!_isBoundModule(candidate, type(IDeepFamilyArchive).interfaceId)) revert InvalidArchive();
-    IDeepFamilyArchive target = IDeepFamilyArchive(candidate);
-    try target.archiveKind() returns (bytes32 kind) {
-      if (kind != keccak256("deepfamily.archive.v1")) revert InvalidArchive();
-    } catch {
-      revert InvalidArchive();
-    }
+    if (candidate == address(0)) revert InvalidArchive();
+    FamilyLogicLib.validateArchive(candidate);
     archive = candidate;
     emit ArchiveSet(candidate);
   }
@@ -293,14 +270,8 @@ contract DeepFamily is
   /// @notice The lineage index can only be set once.
   function setLineageIndex(address candidate) external onlyProxy onlyOwner {
     if (lineageIndex != address(0)) revert LineageIndexAlreadySet();
-    if (!_isBoundModule(candidate, type(IDeepFamilyLineageIndex).interfaceId))
-      revert InvalidLineageIndex();
-    IDeepFamilyLineageIndex target = IDeepFamilyLineageIndex(candidate);
-    try target.indexKind() returns (bytes32 kind) {
-      if (kind != keccak256("deepfamily.lineage-index.v1")) revert InvalidLineageIndex();
-    } catch {
-      revert InvalidLineageIndex();
-    }
+    if (candidate == address(0)) revert InvalidLineageIndex();
+    FamilyLogicLib.validateIndex(candidate);
     lineageIndex = candidate;
     emit LineageIndexSet(candidate);
   }
@@ -651,11 +622,11 @@ contract DeepFamily is
     if (archive == address(0)) revert ArchiveNotSet();
     // The linked library checks the transaction-bound disclosure before any profile write.
     uint256 tokenId = (tokenCounter + 1).toUint64();
-    NFTProfileLib.verifyAndStore(
+    FamilyLogicLib.verifyAndStore(
       _nftProfiles[tokenId],
       profile,
       avatar,
-      NFTProfileLib.MintAuthorization({
+      FamilyLogicLib.MintAuthorization({
         adapter: _getVerifier(proof.circuitId, ProofPurpose.MintDisclosure),
         encoding: proof.proofEncodingId,
         identityCommitment: commitments.identityCommitment,
@@ -687,14 +658,9 @@ contract DeepFamily is
     );
   }
 
-  function getNFTProfile(uint256 tokenId) external view returns (NFTTypes.NFTProfile memory) {
-    _requireOwned(tokenId);
-    return _nftProfiles[tokenId];
-  }
-
   function tokenURI(uint256 tokenId) public view override returns (string memory) {
     _requireOwned(tokenId);
-    return NFTProfileLib.render(tokenId, _nftProfiles[tokenId], IDeepFamilyArchive(archive));
+    return FamilyLogicLib.render(tokenId, _nftProfiles[tokenId], IDeepFamilyArchive(archive));
   }
 
   function updateEndorsementFee(uint256 newBps) external onlyOwner {
@@ -745,21 +711,6 @@ contract DeepFamily is
     if (tokenCount != 0) latestTokenId = tokenIds[tokenCount - 1];
   }
 
-  /// @param index Zero-based mint order within this version.
-  function versionTokenAt(
-    bytes32 personHash,
-    uint256 versionIndex,
-    uint256 index
-  )
-    external
-    view
-    returns (uint256 tokenId, address tokenOwner, uint256 cumulativeEndorsementCount)
-  {
-    tokenId = _versionTokens[personHash][versionIndex][index];
-    tokenOwner = ownerOf(tokenId);
-    cumulativeEndorsementCount = _tokens[tokenId].cumulativeEndorsementCount;
-  }
-
   function personVersionsCount(bytes32 personHash) external view returns (uint256) {
     return personVersions[personHash].length;
   }
@@ -782,71 +733,11 @@ contract DeepFamily is
     return userEndorsedPersons[user].length;
   }
 
-  function userEndorsedPersonAt(address user, uint256 index) external view returns (bytes32) {
-    return userEndorsedPersons[user][index];
-  }
-
   function trustedEndorsersCount(
     bytes32 personHash,
     uint256 versionIndex
   ) external view returns (uint256) {
     return trustedEndorsers[personHash][versionIndex].length;
-  }
-
-  function trustedEndorserAt(
-    bytes32 personHash,
-    uint256 versionIndex,
-    uint256 index
-  ) external view returns (address) {
-    return trustedEndorsers[personHash][versionIndex][index];
-  }
-
-  struct VersionStats {
-    uint256 endorsementCount;
-    uint256 latestTokenId;
-    uint256 tokenCount;
-    uint256 pinnedTokenId;
-  }
-
-  struct UserEndorsement {
-    bytes32 personHash;
-    uint256 versionIndex;
-    uint256 endorsementCount;
-    uint256 latestTokenId;
-    uint256 endorsedTokenId;
-  }
-
-  function versionStatsPage(
-    bytes32 personHash,
-    address viewer,
-    uint256 start,
-    uint256 count
-  ) external view boundedPage(count) returns (VersionStats[] memory rows) {
-    rows = new VersionStats[](count);
-    for (uint256 i; i < count; ++i) {
-      uint256 index = start + i;
-      VersionStats memory row = rows[i];
-      row.endorsementCount = personVersions[personHash][index].endorsementCount;
-      (row.latestTokenId, row.tokenCount) = versionTokenSummary(personHash, index + 1);
-      if (viewer != address(0)) row.pinnedTokenId = pinnedTokenIdOf[personHash][index + 1][viewer];
-    }
-  }
-
-  function userEndorsementsPage(
-    address user,
-    uint256 start,
-    uint256 count
-  ) external view boundedPage(count) returns (UserEndorsement[] memory rows) {
-    rows = new UserEndorsement[](count);
-    for (uint256 i; i < count; ++i) {
-      UserEndorsement memory row = rows[i];
-      row.personHash = userEndorsedPersons[user][start + i];
-      Endorsement storage target = _endorsements[row.personHash][user];
-      row.versionIndex = target.versionIndex;
-      row.endorsedTokenId = target.tokenId;
-      row.endorsementCount = personVersions[row.personHash][row.versionIndex - 1].endorsementCount;
-      (row.latestTokenId, ) = versionTokenSummary(row.personHash, row.versionIndex);
-    }
   }
 
   function trustedEndorsersPage(
@@ -858,6 +749,79 @@ contract DeepFamily is
     accounts = new address[](count);
     for (uint256 i; i < count; ++i)
       accounts[i] = trustedEndorsers[personHash][versionIndex][start + i];
+  }
+
+  /// @dev Version numbers are one-based. All IDs and counts are range checked at encoding.
+  function _stats(
+    bytes32 personHash,
+    uint256 versionIndex,
+    address viewer
+  ) private view returns (uint256) {
+    (uint256 latest, uint256 count) = versionTokenSummary(personHash, versionIndex);
+    return
+      Codec.pack(
+        personVersions[personHash][versionIndex - 1].endorsementCount,
+        latest,
+        count,
+        viewer == address(0) ? 0 : pinnedTokenIdOf[personHash][versionIndex][viewer]
+      );
+  }
+
+  function packedStatsPage(
+    bytes32 personHash,
+    address viewer,
+    uint256 start,
+    uint256 count
+  ) external view boundedPage(count) returns (uint256[] memory rows) {
+    rows = new uint256[](count);
+    for (uint256 i; i < count; ++i) rows[i] = _stats(personHash, start + i + 1, viewer);
+  }
+
+  /// @dev A bit in exists distinguishes missing versions from existing, empty versions.
+  /// QueryPage.ACCOUNTS fits in a word. Request full records only for relationship queries.
+  function versionBatch(
+    Codec.VersionRef[] calldata refs,
+    address viewer,
+    bool details
+  )
+    external
+    view
+    boundedPage(refs.length)
+    returns (uint256[] memory stats, uint256 exists, PersonVersion[] memory versions)
+  {
+    stats = new uint256[](refs.length);
+    versions = new PersonVersion[](details ? refs.length : 0);
+    for (uint256 i; i < refs.length; ++i) {
+      bytes32 personHash = refs[i].personHash;
+      uint256 versionIndex = refs[i].versionIndex;
+      if (versionIndex != 0 && versionIndex <= personVersions[personHash].length) {
+        exists |= uint256(1) << i;
+        stats[i] = _stats(personHash, versionIndex, viewer);
+        if (details) versions[i] = personVersions[personHash][versionIndex - 1];
+      }
+    }
+  }
+
+  function packedEndorsementsPage(
+    address user,
+    uint256 start,
+    uint256 count
+  ) external view boundedPage(count) returns (bytes32[] memory hashes, uint256[] memory words) {
+    hashes = new bytes32[](count);
+    words = new uint256[](count);
+    for (uint256 i; i < count; ++i) {
+      bytes32 personHash = userEndorsedPersons[user][start + i];
+      Endorsement storage target = _endorsements[personHash][user];
+      uint256 versionIndex = target.versionIndex;
+      (uint256 latest, ) = versionTokenSummary(personHash, versionIndex);
+      hashes[i] = personHash;
+      words[i] = Codec.pack(
+        versionIndex,
+        personVersions[personHash][versionIndex - 1].endorsementCount,
+        latest,
+        target.tokenId
+      );
+    }
   }
 
   function versionTokensPage(
@@ -880,6 +844,29 @@ contract DeepFamily is
       owners[i] = ownerOf(id);
       endorsements[i] = _tokens[id].cumulativeEndorsementCount;
     }
+  }
+
+  function ownedTokensPage(
+    address account,
+    uint256 start,
+    uint256 count
+  ) external view returns (bytes32[] memory hashes, uint256[] memory words) {
+    if (count > QueryPage.PROFILES) revert InvalidBatchSize();
+    hashes = new bytes32[](count);
+    words = new uint256[](count);
+    for (uint256 i; i < count; ++i) {
+      uint256 id = tokenOfOwnerByIndex(account, start + i);
+      TokenRecord storage record = _tokens[id];
+      hashes[i] = record.personHash;
+      words[i] = Codec.pack(id, record.versionIndex, 0, 0);
+    }
+  }
+
+  /// @dev The statically linked library encodes either Presentation[] or NFTProfile[].
+  /// Only the Reader needs the dynamic tuple decoder.
+  function nftProfiles(uint256[] calldata ids, bool compact) external view returns (bytes memory) {
+    if (ids.length > QueryPage.PROFILES) revert InvalidBatchSize();
+    return FamilyLogicLib.readProfiles(_nftProfiles, ids, compact);
   }
 
   receive() external payable {

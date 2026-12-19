@@ -97,6 +97,14 @@ export class QueryCache {
     }
   }
 
+  /** Bound historical entries without evicting the current scope's other queries. */
+  trim(prefix: string, limit: number) {
+    if (this.store.cache.size <= limit) return;
+    const scoped = this.scopedPrefix(prefix);
+    const keys = Array.from(this.store.cache.keys()).filter((key) => key.startsWith(scoped));
+    for (let i = 0; i < keys.length - limit; ++i) this.store.cache.delete(keys[i]);
+  }
+
   clear(prefix?: string) {
     const effectivePrefix = this.scopedPrefix(prefix);
     if (!effectivePrefix) {

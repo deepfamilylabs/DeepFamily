@@ -86,7 +86,7 @@ describe("Upgrade tooling & governance deploy path", function () {
         const files = (await fs.readdir(deploymentDirectory)).sort();
         expect(files).to.have.length(31);
         expect(files).to.include.members([
-          "NFTProfileLib.json",
+          "FamilyLogicLib.json",
           "DeepFamilyArchive.json",
           "DeepFamilyReader.json",
           "DeepFamilyLineageIndex.json",
@@ -114,9 +114,9 @@ describe("Upgrade tooling & governance deploy path", function () {
         );
         expect(deepFamilyMetadata.abi).to.be.an("array").that.is.not.empty;
         const profileMetadata = JSON.parse(
-          await fs.readFile(path.join(deploymentDirectory, "NFTProfileLib.json"), "utf8"),
+          await fs.readFile(path.join(deploymentDirectory, "FamilyLogicLib.json"), "utf8"),
         );
-        expect(profileMetadata.address).to.equal(await deployed.nftProfileLib.getAddress());
+        expect(profileMetadata.address).to.equal(await deployed.familyLogicLib.getAddress());
         for (const [name, contract, label] of [
           ["ShieldedErc20Pool", deployed.shieldedErc20Pool, "shieldedPoolFactory"],
           ["ShieldedNativePool", deployed.shieldedNativePool, "shieldedNativePool"],
@@ -276,7 +276,7 @@ describe("Upgrade tooling & governance deploy path", function () {
     });
 
     it("rejects an address whose bytecode does not match the artifact", async () => {
-      const wrong = await (await hre.ethers.getContractFactory("NFTProfileLib")).deploy();
+      const wrong = await (await hre.ethers.getContractFactory("FamilyLogicLib")).deploy();
       await wrong.waitForDeployment();
       let err;
       try {
@@ -700,7 +700,7 @@ describe("Upgrade tooling & governance deploy path", function () {
           artifacts: hre.artifacts,
         });
         const originalAddress = await deployed.deepFamily.getAddress();
-        const profileLibrary = await deployed.nftProfileLib.getAddress();
+        const profileLibrary = await deployed.familyLogicLib.getAddress();
 
         const reused = await ensureIntegratedSystem(connection, {
           writeDeployments: true,
@@ -708,9 +708,9 @@ describe("Upgrade tooling & governance deploy path", function () {
         });
 
         expect(await reused.deepFamily.getAddress()).to.equal(originalAddress);
-        expect(await reused.nftProfileLib.getAddress()).to.equal(profileLibrary);
+        expect(await reused.familyLogicLib.getAddress()).to.equal(profileLibrary);
         const metadata = JSON.parse(
-          await fs.readFile("deployments/localhost/NFTProfileLib.json", "utf8"),
+          await fs.readFile("deployments/localhost/FamilyLogicLib.json", "utf8"),
         );
         expect(metadata.address).to.equal(profileLibrary);
       } finally {

@@ -99,8 +99,8 @@ function fixture() {
     trustedEndorsersCount: vi.fn(
       async (_person?: string, _version?: number, _options?: unknown) => 1n,
     ),
-    trustedEndorserAt: vi.fn(
-      async (_person?: string, _version?: number, _index?: number, _options?: unknown) => ACCOUNT,
+    trustedEndorsersPage: vi.fn(
+      async (_person?: string, _version?: number, _index?: number, _count?: number, _options?: unknown) => [ACCOUNT],
     ),
     childrenCount: vi.fn(async (_person?: string, _version?: number, _options?: unknown) => 1n),
     childrenOf: vi.fn(
@@ -246,7 +246,7 @@ describe("targeted on-chain lineage paths", () => {
       f.family.personVersionsCount,
       f.family.personVersionAt,
       f.family.trustedEndorsersCount,
-      f.family.trustedEndorserAt,
+      f.family.trustedEndorsersPage,
       f.family.endorsementOf,
       f.index.DEEP_FAMILY,
       f.index.root,

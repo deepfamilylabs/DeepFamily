@@ -25,7 +25,7 @@ interface UseMintNftFlowOptions {
 
 export function useMintNftFlow(options: UseMintNftFlowOptions = {}) {
   const { signer, address } = useWallet();
-  const { contractAddress, rpcUrl, chainId } = useConfig();
+  const { contractAddress, readerAddress, rpcUrl, chainId } = useConfig();
   const { t } = useTranslation();
   const { confirmTransactionPreview } = options;
 
@@ -53,6 +53,7 @@ export function useMintNftFlow(options: UseMintNftFlowOptions = {}) {
         update("submitting", t("mintNFT.submittingMintTx", "Submitting mint transaction..."));
         return mintBiographyTransaction({
           contract,
+          readerAddress,
           signer,
           readbackProvider,
           assertActive: () => {
@@ -123,6 +124,7 @@ export function useMintNftFlow(options: UseMintNftFlowOptions = {}) {
       chainId,
       confirmTransactionPreview,
       contractAddress,
+      readerAddress,
       rpcUrl,
       signer,
       t,

@@ -4,14 +4,10 @@ import {
   applyNodeDetailNftDetails,
   applyStoryDataToNode,
   buildNodeFromNftDetails,
-  buildStoryDataResult,
   buildStorySnapshot,
   findNodeByTokenId,
   findNodeEntryByTokenId,
   findNodeIdByTokenId,
-  getMissingStoryOffset,
-  getOwnerFromTokenNode,
-  mergeStoryRecords,
   type NodeData,
   type ParsedNftDetails,
   type StoryDataResult,
@@ -26,8 +22,7 @@ type SetNodesData = (updater: (prev: Record<string, NodeData>) => Record<string,
 interface TreeNodeDataAccessOptions {
   api: {
     getNFTDetails: (tokenId: string, options?: { ttlMs?: number }) => Promise<ParsedNftDetails>;
-    getStoryMetadata?: PersonReadGateway["getStoryMetadata"];
-    listStoryRecordsPage?: PersonReadGateway["listStoryRecordsPage"];
+    getCompleteStory: PersonReadGateway["getCompleteStory"];
   } | null;
   contract: any;
   nftContract?: any;
@@ -39,7 +34,6 @@ interface TreeNodeDataAccessOptions {
   nftDetailsTtlMs: number;
   storyTtlMs: number;
   storyPageLimit: number;
-  storyRevalidateRef: RefLike<Set<string>>;
 }
 
 export interface TreeNodeDataAccess {
@@ -66,6 +60,7 @@ async function readPersistedNodesData(storageNS: string): Promise<Record<string,
 }
 
 export function createTreeNodeDataAccess(options: TreeNodeDataAccessOptions): TreeNodeDataAccess {
+  const revalidating = new Set<string>();
   const getNodeByTokenId = async (tokenId: string): Promise<NodeData | null> => {
     const cachedNode = findNodeByTokenId(options.nodesDataRef.current, tokenId);
     if (cachedNode?.disclosureMask !== undefined) return cachedNode;
@@ -97,12 +92,12 @@ export function createTreeNodeDataAccess(options: TreeNodeDataAccessOptions): Tr
     opts?: { nodeIdHint?: string },
   ): Promise<StoryDataResult> => {
     const scheduleStoryRevalidate = (key: string, run: () => Promise<void>) => {
-      if (options.storyRevalidateRef.current.has(key)) return;
-      options.storyRevalidateRef.current.add(key);
+      if (revalidating.has(key)) return;
+      revalidating.add(key);
       run()
         .catch(() => {})
         .finally(() => {
-          options.storyRevalidateRef.current.delete(key);
+          revalidating.delete(key);
         });
     };
 
@@ -114,41 +109,8 @@ export function createTreeNodeDataAccess(options: TreeNodeDataAccessOptions): Tr
         throw new Error("Provider or contract address not available");
       }
 
-      const existingNode = nodeIdToUpdate
-        ? options.nodesDataRef.current[nodeIdToUpdate]
-        : undefined;
-      const existingRecords = existingNode?.tokenId === effectiveTokenId && Array.isArray(existingNode.storyRecords)
-        ? existingNode.storyRecords
-        : [];
-      let mergedRecords = [...existingRecords];
-
-      if (!options.api?.getStoryMetadata || !options.api?.listStoryRecordsPage) {
-        throw new Error("Story reference reader is unavailable");
-      }
-      const storyMetadata = await options.api.getStoryMetadata(effectiveTokenId);
-
-      const total = Number(storyMetadata.totalRecords || 0);
-      if (total > 0) {
-        let offset = getMissingStoryOffset(mergedRecords);
-        if (offset < total) {
-          let hasMore = true;
-          while (hasMore && offset < total) {
-            const out = await options.api.listStoryRecordsPage(
-              effectiveTokenId,
-              offset,
-              Math.min(options.storyPageLimit, 100),
-            );
-            const nextRecords = out.records;
-            mergedRecords = mergeStoryRecords(mergedRecords, nextRecords, total);
-            hasMore = Boolean(out.hasMore);
-            const nextOffset = Number(out.nextOffset);
-            if (!Number.isFinite(nextOffset) || nextOffset <= offset) break;
-            offset = nextOffset;
-          }
-        }
-      }
-
-      const storyData = buildStoryDataResult(mergedRecords, storyMetadata, Date.now());
+      if (!options.api) throw new Error("Story reference reader is unavailable");
+      const storyData = await options.api.getCompleteStory(effectiveTokenId, options.storyPageLimit);
       if (nodeIdToUpdate) {
         options.setNodesData((prev) => prev[nodeIdToUpdate]?.tokenId === effectiveTokenId
           ? applyStoryDataToNode(prev, nodeIdToUpdate, storyData)
@@ -207,17 +169,7 @@ export function createTreeNodeDataAccess(options: TreeNodeDataAccessOptions): Tr
   };
 
   const getOwnerOf = async (tokenId: string): Promise<string | null> => {
-    const currentOwner = getOwnerFromTokenNode(options.nodesDataRef.current, tokenId);
-    if (currentOwner) return currentOwner;
-
-    const persistedNodes = await readPersistedNodesData(options.storageNS);
-    if (persistedNodes) {
-      const persistedEntry = findNodeEntryByTokenId(persistedNodes, tokenId);
-      if (persistedEntry?.[1].owner) {
-        return persistedEntry[1].owner ?? null;
-      }
-    }
-
+    // A transfer can invalidate the owner even when the public profile is unchanged.
     const nftContract = options.nftContract ?? options.contract;
     if (!nftContract?.ownerOf) return null;
 

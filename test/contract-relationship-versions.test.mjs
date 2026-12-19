@@ -82,13 +82,13 @@ async function deployCore({
   const Poseidon = await hre.ethers.getContractFactory("PoseidonT5");
   const poseidon = await Poseidon.deploy();
   await poseidon.waitForDeployment();
-  const NFTProfileLib = await hre.ethers.getContractFactory("NFTProfileLib");
-  const nftProfileLib = await NFTProfileLib.deploy();
-  await nftProfileLib.waitForDeployment();
+  const FamilyLogicLib = await hre.ethers.getContractFactory("FamilyLogicLib");
+  const familyLogicLib = await FamilyLogicLib.deploy();
+  await familyLogicLib.waitForDeployment();
 
   const DeepFamily = await hre.ethers.getContractFactory("DeepFamily", {
     libraries: {
-      NFTProfileLib: await nftProfileLib.getAddress(),
+      FamilyLogicLib: await familyLogicLib.getAddress(),
     },
   });
   const implementation = await DeepFamily.deploy();
@@ -143,7 +143,7 @@ async function deployCore({
     owner,
     token,
     poseidon,
-    nftProfileLib,
+    familyLogicLib,
     implementation,
     proxy,
     deepFamily,

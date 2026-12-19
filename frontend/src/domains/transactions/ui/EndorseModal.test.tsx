@@ -29,16 +29,8 @@ const mocks = vi.hoisted(() => ({
   onMintNFT: vi.fn(),
   personGateway: {
     listVersionTokens: vi.fn(),
-    listVersionEndorsements: vi.fn(async () => ({
-      versionIndices: [] as number[],
-      endorsementCounts: [] as number[],
-      latestTokenIds: [] as number[],
-      totalVersions: 0,
-      hasMore: false,
-      nextOffset: 0,
-    })),
-    listPersonVersionsPage: vi.fn(async () => ({
-      versions: [] as { versionIndex: number; addedBy: string; timestamp: number }[],
+    listVersionOptions: vi.fn(async () => ({
+      versions: [] as { versionIndex: number; endorsementCount: number; tokenId: number; addedBy: string; timestamp: number }[],
       totalVersions: 0,
       hasMore: false,
       nextOffset: 0,
@@ -249,17 +241,8 @@ describe("EndorseModal", () => {
       },
     });
     mocks.getOwnerOf.mockResolvedValue(null);
-    mocks.personGateway.listVersionEndorsements.mockReset();
-    mocks.personGateway.listPersonVersionsPage.mockReset();
-    mocks.personGateway.listVersionEndorsements.mockResolvedValue({
-      versionIndices: [],
-      endorsementCounts: [],
-      latestTokenIds: [],
-      totalVersions: 0,
-      hasMore: false,
-      nextOffset: 0,
-    });
-    mocks.personGateway.listPersonVersionsPage.mockResolvedValue({
+    mocks.personGateway.listVersionOptions.mockReset();
+    mocks.personGateway.listVersionOptions.mockResolvedValue({
       versions: [],
       totalVersions: 0,
       hasMore: false,
@@ -306,18 +289,10 @@ describe("EndorseModal", () => {
   });
 
   it("preselects the most endorsed version for a hash the caller did not pin", async () => {
-    mocks.personGateway.listVersionEndorsements.mockResolvedValueOnce({
-      versionIndices: [1, 2],
-      endorsementCounts: [1, 6],
-      latestTokenIds: [0, 0],
-      totalVersions: 2,
-      hasMore: false,
-      nextOffset: 0,
-    });
-    mocks.personGateway.listPersonVersionsPage.mockResolvedValueOnce({
+    mocks.personGateway.listVersionOptions.mockResolvedValueOnce({
       versions: [
-        { versionIndex: 1, addedBy: recipient, timestamp: 1_700_000_000 },
-        { versionIndex: 2, addedBy: recipient, timestamp: 1_700_000_000 },
+        { versionIndex: 1, endorsementCount: 1, tokenId: 0, addedBy: recipient, timestamp: 1_700_000_000 },
+        { versionIndex: 2, endorsementCount: 6, tokenId: 0, addedBy: recipient, timestamp: 1_700_000_000 },
       ],
       totalVersions: 2,
       hasMore: false,
@@ -332,16 +307,8 @@ describe("EndorseModal", () => {
   });
 
   it("drops the chosen version when the hash is cleared", async () => {
-    mocks.personGateway.listVersionEndorsements.mockResolvedValue({
-      versionIndices: [1],
-      endorsementCounts: [3],
-      latestTokenIds: [0],
-      totalVersions: 1,
-      hasMore: false,
-      nextOffset: 0,
-    });
-    mocks.personGateway.listPersonVersionsPage.mockResolvedValue({
-      versions: [{ versionIndex: 1, addedBy: recipient, timestamp: 1_700_000_000 }],
+    mocks.personGateway.listVersionOptions.mockResolvedValue({
+      versions: [{ versionIndex: 1, endorsementCount: 3, tokenId: 0, addedBy: recipient, timestamp: 1_700_000_000 }],
       totalVersions: 1,
       hasMore: false,
       nextOffset: 0,
@@ -362,18 +329,10 @@ describe("EndorseModal", () => {
   });
 
   it("preselects again when the same hash is cleared and retyped", async () => {
-    mocks.personGateway.listVersionEndorsements.mockResolvedValue({
-      versionIndices: [1, 2],
-      endorsementCounts: [1, 6],
-      latestTokenIds: [0, 0],
-      totalVersions: 2,
-      hasMore: false,
-      nextOffset: 0,
-    });
-    mocks.personGateway.listPersonVersionsPage.mockResolvedValue({
+    mocks.personGateway.listVersionOptions.mockResolvedValue({
       versions: [
-        { versionIndex: 1, addedBy: recipient, timestamp: 1_700_000_000 },
-        { versionIndex: 2, addedBy: recipient, timestamp: 1_700_000_000 },
+        { versionIndex: 1, endorsementCount: 1, tokenId: 0, addedBy: recipient, timestamp: 1_700_000_000 },
+        { versionIndex: 2, endorsementCount: 6, tokenId: 0, addedBy: recipient, timestamp: 1_700_000_000 },
       ],
       totalVersions: 2,
       hasMore: false,
@@ -404,16 +363,8 @@ describe("EndorseModal", () => {
   });
 
   it("carries each version's submitter and date inside the picker", async () => {
-    mocks.personGateway.listVersionEndorsements.mockResolvedValueOnce({
-      versionIndices: [1],
-      endorsementCounts: [4],
-      latestTokenIds: [0],
-      totalVersions: 1,
-      hasMore: false,
-      nextOffset: 0,
-    });
-    mocks.personGateway.listPersonVersionsPage.mockResolvedValueOnce({
-      versions: [{ versionIndex: 1, addedBy: recipient, timestamp: 1_700_000_000 }],
+    mocks.personGateway.listVersionOptions.mockResolvedValueOnce({
+      versions: [{ versionIndex: 1, endorsementCount: 4, tokenId: 0, addedBy: recipient, timestamp: 1_700_000_000 }],
       totalVersions: 1,
       hasMore: false,
       nextOffset: 0,

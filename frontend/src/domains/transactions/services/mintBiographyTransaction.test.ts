@@ -19,7 +19,7 @@ vi.mock("../../../shared/clients/contractFactory", async () => ({
     "../../../shared/clients/contractFactory",
   )),
   createArchiveContract: mocks.archive,
-  createDeepFamilyContract: mocks.family,
+  createDeepFamilyReaderContract: mocks.family,
 }));
 const author = "0x1111111111111111111111111111111111111111";
 const main = "0x2222222222222222222222222222222222222222";
@@ -139,10 +139,10 @@ function setup(story = "  私密传记导入\r\n😀 e\u0301  ".repeat(100)) {
     avatar: { payloadHash: ethers.ZeroHash, pointer: ethers.ZeroAddress, payloadLength: 0n, segmentCount: 0n },
   };
   const getNFTProfile = vi.fn().mockResolvedValue(storedProfile);
-  mocks.family.mockReturnValue({ getNFTProfile });
+  mocks.family.mockReturnValue({ getNFTProfile, DEEP_FAMILY: async () => main });
   const confirm = vi.fn().mockResolvedValue(true);
   const run = (overrides: Partial<Parameters<typeof mintBiographyTransaction>[0]> = {}) =>
-    mintBiographyTransaction({ contract, signer: signer as any, args, personHash, confirm, ...overrides });
+    mintBiographyTransaction({ contract, readerAddress: "0x5555555555555555555555555555555555555555", signer: signer as any, args, personHash, confirm, ...overrides });
   return { run, args, getNFTProfile, storedProfile, method, confirm, signer, archive, ref, receipt, payload, contract };
 }
 describe("atomic mint biography transaction", () => {

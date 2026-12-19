@@ -21,7 +21,7 @@ const ARTIFACTS = [
   artifactOf("DeepFamilyArchive"),
   artifactOf("ArchiveData"),
   artifactOf("DeepFamilyReader"),
-  artifactOf("NFTProfileLib"),
+  artifactOf("FamilyLogicLib"),
   ["PoseidonT3", "artifacts/poseidon-solidity/PoseidonT3.sol/PoseidonT3.json"],
   ["PoseidonT4", "artifacts/poseidon-solidity/PoseidonT4.sol/PoseidonT4.json"],
   ["PoseidonT5", "artifacts/poseidon-solidity/PoseidonT5.sol/PoseidonT5.json"],
@@ -60,14 +60,18 @@ async function main() {
     const artifactPath = path.resolve(process.cwd(), relativePath);
     const artifact = JSON.parse(await fs.readFile(artifactPath, "utf8"));
     const bytes = getDeployedBytecodeSize(artifact);
-    const status = bytes <= CROSS_CHAIN_MAX_DEPLOYED_BYTES ? "ok" : "oversize";
+    const budget = name === "DeepFamily" ? 23_552 : CROSS_CHAIN_MAX_DEPLOYED_BYTES;
+    const status = bytes <= budget ? "ok" : "oversize";
     console.log(`${status.padEnd(8)} ${name.padEnd(34)} ${String(bytes).padStart(6)} bytes`);
-    if (bytes > CROSS_CHAIN_MAX_DEPLOYED_BYTES) failed = true;
+    if (bytes > budget) {
+      console.error(`${name} exceeds the ${budget}-byte deployment budget`);
+      failed = true;
+    }
   }
 
   if (failed) {
     throw new Error(
-      `One or more deployable artifacts exceed the ${CROSS_CHAIN_MAX_DEPLOYED_BYTES}-byte cross-chain compatibility limit`,
+      `One or more deployable artifacts exceed their deployment budget`,
     );
   }
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createTreeNodeDataAccess } from "./treeNodeDataAccess";
-import type { NodeData } from "../../../shared/model";
+import { buildStoryDataResult, type NodeData } from "../../../shared/model";
 
 describe("treeNodeDataAccess", () => {
   it("reads an older token and its Story without replacing the version's latest submission", async () => {
@@ -40,8 +40,7 @@ describe("treeNodeDataAccess", () => {
         version: {},
         core: { fullName: "Older submission" },
       })),
-      getStoryMetadata: vi.fn(async () => emptyStory),
-      listStoryRecordsPage: vi.fn(),
+      getCompleteStory: vi.fn(async () => buildStoryDataResult([], emptyStory, Date.now())),
     };
     const access = createTreeNodeDataAccess({
       api,
@@ -60,7 +59,6 @@ describe("treeNodeDataAccess", () => {
       nftDetailsTtlMs: 60_000,
       storyTtlMs: 60_000,
       storyPageLimit: 10,
-      storyRevalidateRef: { current: new Set() },
     });
 
     await expect(access.getNodeByTokenId("7")).resolves.toMatchObject({
@@ -72,17 +70,18 @@ describe("treeNodeDataAccess", () => {
       metadata: emptyStory,
     });
 
-    expect(api.getStoryMetadata).toHaveBeenCalledWith("7");
+    expect(api.getCompleteStory).toHaveBeenCalledWith("7", 10);
     expect(nodesData[id]).toBe(latest);
   });
 
-  it("uses the main NFT contract for ownerOf lookups", async () => {
+  it("rechecks ownerOf on the NFT contract even if the graph contains a previous owner", async () => {
     let nodesData: Record<string, NodeData> = {
       "0xabc-v-1": {
         id: "0xabc-v-1",
         personHash: "0xabc",
         versionIndex: 1,
         tokenId: "7",
+        owner: "0xprevious",
       },
     };
     const setNodesData = vi.fn(
@@ -113,7 +112,6 @@ describe("treeNodeDataAccess", () => {
       nftDetailsTtlMs: 60_000,
       storyTtlMs: 60_000,
       storyPageLimit: 10,
-      storyRevalidateRef: { current: new Set() },
     });
 
     await expect(access.getOwnerOf("7")).resolves.toBe("0xowner");

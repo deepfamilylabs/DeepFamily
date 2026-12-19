@@ -212,7 +212,7 @@ function Results({ unified }: { unified: ReturnType<typeof useUnifiedSearch> }) 
 function facetCount(
   unified: ReturnType<typeof useUnifiedSearch>,
   key: SearchFacetKey,
-): number | undefined {
+): number | string | undefined {
   const { search } = unified;
   if (key === "personNfts") {
     const s = unified.personNfts.state;

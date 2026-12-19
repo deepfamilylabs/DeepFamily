@@ -16,7 +16,7 @@ export interface NodeCardProps {
   birthPlace?: string;
   birthDateText?: string;
   shortHashText: string;
-  endorsementCount?: number;
+  endorsementCount?: number | string;
   totalVersions?: number; // Total number of versions for this person
   onEndorseClick?: () => void;
   themeName?: string;
@@ -209,7 +209,7 @@ export default function NodeCard(props: NodeCardProps) {
           {shortHashText}
         </tspan>
       </text>
-      {typeof endorsementCount === "number" &&
+      {endorsementCount !== undefined &&
         (() => {
           const txt = String(endorsementCount);
           const badgeW = Math.max(24, 12 + txt.length * 7);

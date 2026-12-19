@@ -28,7 +28,7 @@ const mocks = vi.hoisted(() => ({
   tokenFactory: vi.fn(),
   onSuccess: vi.fn(),
   reader: { getVersionDetails: vi.fn() },
-  gateway: { listVersionEndorsements: vi.fn(), listPersonVersionsPage: vi.fn() },
+  gateway: { listVersionOptions: vi.fn() },
   tree: { bumpEndorsementCount: vi.fn(), invalidateByTx: vi.fn(), getOwnerOf: vi.fn() },
 }));
 vi.mock("../../../../wallet", () => ({ useWallet: () => mocks.wallet, getWalletConnectionGeneration: () => 0 }));
@@ -117,16 +117,8 @@ describe("endorsement cancellation and public receipt settlement", () => {
       latestTokenId: 0, pinnedTokenId: 0,
       version: { addedBy: walletAddress, endorsementCount: 2 },
     });
-    mocks.gateway.listVersionEndorsements.mockResolvedValue({
-      versionIndices: [2],
-      endorsementCounts: [2],
-      latestTokenIds: [0],
-      totalVersions: 1,
-      hasMore: false,
-      nextOffset: 0,
-    });
-    mocks.gateway.listPersonVersionsPage.mockResolvedValue({
-      versions: [{ versionIndex: 2, addedBy: walletAddress, timestamp: 1 }],
+    mocks.gateway.listVersionOptions.mockResolvedValue({
+      versions: [{ versionIndex: 2, endorsementCount: 2, tokenId: 0, addedBy: walletAddress, timestamp: 1 }],
       totalVersions: 1,
       hasMore: false,
       nextOffset: 0,

@@ -21,7 +21,7 @@ export type TrustedEndorsersForm = {
 };
 
 export type StoryRecordsForm = {
-  tokenId: number;
+  tokenId: number | string;
   pageSize: number;
 };
 
@@ -33,8 +33,8 @@ export type ChildrenForm = {
 
 export type EndorsementStatsData = {
   versionIndices: number[];
-  endorsementCounts: number[];
-  displayTokenIds: number[];
+  endorsementCounts: (number | string)[];
+  displayTokenIds: (number | string)[];
 };
 
 export type ChildrenPageData = {

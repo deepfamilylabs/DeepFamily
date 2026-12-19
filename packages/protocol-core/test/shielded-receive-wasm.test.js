@@ -30,6 +30,13 @@ const backendExports = [
 ];
 
 function freshProcess(source) {
+  // Node 22 lazily starts Undici's own WASM parser when ethers imports
+  // node:http. Isolate the receive-backend fault from those unused getters.
+  source = `
+    import { createRequire } from 'node:module';
+    const http = createRequire(import.meta.url)('node:http');
+    for (const key of ['WebSocket', 'CloseEvent', 'MessageEvent']) delete http[key];
+  ` + source;
   return execFileSync(process.execPath, ["--input-type=module", "--eval", source], {
     encoding: "utf8",
     timeout: 20_000,

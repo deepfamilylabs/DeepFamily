@@ -125,7 +125,7 @@ function fixture(size = 3) {
     runner: { provider }, getAddress: async () => FAMILY,
     lineageIndex: vi.fn(async (_at: At) => INDEX),
     personVersionsCount: forbidden("personVersionsCount"), personVersionAt: forbidden("personVersionAt"),
-    trustedEndorsersCount: forbidden("trustedEndorsersCount"), trustedEndorserAt: forbidden("trustedEndorserAt"),
+    trustedEndorsersCount: forbidden("trustedEndorsersCount"), trustedEndorsersPage: forbidden("trustedEndorsersPage"),
     childrenCount: forbidden("childrenCount"), childrenOf: forbidden("childrenOf"), endorsementOf: forbidden("endorsementOf"),
   };
   const freshContracts = () => {
@@ -157,7 +157,7 @@ async function load(f: ReturnType<typeof fixture>, options: LocalLineageRequest 
 }
 function assertNoTargetCalls(f: ReturnType<typeof fixture>) {
   for (const [name, method] of Object.entries({ ...f.family, ...f.index })) {
-    if (/^(getMerkleProof|identityCommitmentOf|versionParents|parentsDigestOf|getEndorsementMetadata|endorsementLeafIndex|trustedLeafIndex|personVersionsCount|personVersionAt|trustedEndorsersCount|trustedEndorserAt|childrenCount|childrenOf|endorsementOf)$/.test(name))
+    if (/^(getMerkleProof|identityCommitmentOf|versionParents|parentsDigestOf|getEndorsementMetadata|endorsementLeafIndex|trustedLeafIndex|personVersionsCount|personVersionAt|trustedEndorsersCount|trustedEndorsersPage|childrenCount|childrenOf|endorsementOf)$/.test(name))
       expect(method, name).not.toHaveBeenCalled();
   }
 }

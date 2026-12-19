@@ -1,3 +1,4 @@
+import { adjustCount } from "../../../../../shared/model/chainUint";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { VersionTokenRow } from "../../../../../shared/clients/personReadGateway";
 import { parseVersionDetailsResult } from "../../../../../shared/model/personDetailParsers";
@@ -13,7 +14,7 @@ interface UseEndorseTargetStatusArgs {
 }
 
 const emptyStatus = {
-  currentEndorsementCount: 0,
+  currentEndorsementCount: 0 as number | string,
   hasEndorsed: false,
   endorsedTokenId: "0",
   addedBy: "",
@@ -109,7 +110,7 @@ export function useEndorseTargetStatus({
             hasEndorsed: true,
             endorsedTokenId: options?.tokenId ?? current.status.endorsedTokenId,
             currentEndorsementCount:
-              current.status.currentEndorsementCount + (options?.increment ? 1 : 0),
+              adjustCount(current.status.currentEndorsementCount, options?.increment ? 1 : 0),
           },
         };
       });
@@ -127,7 +128,7 @@ export function useEndorseTargetStatus({
           ...current.status,
           hasEndorsed: false,
           endorsedTokenId: "0",
-          currentEndorsementCount: Math.max(0, current.status.currentEndorsementCount - 1),
+          currentEndorsementCount: adjustCount(current.status.currentEndorsementCount, -1),
         },
       };
     });

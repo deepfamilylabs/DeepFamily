@@ -59,16 +59,23 @@ function createTreeCacheActionsHarness(
     reachableNodeIds = typeof updater === "function" ? updater(reachableNodeIds) : updater;
   });
 
+  const api = options.api && {
+    readNodes: (targets: unknown[], needs: (target: unknown, id: string) => boolean) =>
+      Promise.all(targets.map(async (target) => {
+        const version = await options.api.getVersionDetails();
+        const id = version.displayTokenId;
+        const nft = id !== "0" && needs(target, id) ? await options.api.getNFTDetails(id) : undefined;
+        return { version, core: nft?.core };
+      })),
+  };
   const family = createDeepFamilyInterface();
   const hook = renderHook(({ cache, storageNS }) =>
     useTreeCacheActions({
-      api: options.api ?? null,
+      api: api ?? null,
       contractAddress: null,
       eventInterfaceRef: { current: family },
       queryCacheRef: { current: cache },
       nodesDataRef,
-      edgesStrictRef: { current: edgesStrict },
-      reachableNodeIdsRef: { current: reachableNodeIds },
       setNodesData,
       setEdgesUnion,
       setEdgesStrict,
@@ -79,8 +86,6 @@ function createTreeCacheActionsHarness(
       edgesUnionKey: "test-tree::edges.union.v1",
       edgesStrictKey: "test-tree::edges.strict.v1",
       useIndexedDbCache: options.useIndexedDbCache ?? false,
-      childrenPageLimit: 200,
-      totalVersionsTtlMs: 60_000,
     }),
     { initialProps: { cache: queryCache, storageNS: options.storageNS ?? "test-tree" } },
   );
@@ -194,6 +199,14 @@ describe("useTreeCacheActions", () => {
     expect(api.getVersionDetails).toHaveBeenCalledTimes(1);
     expect(refresh).not.toHaveBeenCalled();
     expect(harness.nodesData).toEqual({});
+  });
+
+  it("rebuilds the graph at one block when a version changes relationships", () => {
+    const { hook, refresh } = createTreeCacheActionsHarness();
+    act(() => hook.result.current.invalidateByTx({ events: { PersonVersionAdded: {
+      personHash: "0xabc", versionIndex: 2, fatherHash: "0xdef", fatherVersionIndex: 1,
+    } } }));
+    expect(refresh).toHaveBeenCalledOnce();
   });
 
   it("decodes a family endorsement receipt, drops both versions and rechecks visibility", () => {

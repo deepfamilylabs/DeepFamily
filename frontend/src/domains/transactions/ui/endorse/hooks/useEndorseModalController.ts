@@ -1,3 +1,4 @@
+import { adjustCount } from "../../../../../shared/model/chainUint";
 import { trackedTransactionHash } from "../../../model/txStatus";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -192,7 +193,7 @@ export function useEndorseModalController({
 
     setErrorResult(null);
     feeQuote.applySuccessResult(result);
-    const nextEndorsementCount = targetStatus.currentEndorsementCount + 1;
+    const nextEndorsementCount = adjustCount(targetStatus.currentEndorsementCount, 1);
     targetStatus.markEndorsed({ increment: true, tokenId: result.event?.tokenId });
 
     if (!didPatchCacheRef.current && targetPersonHash && targetVersionIndex) {

@@ -404,6 +404,9 @@ const assertExistingIntegratedWiring = async ({
     );
   }
 
+  const emptyBatch = await deepFamilyReader.getVersionSummaries([], ethers.ZeroAddress);
+  if (emptyBatch.length !== 0) throw new Error("Deployment wiring mismatch: invalid batch Reader");
+
   const [configuredArchive, archiveMain, readerArchive] = await Promise.all([
     deepFamily.archive(),
     archive.DEEP_FAMILY(),
@@ -750,8 +753,8 @@ const deployIntegratedContracts = async (
   const PoseidonT5 = await ethers.getContractFactory("PoseidonT5", deployer);
   const poseidonT5 = await deployContract("poseidonT5", PoseidonT5);
 
-  const NFTProfileLib = await ethers.getContractFactory("NFTProfileLib", deployer);
-  const nftProfileLib = await deployContract("nftProfileLib", NFTProfileLib);
+  const FamilyLogicLib = await ethers.getContractFactory("FamilyLogicLib", deployer);
+  const familyLogicLib = await deployContract("familyLogicLib", FamilyLogicLib);
 
   const PersonCommitmentVerifier = await ethers.getContractFactory(
     "PersonCommitmentVerifier",
@@ -773,7 +776,7 @@ const deployIntegratedContracts = async (
 
   const tokenAddress = await token.getAddress();
   const poseidonT5Address = await poseidonT5.getAddress();
-  const nftProfileLibAddress = await nftProfileLib.getAddress();
+  const familyLogicLibAddress = await familyLogicLib.getAddress();
   const personCommitmentVerifierAddress = await personCommitmentVerifier.getAddress();
   const mintDisclosureVerifierAddress = await mintDisclosureVerifier.getAddress();
 
@@ -807,7 +810,7 @@ const deployIntegratedContracts = async (
   const DeepFamily = await ethers.getContractFactory("DeepFamily", {
     signer: deployer,
     libraries: {
-      NFTProfileLib: nftProfileLibAddress,
+      FamilyLogicLib: familyLogicLibAddress,
     },
   });
   const { implAddress: deepFamilyImplementationAddress, proxyAddress: deepFamilyAddress } =
@@ -1037,7 +1040,7 @@ const deployIntegratedContracts = async (
     const archiveArtifact = await artifacts.readArtifact("DeepFamilyArchive");
     const readerArtifact = await artifacts.readArtifact("DeepFamilyReader");
     const poseidonT5Artifact = await artifacts.readArtifact("PoseidonT5");
-    const nftProfileLibArtifact = await artifacts.readArtifact("NFTProfileLib");
+    const familyLogicLibArtifact = await artifacts.readArtifact("FamilyLogicLib");
     const personVerifierArtifact = await artifacts.readArtifact("PersonCommitmentVerifier");
     const nameVerifierArtifact = await artifacts.readArtifact("MintDisclosureVerifier");
     const groth16AdapterArtifact = await artifacts.readArtifact("Groth16VerifierAdapter");
@@ -1060,9 +1063,9 @@ const deployIntegratedContracts = async (
     );
     await writeDeployment(
       connection,
-      "NFTProfileLib",
-      nftProfileLibAddress,
-      nftProfileLibArtifact.abi,
+      "FamilyLogicLib",
+      familyLogicLibAddress,
+      familyLogicLibArtifact.abi,
       {},
       deploymentDirectory,
     );
@@ -1157,7 +1160,7 @@ const deployIntegratedContracts = async (
     deployerAddress,
     token,
     poseidonT5,
-    nftProfileLib,
+    familyLogicLib,
     personCommitmentVerifier,
     mintDisclosureVerifier,
     groth16VerifierAdapter,

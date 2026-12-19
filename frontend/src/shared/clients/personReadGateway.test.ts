@@ -39,6 +39,59 @@ describe("personReadGateway", () => {
     });
   });
 
+  it("deduplicates nodes and pins, keeps missing and unminted versions distinct and isolates a broken profile", async () => {
+    const viewer = "0x0000000000000000000000000000000000000021";
+    const h = ethers.id("person");
+    const tokenId = (1n << 64n) - 1n;
+    const reader = {
+      getVersionDetailsBatch: vi.fn(async (pairs: {versionIndex: number}[], from: string) => {
+        expect(from).toBe(viewer);
+        return {
+          summaries: pairs.map(({versionIndex: v}) => ({
+            exists: v !== 4, latestTokenId: v === 3 || v === 4 ? 0n : tokenId,
+            pinnedTokenId: v === 1 ? 1n : 0n, tokenCount: v === 1 ? 2n : 0n,
+          })),
+          records: pairs.map(({versionIndex}) => ({ personHash: h, versionIndex, addedBy: viewer, endorsementCount: tokenId })),
+        };
+      }),
+      getNFTProfiles: vi.fn(async (ids: string[]) => {
+        if (ids.includes(String(tokenId))) throw new Error("bad profile");
+        return ids.map(() => ({ disclosureMask: 0, nickname: "Pinned", identity: { fullName: "secret" } }));
+      }),
+    };
+    const gateway = createPersonReadGateway(reader, new QueryCache(), viewer);
+    const rows = await gateway.readNodes([1, 2, 3, 4, 1].map(v => ({h,v})), () => true);
+    expect(reader.getVersionDetailsBatch).toHaveBeenCalledOnce();
+    expect(reader.getVersionDetailsBatch.mock.calls[0][0]).toHaveLength(4);
+    expect(reader.getNFTProfiles.mock.calls[0][0]).toEqual(["1", String(tokenId)]);
+    expect(rows[0]).toMatchObject({
+      version: { version: {addedBy: viewer}, displayTokenId: "1", latestTokenId: String(tokenId), endorsementCount: String(tokenId) },
+      core: {nickname: "Pinned", fullName: undefined},
+    });
+    expect(rows[4]).toEqual(rows[0]);
+    expect(rows[1].version?.displayTokenId).toBe(String(tokenId));
+    expect(rows[1].error).toEqual(new Error("bad profile"));
+    expect(rows[2].version?.displayTokenId).toBe("0");
+    expect(rows[3].version).toBeUndefined();
+    expect(rows[3].error).toBeUndefined();
+  });
+
+  it("fetches 201 complete versions and 51 requested profiles in four bounded calls", async () => {
+    const h = ethers.id("person");
+    const reader = {
+      getVersionDetailsBatch: vi.fn(async (pairs: {versionIndex: number}[]) => ({
+        summaries: pairs.map(({versionIndex}) => ({ exists: true, latestTokenId: versionIndex, pinnedTokenId: 0n, tokenCount: 1n })),
+        records: pairs.map(({versionIndex}) => ({personHash: h, versionIndex, fatherHash: ethers.id("father")})),
+      })),
+      getNFTProfiles: vi.fn(async (ids: string[]) => ids.map(nickname => ({ disclosureMask: 0, nickname }))),
+    };
+    const gateway = createPersonReadGateway(reader, new QueryCache());
+    const rows = await gateway.readNodes(Array.from({length:201},(_,i)=>({h,v:i+1})), ({v})=>v>150);
+    expect(reader.getVersionDetailsBatch.mock.calls.map(([pairs])=>pairs.length)).toEqual([200,1]);
+    expect(reader.getNFTProfiles.mock.calls.map(([ids])=>ids.length)).toEqual([50,1]);
+    expect(rows[200]).toMatchObject({version:{version:{fatherHash: ethers.id("father")}},core:{nickname:"201"}});
+  });
+
   it("caches version details and triggers cache hooks", async () => {
     const contract = {
       getVersionDetails: vi.fn(async () => [

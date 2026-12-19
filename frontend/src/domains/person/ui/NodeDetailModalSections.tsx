@@ -154,7 +154,7 @@ export function NodeDetailHeaderActions({
   nodeData?: NodeData | null;
   hasNFT: boolean;
   canEditStory: boolean;
-  endorsementCount: number;
+  endorsementCount: number | string;
   onOpenEndorse: () => void;
   onOpenMint: () => void;
   onOpenPerson: () => void;

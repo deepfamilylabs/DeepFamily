@@ -30,19 +30,14 @@ import {
 } from "../../../shared/model";
 import type { EdgeStoreStrict, EdgeStoreUnion } from "../model/treeStore";
 import {
-  addPlaceholderNodes,
-  mergeReachableNodeIds,
   removeStrictEdges,
   removeUnionEdges,
   zeroVersionDetailFetchTimes,
 } from "../services/treeEdgeState";
-import { reloadInvalidatedTreeEdges } from "../services/treeEdgeRefresh";
 import {
   buildTreeTxInvalidation,
-  getInvalidateKeysAfterPersonVersionAdded,
   type TreeTxInvalidationInput,
 } from "../services/treeInvalidation";
-import { applyTotalVersionsToNodes } from "../selectors/treeTotals";
 import {
   deleteTreeNodesSnapshot,
   invalidateAllTreeNodesWrites,
@@ -55,8 +50,6 @@ interface UseTreeCacheActionsOptions {
   eventInterfaceRef: React.MutableRefObject<Interface>;
   queryCacheRef: { current: QueryCache };
   nodesDataRef: React.MutableRefObject<Record<string, NodeData>>;
-  edgesStrictRef: React.MutableRefObject<EdgeStoreStrict>;
-  reachableNodeIdsRef: React.MutableRefObject<NodeId[]>;
   setNodesData: React.Dispatch<React.SetStateAction<Record<string, NodeData>>>;
   setEdgesUnion: React.Dispatch<React.SetStateAction<EdgeStoreUnion>>;
   setEdgesStrict: React.Dispatch<React.SetStateAction<EdgeStoreStrict>>;
@@ -67,8 +60,6 @@ interface UseTreeCacheActionsOptions {
   edgesUnionKey: string;
   edgesStrictKey: string;
   useIndexedDbCache: boolean;
-  childrenPageLimit: number;
-  totalVersionsTtlMs: number;
 }
 
 export function useTreeCacheActions(options: UseTreeCacheActionsOptions) {
@@ -90,6 +81,7 @@ export function useTreeCacheActions(options: UseTreeCacheActionsOptions) {
 
   const clearTreeQueryCaches = useCallback(
     (includeNodeDetailKeys: boolean) => {
+      options.queryCacheRef.current.clear("batch:");
       options.queryCacheRef.current.clear("tv:");
       options.queryCacheRef.current.clear("cs:");
       options.queryCacheRef.current.clear("cu:");
@@ -185,61 +177,12 @@ export function useTreeCacheActions(options: UseTreeCacheActionsOptions) {
     options.useIndexedDbCache,
   ]);
 
-  const updateTotalVersions = useCallback(
-    (personHash: string, totalVersions: number) => {
-      setNodesData((prev) => applyTotalVersionsToNodes(prev, personHash, totalVersions));
-    },
-    [setNodesData],
-  );
-
-  const refreshInvalidatedEdges = useCallback(
-    async (invalidation: ReturnType<typeof getInvalidateKeysAfterPersonVersionAdded>) => {
-      if (!options.api) {
-        refresh();
-        return;
-      }
-      const { unionUpserts, strictUpserts, newReachableChildren } =
-        await reloadInvalidatedTreeEdges({
-          api: options.api,
-          invalidation,
-          reachableNodeIds: options.reachableNodeIdsRef.current,
-          edgesStrict: options.edgesStrictRef.current,
-          childrenPageLimit: options.childrenPageLimit,
-          totalVersionsTtlMs: options.totalVersionsTtlMs,
-          onTotalVersions: updateTotalVersions,
-        });
-
-      if (Object.keys(unionUpserts).length) {
-        setEdgesUnion((prev) => ({ ...prev, ...unionUpserts }));
-      }
-      if (Object.keys(strictUpserts).length) {
-        setEdgesStrict((prev) => ({ ...prev, ...strictUpserts }));
-      }
-
-      if (newReachableChildren.length) {
-        setNodesData((prev) => addPlaceholderNodes(prev, newReachableChildren));
-        setReachableNodeIds((prev) => mergeReachableNodeIds(prev, newReachableChildren));
-      }
-    },
-    [
-      options.api,
-      options.childrenPageLimit,
-      options.edgesStrictRef,
-      options.reachableNodeIdsRef,
-      refresh,
-      setEdgesStrict,
-      setEdgesUnion,
-      setNodesData,
-      setReachableNodeIds,
-      options.totalVersionsTtlMs,
-      updateTotalVersions,
-    ],
-  );
-
   const invalidateByTx = useCallback(
     (input?: TreeTxInvalidationInput | null) => {
-      if (!input) return;
+      if (!input || activeScope.current !== scope) return;
 
+      options.queryCacheRef.current.clear("batch:");
+      options.queryCacheRef.current.clear("account.versions:");
       const invalidation = buildTreeTxInvalidation(input, {
         eventInterface: options.eventInterfaceRef.current,
         contractAddress: options.contractAddress,
@@ -286,11 +229,6 @@ export function useTreeCacheActions(options: UseTreeCacheActionsOptions) {
         );
       }
 
-      if (endorsedPeople.size || invalidation.parsedEvents.EndorsementCancelled.length) {
-        // Recompute reachability when a trusted source adds, moves or withdraws its vote.
-        refresh();
-      }
-
       if (invalidation.unionKeys.length > 0) {
         setEdgesUnion((prev) => removeUnionEdges(prev, invalidation.unionKeys));
       }
@@ -305,20 +243,20 @@ export function useTreeCacheActions(options: UseTreeCacheActionsOptions) {
         );
       }
 
+      // Changes to visibility or relationships require a new consistent traversal.
       if (
+        endorsedPeople.size ||
+        invalidation.parsedEvents.EndorsementCancelled.length ||
+        invalidation.parsedEvents.PersonVersionAdded.length ||
         invalidation.unionKeys.length > 0 ||
         invalidation.strictKeys.length > 0 ||
         invalidation.strictPrefixes.length > 0
       ) {
-        refreshInvalidatedEdges({
-          totalVersionsKeys: invalidation.totalVersionsKeys,
-          unionKeys: invalidation.unionKeys,
-          strictKeys: invalidation.strictKeys,
-          strictPrefixes: invalidation.strictPrefixes,
-        }).catch(() => refresh());
+        refresh();
       }
     },
     [
+      scope,
       options.contractAddress,
       options.eventInterfaceRef,
       options.nodesDataRef,
@@ -327,7 +265,6 @@ export function useTreeCacheActions(options: UseTreeCacheActionsOptions) {
       setEdgesStrict,
       setEdgesUnion,
       setNodesData,
-      refreshInvalidatedEdges,
     ],
   );
 
@@ -348,7 +285,10 @@ export function useTreeCacheActions(options: UseTreeCacheActionsOptions) {
       const pin = "pinnedTokenId" in change;
       const key = vdKey(personHash, versionIndex, pin ? change.account : null);
       // A pending transaction can finish after the viewer or page has changed.
-      if (pin) scope.queryCache.clear(key);
+      if (pin) {
+        scope.queryCache.clear("batch:");
+        scope.queryCache.clear(key);
+      }
       if (!isCurrent()) return;
       if (!pin) {
         invalidateByTx({
@@ -360,11 +300,7 @@ export function useTreeCacheActions(options: UseTreeCacheActionsOptions) {
       const { patches } = await fetchNodeEnrichmentBatch({
         targets: [{ h: personHash, v: versionIndex }],
         api: scope.api,
-        versionDetailsTtlMs: 0,
-        nftDetailsTtlMs: 0,
-        getVersionDetailsFetchedAt: () => Date.now(),
         getCurrentNode: (id) => (isCurrent() ? options.nodesDataRef.current[id] : undefined),
-        readStoryMetadata: (id) => scope.api.getStoryMetadata(id),
       });
       if (!isCurrent()) return;
       const version = patches.find((patch) => patch.forTokenId === undefined)?.patch;

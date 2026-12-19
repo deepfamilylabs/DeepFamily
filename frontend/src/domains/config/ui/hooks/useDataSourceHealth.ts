@@ -51,9 +51,9 @@ export function useDataSourceHealth(): DataSourceHealth {
         // One row is enough — the total rides along with the page.
         const { totalVersions } = await gateway.listVersionEndorsements(rootHash, 0, 1);
         if (cancelled) return;
-        if (totalVersions <= 0) {
+        if (BigInt(totalVersions) <= 0n) {
           setRoot("missing");
-        } else if (rootVersionIndex > totalVersions) {
+        } else if (BigInt(rootVersionIndex) > BigInt(totalVersions)) {
           setRoot("versionMissing");
         } else {
           setRoot("ok");

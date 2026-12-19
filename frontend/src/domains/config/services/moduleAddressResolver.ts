@@ -37,10 +37,14 @@ export async function resolveModuleAddresses({
 
   const contractAddress = normalizeAddress(await reader.DEEP_FAMILY(), "DeepFamily");
   const deepFamily = createDeepFamilyContract(contractAddress, provider);
-  const tokenAddress = normalizeAddress(
-    await deepFamily.deepFamilyToken(),
-    "DeepFamily token",
-  );
+  // Exercise the Reader-to-proxy batch path even when the deployment has no records.
+  const [token, archive, readerArchive, probe] = await Promise.all([
+    deepFamily.deepFamilyToken(), deepFamily.archive(), reader.ARCHIVE(),
+    reader.getVersionSummaries([], ethers.ZeroAddress),
+  ]);
+  if (normalizeAddress(archive, "archive") !== normalizeAddress(readerArchive, "reader archive") ||
+    probe.length !== 0) throw new Error("Incompatible Reader deployment");
+  const tokenAddress = normalizeAddress(token, "DeepFamily token");
 
   return {
     readerAddress: normalizedReader,

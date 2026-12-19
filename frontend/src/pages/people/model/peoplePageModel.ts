@@ -304,9 +304,9 @@ export function filterPeople(
       break;
     case "by_endorsement":
       filtered = filtered.sort((a, b) => {
-        const countA = a.endorsementCount || 0;
-        const countB = b.endorsementCount || 0;
-        const byCount = filters.sortOrder === "desc" ? countB - countA : countA - countB;
+        const countA = BigInt(a.endorsementCount ?? 0);
+        const countB = BigInt(b.endorsementCount ?? 0);
+        const byCount = Number(filters.sortOrder === "desc" ? countB - countA : countA - countB);
         return byCount || compareBirthThenToken(a, b);
       });
       break;

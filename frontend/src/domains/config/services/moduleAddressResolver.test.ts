@@ -4,9 +4,12 @@ const mocks = vi.hoisted(() => ({
   provider: {},
   reader: {
     DEEP_FAMILY: vi.fn(),
+    ARCHIVE: vi.fn(),
+    getVersionSummaries: vi.fn(),
   },
   deepFamily: {
     deepFamilyToken: vi.fn(),
+    archive: vi.fn(),
   },
   getReadonlyProvider: vi.fn(),
   createDeepFamilyReaderContract: vi.fn(),
@@ -35,6 +38,10 @@ describe("resolveModuleAddresses", () => {
     mocks.createDeepFamilyReaderContract.mockReturnValue(mocks.reader);
     mocks.createDeepFamilyContract.mockReturnValue(mocks.deepFamily);
     mocks.reader.DEEP_FAMILY.mockResolvedValue(mainAddress);
+    const archive = "0x0000000000000000000000000000000000000303";
+    mocks.reader.ARCHIVE.mockResolvedValue(archive);
+    mocks.deepFamily.archive.mockResolvedValue(archive);
+    mocks.reader.getVersionSummaries.mockResolvedValue([]);
     mocks.deepFamily.deepFamilyToken.mockResolvedValue(tokenAddress);
   });
 
@@ -56,6 +63,14 @@ describe("resolveModuleAddresses", () => {
       mocks.provider,
     );
     expect(mocks.createDeepFamilyContract).toHaveBeenCalledWith(mainAddress, mocks.provider);
+  });
+
+  it("rejects old batch selectors and mismatched archive bindings", async () => {
+    const options = { rpcUrl: "http://rpc.local", readerAddress };
+    mocks.reader.getVersionSummaries.mockRejectedValueOnce(new Error("unknown selector"));
+    await expect(resolveModuleAddresses(options)).rejects.toThrow(/unknown selector/);
+    mocks.reader.ARCHIVE.mockResolvedValueOnce(tokenAddress);
+    await expect(resolveModuleAddresses(options)).rejects.toThrow(/Incompatible/);
   });
 
   it("rejects invalid reader addresses before making chain calls", async () => {

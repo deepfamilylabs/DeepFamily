@@ -747,7 +747,7 @@ async function checkMintSuiteUpgrade({
     assert.equal(call.args.avatar.startsWith("0xffd8"), suite === 1);
     if (suite === 1) assert.equal(decodeStoryRecord(call.args.storyPayload).content, biography);
     else assert.equal(call.args.storyPayload, "0x");
-    const profile = await family.getNFTProfile(tokenId);
+    const profile = await deployed.deepFamilyReader.getNFTProfile(tokenId);
     assert.equal(profile.nickname, call.args.profile.nickname);
     assert.equal(profile.disclosureMask, mask);
     const metadata = JSON.parse(Buffer.from((await family.tokenURI(tokenId)).split(",")[1], "base64").toString());
@@ -974,9 +974,14 @@ async function checkConcurrentVersionMints({ baseUrl, rpcUrl, reader, rootHash, 
   report.checks.push({ label: "search-includes-earlier-and-latest-mints", status: "passed" });
 
   // Pick a third NFT so the displayed, latest and endorsed IDs are all distinct.
-  const { tokenId: first } = await family.versionTokenAt(personHash, versionIndex, 0);
+  const { tokenId: first } = await deployed.deepFamilyReader.versionTokenAt(personHash, versionIndex, 0);
   const firstImage = await readImage(first);
   assert.ok(firstImage);
+  const firstRow = page.getByRole("button", { name: `#${first}`, exact: true }).locator("..");
+  await checkArtwork(firstRow, undefined, first);
+  await click(firstRow.getByRole("button", { name: "Public portrait", exact: true }));
+  await checkArtwork(firstRow, firstImage, first);
+  report.checks.push({ label: "search-loads-portrait-on-demand", status: "passed" });
   assert.ok(first < older);
   const openDetails = async (target) => {
     const connected = target.getByText(`${other.address.slice(0, 6)}…${other.address.slice(-4)}`, { exact: true }).first();
@@ -1257,6 +1262,14 @@ try {
     .waitFor();
   assert.equal(await deployed.deepFamily.personVersionsCount(addedHash), 1n);
   await verifyLateVersionReceipt(createPage, deployed.deepFamily, created);
+  // The default tree filter only shows versions endorsed by a recommended source.
+  await seedHelpers.endorseVersion({
+    deepFamily: deployed.deepFamily,
+    token: deployed.token,
+    signer,
+    personHash: addedHash,
+    versionIndex: 1,
+  });
   await createPage.evaluate((hash) => {
     const config = JSON.parse(localStorage.getItem("ft:config"));
     localStorage.setItem(

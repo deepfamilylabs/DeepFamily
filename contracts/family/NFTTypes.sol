@@ -50,6 +50,12 @@ library NFTTypes {
     uint256 mintContextField;
   }
 
+  struct Presentation {
+    string fullName;
+    string nickname;
+    bool hasAvatar;
+  }
+
   struct NFTProfile {
     string nickname;
     uint256 disclosureMask;

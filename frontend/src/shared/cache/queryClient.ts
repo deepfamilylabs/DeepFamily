@@ -10,6 +10,7 @@ export const queryClient = new QueryCache();
 
 export interface QueryCacheScopeInput {
   rpcUrl?: string | null;
+  readerAddress?: string | null;
   contractAddress?: string | null;
   chainId?: string | number | null;
 }
@@ -21,7 +22,7 @@ export function buildQueryCacheScope(input: QueryCacheScopeInput): string {
     input.chainId === undefined || input.chainId === null || input.chainId === ""
       ? "no-chain"
       : String(input.chainId);
-  return `chain:${chain}::rpc:${rpc}::contract:${contract.toLowerCase()}`;
+  return `chain:${chain}::rpc:${rpc}::contract:${contract.toLowerCase()}${input.readerAddress ? "::reader:" + input.readerAddress.toLowerCase() : ""}`;
 }
 
 export function getScopedQueryClient(input: QueryCacheScopeInput): QueryCache {

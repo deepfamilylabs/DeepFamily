@@ -49,7 +49,7 @@ function chooseBestVersion(
     const id = ids[i];
     const count = nodesData[id]?.endorsementCount ?? 0;
     const version = parseNodeId(id).versionIndex;
-    if (count > bestCount || (count === bestCount && version < bestVersion)) {
+    if (BigInt(count) > BigInt(bestCount) || (count === bestCount && version < bestVersion)) {
       best = id;
       bestCount = count;
       bestVersion = version;

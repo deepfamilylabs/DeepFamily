@@ -176,7 +176,7 @@ function buildDetailLines(params: {
     birthPlace
       ? `${tFallback(t, "genealogyBook.fields.birthPlace", "Birthplace")}: ${birthPlace}`
       : undefined,
-    typeof ui.endorsementCount === "number"
+    ui.endorsementCount !== undefined
       ? `${tFallback(t, "genealogyBook.fields.endorsements", "Endorsements")}: ${
           ui.endorsementCount
         }`

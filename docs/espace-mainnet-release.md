@@ -416,7 +416,7 @@ The normal release sequence is:
 2. deploy and validate `GovernanceTimelock` with the production Safe as its sole
    proposer/canceller/executor and itself as its sole administrator;
 3. verify the Timelock source on ConfluxScan;
-4. deploy and wire the Token, libraries including `NFTProfileLib`, verifiers, adapters,
+4. deploy and wire the Token, libraries including `FamilyLogicLib`, verifiers, adapters,
    DeepFamily implementation and UUPS proxy, archive, reader, lineage index, receive
    modules, shielded pools and private letter archive. Record every receipt.
 5. transfer `DeepFamily.owner()` to the Timelock and confirm that the deployer has no governance

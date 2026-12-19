@@ -252,7 +252,7 @@ export function NftIdentityCard({
   action,
 }: {
   t: T;
-  tokenId: number;
+  tokenId: number | string;
   core?: CoreInfoFields;
   personHash?: string;
   versionIndex?: number;
@@ -364,10 +364,10 @@ export function ResultToolbar({
   onPageSizeChange,
 }: {
   t: T;
-  tabs: { key: string; label: string; count?: number }[];
+  tabs: { key: string; label: string; count?: number | string }[];
   activeKey: string;
   onSelect: (key: string) => void;
-  total: number;
+  total: number | string;
   totalLabel: string;
   pageSize: number;
   onPageSizeChange: (next: number) => void;
@@ -461,7 +461,7 @@ export function ScopeBar({
 }
 
 /** Read-only: which NFT the selected version resolves to. */
-export function ResolvedNftBadge({ t, tokenId }: { t: T; tokenId: number | undefined }) {
+export function ResolvedNftBadge({ t, tokenId }: { t: T; tokenId: number | string | undefined }) {
   if (tokenId === undefined) {
     return (
       <span className="text-xs text-ink-subtle">

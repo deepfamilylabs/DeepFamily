@@ -209,6 +209,7 @@
     }
   },
   "search": {
+    "profileUnavailable": "NFT profile temporarily unavailable",
     "query": "Query",
     "copy": "Copy",
     "copied": "Copied",

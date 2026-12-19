@@ -18,7 +18,7 @@ describe("Real mint disclosure proof", function () {
   this.timeout(90_000);
 
   it("mints through the generated disclosure verifier with uint8 gender packing", async () => {
-    const { deepFamily, groth16VerifierAdapter } =
+    const { deepFamily, deepFamilyReader, groth16VerifierAdapter } =
       await hre.networkHelpers.loadFixture(deployIntegratedFixture);
     const [signer] = await hre.ethers.getSigners();
     const signerAddress = await signer.getAddress();
@@ -149,7 +149,7 @@ describe("Real mint disclosure proof", function () {
       .to.emit(deepFamily, "PersonNFTMinted")
       .withArgs(personHash, 1n, signerAddress, 1n, 2n, () => true);
     expect(await deepFamily.tokenCounter()).to.equal(1n);
-    const stored = await deepFamily.getNFTProfile(1);
+    const stored = await deepFamilyReader.getNFTProfile(1);
     expect(stored.identity.gender).to.equal(255n);
     expect(stored.identity.fullName).to.equal("");
     expect(stored.identity.birthYear).to.equal(0n);
@@ -221,7 +221,7 @@ describe("Real mint disclosure proof", function () {
     altered[7] = hre.ethers.keccak256(altered[6]);
     await expect(mint(...altered)).to.be.revertedWithCustomError(deepFamily, "InvalidZKProof");
     await mint(...full.args);
-    expect((await deepFamily.getNFTProfile(4)).identity.fullName).to.equal(person.fullName);
+    expect((await deepFamilyReader.getNFTProfile(4)).identity.fullName).to.equal(person.fullName);
     const unpack = (uri) => Buffer.from(uri.split(",")[1], "base64").toString();
     const fullMeta = JSON.parse(unpack(await deepFamily.tokenURI(4)));
     expect(fullMeta.name).to.equal(person.fullName);
@@ -255,14 +255,14 @@ describe("Real mint disclosure proof", function () {
     const next = await prove(0, "0x", "", 2);
     const nextMeta = await read(await mint(...next.args), 5);
     expect(nextMeta).to.deep.equal({ name: "#5" });
-    expect((await deepFamily.getNFTProfile(5)).disclosureMask).to.equal(0n);
+    expect((await deepFamilyReader.getNFTProfile(5)).disclosureMask).to.equal(0n);
     expect((await deepFamily.tokenRecord(5)).versionIndex).to.equal(2n);
     expect(await deepFamily.cumulativeDisclosureMaskByPerson(personHash)).to.equal(31n);
     expect(JSON.parse(unpack(await deepFamily.tokenURI(4)))).to.deep.equal(fullMeta);
   });
 
   it("checks the selected identity even if the prover rebuilds the context for a different profile", async () => {
-    const { deepFamily, groth16VerifierAdapter } =
+    const { deepFamily, deepFamilyReader, groth16VerifierAdapter } =
       await hre.networkHelpers.loadFixture(deployIntegratedFixture);
     const [signer] = await hre.ethers.getSigners();
     const identity = {
@@ -360,7 +360,7 @@ describe("Real mint disclosure proof", function () {
       const profile = buildMintProfile({ identity, disclosureMask });
       const args = await prepare(profile);
       await deepFamily.mintPersonVersionNFT(...args);
-      const stored = await deepFamily.getNFTProfile(disclosureMask + 1);
+      const stored = await deepFamilyReader.getNFTProfile(disclosureMask + 1);
       expect(stored.disclosureMask).to.equal(BigInt(disclosureMask));
       for (const [field, value] of Object.entries(profile.identity)) {
         expect(stored.identity[field], `mask ${disclosureMask}, ${field}`).to.equal(
@@ -371,7 +371,7 @@ describe("Real mint disclosure proof", function () {
   });
 
   it("lets the same wallet reuse an unchanged proof across intervening mints", async () => {
-    const { deepFamily } = await hre.networkHelpers.loadFixture(deployIntegratedFixture);
+    const { deepFamily, deepFamilyReader } = await hre.networkHelpers.loadFixture(deployIntegratedFixture);
     const [signer, other] = await hre.ethers.getSigners();
     const birthCutoff = mintBirthCutoff((await hre.ethers.provider.getBlock("latest")).timestamp);
     const chainId = (await hre.ethers.provider.getNetwork()).chainId;
@@ -452,7 +452,7 @@ describe("Real mint disclosure proof", function () {
       .to.emit(deepFamily, "PersonNFTMinted")
       .withArgs(first.personHash, 3n, signer.address, 1n, 2n, () => true);
     expect(await deepFamily.tokenCounter()).to.equal(3n);
-    expect(await deepFamily.getNFTProfile(3)).to.deep.equal(await deepFamily.getNFTProfile(1));
+    expect(await deepFamilyReader.getNFTProfile(3)).to.deep.equal(await deepFamilyReader.getNFTProfile(1));
     expect(await deepFamily.tokenURI(3)).not.to.equal(await deepFamily.tokenURI(1));
     expect((await deepFamily.tokenRecord(2)).personHash).to.equal(second.personHash);
     const raw = await deepFamily.tokenURI(2);

@@ -46,7 +46,7 @@ const artifactPaths = {
       "ShieldedErc20Pool",
       "GovernanceTimelock",
       "DeepFamilyToken",
-      "NFTProfileLib",
+      "FamilyLogicLib",
       "PersonCommitmentVerifier",
       "MintDisclosureVerifier",
       "Groth16VerifierAdapter",
@@ -224,7 +224,7 @@ describe("eSpace Mainnet release transaction intents", function () {
         const expected =
           libraryName === "PoseidonT5"
             ? byLabel.poseidonT5.predictedAddress
-            : byLabel.nftProfileLib.predictedAddress;
+            : byLabel.familyLogicLib.predictedAddress;
         expect(sourceName).to.be.a("string").and.not.empty;
         for (const { start, length } of references) {
           expect(deepData.slice(start * 2, (start + length) * 2)).to.equal(

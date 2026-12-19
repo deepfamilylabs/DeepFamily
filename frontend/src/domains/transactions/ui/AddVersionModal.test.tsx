@@ -68,16 +68,8 @@ const mocks = vi.hoisted(() => ({
   fatherPresent: false,
   motherPresent: false,
   personGateway: {
-    listVersionEndorsements: vi.fn(async () => ({
-      versionIndices: [] as number[],
-      endorsementCounts: [] as number[],
-      latestTokenIds: [] as number[],
-      totalVersions: 0,
-      hasMore: false,
-      nextOffset: 0,
-    })),
-    listPersonVersionsPage: vi.fn(async () => ({
-      versions: [] as { versionIndex: number; addedBy: string; timestamp: number }[],
+    listVersionOptions: vi.fn(async () => ({
+      versions: [] as { versionIndex: number; endorsementCount: number; tokenId: number; addedBy: string; timestamp: number }[],
       totalVersions: 0,
       hasMore: false,
       nextOffset: 0,
@@ -361,16 +353,8 @@ async function prepareFailedParentSubmission(role: "father" | "mother") {
   const changedHash = `0x${(role === "father" ? "ce" : "f0").repeat(32)}`;
   mocks[role === "father" ? "fatherPresent" : "motherPresent"] = true;
   const versionForHash = (hash: unknown) => (hash === changedHash ? 7 : 4);
-  mocks.personGateway.listVersionEndorsements.mockImplementation(async (...args: unknown[]) => ({
-    versionIndices: [versionForHash(args[0])],
-    endorsementCounts: [7],
-    latestTokenIds: [0],
-    totalVersions: versionForHash(args[0]),
-    hasMore: false,
-    nextOffset: 0,
-  }));
-  mocks.personGateway.listPersonVersionsPage.mockImplementation(async (...args: unknown[]) => ({
-    versions: [{ versionIndex: versionForHash(args[0]), addedBy: submitter, timestamp: 1 }],
+  mocks.personGateway.listVersionOptions.mockImplementation(async (...args: unknown[]) => ({
+    versions: [{ versionIndex: versionForHash(args[0]), endorsementCount: 7, tokenId: 0, addedBy: submitter, timestamp: 1 }],
     totalVersions: versionForHash(args[0]),
     hasMore: false,
     nextOffset: 0,
@@ -378,7 +362,7 @@ async function prepareFailedParentSubmission(role: "father" | "mother") {
   mocks.addVersionRunOrThrow.mockRejectedValue(new Error("RPC timeout while waiting for receipt"));
   renderAddVersionModal();
   await waitFor(() =>
-    expect(mocks.personGateway.listVersionEndorsements).toHaveBeenCalledWith(originalHash, 0, 100),
+    expect(mocks.personGateway.listVersionOptions).toHaveBeenCalledWith(originalHash),
   );
   await fillRequiredFields();
   await act(async () => {
@@ -388,7 +372,7 @@ async function prepareFailedParentSubmission(role: "father" | "mother") {
   const firstArgs = mocks.addVersionRunOrThrow.mock.calls[0][0];
   expect(firstArgs[`${role}VersionIndex`]).toBe(4);
   fireEvent.click(screen.getByRole("button", { name: /Back to edit/i }));
-  expect(mocks.personGateway.listVersionEndorsements).not.toHaveBeenCalledWith(changedHash, 0, 100);
+  expect(mocks.personGateway.listVersionOptions).not.toHaveBeenCalledWith(changedHash);
   return { firstArgs, changedHash };
 }
 
@@ -398,7 +382,7 @@ async function expectFreshParentSubmission(
   changedHash: string,
 ) {
   await waitFor(() =>
-    expect(mocks.personGateway.listVersionEndorsements).toHaveBeenCalledWith(changedHash, 0, 100),
+    expect(mocks.personGateway.listVersionOptions).toHaveBeenCalledWith(changedHash),
   );
   const consent = screen.getByRole("checkbox", {
     name: /try passphrases offline/i,
@@ -451,15 +435,7 @@ describe("AddVersionModal", () => {
     mocks.secretInputRead.mockReset();
     mocks.fatherPresent = false;
     mocks.motherPresent = false;
-    mocks.personGateway.listVersionEndorsements.mockReset().mockResolvedValue({
-      versionIndices: [],
-      endorsementCounts: [],
-      latestTokenIds: [],
-      totalVersions: 0,
-      hasMore: false,
-      nextOffset: 0,
-    });
-    mocks.personGateway.listPersonVersionsPage.mockReset().mockResolvedValue({
+    mocks.personGateway.listVersionOptions.mockReset().mockResolvedValue({
       versions: [],
       totalVersions: 0,
       hasMore: false,
@@ -698,16 +674,8 @@ describe("AddVersionModal", () => {
 
   it("keeps the selected parent version after secret cleanup and retries the same package", async () => {
     mocks.fatherPresent = true;
-    mocks.personGateway.listVersionEndorsements.mockResolvedValue({
-      versionIndices: [4],
-      endorsementCounts: [7],
-      latestTokenIds: [0],
-      totalVersions: 1,
-      hasMore: false,
-      nextOffset: 0,
-    });
-    mocks.personGateway.listPersonVersionsPage.mockResolvedValue({
-      versions: [{ versionIndex: 4, addedBy: submitter, timestamp: 1 }],
+    mocks.personGateway.listVersionOptions.mockResolvedValue({
+      versions: [{ versionIndex: 4, endorsementCount: 7, tokenId: 0, addedBy: submitter, timestamp: 1 }],
       totalVersions: 1,
       hasMore: false,
       nextOffset: 0,
@@ -716,7 +684,7 @@ describe("AddVersionModal", () => {
       new Error("RPC timeout while waiting for receipt"),
     );
     renderAddVersionModal();
-    await waitFor(() => expect(mocks.personGateway.listVersionEndorsements).toHaveBeenCalled());
+    await waitFor(() => expect(mocks.personGateway.listVersionOptions).toHaveBeenCalled());
     await fillRequiredFields();
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: /Add Version/i }));
@@ -776,10 +744,8 @@ describe("AddVersionModal", () => {
         target: { value },
       });
       await waitFor(() =>
-        expect(mocks.personGateway.listVersionEndorsements).toHaveBeenCalledWith(
-          changedHash,
-          0,
-          100,
+        expect(mocks.personGateway.listVersionOptions).toHaveBeenCalledWith(
+          changedHash
         ),
       );
       expect(mocks.addVersionRunOrThrow).toHaveBeenCalledOnce();

@@ -1,3 +1,4 @@
+import { adjustCount } from "../../../shared/model/chainUint";
 import { useEffect, useState } from "react";
 import { BookOpen, ChevronRight, FileText, Star, User } from "lucide-react";
 import { EndorseCompactModal, TokenThumbnail, type EndorseSuccessHandler } from "../../../domains/person";
@@ -81,7 +82,7 @@ export function PeopleListRow({
   const records = getStoryPresentation(person.storyRecords, person.storyMetadata).totalRecords;
   const dash = <span className="text-ink-subtle">—</span>;
   const [showEndorseModal, setShowEndorseModal] = useState(false);
-  const [endorsementCount, setEndorsementCount] = useState<number>(person.endorsementCount ?? 0);
+  const [endorsementCount, setEndorsementCount] = useState<number | string>(person.endorsementCount ?? 0);
   const canOpenEncyclopedia = Boolean(person.tokenId) && hasDetailedStory(person);
   const encyclopediaLabel = t("people.viewEncyclopedia", "View Encyclopedia");
   const endorseLabel = t("people.clickToEndorse", "Click to endorse this version");
@@ -146,7 +147,7 @@ export function PeopleListRow({
         </div>
         <div className={`${COL.places} text-xs text-ink-muted truncate`}>{places || dash}</div>
         <div className={`${COL.endorsements} text-xs font-semibold text-primary tabular-nums`}>
-          {endorsementCount > 0 ? (
+          {BigInt(endorsementCount) > 0n ? (
             <button
               type="button"
               onClick={(event) => {
@@ -212,7 +213,7 @@ export function PeopleListRow({
             endorsementCount,
           }}
           onSuccess={(receipt) => {
-            setEndorsementCount((count) => count + 1);
+            setEndorsementCount((count) => adjustCount(count, 1));
             onEndorseSuccess?.(
               {
                 personHash: person.personHash,
@@ -225,7 +226,7 @@ export function PeopleListRow({
             );
           }}
           onCancelled={(receipt) => {
-            setEndorsementCount((count) => Math.max(0, count - 1));
+            setEndorsementCount((count) => adjustCount(count, -1));
             onEndorseSuccess?.(person, -1, receipt);
           }}
         />

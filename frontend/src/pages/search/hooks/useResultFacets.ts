@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAccountGateway, usePersonGateway } from "../../../domains/person";
 import type {
@@ -7,13 +7,15 @@ import type {
   AccountPage,
   AccountVersionRow,
 } from "../../../shared/clients/accountReadGateway";
-import type { ParsedNftDetails, PersonReadGateway } from "../../../shared/clients/personReadGateway";
+import type { ReadCursor } from "../../../shared/clients/readSnapshot";
+import type { PersonNftRow } from "../../../shared/clients/familyBatches";
 import { getFriendlyErrorMessage } from "../../../shared/lib/errors";
-import { MAX_SEARCH_PAGE_SIZE } from "../model/searchPageModel";
 
 export type AccountFacetState<T> = {
+  anchor?: ReadCursor;
+  restart?: () => void;
   data: T[];
-  total: number;
+  total: number | string;
   offset: number;
   loading: boolean;
   error: string | null;
@@ -52,15 +54,36 @@ function emptyState<T>(): AccountFacetState<T> {
  * minus the per-section form those still carry.
  */
 function useAccountFacet<T>(
-  load: ((account: string, offset: number, limit: number) => Promise<AccountPage<T>>) | null,
+  load:
+    | ((
+        account: string,
+        offset: number,
+        limit: number,
+        cursor?: ReadCursor,
+      ) => Promise<AccountPage<T>>)
+    | null,
   toMessage: (error: unknown) => string,
 ): AccountFacet<T> {
   const [state, setState] = useState<AccountFacetState<T>>(emptyState<T>);
-  const lastRef = useRef<{ account: string; pageSize: number; nextOffset: number } | null>(null);
+  const lastRef = useRef<{
+    account: string;
+    pageSize: number;
+    offset: number;
+    nextOffset: number;
+    cursor: ReadCursor;
+    load: typeof load;
+  } | null>(null);
 
   const query = useCallback(
-    async (account: string, pageSize: number, startOffset = 0) => {
-      const request = { account, pageSize, nextOffset: startOffset };
+    async (account: string, pageSize: number, startOffset = 0, cursor: ReadCursor = {}, retry = false): Promise<void> => {
+      const request = {
+        account,
+        pageSize,
+        offset: startOffset,
+        nextOffset: startOffset,
+        cursor,
+        load,
+      };
       lastRef.current = request;
       setState((prev) => ({
         ...(startOffset === 0 ? emptyState<T>() : prev),
@@ -70,10 +93,14 @@ function useAccountFacet<T>(
       }));
       try {
         if (!load) throw new Error("gateway unavailable");
-        const page = await load(account, startOffset, pageSize);
+        const page = await load(account, startOffset, pageSize, cursor);
         if (lastRef.current !== request) return;
         request.nextOffset = page.nextOffset;
         setState({
+          anchor: page.anchor,
+          restart: retry ? undefined : () => {
+            if (lastRef.current === request) void query(account, pageSize, startOffset, {}, true);
+          },
           data: page.rows,
           total: page.totalCount,
           offset: startOffset,
@@ -96,16 +123,23 @@ function useAccountFacet<T>(
     setState(emptyState<T>());
   }, []);
 
+  useLayoutEffect(() => {
+    const last = lastRef.current;
+    if (!last || last.load === load) return;
+    reset();
+    void query(last.account, last.pageSize, last.offset);
+  }, [load, query, reset]);
+
   const next = useCallback(async () => {
     if (!lastRef.current || !state.hasMore) return;
     const { account, pageSize, nextOffset } = lastRef.current;
-    await query(account, pageSize, nextOffset);
+    await query(account, pageSize, nextOffset, lastRef.current.cursor);
   }, [query, state.hasMore]);
 
   const prev = useCallback(async () => {
     if (!lastRef.current || state.offset === 0) return;
     const { account, pageSize } = lastRef.current;
-    await query(account, pageSize, Math.max(0, state.offset - pageSize));
+    await query(account, pageSize, Math.max(0, state.offset - pageSize), lastRef.current.cursor);
   }, [query, state.offset]);
 
   return { state, actions: { query, reset, next, prev } };
@@ -135,67 +169,6 @@ export function useAccountFacets() {
 
 export type AccountFacets = ReturnType<typeof useAccountFacets>;
 
-export type PersonNftRow = {
-  tokenId: number;
-  versionIndex: number;
-  cumulativeEndorsementCount: bigint;
-  /** Individual disclosed profile; absent when the details read fails. */
-  core?: ParsedNftDetails["core"];
-};
-
-/** Locate a flat NFT page using version counts, then read only the intersecting token ranges. */
-async function loadPersonNfts(
-  gateway: PersonReadGateway,
-  personHash: string,
-  offset: number,
-  limit: number,
-): Promise<AccountPage<PersonNftRow>> {
-  const ranges: { versionIndex: number; start: number; size: number }[] = [];
-  let totalCount = 0;
-  let versionOffset = 0;
-  for (;;) {
-    const page = await gateway.listVersionEndorsements(personHash, versionOffset, MAX_SEARCH_PAGE_SIZE);
-    if (page.tokenCounts.length !== page.versionIndices.length) {
-      throw new Error("Incomplete version token counts");
-    }
-    page.versionIndices.forEach((versionIndex, index) => {
-      const versionEnd = totalCount + page.tokenCounts[index];
-      const start = Math.max(offset, totalCount);
-      const end = Math.min(offset + limit, versionEnd);
-      if (start < end) ranges.push({ versionIndex, start: start - totalCount, size: end - start });
-      totalCount = versionEnd;
-    });
-    if (!page.hasMore) break;
-    if (page.nextOffset <= versionOffset) throw new Error("Invalid version page offset");
-    versionOffset = page.nextOffset;
-  }
-
-  const pages = await Promise.all(
-    ranges.map(async ({ versionIndex, start, size }) => {
-      const page = await gateway.listVersionTokens(personHash, versionIndex, start, size);
-      if (page.rows.length !== size) throw new Error("Incomplete version token page");
-      return page.rows.map(({ tokenId, cumulativeEndorsementCount }) => ({
-        tokenId: Number(tokenId),
-        versionIndex,
-        cumulativeEndorsementCount,
-      }));
-    }),
-  );
-  const rows = await Promise.all(
-    pages.flat().map(async (row) => {
-      try {
-        const details = await gateway.getNFTDetails(String(row.tokenId));
-        return { ...row, core: details?.core };
-      } catch {
-        // A failed biography read must not hide the token.
-        return row;
-      }
-    }),
-  );
-  const nextOffset = offset + rows.length;
-  return { rows, totalCount, hasMore: nextOffset < totalCount, nextOffset, truncated: false };
-}
-
 export function usePersonNftFacet(): AccountFacet<PersonNftRow> {
   const { t } = useTranslation();
   const personGateway = usePersonGateway();
@@ -205,13 +178,5 @@ export function usePersonNftFacet(): AccountFacet<PersonNftRow> {
     [t],
   );
 
-  const load = useCallback(
-    async (personHash: string, offset: number, limit: number) => {
-      if (!personGateway) throw new Error("gateway unavailable");
-      return loadPersonNfts(personGateway, personHash, offset, limit);
-    },
-    [personGateway],
-  );
-
-  return useAccountFacet<PersonNftRow>(personGateway ? load : null, toMessage);
+  return useAccountFacet<PersonNftRow>(personGateway?.listPersonNfts ?? null, toMessage);
 }

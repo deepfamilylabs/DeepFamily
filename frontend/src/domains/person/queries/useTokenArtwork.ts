@@ -3,11 +3,11 @@ import { useConfig, type AppConfig } from "../../config";
 import { getScopedQueryClient } from "../../../shared/cache/queryClient";
 import { nftKey } from "../../../shared/cache/queryKeys";
 import { TTL } from "../../../shared/cache/ttl";
-import { createDeepFamilyContract } from "../../../shared/clients/contractFactory";
+import { createDeepFamilyContract, createDeepFamilyReaderContract } from "../../../shared/clients/contractFactory";
 import { getReadonlyProvider } from "../../../shared/clients/providerRegistry";
 import { parseNftProfile, type ParsedNftDetails } from "../../../shared/model/personDetailParsers";
 
-type ArtworkScope = Pick<AppConfig, "contractAddress" | "rpcUrl" | "chainId">;
+type ArtworkScope = Pick<AppConfig, "readerAddress" | "contractAddress" | "rpcUrl" | "chainId">;
 
 function artworkContract(scope: ArtworkScope) {
   return createDeepFamilyContract(
@@ -25,7 +25,11 @@ async function hasPortrait(scope: ArtworkScope, tokenId: string | number) {
   if (details?.core.hasAvatar !== undefined) return details.core.hasAvatar;
 
   return cache.fetchQuery(`${key}:has-avatar`, async () => {
-    return parseNftProfile(await artworkContract(scope).getNFTProfile(tokenId)).hasAvatar === true;
+    const reader = createDeepFamilyReaderContract(
+      scope.readerAddress,
+      getReadonlyProvider(scope.rpcUrl, scope.chainId),
+    );
+    return parseNftProfile(await reader.getNFTProfile(tokenId)).hasAvatar === true;
   }, TTL.nftDetails);
 }
 
@@ -62,10 +66,10 @@ export function useTokenArtwork(
   thumbnail: boolean,
   hasAvatar?: boolean,
 ) {
-  const { contractAddress, rpcUrl, chainId } = useConfig();
+  const { contractAddress, readerAddress, rpcUrl, chainId } = useConfig();
   const request = useMemo(
-    () => ({ contractAddress, rpcUrl, chainId, tokenId, hasAvatar }),
-    [contractAddress, rpcUrl, chainId, tokenId, hasAvatar],
+    () => ({ contractAddress, readerAddress, rpcUrl, chainId, tokenId, hasAvatar }),
+    [contractAddress, readerAddress, rpcUrl, chainId, tokenId, hasAvatar],
   );
   const [result, setResult] = useState<{ request: typeof request; uri: string }>();
 

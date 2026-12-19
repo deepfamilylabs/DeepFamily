@@ -23,7 +23,7 @@ export function usePersonGateway(): PersonReadGateway | null {
     const contract = createDeepFamilyReaderContract(readerAddress, provider);
     return createPersonReadGateway(
       contract,
-      getScopedQueryClient({ rpcUrl, contractAddress, chainId }),
+      getScopedQueryClient({ rpcUrl, contractAddress, readerAddress, chainId }),
       address,
     );
   }, [rpcUrl, contractAddress, readerAddress, chainId, address]);

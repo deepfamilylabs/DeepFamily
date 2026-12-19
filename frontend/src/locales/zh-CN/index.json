@@ -209,6 +209,7 @@
     }
   },
   "search": {
+    "profileUnavailable": "暂时无法读取 NFT 资料",
     "query": "查询",
     "copy": "复制",
     "copied": "已复制",

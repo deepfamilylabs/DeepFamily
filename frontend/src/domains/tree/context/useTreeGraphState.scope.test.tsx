@@ -84,10 +84,6 @@ describe("tree plaintext IndexedDB scope", () => {
           childrenMode: "strict",
           strictIncludeUnversionedChildren: false,
           trustedSourceFilterEnabled: false,
-          edgeTtlMs: 60_000,
-          totalVersionsTtlMs: 60_000,
-          versionDetailsTtlMs: 60_000,
-          nftDetailsTtlMs: 60_000,
           childrenPageLimit: 200,
           t,
           push,
@@ -150,10 +146,6 @@ describe("tree plaintext IndexedDB scope", () => {
           childrenMode: "strict",
           strictIncludeUnversionedChildren: false,
           trustedSourceFilterEnabled: false,
-          edgeTtlMs: 60_000,
-          totalVersionsTtlMs: 60_000,
-          versionDetailsTtlMs: 60_000,
-          nftDetailsTtlMs: 60_000,
           childrenPageLimit: 200,
           t: (key: string) => key,
           push: vi.fn(),
@@ -162,7 +154,9 @@ describe("tree plaintext IndexedDB scope", () => {
     );
 
     await waitFor(() => expect(result.current.idbHydrated).toBe(true));
-    await waitFor(() => expect(result.current.nodesData[nodeId]?.fatherHash).toBe("scope-relationship-father"));
+    await waitFor(() =>
+      expect(result.current.nodesData[nodeId]?.fatherHash).toBe("scope-relationship-father"),
+    );
 
     for (const isolatedScope of isolatedScopes) {
       persistenceMocks.readBlob.mockClear();
@@ -179,10 +173,12 @@ describe("tree plaintext IndexedDB scope", () => {
     await waitFor(() =>
       expect(persistenceMocks.readBlob).toHaveBeenCalledWith(`${sourceScope}::nodesData`),
     );
-    await waitFor(() => expect(result.current.nodesData[nodeId]?.fatherHash).toBe("scope-relationship-father"));
+    await waitFor(() =>
+      expect(result.current.nodesData[nodeId]?.fatherHash).toBe("scope-relationship-father"),
+    );
   });
 
-  it("drops a deferred public snapshot when storage scope changes before backfill", async () => {
+  it("drops a deferred public snapshot if the scope changes during hydration", async () => {
     const sourceScope = "deferred-snapshot-scope-a";
     const targetScope = "deferred-snapshot-scope-b";
     const freshUnlockedNode: NodeData = {
@@ -191,7 +187,7 @@ describe("tree plaintext IndexedDB scope", () => {
       tokenId: "0",
       versionDetailsFetchedAt: Date.now(),
     };
-    let deferSourceRead = false;
+    let deferSourceRead = true;
     let resolveSourceRead!: (value: unknown) => void;
     persistenceMocks.readBlob.mockImplementation((key: string) => {
       if (deferSourceRead && key === `${sourceScope}::nodesData`) {
@@ -223,25 +219,12 @@ describe("tree plaintext IndexedDB scope", () => {
           childrenMode: "strict",
           strictIncludeUnversionedChildren: false,
           trustedSourceFilterEnabled: false,
-          edgeTtlMs: 60_000,
-          totalVersionsTtlMs: 60_000,
-          versionDetailsTtlMs: 60_000,
-          nftDetailsTtlMs: 60_000,
           childrenPageLimit: 200,
           t: (key: string) => key,
           push: vi.fn(),
         }),
       { initialProps: { storageNS: sourceScope, enabled: true } },
     );
-    await waitFor(() => expect(result.current.idbHydrated).toBe(true));
-
-    deferSourceRead = true;
-    act(() => {
-      result.current.setNodesData({
-        [nodeId]: { id: nodeId, personHash, versionIndex: 1 },
-      });
-      result.current.setReachableNodeIds([nodeId]);
-    });
     await waitFor(() => expect(resolveSourceRead).toBeTypeOf("function"));
 
     rerender({ storageNS: targetScope, enabled: false });
@@ -260,34 +243,30 @@ describe("tree plaintext IndexedDB scope", () => {
     const sourceScope = "deferred-fetch-scope-a";
     const targetScope = "deferred-fetch-scope-b";
     let resolveNft!: (value: unknown) => void;
-    const api = {
-      getVersionDetails: vi.fn(async () => ({
-        version: { fatherHash: snapshotNode.fatherHash },
-        endorsementCount: 2,
-        latestTokenId: "42", pinnedTokenId: "0", displayTokenId: "42",
-      })),
-      getNFTDetails: vi.fn(
+    const snapshot = {
+      getVersionDetails: vi.fn(async () => ({})),
+      getTotalVersions: vi.fn(async () => 1),
+      listChildrenStrictAll: vi.fn(async () => []),
+      readNodes: vi.fn(
         () =>
           new Promise((resolve) => {
             resolveNft = resolve;
           }),
       ),
-      getStoryMetadata: vi.fn(async () => ({
-        totalRecords: 0,
-        totalPayloadLength: 0,
-        isSealed: false,
-        lastUpdateTime: 0,
-        recordsHead: `0x${"00".repeat(32)}`,
-      })),
     };
+    const api = {
+      withTreeSnapshot: vi.fn((read: (s: typeof snapshot) => Promise<unknown>) => read(snapshot)),
+    };
+    const t = (key: string) => key;
+    const push = vi.fn();
     const contract = {};
     const queryCacheRef = { current: new QueryCache() };
     const { result, rerender } = renderHook(
       ({ storageNS, enabled }: { storageNS: string; enabled: boolean }) =>
         useTreeGraphState({
-          rootId: null,
-          rootHash: null,
-          rootVersionIndex: null,
+          rootId: nodeId,
+          rootHash: personHash,
+          rootVersionIndex: 1,
           provider: null,
           contract: enabled ? contract : null,
           api: enabled ? api : null,
@@ -295,47 +274,37 @@ describe("tree plaintext IndexedDB scope", () => {
           storageNS,
           edgesUnionKey: `${storageNS}::edges.union.v1`,
           edgesStrictKey: `${storageNS}::edges.strict.v1`,
-          refreshTick: 0,
+          refreshTick: 1,
           traversal: "dfs",
           childrenMode: "strict",
           strictIncludeUnversionedChildren: false,
           trustedSourceFilterEnabled: false,
-          edgeTtlMs: 60_000,
-          totalVersionsTtlMs: 60_000,
-          versionDetailsTtlMs: 60_000,
-          nftDetailsTtlMs: 60_000,
           childrenPageLimit: 200,
-          t: (key: string) => key,
-          push: vi.fn(),
+          t,
+          push,
         }),
       { initialProps: { storageNS: sourceScope, enabled: true } },
     );
     await waitFor(() => expect(result.current.idbHydrated).toBe(true));
 
-    act(() => {
-      result.current.setNodesData({
-        [nodeId]: {
-          ...snapshotNode,
-          fullName: undefined,
-          endorsementCount: 1,
-          tokenId: "0",
-          versionDetailsFetchedAt: 0,
-        },
-      });
-      result.current.setReachableNodeIds([nodeId]);
-    });
-    await waitFor(() => expect(api.getNFTDetails).toHaveBeenCalledOnce());
-
+    await waitFor(() => expect(snapshot.readNodes).toHaveBeenCalledOnce());
+    expect(result.current.reachableNodeIds).toEqual([]);
+    expect(result.current.endorsementsReady).toBe(false);
     rerender({ storageNS: targetScope, enabled: false });
     await waitFor(() => expect(result.current.nodesData[nodeId]).toBeUndefined());
     await act(async () => {
-      resolveNft({
-        personHash,
-        versionIndex: 1,
-        version: {},
-        core: { fullName: "Public NFT Name" },
-        endorsementCount: 2,
-      });
+      resolveNft([
+        {
+          version: {
+            version: {},
+            endorsementCount: 2,
+            latestTokenId: "42",
+            pinnedTokenId: "0",
+            displayTokenId: "42",
+          },
+          core: { fullName: "Public NFT Name" },
+        },
+      ]);
       await Promise.resolve();
     });
 

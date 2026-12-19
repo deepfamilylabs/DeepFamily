@@ -48,6 +48,7 @@
     "frontend:check": "node scripts/check.mjs frontend",
     "check": "node scripts/check.mjs all",
     "check:fast": "node scripts/check.mjs fast",
+    "check:batch-reads": "npm run build && npm run size && cross-env BATCH_COMPARE=1 UNLIMITED_SIZE=false hardhat --config hardhat.config.mjs test mocha --no-compile test/contract-batch-reads.test.mjs",
     "check:integration": "node scripts/check.mjs integration",
     "security:audit": "node scripts/check-npm-audit.mjs",
     "security:receive:timing": "node scripts/receive-encryption-timing.mjs",

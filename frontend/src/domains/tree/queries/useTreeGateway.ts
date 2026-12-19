@@ -16,7 +16,7 @@ export function useTreeGateway(): TreeReadGateway | null {
     const contract = createDeepFamilyReaderContract(readerAddress, provider);
     return createTreeReadGateway(
       contract,
-      getScopedQueryClient({ rpcUrl, contractAddress, chainId }),
+      getScopedQueryClient({ rpcUrl, contractAddress, readerAddress, chainId }),
       address,
     );
   }, [rpcUrl, contractAddress, readerAddress, chainId, address]);

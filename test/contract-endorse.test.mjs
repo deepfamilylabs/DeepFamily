@@ -359,7 +359,7 @@ describe("Endorse Tests", function () {
     expect(await reader.isVersionEndorsedByAny(personHash, 1, [endorser.address])).to.equal(true);
     expect((await deepFamily.tokenRecord(selectedTokenId)).cumulativeEndorsementCount).to.equal(1n);
     expect((await deepFamily.tokenRecord(latestTokenId)).cumulativeEndorsementCount).to.equal(0n);
-    const firstMint = await deepFamily.versionTokenAt(personHash, 1, 0);
+    const firstMint = await reader.versionTokenAt(personHash, 1, 0);
     expect(firstMint.tokenId).to.equal(selectedTokenId);
     expect(firstMint.tokenOwner).to.equal(newHolder.address);
     expect(firstMint.cumulativeEndorsementCount).to.equal(1n);

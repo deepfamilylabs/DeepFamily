@@ -136,7 +136,7 @@ export function useFamilyTreeConfigForm() {
       : rootVersionLookup.personHash !== localRootHash || rootVersionLookup.status === "loading"
         ? "checking"
         : rootVersionLookup.status === "ready"
-          ? rootVersionLookup.totalVersions > 0
+          ? rootVersionLookup.totalVersions !== 0
             ? "present"
             : "absent"
           : "idle";

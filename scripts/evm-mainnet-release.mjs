@@ -304,7 +304,7 @@ const buildFingerprint = ({
         ),
       ],
       deepFamilyImplementationLibraries: {
-        NFTProfileLib: plannedAddresses.nftProfileLib,
+        FamilyLogicLib: plannedAddresses.familyLogicLib,
       },
       deepFamilyProxyInitializer: {
         token: plannedAddresses.token,
@@ -524,7 +524,7 @@ const assertProtocolTerminalState = async ({
     ["GovernanceTimelock", timelockAddress, { needsLibraries: false }],
     ["DeepFamilyToken", addresses.token, { needsLibraries: false }],
     ["PoseidonT5", addresses.poseidonT5, { needsLibraries: false, librarySelfAddress: true }],
-    ["NFTProfileLib", addresses.nftProfileLib, { needsLibraries: false }],
+    ["FamilyLogicLib", addresses.familyLogicLib, { needsLibraries: false }],
     ["PersonCommitmentVerifier", addresses.personCommitmentVerifier, { needsLibraries: false }],
     ["MintDisclosureVerifier", addresses.mintDisclosureVerifier, { needsLibraries: false }],
     ["Groth16VerifierAdapter", addresses.groth16VerifierAdapter, { needsLibraries: false }],
@@ -534,7 +534,7 @@ const assertProtocolTerminalState = async ({
       {
         needsLibraries: true,
         libraryAddresses: {
-          NFTProfileLib: addresses.nftProfileLib,
+          FamilyLogicLib: addresses.familyLogicLib,
         },
       },
     ],
@@ -1450,7 +1450,7 @@ export const main = async (chainProfile) => {
       timelock: timelockAddress,
       token: await deployed.token.getAddress(),
       poseidonT5: await deployed.poseidonT5.getAddress(),
-      nftProfileLib: await deployed.nftProfileLib.getAddress(),
+      familyLogicLib: await deployed.familyLogicLib.getAddress(),
       personCommitmentVerifier: await deployed.personCommitmentVerifier.getAddress(),
       mintDisclosureVerifier: await deployed.mintDisclosureVerifier.getAddress(),
       groth16VerifierAdapter: await deployed.groth16VerifierAdapter.getAddress(),
@@ -1471,7 +1471,7 @@ export const main = async (chainProfile) => {
 
     const deepFamilyFactory = await ethers.getContractFactory("DeepFamily", {
       signer: deployer,
-      libraries: { NFTProfileLib: addresses.nftProfileLib },
+      libraries: { FamilyLogicLib: addresses.familyLogicLib },
     });
     const proxyInitData = deepFamilyFactory.interface.encodeFunctionData("initialize", [
       addresses.token,
@@ -1484,7 +1484,7 @@ export const main = async (chainProfile) => {
       ]),
       await verificationEntry(hre.artifacts, "DeepFamilyToken", addresses.token),
       await verificationEntry(hre.artifacts, "PoseidonT5", addresses.poseidonT5),
-      await verificationEntry(hre.artifacts, "NFTProfileLib", addresses.nftProfileLib),
+      await verificationEntry(hre.artifacts, "FamilyLogicLib", addresses.familyLogicLib),
       await verificationEntry(
         hre.artifacts,
         "PersonCommitmentVerifier",
@@ -1506,7 +1506,7 @@ export const main = async (chainProfile) => {
         ],
       ),
       await verificationEntry(hre.artifacts, "DeepFamily", addresses.deepFamilyImplementation, [], {
-        NFTProfileLib: addresses.nftProfileLib,
+        FamilyLogicLib: addresses.familyLogicLib,
       }),
       await verificationEntry(hre.artifacts, "UUPSProxy", addresses.deepFamily, [
         addresses.deepFamilyImplementation,

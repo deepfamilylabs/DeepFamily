@@ -34,7 +34,7 @@ describe("Trusted Endorser Sources", function () {
 
     expect(await deepFamily.trustedEndorserOf(personHash, 1, contributor)).to.equal(true);
     expect(await deepFamily.trustedEndorsersCount(personHash, 1)).to.equal(1n);
-    expect(await deepFamily.trustedEndorserAt(personHash, 1, 0)).to.equal(contributor);
+    expect((await deepFamily.trustedEndorsersPage(personHash, 1, 0, 1))[0]).to.equal(contributor);
     expect((await deepFamily.endorsementOf(personHash, contributor)).versionIndex).to.equal(0n);
 
     const [accounts, totalCount, hasMore, nextOffset] = await reader.listTrustedEndorsers(
@@ -204,8 +204,8 @@ describe("Trusted Endorser Sources", function () {
       ["hasEndorser", [personHash, 1, accounts]],
       ["childrenPage", [personHash, 1, 0, max + 1]],
       ["personVersionsPage", [personHash, 0, max + 1]],
-      ["versionStatsPage", [personHash, user, 0, max + 1]],
-      ["userEndorsementsPage", [user, 0, max + 1]],
+      ["packedStatsPage", [personHash, user, 0, max + 1]],
+      ["packedEndorsementsPage", [user, 0, max + 1]],
       ["versionTokensPage", [personHash, 1, 0, max + 1]],
       ["trustedEndorsersPage", [personHash, 1, 0, max + 1]],
     ]) {

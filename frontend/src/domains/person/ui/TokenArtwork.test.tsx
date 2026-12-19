@@ -8,12 +8,14 @@ import { PersonModalIcon, TokenArtwork, TokenThumbnail } from "./TokenArtwork";
 const mocks = vi.hoisted(() => ({
   tokenURI: vi.fn(),
   getNFTProfile: vi.fn(async () => ({ disclosureMask: 0n, avatar: { payloadLength: 123n } })),
-  config: { chainId: 1, rpcUrl: "https://test.invalid", contractAddress: "0x1234" },
+  config: { readerAddress: "0x1235", chainId: 1, rpcUrl: "https://test.invalid", contractAddress: "0x1234" },
 }));
 vi.mock("../../config", () => ({ useConfig: () => mocks.config }));
 vi.mock("../../../shared/clients/contractFactory", () => ({
   createDeepFamilyContract: () => ({
     tokenURI: mocks.tokenURI,
+  }),
+  createDeepFamilyReaderContract: () => ({
     getNFTProfile: mocks.getNFTProfile,
   }),
 }));

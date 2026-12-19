@@ -258,6 +258,36 @@ Poor candidates:
 
 If a data fetching library is introduced, query keys must include all result-affecting dimensions such as `chainId`, network, account, contract, person hash, and version. Defaults such as `staleTime`, `gcTime`, `retry`, and `refetchOnWindowFocus` must be configured intentionally to avoid accidental RPC load.
 
+### Snapshot reads and NFT lists
+
+[readSnapshot.ts](../frontend/src/shared/clients/readSnapshot.ts) selects a block for a
+query and pins subsequent pages to it. The client requests the canonical block by hash.
+If the provider rejects that selector, it uses the block number and checks the hash again
+after the read. Returning to the first page retains the cursor. Resubmitting a search
+starts a new cursor. Supplementary labels require the exact block of their source rows.
+When that block disappears, search retries the page and its labels together once.
+Source changes discard pending results. The cache separates network, RPC endpoint,
+proxy, Reader, viewer, block and calldata. Reader calls and Archive bytecode reads
+share a queue with four active requests per provider.
+
+[Tree traversal](../frontend/src/domains/tree/services/readTreeGraph.ts) resolves the
+root, recommended sources, visible descendants, co-parents, pins and profiles at one
+block. Progress updates during traversal. The graph is published after the final
+block check, so a reorganization can discard the entire attempt. Relationship changes
+and endorsements trigger a fresh traversal. The detail dialog rechecks ownership
+on open. Archive metadata and record pages, including the bytecode used to verify
+the contents, share one snapshot. A lost block restarts the complete story read.
+
+[familyBatches.ts](../frontend/src/shared/clients/familyBatches.ts) groups up to 200
+distinct versions and 50 distinct profiles per call. Tree nodes use complete relationship
+records. Person NFT pages reuse cumulative counts within a snapshot and fetch the
+intersecting mint ranges. The wallet gateway reads up to 50 owner summaries per call.
+If a profile prevents decoding a page, it recovers ownership independently and splits
+the profile request within a failure budget. A failed ownership lookup surfaces an error.
+The UI displays a public name, a nickname or the token ID, and distinguishes an
+unavailable profile from a hidden field. Portraits and verified biographies load on demand
+in search lists. See the [benchmark and reproduction steps](batch-read-optimization.md).
+
 ### FamilyTree rendering pipeline
 
 The tree UI is a **pipes-and-filters** pipeline. Every view renders by passing data through the same fixed sequence:

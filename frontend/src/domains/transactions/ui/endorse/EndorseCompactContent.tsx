@@ -22,7 +22,7 @@ export interface EndorseCompactModalProps {
   onClose: () => void;
   personHash: string;
   versionIndex: number;
-  versionData?: { fullName?: string; endorsementCount?: number };
+  versionData?: { fullName?: string; endorsementCount?: number | string };
   onSuccess?: (receipt?: ContractReceipt | null) => void;
   onCancelled?: (receipt: ContractReceipt) => void;
 }

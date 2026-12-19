@@ -115,6 +115,20 @@ describe("fresh-v1 contract edge regressions", function () {
       );
     });
 
+    it("rejects truncated pages and refuses an incompatible source at deployment", async () => {
+      const source = await hre.ethers.deployContract("MutableArchiveSourceMock");
+      const archive = await hre.ethers.deployContract("DeepFamilyArchive", [source.target]);
+      await source.setArchive(archive.target);
+      const Reader = await hre.ethers.getContractFactory("DeepFamilyReader");
+      const reader = await Reader.deploy(source.target);
+      await expect(reader.listVersionEndorsements(hre.ethers.id("x"), 0, 1))
+        .to.be.revertedWithCustomError(reader, "InvalidBatchResult");
+      await source.markOutdated();
+      await expect(Reader.deploy(source.target)).to.be.revertedWithCustomError(
+        Reader, "InvalidDeepFamilyAddress",
+      );
+    });
+
     it("rejects an archive read if the source reports a zero token owner", async () => {
       const source = await hre.ethers.deployContract("MutableArchiveSourceMock");
       const archive = await hre.ethers.deployContract("DeepFamilyArchive", [source.target]);
@@ -310,7 +324,7 @@ describe("fresh-v1 contract edge regressions", function () {
         scalar("versionIndex", "uint256"),
         scalar("cumulativeEndorsementCount", "uint256"),
       ]);
-      const tokenAt = abiEntry(abi, "function", "versionTokenAt");
+      const tokenAt = abiEntry((await hre.artifacts.readArtifact("DeepFamilyReader")).abi, "function", "versionTokenAt");
       expect(tokenAt.outputs.map(parameterSnapshot)).to.deep.equal([
         scalar("tokenId", "uint256"),
         scalar("tokenOwner", "address"),

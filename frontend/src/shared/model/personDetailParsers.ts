@@ -1,3 +1,5 @@
+import { chainUint, safeIndex } from "./chainUint";
+
 export type CacheHook = () => void;
 
 export interface DetailQueryOptions {
@@ -41,11 +43,11 @@ export interface CoreInfoFields {
 
 export interface ParsedVersionDetails {
   version: VersionStructFields;
-  endorsementCount: number;
+  endorsementCount: number | string;
   latestTokenId: string;
   pinnedTokenId: string;
   displayTokenId: string;
-  tokenCount?: number;
+  tokenCount?: number | string;
 }
 
 export interface ParsedNftDetails {
@@ -53,7 +55,7 @@ export interface ParsedNftDetails {
   versionIndex: number;
   version: VersionStructFields;
   core: CoreInfoFields;
-  endorsementCount?: number;
+  endorsementCount?: number | string;
   cumulativeEndorsementCount?: bigint;
 }
 
@@ -124,7 +126,6 @@ export function parseNftProfile(profile: any): CoreInfoFields {
     deathMonth: visible(7) ? Number(supplement.deathMonth ?? supplement[3]) : undefined,
     deathDay: visible(8) ? Number(supplement.deathDay ?? supplement[4]) : undefined,
     deathPlace: visible(9) ? supplement.deathPlace ?? supplement[5] : undefined,
-    nftPublicStory: undefined, // Loaded from the archive for this token only.
   };
 }
 
@@ -138,11 +139,11 @@ export function parseVersionDetailsResult(ret: any): ParsedVersionDetails {
   const version = ret?.version ?? ret?.[0];
   return {
     version: parseVersionStruct(version),
-    endorsementCount: Number(version?.endorsementCount ?? version?.[6] ?? 0),
+    endorsementCount: chainUint(version?.endorsementCount ?? version?.[6] ?? 0),
     latestTokenId,
     pinnedTokenId,
     displayTokenId: resolveDisplayTokenId(latestTokenId, pinnedTokenId),
-    tokenCount: Number(ret?.tokenCount ?? ret?.[2] ?? 0),
+    tokenCount: chainUint(ret?.tokenCount ?? ret?.[2] ?? 0),
   };
 }
 
@@ -152,10 +153,10 @@ export function parseNftDetailsResult(ret: any): ParsedNftDetails {
   if (!version.personHash || !version.versionIndex) throw new Error("NFT version is missing");
   return {
     personHash: version.personHash,
-    versionIndex: Number(version.versionIndex),
+    versionIndex: safeIndex(version.versionIndex),
     version,
-    core: parseNftProfile(ret?.profile ?? ret?.[1]),
-    endorsementCount: Number(rawVersion.endorsementCount ?? rawVersion[6] ?? 0),
+    core: { ...parseNftProfile(ret?.profile ?? ret?.[1]), nftPublicStory: undefined },
+    endorsementCount: chainUint(rawVersion.endorsementCount ?? rawVersion[6] ?? 0),
     cumulativeEndorsementCount: BigInt(ret?.cumulativeEndorsementCount ?? ret?.[2] ?? 0),
   };
 }

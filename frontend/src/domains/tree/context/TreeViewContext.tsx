@@ -1,4 +1,4 @@
-import React, { useMemo } from "react";
+import React, { useLayoutEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useErrorMonitor } from "./useErrorMonitor";
 import { useVizOptions } from "./VizOptionsContext";
@@ -21,9 +21,6 @@ import {
   type TreeStatusValue,
 } from "./treeContexts";
 import { TTL } from "../../../shared/cache/ttl";
-const EDGE_TTL_MS = TTL.edges;
-const TOTAL_VERSIONS_TTL_MS = TTL.totalVersions;
-const VERSION_DETAILS_TTL_MS = TTL.versionDetails;
 const NFT_DETAILS_TTL_MS = TTL.nftDetails;
 const STORY_TTL_MS = TTL.story;
 const USE_INDEXEDDB_CACHE = isIndexedDbCacheEnabled();
@@ -45,10 +42,8 @@ export function TreeViewProvider({ children }: { children: React.ReactNode }) {
     setEdgesUnion,
     edgesStrict,
     setEdgesStrict,
-    edgesStrictRef,
     reachableNodeIds,
     setReachableNodeIds,
-    reachableNodeIdsRef,
     loading,
     settled,
     rootExists,
@@ -76,15 +71,17 @@ export function TreeViewProvider({ children }: { children: React.ReactNode }) {
     childrenMode,
     strictIncludeUnversionedChildren,
     trustedSourceFilterEnabled,
-    edgeTtlMs: EDGE_TTL_MS,
-    totalVersionsTtlMs: TOTAL_VERSIONS_TTL_MS,
-    versionDetailsTtlMs: VERSION_DETAILS_TTL_MS,
-    nftDetailsTtlMs: NFT_DETAILS_TTL_MS,
     childrenPageLimit: CHILDREN_PAGE_LIMIT,
     t,
     push,
   });
 
+  // A detail request may complete after switching wallets or RPC endpoints.
+  const activeApi = useRef(runtime.api);
+  useLayoutEffect(() => {
+    activeApi.current = runtime.api;
+    return () => { activeApi.current = null; };
+  }, [runtime.api]);
   const nodeDataAccess = useMemo(
     () =>
       createTreeNodeDataAccess({
@@ -94,12 +91,11 @@ export function TreeViewProvider({ children }: { children: React.ReactNode }) {
         contractAddress: runtime.contractAddress,
         provider: runtime.provider,
         nodesDataRef,
-        setNodesData,
+        setNodesData: update => setNodesData(prev => activeApi.current === runtime.api ? update(prev) : prev),
         storageNS: runtime.storageNS,
         nftDetailsTtlMs: NFT_DETAILS_TTL_MS,
         storyTtlMs: STORY_TTL_MS,
         storyPageLimit: STORY_PAGE_LIMIT,
-        storyRevalidateRef: runtime.storyRevalidateRef,
       }),
     [
       runtime.api,
@@ -108,7 +104,6 @@ export function TreeViewProvider({ children }: { children: React.ReactNode }) {
       runtime.contractAddress,
       runtime.provider,
       runtime.storageNS,
-      runtime.storyRevalidateRef,
       nodesDataRef,
       setNodesData,
     ],
@@ -129,8 +124,6 @@ export function TreeViewProvider({ children }: { children: React.ReactNode }) {
     eventInterfaceRef: runtime.eventInterfaceRef,
     queryCacheRef: runtime.queryCacheRef,
     nodesDataRef,
-    edgesStrictRef,
-    reachableNodeIdsRef,
     setNodesData,
     setEdgesUnion,
     setEdgesStrict,
@@ -141,8 +134,7 @@ export function TreeViewProvider({ children }: { children: React.ReactNode }) {
     edgesUnionKey: runtime.edgesUnionKey,
     edgesStrictKey: runtime.edgesStrictKey,
     useIndexedDbCache: USE_INDEXEDDB_CACHE,
-    childrenPageLimit: CHILDREN_PAGE_LIMIT,
-    totalVersionsTtlMs: TOTAL_VERSIONS_TTL_MS,
+
   });
 
   const graphValue: TreeGraphDataValue = {

@@ -80,7 +80,7 @@ async function checkPerson(deepFamily, reader, personData, versionIndex = 1) {
       const owner = await deepFamily.ownerOf(nftId);
       console.log(`  Owner: ${owner}`);
       console.log(`  Cumulative endorsements: ${(await deepFamily.tokenRecord(nftId)).cumulativeEndorsementCount}`);
-      const profile = await deepFamily.getNFTProfile(nftId);
+      const profile = await reader.getNFTProfile(nftId);
       console.log(`  Disclosure mask: ${profile.disclosureMask}`);
       console.log(`  Custom avatar bytes: ${profile.avatar.payloadLength}`);
     } else {

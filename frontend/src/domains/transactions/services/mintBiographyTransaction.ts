@@ -9,7 +9,7 @@ import {
 import {
   createArchiveContract,
   createArchiveInterface,
-  createDeepFamilyContract,
+  createDeepFamilyReaderContract,
   createDeepFamilyInterface,
 } from "../../../shared/clients/contractFactory";
 import { parseReceiptEvents } from "../api/txGateway";
@@ -25,6 +25,7 @@ import {
 /** Mint and its initial biography are estimated, sent, and verified as one transaction. */
 export async function mintBiographyTransaction(input: {
   contract: any;
+  readerAddress: string;
   signer: JsonRpcSigner;
   args: readonly unknown[];
   personHash: string;
@@ -118,11 +119,16 @@ export async function mintBiographyTransaction(input: {
     input.onConfirmed?.(transactionHash, receipt);
     const archive = createArchiveContract(archiveAddress, readbackProvider);
     const blockTag = receipt.blockNumber;
-    const family = createDeepFamilyContract(contractAddress, readbackProvider);
-    const [profile, state] = await readDetails(() => Promise.all([
-      family.getNFTProfile(mint.tokenId, { blockTag }),
+    const reader = createDeepFamilyReaderContract(input.readerAddress, readbackProvider);
+    const [profile, state, boundFamily] = await readDetails(() => Promise.all([
+      reader.getNFTProfile(mint.tokenId, { blockTag }),
       archive.storyState(mint.tokenId, { blockTag }),
+      reader.DEEP_FAMILY({ blockTag }),
     ]));
+    if (ethers.getAddress(boundFamily) !== ethers.getAddress(contractAddress))
+      throw archiveValidationError("Reader does not match the mint contract", {
+        key: "archive.errors.confirmationMismatch",
+      });
     // The event identifies the token and mask. Compare the entire immutable profile
     // at the receipt block, including the nickname and both groups of public fields.
     const { nickname, disclosureMask, identity, supplement, avatar } = profile;

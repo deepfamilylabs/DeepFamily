@@ -10,7 +10,7 @@ import {
 import { getReadonlyProvider } from "../../../shared/clients/providerRegistry";
 import { createPersonReadGateway } from "../../../shared/clients/personReadGateway";
 import { getScopedQueryClient } from "../../../shared/cache/queryClient";
-import { createTreeReadGateway } from "../api/treeReadGateway";
+import { createTreeReadGateway, createTreeSnapshotReader } from "../api/treeReadGateway";
 import { buildTreeStorageNamespace } from "./treeStorageScope";
 
 export function useTreeRuntime() {
@@ -48,19 +48,19 @@ export function useTreeRuntime() {
   }, [provider, contractAddress]);
 
   const scopedQueryCache = useMemo(
-    () => getScopedQueryClient({ rpcUrl, contractAddress, chainId }),
-    [rpcUrl, contractAddress, chainId],
+    () => getScopedQueryClient({ rpcUrl, contractAddress, readerAddress, chainId }),
+    [rpcUrl, contractAddress, readerAddress, chainId],
   );
   // Bind every runtime to its own cache. Old async work must keep the old scope,
   // while a new contract must never capture the previous render's cache.
   const queryCacheRef = useMemo(() => ({ current: scopedQueryCache }), [scopedQueryCache]);
 
-  const storyRevalidateRef = useRef(new Set<string>());
   const eventInterfaceRef = useRef(createDeepFamilyInterface());
   const api = useMemo(
     () =>
       contract
         ? {
+            withTreeSnapshot: createTreeSnapshotReader(contract, scopedQueryCache, address),
             ...createTreeReadGateway(contract, scopedQueryCache, address),
             ...createPersonReadGateway(contract, scopedQueryCache, address),
           }
@@ -69,8 +69,15 @@ export function useTreeRuntime() {
   );
 
   const storageNS = useMemo(
-    () => buildTreeStorageNamespace({ chainId, contractAddress, viewer: address }),
-    [contractAddress, chainId, address],
+    () =>
+      buildTreeStorageNamespace({
+        chainId,
+        rpcUrl,
+        contractAddress,
+        readerAddress,
+        viewer: address,
+      }),
+    [contractAddress, readerAddress, rpcUrl, chainId, address],
   );
 
   const edgesUnionKey = useMemo(() => `${storageNS}::edges.union.v1`, [storageNS]);
@@ -97,7 +104,6 @@ export function useTreeRuntime() {
     contract,
     nftContract,
     queryCacheRef,
-    storyRevalidateRef,
     eventInterfaceRef,
     api,
     storageNS,

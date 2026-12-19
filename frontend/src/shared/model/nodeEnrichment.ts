@@ -1,5 +1,5 @@
 import { makeNodeId, type NodeData, type StoryMetadata } from "./graph";
-import type { ParsedNftDetails, ParsedVersionDetails } from "./personDetailParsers";
+import type { CoreInfoFields, ParsedNftDetails, ParsedVersionDetails } from "./personDetailParsers";
 
 export interface NodePair {
   h: string;
@@ -51,88 +51,51 @@ export interface NodeEnrichmentSlicePlan {
   backfills: Record<string, NodeData>;
 }
 
-type StoryMetadataReader = (tokenId: string) => Promise<StoryMetadata>;
-
 export interface NodeEnrichmentApi {
-  getVersionDetails: (
-    personHash: string,
-    versionIndex: number,
-    options?: { ttlMs?: number },
-  ) => Promise<ParsedVersionDetails>;
-  getNFTDetails: (tokenId: string, options?: { ttlMs?: number }) => Promise<ParsedNftDetails>;
+  readNodes: (
+    targets: NodePair[],
+    needsProfile: (target: NodePair, id: string) => boolean,
+    cursor?: import("../clients/readSnapshot").ReadCursor,
+  ) => Promise<Array<{
+    version?: ParsedVersionDetails;
+    core?: CoreInfoFields;
+    error?: unknown;
+  }>>;
 }
 
 export async function fetchNodeEnrichmentBatch(options: {
   targets: NodePair[];
   api: NodeEnrichmentApi;
-  versionDetailsTtlMs: number;
-  nftDetailsTtlMs: number;
-  getVersionDetailsFetchedAt: (pair: NodePair) => number;
+  cursor?: import("../clients/readSnapshot").ReadCursor;
   getCurrentNode: (id: string) => NodeData | undefined;
-  readStoryMetadata: StoryMetadataReader;
 }): Promise<NodeEnrichmentBatchResult> {
   const requestedAt = Date.now();
-  const versionResults = await Promise.all(
-    options.targets.map(async (original) => {
-      try {
-        const parsed = await options.api.getVersionDetails(original.h, original.v, {
-          ttlMs: options.versionDetailsTtlMs,
-        });
-        return { ok: true as const, original, parsed };
-      } catch {
-        return { ok: false as const, original };
-      }
-    }),
-  );
-
+  const results = await options.api.readNodes(options.targets, ({ h, v }, tokenId) => {
+    const node = options.getCurrentNode(makeNodeId(h, v));
+    return node?.tokenId !== tokenId || node.disclosureMask === undefined || node.hasAvatar === undefined;
+  }, options.cursor);
   const patches: NodeEnrichmentPatch[] = [];
   const nftErrors: Array<{ id: string; error: unknown }> = [];
-  for (const result of versionResults) {
-    if (!result.ok) continue;
-    const { original, parsed } = result;
+  results.forEach(({ version, core, error }, i) => {
+    const original = options.targets[i];
     const id = makeNodeId(original.h, original.v);
+    if (error) nftErrors.push({ id, error });
+    if (!version) return;
     const current = options.getCurrentNode(id);
-    patches.push({
-      id,
-      patch: buildVersionDetailsPatch({
-        id,
-        original,
-        parsed,
-        current,
-        versionDetailsFetchedAt: Math.min(requestedAt, options.getVersionDetailsFetchedAt(original)),
-      }),
+    const patch = buildVersionDetailsPatch({
+      id, original, parsed: version, current,
+      versionDetailsFetchedAt: requestedAt,
     });
-
-    if (parsed.displayTokenId === "0") continue;
-    if (
-      current?.tokenId === parsed.displayTokenId &&
-      current.disclosureMask !== undefined &&
-      current.hasAvatar !== undefined
-    ) continue;
-
-    try {
-      const nftRet = await options.api.getNFTDetails(parsed.displayTokenId, {
-        ttlMs: options.nftDetailsTtlMs,
-      });
-      const storyMetadata = await readStoryMetadataOrDefault(
-        options.readStoryMetadata,
-        parsed.displayTokenId,
-      );
+    patch.profileUnavailable = !!error;
+    patches.push({ id, patch });
+    if (core) {
       patches.push({
         id,
-        forTokenId: parsed.displayTokenId,
-        patch: buildNftDetailsPatch({
-          current: options.getCurrentNode(id) ?? current,
-          tokenId: parsed.displayTokenId,
-          nftRet,
-          storyMetadata,
-        }),
+        forTokenId: version.displayTokenId,
+        patch: core,
       });
-    } catch (error) {
-      nftErrors.push({ id, error });
     }
-  }
-
+  });
   return { patches, nftErrors };
 }
 
@@ -141,7 +104,7 @@ export function hasVersionDetailFields(node?: NodeData): boolean {
 }
 
 export function isVersionDetailsFresh(node: NodeData | undefined, ttlMs: number): boolean {
-  if (!hasVersionDetailFields(node)) return false;
+  if (node?.profileUnavailable || !hasVersionDetailFields(node)) return false;
   // Older persisted profiles did not record whether the token has a portrait.
   if (node?.disclosureMask !== undefined && node.hasAvatar === undefined) return false;
   if (!node?.versionDetailsFetchedAt || !Number.isFinite(node.versionDetailsFetchedAt)) return false;
@@ -160,7 +123,7 @@ export function planNodeEnrichmentSlice(options: {
     const id = makeNodeId(pair.h, pair.v);
     const fromMem = options.currentNodes[id];
     // A receipt explicitly invalidated this version after the persisted snapshot was taken.
-    if (fromMem?.versionDetailsFetchedAt === 0) return true;
+    if (fromMem?.profileUnavailable || fromMem?.versionDetailsFetchedAt === 0) return true;
     const fromSnap = options.snapshot ? options.snapshot[id] : undefined;
     if (hasVersionDetailFields(fromMem) || hasVersionDetailFields(fromSnap)) {
       if (!hasVersionDetailFields(fromMem) && fromSnap) {
@@ -278,21 +241,4 @@ export function buildNftDetailsPatch(options: {
     nftPublicStoryTitle: coreFields.nftPublicStoryTitle,
     storyMetadata: options.storyMetadata,
   };
-}
-
-async function readStoryMetadataOrDefault(
-  readStoryMetadata: StoryMetadataReader,
-  tokenId: string,
-): Promise<StoryMetadata> {
-  try {
-    return await readStoryMetadata(tokenId);
-  } catch {
-    return {
-      totalRecords: 0,
-      totalPayloadLength: 0,
-      isSealed: false,
-      lastUpdateTime: 0,
-      recordsHead: "",
-    };
-  }
 }

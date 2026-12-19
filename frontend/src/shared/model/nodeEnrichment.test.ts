@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from "vitest";
-import { EMPTY_STORY_METADATA } from "./nodeDetailSync";
 import type { ParsedVersionDetails } from "./personDetailParsers";
 import {
   applyNodeDataBackfills,
@@ -99,19 +98,9 @@ describe("nodeEnrichment fetchNodeEnrichmentBatch", () => {
       const pending = fetchNodeEnrichmentBatch({
         targets: [{ h: "0xabc", v: 2 }],
         api: {
-          getVersionDetails: () => earlierVersion,
-          getNFTDetails: async () => ({
-            personHash: "0xabc",
-            versionIndex: 2,
-            version: {},
-            core: { fullName: "Older submission" },
-          }),
+          readNodes: async () => [{ version: await earlierVersion, core: { fullName: "Older submission" } }],
         },
-        versionDetailsTtlMs: 60_000,
-        nftDetailsTtlMs: 60_000,
-        getVersionDetailsFetchedAt: () => Date.now(),
         getCurrentNode: () => latest,
-        readStoryMetadata: async () => EMPTY_STORY_METADATA,
       });
       clock.mockReturnValue(300);
       resolveVersion({ version: {}, endorsementCount: 1, latestTokenId: "88", pinnedTokenId: "0", displayTokenId: "88" });
@@ -123,134 +112,43 @@ describe("nodeEnrichment fetchNodeEnrichmentBatch", () => {
     }
   });
 
-  it("fetches version details, then nft details and story metadata when needed", async () => {
-    const api = {
-      getVersionDetails: vi.fn(async () => ({
-        version: { timestamp: 123 },
-        endorsementCount: 3,
-        latestTokenId: "88", pinnedTokenId: "0", displayTokenId: "88",
-      })),
-      getNFTDetails: vi.fn(async () => ({
-        personHash: "0xabc",
-        versionIndex: 2,
-        version: {},
-        core: { fullName: "Alice" },
-        endorsementCount: 4,
-      })),
-    };
+  const targets = [{ h: "0xabc", v: 2 }, { h: "0xdef", v: 3 }];
+  const version = { version: {}, endorsementCount: 1, latestTokenId: "88", pinnedTokenId: "0", displayTokenId: "88" };
 
-    const readStoryMetadata = vi.fn(async () => ({
-      totalRecords: 2,
-      totalPayloadLength: 10,
-      isSealed: true,
-      lastUpdateTime: 1,
-      recordsHead: "0xhash",
-    }));
-
-    const result = await fetchNodeEnrichmentBatch({
-      targets: [{ h: "0xabc", v: 2 }],
-      api: api as any,
-      versionDetailsTtlMs: 1000,
-      nftDetailsTtlMs: 2000,
-      getVersionDetailsFetchedAt: () => 777,
-      getCurrentNode: () => ({ personHash: "0xabc", versionIndex: 2, id: "0xabc-v-2" }),
-      readStoryMetadata,
+  it("merges the batch without overwriting previously verified biography data", async () => {
+    const readNodes = vi.fn(async () => [{ version, core: { fullName: "Ada" } }]);
+    const current = { id: "0xabc-v-2", personHash: "0xabc", versionIndex: 2, tokenId: "88", nftPublicStory: "Stored" };
+    const { patches } = await fetchNodeEnrichmentBatch({
+      targets: targets.slice(0, 1), api: { readNodes }, getCurrentNode: () => current,
     });
-
-    expect(api.getVersionDetails).toHaveBeenCalledTimes(1);
-    expect(api.getNFTDetails).toHaveBeenCalledTimes(1);
-    expect(readStoryMetadata).toHaveBeenCalledWith("88");
-    expect(result.nftErrors).toEqual([]);
-    expect(result.patches).toHaveLength(2);
-    expect(result.patches[0]).toMatchObject({
-      id: "0xabc-v-2",
-      patch: { tokenId: "88", endorsementCount: 3, versionDetailsFetchedAt: 777 },
-    });
-    expect(result.patches[1]).toMatchObject({
-      id: "0xabc-v-2",
-      patch: {
-        fullName: "Alice",
-        tokenId: "88",
-        storyMetadata: { totalRecords: 2, isSealed: true },
-      },
+    expect(readNodes).toHaveBeenCalledOnce();
+    expect(applyNodeEnrichmentPatches({ [current.id]: current }, patches)[current.id]).toMatchObject({
+      tokenId: "88", fullName: "Ada", nftPublicStory: "Stored", endorsementCount: 1,
     });
   });
 
   it("skips NFT enrichment for the same NFT with all fields hidden", async () => {
-    const api = {
-      getVersionDetails: vi.fn(async () => ({
-        version: {},
-        endorsementCount: 1,
-        latestTokenId: "9", pinnedTokenId: "0", displayTokenId: "9",
-      })),
-      getNFTDetails: vi.fn(),
-    };
-
-    const result = await fetchNodeEnrichmentBatch({
-      targets: [{ h: "0xabc", v: 1 }],
-      api: api as any,
-      versionDetailsTtlMs: 1000,
-      nftDetailsTtlMs: 2000,
-      getVersionDetailsFetchedAt: () => 123,
-      getCurrentNode: () => ({
-        personHash: "0xabc",
-        versionIndex: 1,
-        id: "0xabc-v-1",
-        tokenId: "9",
-        disclosureMask: 0,
-        hasAvatar: false,
-      }),
-      readStoryMetadata: vi.fn(),
+    const { patches } = await fetchNodeEnrichmentBatch({
+      targets: targets.slice(0, 1),
+      api: { readNodes: async ([pair], needs) => {
+        expect(needs(pair, "88")).toBe(false);
+        return [{ version }];
+      } },
+      getCurrentNode: () => ({ id: "0xabc-v-2", personHash: "0xabc", versionIndex: 2, tokenId: "88", disclosureMask: 0, hasAvatar: false }),
     });
-
-    expect(api.getNFTDetails).not.toHaveBeenCalled();
-    expect(result.patches).toHaveLength(1);
+    expect(patches).toHaveLength(1);
   });
 
-  it("collects nft enrichment errors without aborting the batch", async () => {
-    const api = {
-      getVersionDetails: vi
-        .fn()
-        .mockResolvedValueOnce({ version: {}, endorsementCount: 1, latestTokenId: "9", pinnedTokenId: "0", displayTokenId: "9" })
-        .mockResolvedValueOnce({ version: {}, endorsementCount: 2, latestTokenId: "10", pinnedTokenId: "0", displayTokenId: "10" }),
-      getNFTDetails: vi
-        .fn()
-        .mockRejectedValueOnce(new Error("boom"))
-        .mockResolvedValueOnce({
-          personHash: "0xbbb",
-          versionIndex: 2,
-          version: {},
-          core: { fullName: "Bob" },
-          endorsementCount: 2,
-        }),
-    };
-
-    const result = await fetchNodeEnrichmentBatch({
-      targets: [
-        { h: "0xaaa", v: 1 },
-        { h: "0xbbb", v: 2 },
-      ],
-      api: api as any,
-      versionDetailsTtlMs: 1000,
-      nftDetailsTtlMs: 2000,
-      getVersionDetailsFetchedAt: () => 123,
-      getCurrentNode: (id) => ({
-        personHash: id.includes("aaa") ? "0xaaa" : "0xbbb",
-        versionIndex: id.includes("aaa") ? 1 : 2,
-        id,
-      }),
-      readStoryMetadata: vi.fn(async () => ({
-        totalRecords: 0,
-        totalPayloadLength: 0,
-        isSealed: false,
-        lastUpdateTime: 0,
-        recordsHead: "",
-      })),
+  it("keeps the version and permits retry when a profile fails", async () => {
+    const error = new Error("Unavailable");
+    const { patches, nftErrors } = await fetchNodeEnrichmentBatch({
+      targets,
+      api: { readNodes: async () => [{ version, error }, { version, core: { fullName: "Ada" } }] },
+      getCurrentNode: () => undefined,
     });
-
-    expect(result.nftErrors).toHaveLength(1);
-    expect(result.nftErrors[0]?.id).toBe("0xaaa-v-1");
-    expect(result.patches).toHaveLength(3);
+    expect(nftErrors).toEqual([{ id: "0xabc-v-2", error }]);
+    expect(patches[0].patch).toMatchObject({ tokenId: "88", profileUnavailable: true });
+    expect(patches[2].patch.fullName).toBe("Ada");
   });
 });
 

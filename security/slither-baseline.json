@@ -2,7 +2,7 @@
   "version": 1,
   "slitherVersion": "0.11.6",
   "sourceSha256": {
-    "contracts/verifiers/MintDisclosureVerifier.sol": "430eaabef60d6fcab7d279df0f6a4a3659a6c2437ae73a0ca6c828a821a98990",
+    "contracts/verifiers/MintDisclosureVerifier.sol": "601e685475b52a5182e49be8d99e54170a73139cb6a60668d157df92f071d024",
     "contracts/verifiers/PersonCommitmentVerifier.sol": "643cbdc09186dc07e16c0b3428f80cfdc5c69bb186794cd9aa411117d3a629bc",
     "contracts/verifiers/ShieldedClaim32Verifier.sol": "ca62c4357619f0d0deab31a05d19dc99495bbd208e1b2702285494437edef914",
     "contracts/verifiers/ShieldedClaim64Verifier.sol": "3514b099bf1927935bb34da75b4f58adc14c5a0f44b0449f2593eb666c0809af",

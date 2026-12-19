@@ -1392,138 +1392,6 @@
     {
       "inputs": [
         {
-          "internalType": "uint256",
-          "name": "tokenId",
-          "type": "uint256"
-        }
-      ],
-      "name": "getNFTProfile",
-      "outputs": [
-        {
-          "components": [
-            {
-              "internalType": "string",
-              "name": "nickname",
-              "type": "string"
-            },
-            {
-              "internalType": "uint256",
-              "name": "disclosureMask",
-              "type": "uint256"
-            },
-            {
-              "components": [
-                {
-                  "internalType": "string",
-                  "name": "fullName",
-                  "type": "string"
-                },
-                {
-                  "internalType": "uint8",
-                  "name": "gender",
-                  "type": "uint8"
-                },
-                {
-                  "internalType": "bool",
-                  "name": "isBirthBC",
-                  "type": "bool"
-                },
-                {
-                  "internalType": "uint16",
-                  "name": "birthYear",
-                  "type": "uint16"
-                },
-                {
-                  "internalType": "uint8",
-                  "name": "birthMonth",
-                  "type": "uint8"
-                },
-                {
-                  "internalType": "uint8",
-                  "name": "birthDay",
-                  "type": "uint8"
-                }
-              ],
-              "internalType": "struct NFTTypes.DisclosedIdentity",
-              "name": "identity",
-              "type": "tuple"
-            },
-            {
-              "components": [
-                {
-                  "internalType": "string",
-                  "name": "birthPlace",
-                  "type": "string"
-                },
-                {
-                  "internalType": "bool",
-                  "name": "isDeathBC",
-                  "type": "bool"
-                },
-                {
-                  "internalType": "uint16",
-                  "name": "deathYear",
-                  "type": "uint16"
-                },
-                {
-                  "internalType": "uint8",
-                  "name": "deathMonth",
-                  "type": "uint8"
-                },
-                {
-                  "internalType": "uint8",
-                  "name": "deathDay",
-                  "type": "uint8"
-                },
-                {
-                  "internalType": "string",
-                  "name": "deathPlace",
-                  "type": "string"
-                }
-              ],
-              "internalType": "struct NFTTypes.NFTSupplement",
-              "name": "supplement",
-              "type": "tuple"
-            },
-            {
-              "components": [
-                {
-                  "internalType": "bytes32",
-                  "name": "payloadHash",
-                  "type": "bytes32"
-                },
-                {
-                  "internalType": "address",
-                  "name": "pointer",
-                  "type": "address"
-                },
-                {
-                  "internalType": "uint64",
-                  "name": "payloadLength",
-                  "type": "uint64"
-                },
-                {
-                  "internalType": "uint32",
-                  "name": "segmentCount",
-                  "type": "uint32"
-                }
-              ],
-              "internalType": "struct IDeepFamilyArchive.BlobRef",
-              "name": "avatar",
-              "type": "tuple"
-            }
-          ],
-          "internalType": "struct NFTTypes.NFTProfile",
-          "name": "",
-          "type": "tuple"
-        }
-      ],
-      "stateMutability": "view",
-      "type": "function"
-    },
-    {
-      "inputs": [
-        {
           "internalType": "bytes32",
           "name": "personHash",
           "type": "bytes32"
@@ -1782,6 +1650,64 @@
       "type": "function"
     },
     {
+      "inputs": [
+        {
+          "internalType": "uint256[]",
+          "name": "ids",
+          "type": "uint256[]"
+        },
+        {
+          "internalType": "bool",
+          "name": "compact",
+          "type": "bool"
+        }
+      ],
+      "name": "nftProfiles",
+      "outputs": [
+        {
+          "internalType": "bytes",
+          "name": "",
+          "type": "bytes"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "address",
+          "name": "account",
+          "type": "address"
+        },
+        {
+          "internalType": "uint256",
+          "name": "start",
+          "type": "uint256"
+        },
+        {
+          "internalType": "uint256",
+          "name": "count",
+          "type": "uint256"
+        }
+      ],
+      "name": "ownedTokensPage",
+      "outputs": [
+        {
+          "internalType": "bytes32[]",
+          "name": "hashes",
+          "type": "bytes32[]"
+        },
+        {
+          "internalType": "uint256[]",
+          "name": "words",
+          "type": "uint256[]"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
       "inputs": [],
       "name": "owner",
       "outputs": [
@@ -1808,6 +1734,74 @@
           "internalType": "address",
           "name": "",
           "type": "address"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "address",
+          "name": "user",
+          "type": "address"
+        },
+        {
+          "internalType": "uint256",
+          "name": "start",
+          "type": "uint256"
+        },
+        {
+          "internalType": "uint256",
+          "name": "count",
+          "type": "uint256"
+        }
+      ],
+      "name": "packedEndorsementsPage",
+      "outputs": [
+        {
+          "internalType": "bytes32[]",
+          "name": "hashes",
+          "type": "bytes32[]"
+        },
+        {
+          "internalType": "uint256[]",
+          "name": "words",
+          "type": "uint256[]"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "bytes32",
+          "name": "personHash",
+          "type": "bytes32"
+        },
+        {
+          "internalType": "address",
+          "name": "viewer",
+          "type": "address"
+        },
+        {
+          "internalType": "uint256",
+          "name": "start",
+          "type": "uint256"
+        },
+        {
+          "internalType": "uint256",
+          "name": "count",
+          "type": "uint256"
+        }
+      ],
+      "name": "packedStatsPage",
+      "outputs": [
+        {
+          "internalType": "uint256[]",
+          "name": "rows",
+          "type": "uint256[]"
         }
       ],
       "stateMutability": "view",
@@ -2426,35 +2420,6 @@
       "inputs": [
         {
           "internalType": "bytes32",
-          "name": "personHash",
-          "type": "bytes32"
-        },
-        {
-          "internalType": "uint256",
-          "name": "versionIndex",
-          "type": "uint256"
-        },
-        {
-          "internalType": "uint256",
-          "name": "index",
-          "type": "uint256"
-        }
-      ],
-      "name": "trustedEndorserAt",
-      "outputs": [
-        {
-          "internalType": "address",
-          "name": "",
-          "type": "address"
-        }
-      ],
-      "stateMutability": "view",
-      "type": "function"
-    },
-    {
-      "inputs": [
-        {
-          "internalType": "bytes32",
           "name": "",
           "type": "bytes32"
         },
@@ -2575,30 +2540,6 @@
           "internalType": "address",
           "name": "user",
           "type": "address"
-        },
-        {
-          "internalType": "uint256",
-          "name": "index",
-          "type": "uint256"
-        }
-      ],
-      "name": "userEndorsedPersonAt",
-      "outputs": [
-        {
-          "internalType": "bytes32",
-          "name": "",
-          "type": "bytes32"
-        }
-      ],
-      "stateMutability": "view",
-      "type": "function"
-    },
-    {
-      "inputs": [
-        {
-          "internalType": "address",
-          "name": "user",
-          "type": "address"
         }
       ],
       "name": "userEndorsedPersonsCount",
@@ -2607,62 +2548,6 @@
           "internalType": "uint256",
           "name": "",
           "type": "uint256"
-        }
-      ],
-      "stateMutability": "view",
-      "type": "function"
-    },
-    {
-      "inputs": [
-        {
-          "internalType": "address",
-          "name": "user",
-          "type": "address"
-        },
-        {
-          "internalType": "uint256",
-          "name": "start",
-          "type": "uint256"
-        },
-        {
-          "internalType": "uint256",
-          "name": "count",
-          "type": "uint256"
-        }
-      ],
-      "name": "userEndorsementsPage",
-      "outputs": [
-        {
-          "components": [
-            {
-              "internalType": "bytes32",
-              "name": "personHash",
-              "type": "bytes32"
-            },
-            {
-              "internalType": "uint256",
-              "name": "versionIndex",
-              "type": "uint256"
-            },
-            {
-              "internalType": "uint256",
-              "name": "endorsementCount",
-              "type": "uint256"
-            },
-            {
-              "internalType": "uint256",
-              "name": "latestTokenId",
-              "type": "uint256"
-            },
-            {
-              "internalType": "uint256",
-              "name": "endorsedTokenId",
-              "type": "uint256"
-            }
-          ],
-          "internalType": "struct DeepFamily.UserEndorsement[]",
-          "name": "rows",
-          "type": "tuple[]"
         }
       ],
       "stateMutability": "view",
@@ -2687,6 +2572,104 @@
           "internalType": "address",
           "name": "adapter",
           "type": "address"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "components": [
+            {
+              "internalType": "bytes32",
+              "name": "personHash",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "uint256",
+              "name": "versionIndex",
+              "type": "uint256"
+            }
+          ],
+          "internalType": "struct FamilyReadCodec.VersionRef[]",
+          "name": "refs",
+          "type": "tuple[]"
+        },
+        {
+          "internalType": "address",
+          "name": "viewer",
+          "type": "address"
+        },
+        {
+          "internalType": "bool",
+          "name": "details",
+          "type": "bool"
+        }
+      ],
+      "name": "versionBatch",
+      "outputs": [
+        {
+          "internalType": "uint256[]",
+          "name": "stats",
+          "type": "uint256[]"
+        },
+        {
+          "internalType": "uint256",
+          "name": "exists",
+          "type": "uint256"
+        },
+        {
+          "components": [
+            {
+              "internalType": "bytes32",
+              "name": "personHash",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "bytes32",
+              "name": "fatherHash",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "bytes32",
+              "name": "motherHash",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "uint64",
+              "name": "versionIndex",
+              "type": "uint64"
+            },
+            {
+              "internalType": "uint64",
+              "name": "fatherVersionIndex",
+              "type": "uint64"
+            },
+            {
+              "internalType": "uint64",
+              "name": "motherVersionIndex",
+              "type": "uint64"
+            },
+            {
+              "internalType": "uint64",
+              "name": "endorsementCount",
+              "type": "uint64"
+            },
+            {
+              "internalType": "address",
+              "name": "addedBy",
+              "type": "address"
+            },
+            {
+              "internalType": "uint96",
+              "name": "timestamp",
+              "type": "uint96"
+            }
+          ],
+          "internalType": "struct DeepFamilyRecords.PersonVersion[]",
+          "name": "versions",
+          "type": "tuple[]"
         }
       ],
       "stateMutability": "view",
@@ -2735,101 +2718,6 @@
           "internalType": "bool",
           "name": "",
           "type": "bool"
-        }
-      ],
-      "stateMutability": "view",
-      "type": "function"
-    },
-    {
-      "inputs": [
-        {
-          "internalType": "bytes32",
-          "name": "personHash",
-          "type": "bytes32"
-        },
-        {
-          "internalType": "address",
-          "name": "viewer",
-          "type": "address"
-        },
-        {
-          "internalType": "uint256",
-          "name": "start",
-          "type": "uint256"
-        },
-        {
-          "internalType": "uint256",
-          "name": "count",
-          "type": "uint256"
-        }
-      ],
-      "name": "versionStatsPage",
-      "outputs": [
-        {
-          "components": [
-            {
-              "internalType": "uint256",
-              "name": "endorsementCount",
-              "type": "uint256"
-            },
-            {
-              "internalType": "uint256",
-              "name": "latestTokenId",
-              "type": "uint256"
-            },
-            {
-              "internalType": "uint256",
-              "name": "tokenCount",
-              "type": "uint256"
-            },
-            {
-              "internalType": "uint256",
-              "name": "pinnedTokenId",
-              "type": "uint256"
-            }
-          ],
-          "internalType": "struct DeepFamily.VersionStats[]",
-          "name": "rows",
-          "type": "tuple[]"
-        }
-      ],
-      "stateMutability": "view",
-      "type": "function"
-    },
-    {
-      "inputs": [
-        {
-          "internalType": "bytes32",
-          "name": "personHash",
-          "type": "bytes32"
-        },
-        {
-          "internalType": "uint256",
-          "name": "versionIndex",
-          "type": "uint256"
-        },
-        {
-          "internalType": "uint256",
-          "name": "index",
-          "type": "uint256"
-        }
-      ],
-      "name": "versionTokenAt",
-      "outputs": [
-        {
-          "internalType": "uint256",
-          "name": "tokenId",
-          "type": "uint256"
-        },
-        {
-          "internalType": "address",
-          "name": "tokenOwner",
-          "type": "address"
-        },
-        {
-          "internalType": "uint256",
-          "name": "cumulativeEndorsementCount",
-          "type": "uint256"
         }
       ],
       "stateMutability": "view",

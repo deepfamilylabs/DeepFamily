@@ -38,7 +38,7 @@ export default function VersionPicker({
     return {
       value: version.versionIndex,
       label:
-        version.tokenId > 0
+        BigInt(version.tokenId) > 0n
           ? t(
               "familyTree.config.versionOptionNft",
               "Version {{index}} · NFT · {{endorsements}} endorsements",

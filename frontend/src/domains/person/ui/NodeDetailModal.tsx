@@ -75,7 +75,7 @@ export default function NodeDetailModal({
   const navigate = useNavigate();
   const { openEndorse } = useEndorseModal();
   const tokenId = nodeData?.tokenId;
-  const [endorsementCount, setEndorsementCount] = React.useState<number>(
+  const [endorsementCount, setEndorsementCount] = React.useState<number | string>(
     nodeData?.endorsementCount ?? 0,
   );
   const handleClose = React.useCallback(() => {

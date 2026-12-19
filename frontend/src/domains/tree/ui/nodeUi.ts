@@ -19,7 +19,7 @@ export type NodeUi = {
   versionText: string;
   versionTextWithTotal: string;
 
-  endorsementCount?: number;
+  endorsementCount?: number | string;
   totalVersions?: number;
   fullName?: string;
   gender?: number;

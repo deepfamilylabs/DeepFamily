@@ -2,8 +2,8 @@ export type PersonVersionLookupStatus = "idle" | "loading" | "ready" | "error";
 
 export interface PersonVersionOption {
   versionIndex: number;
-  endorsementCount: number;
-  tokenId: number;
+  endorsementCount: number | string;
+  tokenId: number | string;
   addedBy: string;
   /** Unix seconds the version was recorded; 0 when unknown. */
   timestamp: number;
@@ -14,5 +14,5 @@ export interface PersonVersionLookup {
   personHash: string | null;
   status: PersonVersionLookupStatus;
   versions: PersonVersionOption[];
-  totalVersions: number;
+  totalVersions: number | string;
 }

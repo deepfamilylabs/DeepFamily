@@ -77,7 +77,7 @@ export function ParentIdentitySection({
       return {
         value: version.versionIndex,
         label:
-          version.tokenId > 0
+          BigInt(version.tokenId) > 0n
             ? t(
                 "addVersion.parentVersionOptionNft",
                 "Version {{index}} · NFT · {{endorsements}} endorsements",
@@ -110,7 +110,7 @@ export function ParentIdentitySection({
     versionOptions.sort((a, b) => a.value - b.value);
   }
 
-  const mintedVersions = versionLookup.versions.filter((version) => version.tokenId > 0);
+  const mintedVersions = versionLookup.versions.filter((version) => BigInt(version.tokenId) > 0n);
 
   const lookupNote = !passphraseConfirmed
     ? t(

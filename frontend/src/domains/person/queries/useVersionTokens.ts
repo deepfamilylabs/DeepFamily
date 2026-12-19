@@ -14,13 +14,11 @@ export function useVersionTokens(
     () => ({ gateway, personHash, versionIndex }),
     [gateway, personHash, versionIndex],
   );
+  const session = useMemo(() => ({ target, revision, cursor: {} }), [target, revision]);
   const [position, setPosition] = useState({ target, offset: 0 });
   const [retry, setRetry] = useState(0);
   const offset = position.target === target ? position.offset : 0;
-  const request = useMemo(
-    () => ({ target, offset, revision, retry }),
-    [target, offset, revision, retry],
-  );
+  const request = useMemo(() => ({ ...session, offset, retry }), [session, offset, retry]);
   const [result, setResult] = useState<{
     request: typeof request;
     page: VersionTokenPage | null;
@@ -32,7 +30,15 @@ export function useVersionTokens(
     if (!gateway || !personHash || versionIndex < 1) return;
     let active = true;
     void Promise.resolve()
-      .then(() => gateway.listVersionTokens(personHash, versionIndex, request.offset, PAGE_SIZE))
+      .then(() =>
+        gateway.listVersionTokens(
+          personHash,
+          versionIndex,
+          request.offset,
+          PAGE_SIZE,
+          request.cursor,
+        ),
+      )
       .then(
         (page) => {
           if (active) setResult({ request, page });

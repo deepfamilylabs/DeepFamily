@@ -2,11 +2,8 @@ import { useCallback, useEffect, useState } from "react";
 import { usePersonGateway } from "../../person";
 
 const ZERO_HASH = `0x${"0".repeat(64)}`;
-const PAGE_LIMIT = 100;
-/** Guards a runaway pager; a real person carries a handful of versions. */
-const MAX_PAGES = 20;
 
-import type { PersonVersionLookup, PersonVersionOption } from "../../../shared/model/personVersionTypes";
+import type { PersonVersionLookup } from "../../../shared/model/personVersionTypes";
 export type { PersonVersionLookup, PersonVersionOption, PersonVersionLookupStatus } from "../../../shared/model/personVersionTypes";
 
 const IDLE_LOOKUP: PersonVersionLookup = {
@@ -69,31 +66,7 @@ export function usePersonVersionOptions(personHash: string | null): PersonVersio
 
     void (async () => {
       try {
-        const versions: PersonVersionOption[] = [];
-        let offset = 0;
-        let totalVersions = 0;
-        for (let page = 0; page < MAX_PAGES; page++) {
-          // Endorsement counts and mint state live in one call, submitter and
-          // timestamp in the other; both page over the same window.
-          const [endorsements, rows] = await Promise.all([
-            personGateway.listVersionEndorsements(normalizedHash, offset, PAGE_LIMIT),
-            personGateway.listPersonVersionsPage(normalizedHash, offset, PAGE_LIMIT),
-          ]);
-          const rowByIndex = new Map(rows.versions.map((row) => [row.versionIndex, row]));
-          totalVersions = endorsements.totalVersions;
-          endorsements.versionIndices.forEach((versionIndex, index) => {
-            const row = rowByIndex.get(versionIndex);
-            versions.push({
-              versionIndex,
-              endorsementCount: endorsements.endorsementCounts[index] ?? 0,
-              tokenId: endorsements.latestTokenIds[index] ?? 0,
-              addedBy: row?.addedBy ?? "",
-              timestamp: row?.timestamp ?? 0,
-            });
-          });
-          if (!endorsements.hasMore || endorsements.nextOffset === offset) break;
-          offset = endorsements.nextOffset;
-        }
+        const { versions, totalVersions } = await personGateway.listVersionOptions(normalizedHash);
         if (cancelled) return;
         applyLookup({ personHash: normalizedHash, status: "ready", versions, totalVersions });
       } catch {

@@ -478,10 +478,10 @@ describe("DeepFamily lineage index", function () {
     const Token = await hre.ethers.getContractFactory("DeepFamilyToken");
     const token = await Token.deploy();
     const poseidon = await (await hre.ethers.getContractFactory("PoseidonT5")).deploy();
-    const nftProfileLib = await (await hre.ethers.getContractFactory("NFTProfileLib")).deploy();
+    const familyLogicLib = await (await hre.ethers.getContractFactory("FamilyLogicLib")).deploy();
     const DeepFamily = await hre.ethers.getContractFactory("DeepFamily", {
       libraries: {
-        NFTProfileLib: await nftProfileLib.getAddress(),
+        FamilyLogicLib: await familyLogicLib.getAddress(),
       },
     });
     const deployProxy = async () => {
