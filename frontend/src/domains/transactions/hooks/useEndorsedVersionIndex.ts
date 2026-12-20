@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { QueryCache } from "../../../shared/cache/QueryCache";
+import { createSnapshotReader } from "../../../shared/clients/readSnapshot";
 
 export interface EndorsedVersionLookup {
   personHash: string | null;
@@ -34,7 +36,8 @@ export function useEndorsedVersionLookup(
     setLookup({ ...scope, versionIndex: 0, status: "loading" });
     void (async () => {
       try {
-        const { versionIndex } = await contract.endorsementOf(personHash, address);
+        const { versionIndex } = await createSnapshotReader(contract, new QueryCache(), address)
+          .run(({ call }) => call("endorsementOf", personHash, address));
         if (!cancelled) {
           setLookup({ ...scope, versionIndex: Number(versionIndex) || 0, status: "ready" });
         }

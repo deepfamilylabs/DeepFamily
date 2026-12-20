@@ -121,7 +121,7 @@ export interface TreeReadGateway {
   ) => Promise<boolean>;
 }
 
-export type TreeSnapshotApi = TreeReadGateway & PersonReadGateway;
+export type TreeSnapshotApi = TreeReadGateway & PersonReadGateway & { anchor?: ReadCursor };
 
 export function createTreeSnapshotReader(contract: any, cache: QueryCache, viewer?: string | null) {
   const snapshots = createSnapshotReader(contract, cache, viewer);
@@ -131,6 +131,7 @@ export function createTreeSnapshotReader(contract: any, cache: QueryCache, viewe
       // snapshot still coalesces calldata with other consumers at this hash.
       const session = new QueryCache();
       return read({
+        anchor: snapshot.anchor,
         ...createTreeReadGateway(contract, session, viewer, snapshot),
         ...createPersonReadGateway(contract, session, viewer, snapshot),
       });

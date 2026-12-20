@@ -1,4 +1,6 @@
 import { ethers } from "ethers";
+import { createSnapshotReader } from "../../../shared/clients/readSnapshot";
+import { QueryCache } from "../../../shared/cache/QueryCache";
 import {
   createDeepFamilyContract,
   createDeepFamilyReaderContract,
@@ -35,20 +37,27 @@ export async function resolveModuleAddresses({
   const provider = getReadonlyProvider(rpcUrl, chainId);
   const reader = createDeepFamilyReaderContract(normalizedReader, provider);
 
-  const contractAddress = normalizeAddress(await reader.DEEP_FAMILY(), "DeepFamily");
-  const deepFamily = createDeepFamilyContract(contractAddress, provider);
-  // Exercise the Reader-to-proxy batch path even when the deployment has no records.
-  const [token, archive, readerArchive, probe] = await Promise.all([
-    deepFamily.deepFamilyToken(), deepFamily.archive(), reader.ARCHIVE(),
-    reader.getVersionSummaries([], ethers.ZeroAddress),
-  ]);
-  if (normalizeAddress(archive, "archive") !== normalizeAddress(readerArchive, "reader archive") ||
-    probe.length !== 0) throw new Error("Incompatible Reader deployment");
-  const tokenAddress = normalizeAddress(token, "DeepFamily token");
-
-  return {
-    readerAddress: normalizedReader,
-    contractAddress,
-    tokenAddress,
-  };
+  // Probe the actual batch selectors before exposing an incompatible deployment to the UI.
+  return createSnapshotReader(reader, new QueryCache()).run(async ({ call, callContract }) => {
+    const contractAddress = normalizeAddress(await call("DEEP_FAMILY"), "DeepFamily");
+    const family = createDeepFamilyContract(contractAddress, provider);
+    const [token, archive, readerArchive, versions, stories] = await Promise.all([
+      callContract(family, "deepFamilyToken"),
+      callContract(family, "archive"),
+      call("ARCHIVE"),
+      call("getVersionSummaries", [], ethers.ZeroAddress),
+      call("getStorySummaries", []),
+    ]);
+    if (
+      normalizeAddress(archive, "archive") !== normalizeAddress(readerArchive, "reader archive") ||
+      versions.length !== 0 ||
+      stories.length !== 0
+    )
+      throw new Error("Incompatible Reader deployment");
+    return {
+      readerAddress: normalizedReader,
+      contractAddress,
+      tokenAddress: normalizeAddress(token, "DeepFamily token"),
+    };
+  });
 }

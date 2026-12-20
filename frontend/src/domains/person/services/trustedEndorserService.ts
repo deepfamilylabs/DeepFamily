@@ -1,11 +1,14 @@
 import { getAddress, type Signer, type TransactionReceipt } from "ethers";
-import { executeChainTransaction, runChainRead, withConfirmedTransaction } from "@deepfamily/chain-client";
+import { executeChainTransaction, withConfirmedTransaction } from "@deepfamily/chain-client";
 import {
   createDeepFamilyContract,
   createDeepFamilyInterface,
   createDeepFamilyReaderContract,
 } from "../../../shared/clients/contractFactory";
 import { getReadonlyProvider } from "../../../shared/clients/providerRegistry";
+
+import { createSnapshotReader } from "../../../shared/clients/readSnapshot";
+import { getScopedQueryClient } from "../../../shared/cache/queryClient";
 
 export interface TrustedEndorserScope {
   rpcUrl: string;
@@ -19,19 +22,20 @@ export async function loadTrustedEndorsers(input: TrustedEndorserScope & {
   versionIndex: number;
 }): Promise<string[]> {
   const reader = createDeepFamilyReaderContract(input.readerAddress, getReadonlyProvider(input.rpcUrl, input.chainId));
-  const accounts: string[] = [];
-  const pageLimit = 200;
-  let offset = 0;
-  while (true) {
-    const out = await runChainRead({ read: () => reader.listTrustedEndorsers(input.personHash, input.versionIndex, offset, pageLimit) });
-    accounts.push(...Array.from(out[0] as readonly string[]));
-    if (!out[2]) return accounts;
-    const nextOffset = Number(out[3]);
-    if (!Number.isSafeInteger(nextOffset) || nextOffset <= offset) {
-      throw new Error("Recommended source pagination did not advance");
+  return createSnapshotReader(reader, getScopedQueryClient(input)).run(async ({ call }) => {
+    const accounts: string[] = [];
+    let offset = 0;
+    while (true) {
+      const out = await call("listTrustedEndorsers", input.personHash, input.versionIndex, offset, 200);
+      accounts.push(...Array.from(out[0] as readonly string[]));
+      if (!out[2]) return accounts;
+      const nextOffset = Number(out[3]);
+      if (!Number.isSafeInteger(nextOffset) || nextOffset <= offset) {
+        throw new Error("Recommended source pagination did not advance");
+      }
+      offset = nextOffset;
     }
-    offset = nextOffset;
-  }
+  });
 }
 
 /** Owns wallet checks, receipt tracking and event verification for both mutations. */

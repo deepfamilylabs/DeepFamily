@@ -13,12 +13,11 @@ import {
 import { mintBiographyTransaction } from "./mintBiographyTransaction";
 import { contractFeeReplacement } from "../test-helpers/contractReplacement";
 
-const mocks = vi.hoisted(() => ({ archive: vi.fn(), receipt: vi.fn(), family: vi.fn() }));
+const mocks = vi.hoisted(() => ({ receipt: vi.fn(), family: vi.fn() }));
 vi.mock("../../../shared/clients/contractFactory", async () => ({
   ...(await vi.importActual<typeof import("../../../shared/clients/contractFactory")>(
     "../../../shared/clients/contractFactory",
   )),
-  createArchiveContract: mocks.archive,
   createDeepFamilyReaderContract: mocks.family,
 }));
 const author = "0x1111111111111111111111111111111111111111";
@@ -87,15 +86,14 @@ function setup(story = "  私密传记导入\r\n😀 e\u0301  ".repeat(100)) {
     getAddress: vi.fn().mockResolvedValue(main),
     archive: vi.fn().mockResolvedValue(archiveAddress),
   };
-  const archive = {
-    storyState: vi.fn().mockResolvedValue({
+  const getStorySummaries = vi.fn().mockResolvedValue([{
+    state: {
       totalRecords: story ? 1n : 0n,
       totalPayloadLength: BigInt(blob.payloadLength),
       recordsHead: story ? head : ethers.ZeroHash,
-    }),
-    storyRecordRef: vi.fn().mockResolvedValue(ref),
-  };
-  mocks.archive.mockReturnValue(archive);
+    },
+    initial: ref,
+  }]);
   const signer = {
     getAddress: vi.fn().mockResolvedValue(author),
     provider: { getBlockNumber: async () => 12,
@@ -138,12 +136,16 @@ function setup(story = "  私密传记导入\r\n😀 e\u0301  ".repeat(100)) {
     ...structuredClone(args[4]),
     avatar: { payloadHash: ethers.ZeroHash, pointer: ethers.ZeroAddress, payloadLength: 0n, segmentCount: 0n },
   };
-  const getNFTProfile = vi.fn().mockResolvedValue(storedProfile);
-  mocks.family.mockReturnValue({ getNFTProfile, DEEP_FAMILY: async () => main });
+  const getNFTProfiles = vi.fn().mockResolvedValue([storedProfile]);
+  const reader = {
+    getNFTProfiles, getStorySummaries,
+    DEEP_FAMILY: async () => main, ARCHIVE: vi.fn().mockResolvedValue(archiveAddress),
+  };
+  mocks.family.mockReturnValue(reader);
   const confirm = vi.fn().mockResolvedValue(true);
   const run = (overrides: Partial<Parameters<typeof mintBiographyTransaction>[0]> = {}) =>
     mintBiographyTransaction({ contract, readerAddress: "0x5555555555555555555555555555555555555555", signer: signer as any, args, personHash, confirm, ...overrides });
-  return { run, args, getNFTProfile, storedProfile, method, confirm, signer, archive, ref, receipt, payload, contract };
+  return { run, args, getNFTProfiles, storedProfile, method, confirm, signer, reader, getStorySummaries, ref, receipt, payload, contract };
 }
 describe("atomic mint biography transaction", () => {
   beforeEach(() => vi.clearAllMocks());
@@ -156,7 +158,7 @@ describe("atomic mint biography transaction", () => {
       if (field === "supplement") f.storedProfile.supplement.birthPlace = "Elsewhere";
       if (field === "avatar") f.storedProfile.avatar.pointer = pointer;
       await expect(f.run()).rejects.toMatchObject({ transactionConfirmed: true, verificationFailure: "mismatch" });
-      expect(f.getNFTProfile).toHaveBeenCalledWith(1n, { blockTag: 10 });
+      expect(f.getNFTProfiles).toHaveBeenCalledWith([1n], { blockTag: 10 });
     },
   );
 
@@ -231,7 +233,7 @@ describe("atomic mint biography transaction", () => {
   it("allows an empty biography without creating a record or requesting its bytes", async () => {
     const f = setup("");
     await expect(f.run()).resolves.toBe(f.receipt);
-    expect(f.archive.storyRecordRef).not.toHaveBeenCalled();
+    expect(f.signer.provider.getCode).not.toHaveBeenCalled();
     expect(f.confirm).toHaveBeenCalledWith(
       expect.objectContaining({ payloadBytes: 0, segmentCount: 0 }),
     );
@@ -272,7 +274,8 @@ describe("atomic mint biography transaction", () => {
       return f.receipt;
     });
     await expect(f.run({ readbackProvider: readbackProvider as any })).resolves.toBe(f.receipt);
-    expect(mocks.archive).toHaveBeenCalledWith(archiveAddress, readbackProvider);
+    expect(mocks.family).toHaveBeenCalledWith("0x5555555555555555555555555555555555555555", readbackProvider);
+    expect(f.getStorySummaries).toHaveBeenCalledWith([1n], { blockTag: 10 });
     expect(readbackProvider.getCode).toHaveBeenCalledWith(pointer, 10);
     expect(f.signer.provider.getCode).not.toHaveBeenCalled();
   });
@@ -286,13 +289,13 @@ describe("atomic mint biography transaction", () => {
     expect(f.confirm).not.toHaveBeenCalled();
   });
 
-  it.each(["state", "reference", "code"] as const)(
+  it.each(["summary", "profile", "code"] as const)(
     "classifies an unavailable %s read separately from a data mismatch",
     async (read) => {
       const f = setup();
       const error = Object.assign(new Error("RPC unavailable"), { code: "NETWORK_ERROR" });
-      if (read === "state") f.archive.storyState.mockRejectedValueOnce(error);
-      else if (read === "reference") f.archive.storyRecordRef.mockRejectedValueOnce(error);
+      if (read === "summary") f.getStorySummaries.mockRejectedValueOnce(error);
+      else if (read === "profile") f.getNFTProfiles.mockRejectedValueOnce(error);
       else f.signer.provider.getCode.mockRejectedValueOnce(error);
       const onSubmitted = vi.fn();
       const failure = await f.run({ onSubmitted }).catch((cause) => cause);
@@ -310,13 +313,21 @@ describe("atomic mint biography transaction", () => {
     },
   );
 
+  it("rejects a mismatched archive binding or a truncated summary at the receipt block", async () => {
+    const f = setup();
+    f.reader.ARCHIVE.mockResolvedValueOnce(main);
+    await expect(f.run()).rejects.toMatchObject({ transactionConfirmed: true, verificationFailure: "mismatch" });
+    f.getStorySummaries.mockResolvedValueOnce([]);
+    await expect(f.run()).rejects.toMatchObject({ transactionConfirmed: true, verificationFailure: "mismatch" });
+  });
+
   it("classifies a returned commitment mismatch as validation failure", async () => {
     const f = setup();
-    f.archive.storyState.mockResolvedValueOnce({
+    f.getStorySummaries.mockResolvedValueOnce([{ initial: f.ref, state: {
       totalRecords: 1n,
       totalPayloadLength: BigInt(ethers.getBytes(f.payload).length),
       recordsHead: ethers.ZeroHash,
-    });
+    } }]);
     await expect(f.run()).rejects.toMatchObject({
       message: expect.stringMatching(/commitment/),
       transactionHash: txHash,
@@ -334,7 +345,7 @@ describe("atomic mint biography transaction", () => {
       transactionConfirmed: false,
     });
     expect(error).not.toHaveProperty("verificationFailure");
-    expect(f.archive.storyState).not.toHaveBeenCalled();
+    expect(f.getStorySummaries).not.toHaveBeenCalled();
   });
 
   it("verifies a successful fee replacement with its actual hash", async () => {
@@ -354,7 +365,7 @@ describe("atomic mint biography transaction", () => {
     const onSubmitted = vi.fn();
     await expect(f.run({ onSubmitted })).resolves.toBe(receipt);
     expect(onSubmitted.mock.calls).toEqual([[txHash], [hash]]);
-    expect(f.archive.storyState).toHaveBeenCalledOnce();
+    expect(f.getStorySummaries).toHaveBeenCalledOnce();
   });
 
   it("does not accept a successful replacement with different mint calldata", async () => {
@@ -369,6 +380,6 @@ describe("atomic mint biography transaction", () => {
       code: "TRANSACTION_REPLACEMENT_MISMATCH",
       transactionHash: txHash,
     });
-    expect(f.archive.storyState).not.toHaveBeenCalled();
+    expect(f.getStorySummaries).not.toHaveBeenCalled();
   });
 });

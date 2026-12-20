@@ -1,4 +1,5 @@
 import React, { Suspense } from "react";
+import { useTranslation } from "react-i18next";
 import ColorPalette from "./ColorPalette";
 import LoadingSkeleton from "./LoadingSkeleton";
 import TreeListView from "./TreeListView";
@@ -13,6 +14,7 @@ interface ViewContainerProps {
   hasRoot: boolean;
   contractMessage: string;
   loading: boolean;
+  onRetry?: () => void;
   skeletonLines?: number;
   onViewModeChange?: (mode: "dag" | "tree" | "virtual") => void;
   viewModeLabels?: { tree: string; dag: string; virtual: string };
@@ -25,10 +27,12 @@ export default function ViewContainer({
   hasRoot,
   contractMessage,
   loading,
+  onRetry,
   onViewModeChange,
   viewModeLabels,
   overlayLeading,
 }: ViewContainerProps) {
+  const { t } = useTranslation();
   // useVizOptions internally inside views / contexts
   const content = hasRoot ? (
     viewMode === "dag" ? (
@@ -43,7 +47,18 @@ export default function ViewContainer({
       {loading ? (
         <LoadingSkeleton />
       ) : contractMessage ? (
-        <div className="text-sm text-ink-muted">{contractMessage}</div>
+        <div role="alert" className="text-center text-sm text-ink-muted">
+          {contractMessage}
+          {onRetry && (
+            <button
+              type="button"
+              className="ml-3 font-semibold text-primary underline"
+              onClick={onRetry}
+            >
+              {t("common.retry", "Retry")}
+            </button>
+          )}
+        </div>
       ) : (
         <LoadingSkeleton />
       )}

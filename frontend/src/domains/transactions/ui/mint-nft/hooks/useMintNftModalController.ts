@@ -57,8 +57,7 @@ export function useMintNftModalController({
 }: UseMintNftModalControllerArgs) {
   const { t } = useTranslation();
   const { address } = useWallet();
-  const { getVersionIdentitySuite, contract, readDeepFamilyContract } =
-    useContractClient();
+  const { getMintTarget, contract, readDeepFamilyContract, readSource } = useContractClient();
   // Endorsement is read from the app's RPC. Right after endorsing, the wallet
   // provider can still answer from the block before it, and this modal reads
   // the target's status once — so a stale "not endorsed" would never go away.
@@ -136,8 +135,7 @@ export function useMintNftModalController({
   const targetStatus = useMintTargetStatus({
     isOpen,
     address,
-    contract: endorsementReader,
-    getVersionIdentitySuite: getVersionIdentitySuite ?? undefined,
+    getMintTarget,
     targetPersonHash,
     targetVersionIndex,
     hasValidTarget,
@@ -206,19 +204,23 @@ export function useMintNftModalController({
     return () => subscription.unsubscribe();
   }, [watch]);
 
-  const activeScope = useRef({ address, contract, endorsementReader });
+  const activeScope = useRef({ address, contract, endorsementReader, readSource });
   useEffect(() => {
     const previous = activeScope.current;
-    activeScope.current = { address, contract, endorsementReader };
-    if (previous.address === address && previous.contract === contract &&
-        previous.endorsementReader === endorsementReader) return;
+    activeScope.current = { address, contract, endorsementReader, readSource };
+    if (previous.address === address && previous.readSource === readSource) {
+      if (previous.contract === contract && previous.endorsementReader === endorsementReader) return;
+      // The first Reader probe can finish while the user is typing. No prior
+      // contract could have authorized an unlock, proof or submission.
+      if (!previous.contract && !previous.endorsementReader) return;
+    }
     submissionAttemptRef.current++;
     decideTransactionPreview(false);
     resetDisclosureProof();
     resetMintNftFlow();
     resetUnlock();
     resetDraft();
-  }, [address, contract, endorsementReader, decideTransactionPreview, resetDisclosureProof, resetMintNftFlow, resetUnlock, resetDraft]);
+  }, [address, contract, endorsementReader, readSource, decideTransactionPreview, resetDisclosureProof, resetMintNftFlow, resetUnlock, resetDraft]);
 
   const isTransactionSubmitting =
     mintNftStatus === "validating" ||

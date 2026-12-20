@@ -6,6 +6,8 @@ import {
   Users,
 } from "lucide-react";
 import type { TFunction } from "i18next";
+import { useTranslation } from "react-i18next";
+import { useTreeGraphData, useTreeStatus } from "../../../domains/tree";
 import { FamilyVolumeNav } from "../../family/FamilyVolumeNav";
 
 export interface TreePageBarProps {
@@ -110,6 +112,30 @@ export function TreePageBar({
           <Trash2 className="h-[15px] w-[15px]" />
         </ToolbarButton>
       </div>
+    </div>
+  );
+}
+
+/** The book can collapse its toolbar while reading. Keep retry controls outside it. */
+export function TreeReadWarning({ storiesUnavailable = false }: { storiesUnavailable?: boolean }) {
+  const { t } = useTranslation();
+  const { rootExists } = useTreeGraphData();
+  const { loading, contractMessage, refresh } = useTreeStatus();
+  if (!rootExists || loading || (!contractMessage && !storiesUnavailable)) return null;
+  const warning = contractMessage
+    ? t("familyTree.status.refreshFailed", "{{reason}} Showing the last loaded tree.", {
+        reason: contractMessage,
+      })
+    : t("familyTree.status.storiesUnavailable");
+  return (
+    <div
+      role="alert"
+      className="flex shrink-0 items-center justify-center gap-3 bg-amber-50 px-4 py-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100"
+    >
+      {warning}
+      <button type="button" onClick={refresh} className="shrink-0 font-semibold underline">
+        {t("common.retry", "Retry")}
+      </button>
     </div>
   );
 }

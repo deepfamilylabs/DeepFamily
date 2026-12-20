@@ -7,8 +7,7 @@ import { parseVersionDetailsResult } from "../../../../../shared/model/personDet
 interface UseEndorseTargetStatusArgs {
   isOpen: boolean;
   address?: string | null;
-  contract?: any;
-  getVersionDetails?: (personHash: string, versionIndex: number) => Promise<any>;
+  getEndorseTarget?: (personHash: string, versionIndex: number) => Promise<[unknown, any]>;
   targetPersonHash: string;
   targetVersionIndex: number;
   hasValidTarget: boolean;
@@ -25,8 +24,7 @@ const emptyStatus = {
 export function useEndorseTargetStatus({
   isOpen,
   address,
-  contract,
-  getVersionDetails,
+  getEndorseTarget,
   targetPersonHash,
   targetVersionIndex,
   hasValidTarget,
@@ -36,8 +34,7 @@ export function useEndorseTargetStatus({
       isOpen,
       hasValidTarget,
       address,
-      contract,
-      getVersionDetails,
+      getEndorseTarget,
       targetPersonHash,
       targetVersionIndex,
     }),
@@ -45,8 +42,7 @@ export function useEndorseTargetStatus({
       isOpen,
       hasValidTarget,
       address,
-      contract,
-      getVersionDetails,
+      getEndorseTarget,
       targetPersonHash,
       targetVersionIndex,
     ],
@@ -57,15 +53,12 @@ export function useEndorseTargetStatus({
   const selectedToken = choice?.target === target ? choice.token : null;
 
   useEffect(() => {
-    const { address, contract, getVersionDetails, targetPersonHash, targetVersionIndex } = target;
-    if (!target.isOpen || !target.hasValidTarget || !getVersionDetails) return;
+    const { getEndorseTarget, targetPersonHash, targetVersionIndex } = target;
+    if (!target.isOpen || !target.hasValidTarget || !getEndorseTarget) return;
     let active = true;
 
     const loadStatus = async () => {
-      const [details, endorsement] = await Promise.all([
-        getVersionDetails(targetPersonHash, targetVersionIndex),
-        address && contract ? contract.endorsementOf(targetPersonHash, address) : null,
-      ]);
+      const [details, endorsement] = await getEndorseTarget(targetPersonHash, targetVersionIndex);
       if (!active || !details) return;
       const { version, endorsementCount } = parseVersionDetailsResult(details);
       const hasEndorsed = hasEndorsedVersion(endorsement?.versionIndex, targetVersionIndex);

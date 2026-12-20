@@ -7,6 +7,7 @@ import type { NodeData, NodeId } from "../../../shared/model";
 import type { EdgeStoreStrict, EdgeStoreUnion } from "../model/treeStore";
 import { buildTreeFetchRunKey } from "../services/treeTraversalState";
 import { readTreeGraph } from "../services/readTreeGraph";
+import { classifyTreeSessionConnectionError } from "../services/treeSessionErrors";
 import type { TreeSnapshotApi } from "../api/treeReadGateway";
 import {
   captureTreeNodesPersistenceRevision,
@@ -23,6 +24,7 @@ interface UseTreeGraphStateOptions {
   rootVersionIndex?: number | string | null;
   provider: any;
   contract: any;
+  readerUnavailable?: boolean;
   api: any;
   queryCacheRef: { current: QueryCache };
   storageNS: string;
@@ -49,6 +51,7 @@ export interface TreeGraphStateResult {
   edgesStrict: EdgeStoreStrict;
   setEdgesStrict: React.Dispatch<React.SetStateAction<EdgeStoreStrict>>;
   reachableNodeIds: NodeId[];
+  graphAnchor?: TreeSnapshotApi["anchor"];
   setReachableNodeIds: React.Dispatch<React.SetStateAction<NodeId[]>>;
   loading: boolean;
   setLoading: React.Dispatch<React.SetStateAction<boolean>>;
@@ -90,6 +93,7 @@ export function useTreeGraphState(options: UseTreeGraphStateOptions): TreeGraphS
 
   const [edgesStrict, setEdgesStrict] = useState<EdgeStoreStrict>({});
 
+  const [graphAnchor, setGraphAnchor] = useState<TreeSnapshotApi["anchor"]>();
   const [reachableNodeIds, setReachableNodeIds] = useState<NodeId[]>([]);
 
   const [loading, setLoading] = useState(false);
@@ -100,6 +104,7 @@ export function useTreeGraphState(options: UseTreeGraphStateOptions): TreeGraphS
   const [settled, setSettled] = useState(false);
   const [rootExists, setRootExists] = useState(false);
   const [progress, setProgress] = useState<TreeProgress | undefined>(undefined);
+  const committedProgress = useRef<TreeProgress>();
   const [contractMessage, setContractMessage] = useState("");
   const endorsementsReady = settled && rootExists && reachableNodeIds.length > 0;
   // True when the root version exposes trusted endorsers, so the build session filters
@@ -217,7 +222,8 @@ export function useTreeGraphState(options: UseTreeGraphStateOptions): TreeGraphS
   useEffect(() => {
     setRootExists(false);
     setSettled(false);
-  }, [options.rootId]);
+    committedProgress.current = undefined;
+  }, [options.rootId, options.storageNS]);
 
   useEffect(() => {
     if (options.refreshTick === 0) return;
@@ -232,7 +238,12 @@ export function useTreeGraphState(options: UseTreeGraphStateOptions): TreeGraphS
       }
       return;
     }
-    if (!options.contract || !options.api) return;
+    if (!options.contract || !options.api) {
+      setLoading(false);
+      setSettled(Boolean(options.readerUnavailable));
+      setContractMessage(options.readerUnavailable ? t("dataSource.readerUnreachableDetail") : "");
+      return;
+    }
     if (!idbHydrated) return;
 
     const runKey = buildTreeFetchRunKey({
@@ -264,9 +275,13 @@ export function useTreeGraphState(options: UseTreeGraphStateOptions): TreeGraphS
       setSettled(false);
       setContractMessage("");
       setProgress(undefined);
-      const result: Awaited<ReturnType<typeof readTreeGraph>> = await options.api.withTreeSnapshot(
-        (api: TreeSnapshotApi) =>
-          readTreeGraph(api, {
+      const { result, anchor }: {
+        result: Awaited<ReturnType<typeof readTreeGraph>>;
+        anchor?: TreeSnapshotApi["anchor"];
+      } = await options.api.withTreeSnapshot(
+        async (api: TreeSnapshotApi) => ({
+          anchor: api.anchor,
+          result: await readTreeGraph(api, {
             rootId,
             provider: options.provider,
             childrenMode: options.childrenMode,
@@ -280,6 +295,7 @@ export function useTreeGraphState(options: UseTreeGraphStateOptions): TreeGraphS
               if (!cancelled) setProgress(progress);
             },
           }),
+        }),
       );
       if (cancelled) return;
       if (result.status === "failed") {
@@ -293,13 +309,18 @@ export function useTreeGraphState(options: UseTreeGraphStateOptions): TreeGraphS
         } else {
           setContractMessage(t("familyTree.status.contractModeRootNotFound"));
         }
-        if (startup.isRootInvalid) setRootExists(false);
+        if (startup.isRootInvalid) {
+          setRootExists(false);
+          setTrustedFilterActive(false);
+          committedProgress.current = undefined;
+        }
+        setProgress(committedProgress.current);
         if (startup.stage === "root" && !stageLoggedRef.current.has("root_check")) {
           stageLoggedRef.current.add("root_check");
           push(startup.error as any, { stage: "root_check" });
         }
-        setTrustedFilterActive(false);
       } else if (result.status === "hidden") {
+        committedProgress.current = undefined;
         setRootExists(false);
         setTrustedFilterActive(true);
         setReachableNodeIds([]);
@@ -318,8 +339,10 @@ export function useTreeGraphState(options: UseTreeGraphStateOptions): TreeGraphS
         setNodesData(result.data);
         setEdgesStrict(result.strict);
         setEdgesUnion(result.union);
+        setGraphAnchor(anchor);
         setReachableNodeIds(result.visitedIds);
         setSpouseVersionResolution(result.spouseVersions);
+        committedProgress.current = result.progress;
         setProgress(result.progress);
         Object.assign(debugStatsRef.current, result.stats);
         if (result.errors.length && !stageLoggedRef.current.has("nft_details_batch")) {
@@ -331,13 +354,21 @@ export function useTreeGraphState(options: UseTreeGraphStateOptions): TreeGraphS
       setLoading(false);
       setSettled(true);
     })().catch((error: any) => {
-      if (!cancelled && error?.name !== "AbortError") {
-        push(error, { stage: "build_session" });
-      }
-      if (!cancelled) {
-        setLoading(false);
-        setSettled(true);
-      }
+      if (cancelled) return;
+      // Snapshot acquisition and final validation happen outside the root preflight.
+      // Keep the last validated graph and its counters when a refresh fails.
+      const status = classifyTreeSessionConnectionError(error);
+      setContractMessage(
+        status === "rateLimited"
+          ? t("familyTree.status.rateLimited")
+          : status === "networkError"
+            ? t("familyTree.status.networkError")
+            : t("familyTree.status.readFailed"),
+      );
+      setProgress(committedProgress.current);
+      push(error, { stage: "build_session" });
+      setLoading(false);
+      setSettled(true);
     });
 
     return () => {
@@ -349,6 +380,7 @@ export function useTreeGraphState(options: UseTreeGraphStateOptions): TreeGraphS
     options.childrenMode,
     options.childrenPageLimit,
     options.contract,
+    options.readerUnavailable,
     options.provider,
     push,
     options.refreshTick,
@@ -373,6 +405,7 @@ export function useTreeGraphState(options: UseTreeGraphStateOptions): TreeGraphS
     edgesStrict,
     setEdgesStrict,
     reachableNodeIds,
+    graphAnchor,
     setReachableNodeIds,
     loading,
     setLoading,

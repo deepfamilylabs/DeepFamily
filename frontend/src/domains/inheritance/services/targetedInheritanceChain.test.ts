@@ -90,12 +90,18 @@ function fixture() {
     getAddress: async () => FAMILY,
     lineageIndex: vi.fn(async (_options?: unknown) => INDEX),
     personVersionsCount: vi.fn(async (_person?: string, _options?: unknown) => 1n),
-    personVersionAt: vi.fn(async (person: string, index: number, _options?: unknown) => ({
-      personHash: person,
-      versionIndex: BigInt(index + 1),
-      fatherHash: person === HEIR ? ROOT : ZERO,
-      motherHash: ZERO,
-    })),
+    versionBatch: vi.fn(async (
+      refs: { personHash: string; versionIndex: number }[],
+      _viewer: string, _details: boolean, _options: unknown,
+    ) => [
+      refs.map(() => 0n),
+      (1n << BigInt(refs.length)) - 1n,
+      refs.map(({ personHash, versionIndex }) => ({
+        personHash, versionIndex: BigInt(versionIndex),
+        fatherHash: personHash === HEIR ? ROOT : ZERO,
+        motherHash: ZERO as string,
+      })),
+    ] as const),
     trustedEndorsersCount: vi.fn(
       async (_person?: string, _version?: number, _options?: unknown) => 1n,
     ),
@@ -103,11 +109,9 @@ function fixture() {
       async (_person?: string, _version?: number, _index?: number, _count?: number, _options?: unknown) => [ACCOUNT],
     ),
     childrenCount: vi.fn(async (_person?: string, _version?: number, _options?: unknown) => 1n),
-    childrenOf: vi.fn(
-      async (_person?: string, _version?: number, _index?: number, _options?: unknown) => ({
-        childHash: HEIR,
-        childVersionIndex: 1n,
-      }),
+    childrenPage: vi.fn(
+      async (_person: string, _version: number, _index: number, count: number, _options: unknown) =>
+        Array.from({ length: count }, () => ({ childHash: HEIR, childVersionIndex: 1n })),
     ),
     endorsementOf: vi.fn(
       async (_person?: string, _account?: string, _options?: unknown) => ({
@@ -220,8 +224,8 @@ describe("targeted on-chain lineage paths", () => {
       snapshot = await f.load();
     expect(snapshot.versions.get(HEIR)).toHaveLength(1);
     expect(f.family.childrenCount).not.toHaveBeenCalled();
-    expect(f.family.childrenOf).not.toHaveBeenCalled();
-    expect(f.family.personVersionAt).toHaveBeenCalledTimes(2);
+    expect(f.family.childrenPage).not.toHaveBeenCalled();
+    expect(f.family.versionBatch).toHaveBeenCalledTimes(2);
     expect(snapshot).toMatchObject({
       blockNumber: 10,
       checkpointId: 7n,
@@ -229,6 +233,28 @@ describe("targeted on-chain lineage paths", () => {
       blockHash: HASH,
     });
   });
+  it("pages children and reads repeated version references only once at the selected block", async () => {
+    const f = fixture();
+    f.family.childrenCount.mockImplementation(async (_, v) => v === 0 ? 201n : 0n);
+    await f.load({ parentIdentityCommitments: [ROOT_IC], blockNumber: 9 });
+    expect(f.family.childrenPage.mock.calls).toEqual([
+      [ROOT, 0, 0, 200, { blockTag: 9 }],
+      [ROOT, 0, 200, 1, { blockTag: 9 }],
+    ]);
+    expect(f.family.versionBatch.mock.calls.map(([refs]) => refs)).toEqual([
+      [{ personHash: ROOT, versionIndex: 1 }],
+      [{ personHash: HEIR, versionIndex: 1 }],
+    ]);
+  });
+
+  it("rejects incomplete child pages and missing versions", async () => {
+    const f = fixture();
+    f.family.childrenPage.mockResolvedValueOnce([]);
+    await expect(f.load({ parentIdentityCommitments: [ROOT_IC] })).rejects.toMatchObject({ code: "snapshotMismatch" });
+    f.family.versionBatch.mockResolvedValueOnce([[0n], 0n, []]);
+    await expect(f.load()).rejects.toMatchObject({ code: "snapshotMismatch" });
+  });
+
   it("supports parent selection with child enumeration disabled", async () => {
     const f = fixture();
     await f.load({
@@ -244,7 +270,7 @@ describe("targeted on-chain lineage paths", () => {
     for (const method of [
       f.family.lineageIndex,
       f.family.personVersionsCount,
-      f.family.personVersionAt,
+      f.family.versionBatch,
       f.family.trustedEndorsersCount,
       f.family.trustedEndorsersPage,
       f.family.endorsementOf,
@@ -412,12 +438,14 @@ describe("targeted on-chain lineage paths", () => {
     const f = fixture(),
       otherIdentity = 3000n,
       otherHash = wrapIdentityCommitmentAsPersonHash(otherIdentity).toLowerCase();
-    const originalRecord = f.family.personVersionAt.getMockImplementation()!;
+    const originalRecord = f.family.versionBatch.getMockImplementation()!;
     const originalParents = f.index.versionParents.getMockImplementation()!;
-    f.family.personVersionAt.mockImplementation(async (...args) => ({
-      ...(await originalRecord(...args)),
-      motherHash: args[0] === HEIR ? otherHash : ZERO,
-    }));
+    f.family.versionBatch.mockImplementation(async (...args) => {
+      const [stats, exists, rows] = await originalRecord(...args);
+      return [stats, exists, rows.map((row) => ({
+        ...row, motherHash: row.personHash === HEIR ? otherHash : ZERO,
+      }))] as const;
+    });
     f.index.versionParents.mockImplementation(async (...args) => ({
       ...(await originalParents(...args)),
       motherIdentityCommitment: args[0] === HEIR ? otherIdentity : 0n,
@@ -464,7 +492,7 @@ describe("targeted on-chain lineage paths", () => {
       version === 0 ? 1n : 0n,
     );
     const snapshot = await f.load({ parentIdentityCommitments: [ROOT_IC] });
-    expect(f.family.childrenOf.mock.calls.map((args) => args[1])).toEqual([0]);
+    expect(f.family.childrenPage.mock.calls.map((args) => args[1])).toEqual([0]);
     expect(
       listShieldedFundingChildren({
         snapshot,

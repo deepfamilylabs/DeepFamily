@@ -31,7 +31,7 @@ export function NodeDetailVersionTokens({
         </button>
       )}
       <div className="flex flex-wrap gap-2 empty:hidden">
-        {tokens.page?.rows.map(({ tokenId }) => (
+        {tokens.page?.rows.map(({ tokenId, hasAvatar, profileUnavailable }) => (
           <button
             key={tokenId}
             type="button"
@@ -41,7 +41,7 @@ export function NodeDetailVersionTokens({
             onClick={() => setChoice(tokenId)}
             className="flex items-center gap-2 rounded-lg border border-hairline px-2 py-1 text-xs tabular-nums hover:border-primary/60 aria-pressed:border-primary aria-pressed:bg-primary/10"
           >
-            <TokenThumbnail tokenId={tokenId} className="size-9" />
+            <TokenThumbnail tokenId={tokenId} hasAvatar={profileUnavailable ? false : hasAvatar} className="size-9" />
             #{tokenId}
           </button>
         ))}

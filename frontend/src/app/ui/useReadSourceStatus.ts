@@ -4,6 +4,7 @@ import {
   useDataSourceHealth,
   useNetworkName,
 } from "../../domains/config";
+import { useTreeGraphData } from "../../domains/tree";
 import { useChainStatus, type ChainLiveness } from "./useChainStatus";
 
 const DOT_CLASSES: Record<ChainLiveness, string> = {
@@ -38,6 +39,7 @@ export function useReadSourceStatus(): ReadSourceStatus {
   const { t } = useTranslation();
   const { liveness, blockNumber } = useChainStatus();
   const health = useDataSourceHealth();
+  const { rootExists } = useTreeGraphData();
   const networkName = useNetworkName();
 
   const livenessLabel = {
@@ -48,7 +50,10 @@ export function useReadSourceStatus(): ReadSourceStatus {
 
   // An unreachable RPC is its own explanation; only blame the data behind one
   // that is actually answering.
-  const problem = liveness === "live" && !health.isChecking ? health.problem : null;
+  // A successful traversal verifies the current root even if the one-time
+  // status bar probe failed during startup. No second probe is needed on retry.
+  const recovered = rootExists && health.problem === "rootUnreachable";
+  const problem = liveness === "live" && !health.isChecking && !recovered ? health.problem : null;
   const problemText = problem ? DATA_SOURCE_PROBLEM_TEXT[problem] : null;
 
   return {

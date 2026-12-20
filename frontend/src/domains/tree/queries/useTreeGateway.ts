@@ -11,7 +11,7 @@ export function useTreeGateway(): TreeReadGateway | null {
   const { rpcUrl, contractAddress, readerAddress, chainId } = useConfig();
 
   return useMemo(() => {
-    if (!rpcUrl || !readerAddress) return null;
+    if (!rpcUrl || !contractAddress || !readerAddress) return null;
     const provider = getReadonlyProvider(rpcUrl, chainId);
     const contract = createDeepFamilyReaderContract(readerAddress, provider);
     return createTreeReadGateway(

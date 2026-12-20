@@ -13,12 +13,16 @@ import {
   createDeepFamilyReaderContract,
   createLineageIndexContract,
 } from "../../../shared/clients/contractFactory";
+import { buildQueryCacheScope, getScopedQueryClient } from "../../../shared/cache/queryClient";
+import { createSnapshotReader } from "../../../shared/clients/readSnapshot";
 import { getReadonlyProvider } from "../../../shared/clients/providerRegistry";
 
 export function useContractClient() {
-  const { signer, provider } = useWallet();
+  const { signer, provider, address } = useWallet();
   const { rpcUrl, chainId, contractAddress, readerAddress } = useConfig();
 
+  // This identity is stable while the Reader resolves the Family address.
+  const readSource = buildQueryCacheScope({ rpcUrl, chainId, readerAddress });
   const readonlyProvider = useMemo(() => {
     if (!rpcUrl) return null;
     return getReadonlyProvider(rpcUrl, chainId);
@@ -50,37 +54,56 @@ export function useContractClient() {
 
   const isContractReady = !!contract && !!signer;
 
-  const getVersionDetails = useMemo(() => {
-    if (!readContract) return null;
-    return async (personHash: string, versionIndex: number) => {
-      return await readContract.getVersionDetails(personHash, versionIndex);
+  // Resolve each modal's target and the wallet's endorsement at one canonical block.
+  const targets = useMemo(() => {
+    if (!readContract || !readDeepFamilyContract || !readonlyProvider) return null;
+    const snapshots = createSnapshotReader(
+      readContract,
+      getScopedQueryClient({ rpcUrl, chainId, contractAddress, readerAddress }),
+      address,
+    );
+    const family = readDeepFamilyContract;
+    return {
+      getEndorseTarget: (hash: string, index: number) =>
+        snapshots.run(({ call, callContract }) =>
+          Promise.all([
+            call("getVersionDetails", hash, index),
+            address ? callContract(family, "endorsementOf", hash, address) : null,
+          ]),
+        ),
+      getMintTarget: (hash: string, index: number) =>
+        snapshots.run(async ({ callContract }) => {
+          if (!address) throw new Error("Wallet unavailable");
+          const [indexAddress, endorsement] = await Promise.all([
+            callContract(family, "lineageIndex"),
+            callContract(family, "endorsementOf", hash, address),
+          ]);
+          const lineage = createLineageIndexContract(indexAddress, readonlyProvider);
+          const parents = await callContract(lineage, "versionParents", hash, index);
+          return [
+            assertIdentitySuiteSupported(Number(parents.identitySuiteId)),
+            endorsement,
+          ] as const;
+        }),
     };
-  }, [readContract]);
-
-  const getNFTDetails = useMemo(() => {
-    if (!readContract) return null;
-    return async (tokenId: number) => {
-      return await readContract.getNFTDetails(tokenId);
-    };
-  }, [readContract]);
-
-  const getVersionIdentitySuite = useMemo(() => {
-    if (!readDeepFamilyContract || !readonlyProvider) return null;
-    return async (personHash: string, versionIndex: number) => {
-      const indexAddress = await readDeepFamilyContract.lineageIndex();
-      const index = createLineageIndexContract(indexAddress, readonlyProvider);
-      const parents = await index.versionParents(personHash, versionIndex);
-      return assertIdentitySuiteSupported(Number(parents.identitySuiteId));
-    };
-  }, [readDeepFamilyContract, readonlyProvider]);
+  }, [
+    readContract,
+    readDeepFamilyContract,
+    readonlyProvider,
+    rpcUrl,
+    chainId,
+    contractAddress,
+    readerAddress,
+    address,
+  ]);
 
   return {
     contract,
     readContract,
     readDeepFamilyContract,
+    readSource,
     isContractReady,
-    getVersionDetails,
-    getNFTDetails,
-    getVersionIdentitySuite,
+    getEndorseTarget: targets?.getEndorseTarget,
+    getMintTarget: targets?.getMintTarget,
   };
 }

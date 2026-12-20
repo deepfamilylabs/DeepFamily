@@ -7,7 +7,6 @@ import {
   STORY_BIOGRAPHY_SCHEMA_ID,
 } from "@deepfamily/protocol-core";
 import {
-  createArchiveContract,
   createArchiveInterface,
   createDeepFamilyReaderContract,
   createDeepFamilyInterface,
@@ -117,18 +116,24 @@ export async function mintBiographyTransaction(input: {
       });
     transactionConfirmed = true;
     input.onConfirmed?.(transactionHash, receipt);
-    const archive = createArchiveContract(archiveAddress, readbackProvider);
     const blockTag = receipt.blockNumber;
     const reader = createDeepFamilyReaderContract(input.readerAddress, readbackProvider);
-    const [profile, state, boundFamily] = await readDetails(() => Promise.all([
-      reader.getNFTProfile(mint.tokenId, { blockTag }),
-      archive.storyState(mint.tokenId, { blockTag }),
+    const [profiles, stories, boundFamily, boundArchive] = await readDetails(() => Promise.all([
+      reader.getNFTProfiles([mint.tokenId], { blockTag }),
+      reader.getStorySummaries([mint.tokenId], { blockTag }),
       reader.DEEP_FAMILY({ blockTag }),
+      reader.ARCHIVE({ blockTag }),
     ]));
-    if (ethers.getAddress(boundFamily) !== ethers.getAddress(contractAddress))
-      throw archiveValidationError("Reader does not match the mint contract", {
+    if (
+      ethers.getAddress(boundFamily) !== ethers.getAddress(contractAddress) ||
+      ethers.getAddress(boundArchive) !== ethers.getAddress(archiveAddress) ||
+      profiles.length !== 1 || stories.length !== 1
+    )
+      throw archiveValidationError("Reader does not match the mint or its archive", {
         key: "archive.errors.confirmationMismatch",
       });
+    const [profile] = profiles;
+    const [{ state, initial: ref }] = stories;
     // The event identifies the token and mask. Compare the entire immutable profile
     // at the receipt block, including the nickname and both groups of public fields.
     const { nickname, disclosureMask, identity, supplement, avatar } = profile;
@@ -159,7 +164,8 @@ export async function mintBiographyTransaction(input: {
         BigInt(event.args.index) === 0n,
     );
     if (preview.payloadBytes === 0) {
-      if (events.some((event) => event.args.schemaId === STORY_BIOGRAPHY_SCHEMA_ID))
+      if (events.some((event) => event.args.schemaId === STORY_BIOGRAPHY_SCHEMA_ID) ||
+          (BigInt(state.totalRecords) > 0n && ref.schemaId === STORY_BIOGRAPHY_SCHEMA_ID))
         throw archiveValidationError("An empty biography unexpectedly produced a record", {
           key: "archive.errors.confirmationMismatch",
         });
@@ -180,7 +186,6 @@ export async function mintBiographyTransaction(input: {
       segmentCount: preview.segmentCount,
     };
     assertBlobRefMatches(event.blob, expected);
-    const ref = await readDetails(() => archive.storyRecordRef(mint.tokenId, 0, { blockTag }));
     assertBlobRefMatches(ref.blob, { ...expected, pointer: event.blob.pointer });
     if (
       ref.schemaId !== STORY_BIOGRAPHY_SCHEMA_ID ||

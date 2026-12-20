@@ -293,12 +293,14 @@ export function useTreeCacheActions(options: UseTreeCacheActionsOptions) {
         } as TreeTxInvalidationInput);
       }
       if (!scope.api) return;
-      const { patches } = await fetchNodeEnrichmentBatch({
+      const result = await fetchNodeEnrichmentBatch({
         targets: [{ h: personHash, v: versionIndex }],
         api: scope.api,
         getCurrentNode: (id) => (isCurrent() ? options.nodesDataRef.current[id] : undefined),
-      });
+      }).catch(() => null);
       if (!isCurrent()) return;
+      // A confirmed transaction still needs reconciliation if its follow-up read failed.
+      const patches = result?.patches ?? [];
       const version = patches.find((patch) => patch.forTokenId === undefined)?.patch;
       // Only the latest mint is monotonic. A viewer may deliberately choose an older NFT.
       const stale = pin

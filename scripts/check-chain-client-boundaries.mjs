@@ -5,6 +5,23 @@ import ts from "typescript";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const roots = ["frontend/src", "frontend/scripts", "lib", "tasks", "scripts", "hardhat"];
+// Runtime lists use bounded selectors even for a one-row page. Receipt checks on
+// the Archive itself are separate from the Reader's browsing API.
+const replacedFamilyReads = new Set([
+  "tokenOfOwnerByIndex", "personVersionAt", "versionTokenAt", "childrenOf",
+  "trustedEndorserAt", "getNFTProfile", "getStoryState", "getStoryRecordRef",
+]);
+
+function familyReadName(call) {
+  const fn = call.expression;
+  if (ts.isElementAccessExpression(fn) && ts.isStringLiteralLike(fn.argumentExpression))
+    return fn.argumentExpression.text;
+  const name = ts.isPropertyAccessExpression(fn) ? fn.name.text : ts.isIdentifier(fn) ? fn.text : "";
+  if (name !== "call" && name !== "callContract") return name;
+  const method = call.arguments[name === "call" ? 0 : 1];
+  return method && ts.isStringLiteralLike(method) ? method.text : "";
+}
+
 const waitMethods = new Set(["wait", "waitForTransaction", "waitForDeployment"]);
 
 async function sourceFiles(directory) {
@@ -29,6 +46,10 @@ for (const directory of roots) {
       violations.push(`${path.relative(root, filename)}:${line}: ${message}`);
     };
     const visit = (node) => {
+      if (directory.startsWith("frontend/") && ts.isCallExpression(node)) {
+        const method = familyReadName(node);
+        if (replacedFamilyReads.has(method)) report(node, `use a batch read in place of ${method}`);
+      }
       if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) &&
           waitMethods.has(node.expression.name.text)) {
         report(node, "use chain-client execution or receipt tracking");

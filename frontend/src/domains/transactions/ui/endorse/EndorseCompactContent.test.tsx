@@ -41,12 +41,15 @@ vi.mock("../../../person", () => ({
   VersionTokenPagination: () => null,
 }));
 
-vi.mock("../../hooks/useContractClient", () => ({
-  useContractClient: () => ({
-    contract: mocks.contract,
-    getVersionDetails: mocks.getVersionDetails,
-  }),
-}));
+vi.mock("../../hooks/useContractClient", () => {
+  const getEndorseTarget = (hash: string, index: number) => Promise.all([
+    mocks.getVersionDetails(hash, index),
+    mocks.contract?.endorsementOf(),
+  ]);
+  return {
+    useContractClient: () => ({ getEndorseTarget, contract: mocks.contract }),
+  };
+});
 
 vi.mock("../../../../shared/clients/contractFactory", () => ({
   createDeepTokenContract: () => ({

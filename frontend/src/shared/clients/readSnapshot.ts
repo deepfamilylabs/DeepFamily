@@ -1,4 +1,5 @@
-import { checkResultErrors, Contract, Interface, ZeroAddress } from "ethers";
+import { createChainContract } from "@deepfamily/chain-client";
+import { checkResultErrors, Interface, ZeroAddress, type Contract } from "ethers";
 import type { QueryCache } from "../cache/QueryCache";
 
 // The NFT lives on the family contract bound to this Reader.
@@ -8,6 +9,8 @@ type Block = { number: string; hash: string };
 export type ReadCursor = { block?: Block; epoch?: object; scope?: string; fixed?: boolean };
 export type Snapshot = {
   call: (method: string, ...args: unknown[]) => Promise<any>;
+  /** Read a related contract using this same RPC, block, caller and request budget. */
+  callContract: (target: Contract, method: string, ...args: unknown[]) => Promise<any>;
   memo: <T>(key: string, load: () => Promise<T>) => Promise<T>;
   blockTag?: string;
   getCode: (address: string, blockTag?: string | number) => Promise<string>;
@@ -42,18 +45,38 @@ function unsupportedHash(error: any) {
 }
 
 export function lostBlock(error: unknown) {
-  return (
-    error instanceof LostSnapshot ||
-    /not canonical|non.canonical|missing trie node|historical state|state (is )?unavailable|pruned|unknown block|block not found|header not found/i.test(
-      errorText(error),
-    )
+  // Archive reads wrap provider errors in ProtocolError with the original cause.
+  for (let depth = 0; depth < 8 && error != null; depth++) {
+    if (
+      error instanceof LostSnapshot ||
+      /not canonical|non.canonical|missing trie node|historical state|state (is )?unavailable|pruned|unknown block|block not found|header not found/i.test(
+        errorText(error),
+      )
+    ) {
+      return true;
+    }
+    if (typeof error !== "object" || !("cause" in error)) break;
+    error = error.cause;
+  }
+  return false;
+}
+
+export function isRpcRateLimit(error: any) {
+  return [error, error?.info?.error, error?.error, error?.cause].some(
+    (item) =>
+      item?.code === -32005 ||
+      item?.code === 429 ||
+      /too\s*many\s*requests|daily\s*request\s*count\s*exceeded|rate[-\s]?limit|\b429\b/i.test(
+        item?.message || item?.shortMessage || "",
+      ),
   );
 }
 
 function transient(error: any) {
   return (
     error?.code === "TIMEOUT" ||
-    /timeout|timed out|rate limit|429|too many requests|503/i.test(errorText(error))
+    isRpcRateLimit(error) ||
+    /timeout|timed out|503/i.test(errorText(error))
   );
 }
 
@@ -105,6 +128,7 @@ export function createSnapshotReader(
               ? reader[method](...args, { from })
               : reader[method](...args),
           ),
+        callContract: (target, method, ...args) => schedule(() => target[method](...args)),
         memo: (_, load) => load(),
         getCode: (address, blockTag) => schedule(() => provider.getCode(address, blockTag)),
         ownerOf: async (tokenId) => {
@@ -118,7 +142,9 @@ export function createSnapshotReader(
           const runner = reader?.runner ?? reader;
           if (!family || !runner) throw new Error("Family contract unavailable");
           return String(
-            await schedule(() => new Contract(String(family), erc721, runner).ownerOf(tokenId)),
+            await schedule(() =>
+              createChainContract(String(family), erc721, runner).ownerOf(tokenId),
+            ),
           );
         },
       });
@@ -194,12 +220,12 @@ export function createSnapshotReader(
               }
             }
           };
-          const call: Snapshot["call"] = async (method, ...args) => {
-            const data = reader.interface.encodeFunctionData(method, args);
-            return memo(method + ":" + data, async () => {
-              const encoded = await atBlock("eth_call", { to: source, from, data }, method);
+          const invoke = async (to: string, abi: Interface, method: string, args: unknown[]) => {
+            const data = abi.encodeFunctionData(method, args);
+            return memo(to + ":" + data, async () => {
+              const encoded = await atBlock("eth_call", { to, from, data }, method);
               try {
-                const result = reader.interface.decodeFunctionResult(method, encoded);
+                const result = abi.decodeFunctionResult(method, encoded);
                 const invalid = checkResultErrors(result);
                 if (invalid.length) throw invalid[0].error;
                 return result.length === 1 ? result[0] : result;
@@ -209,20 +235,20 @@ export function createSnapshotReader(
               }
             });
           };
-          const ownerOf: Snapshot["ownerOf"] = async (tokenId) => {
-            const data = erc721.encodeFunctionData("ownerOf", [tokenId]);
-            return memo("ownerOf:" + data, async () => {
-              const family = await call("DEEP_FAMILY");
-              const encoded = await atBlock("eth_call", { to: family, from, data }, "ownerOf");
-              const result = erc721.decodeFunctionResult("ownerOf", encoded);
-              const invalid = checkResultErrors(result);
-              if (invalid.length) throw invalid[0].error;
-              return String(result[0]);
-            });
-          };
+          const call: Snapshot["call"] = (method, ...args) =>
+            invoke(source, reader.interface, method, args);
+          const callContract: Snapshot["callContract"] = async (target, method, ...args) =>
+            invoke((await target.getAddress()).toLowerCase(), target.interface, method, args);
+          const ownerOf: Snapshot["ownerOf"] = async (tokenId) =>
+            String(
+              await invoke(String(await call("DEEP_FAMILY")).toLowerCase(), erc721, "ownerOf", [
+                tokenId,
+              ]),
+            );
           const anchor = { block, scope, epoch, fixed: true };
           const value = await read({
             call,
+            callContract,
             memo,
             blockTag: block.number,
             anchor,
@@ -284,6 +310,7 @@ export async function readBatches<T, R>(
   keys: T[],
   limit: number,
   fetch: (batch: T[]) => Promise<R[]>,
+  { required = false } = {},
 ): Promise<Array<{ value: R } | { error: unknown }>> {
   type Result = { value: R } | { error: unknown };
   // The split budget is separate from primary calls, so corrupt profiles on
@@ -296,8 +323,10 @@ export async function readBatches<T, R>(
       return rows.map((value) => ({ value }));
     } catch (error) {
       if (lostBlock(error)) throw error;
-      if (++failures >= MAX_FAILURES || batch.length === 1 || !canSplit(error))
+      if (++failures >= MAX_FAILURES || batch.length === 1 || !canSplit(error)) {
+        if (required) throw error;
         return batch.map(() => ({ error }));
+      }
       const mid = Math.ceil(batch.length / 2);
       return [...(await part(batch.slice(0, mid))), ...(await part(batch.slice(mid)))];
     }

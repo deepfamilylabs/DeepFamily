@@ -91,6 +91,19 @@ describe("ConfigContext module address resolution", () => {
     expect(result.current.tokenAddress).toBe("");
   });
 
+  it("retries a failed probe and requires a fresh binding for a different RPC", async () => {
+    mocks.resolveModuleAddresses.mockRejectedValueOnce(new Error("RPC unavailable"));
+    const { result } = renderHook(() => useConfig(), { wrapper });
+    await waitFor(() => expect(result.current.moduleResolutionError).toBe("RPC unavailable"));
+    act(() => result.current.retryModuleResolution());
+    await waitFor(() => expect(result.current.contractAddress).toBe(mainAddress));
+    expect(result.current.moduleResolutionError).toBeNull();
+    act(() => result.current.update({ rpcUrl: "http://rpc.other" }));
+    expect(result.current.contractAddress).toBe("");
+    expect(result.current.tokenAddress).toBe("");
+    await waitFor(() => expect(result.current.contractAddress).toBe(mainAddress));
+  });
+
   it("works the reader out from the chain instead of restoring a saved one", () => {
     // Written by a build that has since been redeployed: the address is still a
     // well-formed one, and on this chain it now belongs to a different contract.

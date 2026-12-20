@@ -46,6 +46,11 @@ contract DeepFamilyReader {
     uint256 latestTokenId;
   }
 
+  struct StorySummary {
+    IDeepFamilyArchive.StoryState state;
+    IDeepFamilyArchive.StoryRecordRef initial;
+  }
+
   uint256 public constant MAX_PROFILE_PAGE_SIZE = QueryPage.PROFILES;
 
   struct PaginationResult {
@@ -400,6 +405,21 @@ contract DeepFamilyReader {
   ) external view returns (IDeepFamilyArchive.StoryState memory state) {
     _requireOwned(tokenId);
     return ARCHIVE.storyState(tokenId);
+  }
+
+  /// @notice Read Archive totals and record zero together. An empty Archive has no initial record.
+  /// @dev Only the reserved schema identifies a biography. No record payloads are loaded here.
+  function getStorySummaries(
+    uint256[] calldata tokenIds
+  ) external view returns (StorySummary[] memory rows) {
+    if (tokenIds.length > MAX_STORY_PAGE_SIZE) revert PageSizeExceedsLimit();
+    rows = new StorySummary[](tokenIds.length);
+    for (uint256 i; i < tokenIds.length; ++i) {
+      uint256 id = tokenIds[i];
+      _requireOwned(id);
+      rows[i].state = ARCHIVE.storyState(id);
+      if (rows[i].state.totalRecords != 0) rows[i].initial = ARCHIVE.storyRecordRef(id, 0);
+    }
   }
 
   function getStoryRecordRef(

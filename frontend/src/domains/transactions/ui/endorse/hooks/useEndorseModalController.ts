@@ -44,7 +44,7 @@ export function useEndorseModalController({
 }: UseEndorseModalControllerArgs) {
   const { t } = useTranslation();
   const { address } = useWallet();
-  const { getVersionDetails, contract, readDeepFamilyContract } = useContractClient();
+  const { getEndorseTarget, contract, readDeepFamilyContract } = useContractClient();
   const { bumpEndorsementCount, invalidateByTx } = useTreeMutations();
   const endorseFlow = useEndorseFlow();
   const resetEndorseFlow = endorseFlow.reset;
@@ -109,12 +109,11 @@ export function useEndorseModalController({
 
   const handleClose = requestFrameClose;
 
-  const feeQuote = useEndorseFeeQuote({ isOpen, address, contract });
+  const feeQuote = useEndorseFeeQuote({ isOpen, address, contract: readDeepFamilyContract ?? contract });
   const targetStatus = useEndorseTargetStatus({
     isOpen,
     address,
-    contract: readDeepFamilyContract ?? contract,
-    getVersionDetails: getVersionDetails ?? undefined,
+    getEndorseTarget,
     targetPersonHash,
     targetVersionIndex,
     hasValidTarget,

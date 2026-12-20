@@ -1,5 +1,7 @@
 import React, { createContext, useContext } from "react";
 import type { NodeData, NodeId, VersionTokenChange } from "../../../shared/model";
+import type { ReadCursor } from "../../../shared/clients/readSnapshot";
+import type { PersonReadGateway } from "../../../shared/clients/personReadGateway";
 import type { EdgeStoreStrict, EdgeStoreUnion } from "../model/treeStore";
 import type { TreeTxInvalidationInput } from "../services/treeInvalidation";
 import type { TreeDebugStats, TreeProgress } from "./types";
@@ -8,6 +10,7 @@ export interface TreeGraphDataValue {
   rootId: NodeId | null;
   rootExists: boolean;
   reachableNodeIds: NodeId[];
+  graphAnchor?: ReadCursor;
   endorsementsReady: boolean;
   /** When true, a trusted-source filter is active and `reachableNodeIds` is the visible set. */
   trustedFilterActive: boolean;
@@ -36,6 +39,7 @@ export interface TreeStatusValue {
 }
 
 export interface TreeNodeAccessValue {
+  getStoryPreviews?: PersonReadGateway["getStoryPreviews"];
   getStoryData: (tokenId: string, opts?: { nodeIdHint?: string }) => Promise<any>;
   preloadStoryData: (tokenId: string) => void;
   getNodeByTokenId: (tokenId: string) => Promise<NodeData | null>;

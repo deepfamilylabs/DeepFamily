@@ -22,6 +22,7 @@ const mocks = vi.hoisted(() => ({
     listStoryRecordsPage: vi.fn(),
     getStoryMetadata: vi.fn(),
     getNFTDetails: vi.fn(),
+    getStoryPreviews: vi.fn(),
   },
   treeGateway: {
     listPersonVersionsPage: vi.fn(),
@@ -177,7 +178,8 @@ describe("SearchPage", () => {
       lastUpdateTime: 1710000000,
       isSealed: false,
     });
-    mocks.personGateway.getNFTDetails.mockReset();
+    mocks.personGateway.getNFTDetails.mockReset().mockResolvedValue(null);
+    mocks.personGateway.getStoryPreviews.mockReset();
     mocks.treeGateway.listPersonVersionsPage.mockReset();
     mocks.treeGateway.listChildrenPage.mockReset();
     mocks.treeGateway.listTrustedEndorsersPage.mockReset();
@@ -434,18 +436,14 @@ describe("SearchPage", () => {
         rows: [{ tokenId: "128", versionIndex: 2, cumulativeEndorsementCount: 6n,
           core: { fullName: "Ada Lovelace", gender: 2, birthYear: 1815, birthPlace: "London" } }],
       });
+      const biography = {
+        nftPublicStory: "Wrote the first algorithm intended for a machine.",
+        nftPublicStoryTitle: storyTitle,
+      };
+      mocks.personGateway.getStoryPreviews.mockResolvedValue(new Map([["128", biography]]));
       mocks.personGateway.getNFTDetails.mockResolvedValue({
-        personHash: personHashA,
-        versionIndex: 2,
-        version: {},
-        core: {
-          fullName: "Ada Lovelace",
-          gender: 2,
-          birthYear: 1815,
-          birthPlace: "London",
-          nftPublicStory: "Wrote the first algorithm intended for a machine.",
-          nftPublicStoryTitle: storyTitle,
-        },
+        personHash: personHashA, versionIndex: 2, version: {},
+        core: { fullName: "Ada Lovelace", ...biography },
       });
 
       renderPage();
@@ -459,7 +457,10 @@ describe("SearchPage", () => {
       expect(screen.getByText("Female")).toBeTruthy();
       expect(screen.getByText(/London/)).toBeTruthy();
       expect(screen.getByText(/1815/)).toBeTruthy();
+      expect(mocks.personGateway.getStoryPreviews).not.toHaveBeenCalled();
       fireEvent.click(screen.getByRole("button", { name: "Biography" }));
+      expect(mocks.personGateway.getStoryPreviews).toHaveBeenCalledWith(["128"], new Set(["128"]));
+      expect(mocks.personGateway.getNFTDetails).not.toHaveBeenCalled();
       expect(await screen.findByText("Wrote the first algorithm intended for a machine.")).toBeTruthy();
       const titleHeading = screen.getByRole("heading", {
         name: storyTitle.trim() || "Biography",
@@ -654,7 +655,7 @@ describe("SearchPage", () => {
       nextOffset: 1,
     });
 
-    mocks.personGateway.getNFTDetails.mockResolvedValue({
+    const readIdentity = vi.fn().mockResolvedValue({
       personHash: personHashA,
       versionIndex: 2,
       version: {},
@@ -669,6 +670,9 @@ describe("SearchPage", () => {
       },
     });
 
+    mocks.personGateway.withStorySnapshot.mockImplementationOnce((read) =>
+      read({ ...mocks.personGateway, getNFTDetails: readIdentity }),
+    );
     renderPage();
     submitQuery("128");
 
@@ -676,6 +680,8 @@ describe("SearchPage", () => {
       expect(mocks.personGateway.listStoryRecordsPage).toHaveBeenCalledWith(128, 0, 100),
     );
     expect(await screen.findByText("First record")).toBeTruthy();
+    expect(readIdentity).toHaveBeenCalledWith("128");
+    expect(mocks.personGateway.getNFTDetails).not.toHaveBeenCalled();
     expect(screen.getByRole("heading", { name: "Journey to Luoyang" })).toBeTruthy();
     const filter = screen.getByRole("searchbox", {
       name: "Filter loaded records by title or content",

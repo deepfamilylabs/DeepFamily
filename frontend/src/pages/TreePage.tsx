@@ -25,7 +25,7 @@ import {
 import { useConfig } from "../domains/config";
 import { treeRootLabel } from "../shared/model";
 import { FamilySettingsDrawer } from "./family/FamilySettingsDrawer";
-import { TreePageBar } from "./tree/sections/TreePageBar";
+import { TreePageBar, TreeReadWarning } from "./tree/sections/TreePageBar";
 import { TreeStatsPill } from "./tree/ui/TreeStatsPill";
 import { isTreeDebugEnabled, shouldPreferFlatTree } from "../shared/config/env";
 
@@ -146,6 +146,7 @@ export default function TreePage() {
                 configOpen={configOpen}
                 onToggleConfig={() => setConfigOpen((value) => !value)}
               />
+              <TreeReadWarning />
 
               {/* Family settings share this push-on-desktop, overlay-on-mobile content row. */}
               <div className="relative flex min-h-0 flex-1 overflow-hidden">
@@ -161,6 +162,7 @@ export default function TreePage() {
                     hasRoot={hasRoot}
                     contractMessage={contractMessage}
                     loading={loadingContract}
+                    onRetry={refresh}
                     onViewModeChange={setViewMode}
                     viewModeLabels={{
                       tree: t("familyTree.viewModes.tree"),

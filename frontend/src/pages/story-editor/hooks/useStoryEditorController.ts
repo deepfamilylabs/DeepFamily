@@ -5,8 +5,7 @@ import { useTranslation } from "react-i18next";
 import { useConfig } from "../../../domains/config";
 import {
   getEditableRecordTypeOptions,
-  useNFTDetails,
-  useStoryData,
+  useTokenDetail,
   useNftStoryAccess,
   useStoryRecordOrder,
 } from "../../../domains/person";
@@ -25,7 +24,6 @@ import { useToast } from "../../../shared/ui";
 import { segmentManuscript } from "../model/manuscriptSegments";
 import { buildStoryOutline, sortRecordsForReading } from "../model/storyOutline";
 import {
-  buildNodeDetailsFromNft,
   computeStoryPayloadHash,
   formatStoryHash,
   getByteLength,
@@ -43,7 +41,7 @@ import {
   type RecordFormData,
   type PrefetchedStoryState,
 } from "../model/storyEditorModel";
-import { isArchivePreviewRejected } from "../../../shared/lib/errors";
+import { getFriendlyErrorMessage, isArchivePreviewRejected } from "../../../shared/lib/errors";
 
 import type { ArchiveTransactionPreview } from "../../../domains/transactions";
 
@@ -172,14 +170,15 @@ export function useStoryEditorController() {
   }, [scopedQueryClient, validTokenId]);
   const addStoryRecordFlow = useAddStoryRecordFlow();
   const sealStoryFlow = useSealStoryFlow();
-  const nftQuery = useNFTDetails(validTokenId);
-  const nodeDetails = useMemo(
-    () => nftQuery.data ? buildNodeDetailsFromNft(nftQuery.data, validTokenId) : null,
-    [nftQuery.data, validTokenId],
-  );
+  const { detail, loading: detailLoading, error, refetch: refetchStory } = useTokenDetail(validTokenId);
+  const nodeDetails = detail?.node ?? null;
   const personName = validTokenId ? nftDisplayName(nodeDetails ?? prefetched, validTokenId) : null;
-  const storyQuery = useStoryData(validTokenId);
-  const refetchStory = storyQuery.refetch;
+  const storyError = error ?? (!detail?.story ? detail?.warning : undefined);
+  const storyQuery = {
+    data: detail?.story,
+    loading: detailLoading,
+    error: storyError ? getFriendlyErrorMessage(storyError, t, "Failed to fetch story data") : null,
+  };
   const recheckAccess = access.recheck;
   const recordTypeOptions = useMemo(() => getEditableRecordTypeOptions(t), [t]);
 

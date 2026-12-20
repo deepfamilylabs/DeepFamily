@@ -10,6 +10,7 @@ import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useActivePath } from "../../../app/context";
 import { useFamilyTreeProjection, useTreeGraphData, useTreeStatus } from "../../../domains/tree";
+import { useStoryPreviews } from "../../tree/useStoryPreviews";
 import type { NodeData } from "../../../shared/model";
 import {
   buildGenerationIndex,
@@ -113,7 +114,7 @@ export function usePeoplePageController() {
   // an empty list means "still reading", not "no people". Once one has, the list
   // shows and the remaining batches append to it.
   const enriching = reachableNodeIds.length > 0 && !endorsementsReady;
-  const loading = treeLoading || (enriching && people.length === 0);
+  const loading = treeLoading || (enriching && !contractMessage && people.length === 0);
 
   const projectedLookup = useMemo(() => createProjectedPeopleLookup(people), [people]);
 
@@ -153,11 +154,6 @@ export function usePeoplePageController() {
   // result afterwards. `contractMessage` is cleared at the start of each run and
   // set only by a run that actually failed.
   const loadError = contractMessage || "";
-
-  const stats = useMemo(
-    () => getPeoplePageStats({ graphNodes: graph.nodes, nodesData, people }),
-    [graph.nodes, nodesData, people],
-  );
 
   useEffect(() => {
     const searchParams = new URLSearchParams(location.search);
@@ -225,9 +221,33 @@ export function usePeoplePageController() {
     [i18n?.language],
   );
 
+  // Counts cover the whole projection. Only visible cards need the biography text
+  // until a text search must also consider people outside the current window.
+  const searching = Boolean(searchTerm.trim());
+  const ordered = useMemo(
+    () =>
+      searching
+        ? people
+        : filterPeople(people, filterState, { generations: generationIndex, collator }),
+    [collator, generationIndex, people, filterState, searching],
+  );
+  const biographyNodes = useMemo(
+    () => (searching ? people : ordered.slice(0, visibleCount)),
+    [searching, people, ordered, visibleCount],
+  );
+  const { attach, pending, incomplete } = useStoryPreviews(people, biographyNodes);
+  const resultsLoading = loading || (pending && searching);
+  const previewPeople = useMemo(() => people.map(attach), [people, attach]);
+  const stats = useMemo(
+    () => getPeoplePageStats({ graphNodes: graph.nodes, nodesData, people: previewPeople }),
+    [graph.nodes, nodesData, previewPeople],
+  );
   const filteredPeople = useMemo(
-    () => filterPeople(people, filterState, { generations: generationIndex, collator }),
-    [collator, generationIndex, people, filterState],
+    () =>
+      searching
+        ? filterPeople(previewPeople, filterState, { generations: generationIndex, collator })
+        : ordered,
+    [searching, previewPeople, filterState, generationIndex, collator, ordered],
   );
 
   useEffect(() => {
@@ -235,8 +255,8 @@ export function usePeoplePageController() {
   }, [filterState, people.length]);
 
   const visiblePeople = useMemo(
-    () => filteredPeople.slice(0, Math.max(0, visibleCount)),
-    [filteredPeople, visibleCount],
+    () => (searching ? filteredPeople.slice(0, visibleCount) : biographyNodes.map(attach)),
+    [searching, filteredPeople, visibleCount, biographyNodes, attach],
   );
 
   const loadMore = useCallback(() => {
@@ -244,7 +264,7 @@ export function usePeoplePageController() {
   }, [filteredPeople.length]);
 
   useEffect(() => {
-    if (!projectionEnabled || loading) return;
+    if (!projectionEnabled || resultsLoading) return;
     if (visibleCount >= filteredPeople.length) return;
     if (typeof window === "undefined" || typeof window.IntersectionObserver !== "function") return;
     const target = loadMoreSentinelRef.current;
@@ -258,11 +278,12 @@ export function usePeoplePageController() {
     );
     observer.observe(target);
     return () => observer.disconnect();
-  }, [filteredPeople.length, loadMore, loading, projectionEnabled, visibleCount]);
+  }, [filteredPeople.length, loadMore, resultsLoading, projectionEnabled, visibleCount]);
 
   return {
     projectionEnabled,
-    loading,
+    loading: resultsLoading,
+    storiesUnavailable: incomplete,
     error: loadError,
     retry: refresh,
     stats,

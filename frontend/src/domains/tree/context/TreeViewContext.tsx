@@ -43,6 +43,7 @@ export function TreeViewProvider({ children }: { children: React.ReactNode }) {
     edgesStrict,
     setEdgesStrict,
     reachableNodeIds,
+    graphAnchor,
     setReachableNodeIds,
     loading,
     settled,
@@ -57,6 +58,7 @@ export function TreeViewProvider({ children }: { children: React.ReactNode }) {
   } = useTreeGraphState({
     rootId: runtime.rootId,
     viewer: runtime.viewer,
+    readerUnavailable: runtime.readerUnavailable,
     rootHash: runtime.rootHash,
     rootVersionIndex: runtime.rootVersionIndex,
     provider: runtime.provider,
@@ -141,6 +143,7 @@ export function TreeViewProvider({ children }: { children: React.ReactNode }) {
     rootId: runtime.rootId,
     rootExists,
     reachableNodeIds,
+    graphAnchor,
     endorsementsReady,
     trustedFilterActive,
     spouseVersionResolution,
@@ -161,6 +164,7 @@ export function TreeViewProvider({ children }: { children: React.ReactNode }) {
   };
 
   const nodeAccessValue: TreeNodeAccessValue = {
+    getStoryPreviews: runtime.api?.getStoryPreviews,
     getStoryData,
     preloadStoryData,
     getNodeByTokenId,

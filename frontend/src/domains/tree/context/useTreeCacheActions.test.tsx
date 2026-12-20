@@ -150,6 +150,28 @@ describe("useTreeCacheActions", () => {
     expect(harness.nodesData[id]?.nftPublicStory).toBeUndefined();
   });
 
+  it("requests a refresh if the version read after a confirmed pin fails", async () => {
+    const personHash = `0x${"ab".repeat(32)}`;
+    const id = makeNodeId(personHash, 2);
+    const person = { id, personHash, versionIndex: 2, tokenId: "76" };
+    const harness = createTreeCacheActionsHarness(
+      { [id]: person },
+      {
+        api: { getVersionDetails: vi.fn().mockRejectedValue(new Error("429 rate limited")) },
+      },
+    );
+    await act(() =>
+      harness.hook.result.current.refreshVersionTokens({
+        personHash,
+        versionIndex: 2,
+        account: "0xviewer",
+        pinnedTokenId: "72",
+      }),
+    );
+    expect(harness.refresh).toHaveBeenCalledOnce();
+    expect(harness.nodesData[id].tokenId).toBe("76");
+  });
+
   it("switches biographies on pin and clear and keeps a pin when a newer mint arrives", async () => {
     const personHash = `0x${"ab".repeat(32)}`;
     const id = makeNodeId(personHash, 2);

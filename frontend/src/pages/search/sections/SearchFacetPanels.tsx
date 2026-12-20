@@ -556,7 +556,7 @@ function BiographyPreview({ tokenId, unified }: { tokenId: string; unified: Unif
   async function load() {
     setStatus("loading");
     try {
-      const core = (await gateway?.getNFTDetails(tokenId))?.core;
+      const core = (await gateway?.getStoryPreviews([tokenId], new Set([tokenId])))?.get(tokenId);
       if (!core || core.biographyUnavailable) setStatus("failed");
       else if (!core.nftPublicStory?.trim()) setStatus("empty");
       else setStory({ title: core.nftPublicStoryTitle, text: core.nftPublicStory });

@@ -9,11 +9,13 @@ import { makeNodeId, type NodeData } from "../shared/model";
 const mocks = vi.hoisted(() => ({
   nodesData: {} as Record<string, NodeData>,
   graphNodeIds: [] as string[],
+  graphAnchor: { fixed: true, block: { number: "0x11", hash: "0xabc" } },
   graphNodeDepths: {} as Record<string, number>,
   loading: false,
   treeErrors: [] as unknown[],
   contractMessage: "",
   treeRefresh: vi.fn(),
+  getStoryPreviews: vi.fn(),
   setActivePath: vi.fn(),
 }));
 
@@ -56,6 +58,7 @@ vi.mock("../domains/tree", () => ({
     rootExists: mocks.graphNodeIds.length > 0,
     nodesData: mocks.nodesData,
     reachableNodeIds: mocks.graphNodeIds,
+    graphAnchor: mocks.graphAnchor,
     endorsementsReady: (mocks as { endorsementsReady?: boolean }).endorsementsReady ?? true,
   }),
   useTreeStatus: () => ({
@@ -73,6 +76,7 @@ vi.mock("../domains/tree", () => ({
     },
   }),
   useTreeNodeAccess: () => ({
+    getStoryPreviews: mocks.getStoryPreviews,
     getOwnerOf: vi.fn(),
     getStoryData: vi.fn(),
     preloadStoryData: vi.fn(),
@@ -187,6 +191,7 @@ describe("PeoplePage", () => {
     mocks.treeErrors = [];
     mocks.contractMessage = "";
     mocks.treeRefresh.mockReset();
+    mocks.getStoryPreviews.mockReset().mockResolvedValue(new Map());
     mocks.setActivePath.mockReset();
 
     vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb: FrameRequestCallback) => {
@@ -196,17 +201,84 @@ describe("PeoplePage", () => {
     vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
     Object.defineProperty(window, "IntersectionObserver", {
       configurable: true,
-      value: vi.fn(() => ({
-        observe: vi.fn(),
-        disconnect: vi.fn(),
-        unobserve: vi.fn(),
-      })),
+      value: class {
+        observe = vi.fn();
+        disconnect = vi.fn();
+        unobserve = vi.fn();
+      },
     });
   });
 
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+  });
+
+  it("counts people with ordinary records and loads offscreen biographies for search", async () => {
+    const nodes = Array.from({ length: 13 }, (_, i) =>
+      makePerson({
+        personHash: "p" + i,
+        tokenId: String(i + 1),
+        fullName: "Person " + i,
+      }),
+    );
+    mocks.nodesData = Object.fromEntries(nodes.map((node) => [node.id, node]));
+    mocks.graphNodeIds = nodes.map((node) => node.id);
+    mocks.getStoryPreviews.mockImplementation(
+      async (ids: string[], wanted: Set<string>) =>
+        new Map(
+          ids.map((id) => [
+            id,
+            {
+              storyMetadata: {
+                totalRecords: id === "13" ? 2 : 1,
+                biographyPayloadLength: 10,
+                totalPayloadLength: 20,
+                lastUpdateTime: 1,
+                isSealed: false,
+                recordsHead: "head",
+              },
+              nftPublicStory: wanted.has(id) ? (id === "13" ? "Cedar" : "Other") : undefined,
+            },
+          ]),
+        ),
+    );
+    renderPeoplePage();
+    const count = () =>
+      screen.getByText("Encyclopedia").parentElement?.nextElementSibling?.textContent;
+    await waitFor(() => expect(count()).toBe("1"));
+    expect(mocks.getStoryPreviews).toHaveBeenCalledOnce();
+    const [ids, wanted, , anchor] = mocks.getStoryPreviews.mock.calls[0];
+    expect(anchor).toBe(mocks.graphAnchor);
+    expect(ids).toHaveLength(13);
+    expect(wanted.size).toBe(12);
+    expect(wanted.has("13")).toBe(false);
+    fireEvent.change(screen.getByPlaceholderText(/Search by name/), { target: { value: "Cedar" } });
+    await waitFor(() => expect(screen.getByTestId("person-card-13")).toBeTruthy());
+    expect(mocks.getStoryPreviews.mock.calls[1][0]).toEqual(["13"]);
+    expect(mocks.getStoryPreviews.mock.calls[1][3]).toBe(anchor);
+    expect(count()).toBe("1");
+  });
+
+  it("shows an unknown count and a retry when the Archive read fails", async () => {
+    mocks.getStoryPreviews.mockRejectedValueOnce(new Error("429 rate limited"));
+    renderPeoplePage();
+    expect((await screen.findByRole("alert")).textContent).toContain("storiesUnavailable");
+    expect(screen.getByText("Encyclopedia").parentElement?.nextElementSibling?.textContent).toBe(
+      "—",
+    );
+    expect(screen.getByTestId("person-card-7")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(mocks.treeRefresh).toHaveBeenCalledOnce();
+  });
+
+  it("keeps a failed refresh visible alongside the previous results and offers retry", async () => {
+    mocks.contractMessage = "RPC rate limited";
+    renderPeoplePage();
+    await screen.findByTestId("person-card-7");
+    expect(screen.getByRole("alert").textContent).toContain("RPC rate limited");
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(mocks.treeRefresh).toHaveBeenCalledOnce();
   });
 
   it("opens the selected person modal from the URL when the person exists in the current projection", async () => {

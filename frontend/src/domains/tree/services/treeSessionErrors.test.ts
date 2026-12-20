@@ -7,6 +7,12 @@ import {
 describe("treeSessionErrors", () => {
   it("classifies rate limits and network failures", () => {
     expect(classifyTreeSessionConnectionError({ code: -32005 })).toBe("rateLimited");
+    expect(
+      classifyTreeSessionConnectionError({
+        code: "UNKNOWN_ERROR",
+        info: { error: { code: 429 } },
+      }),
+    ).toBe("rateLimited");
     expect(classifyTreeSessionConnectionError({ message: "ECONNREFUSED" })).toBe("networkError");
     expect(classifyTreeSessionConnectionError({ message: "unknown revert" })).toBe(
       "contractModeRootNotFound",

@@ -7,7 +7,7 @@ import {
   wrapIdentityCommitmentAsPersonHash,
   type LineageTree,
 } from "@deepfamily/protocol-core";
-import { getAddress, isError, type BigNumberish, type ethers } from "ethers";
+import { getAddress, isError, ZeroAddress, type BigNumberish, type ethers } from "ethers";
 import { InheritanceError } from "../model/inheritanceErrors";
 import type { IndexedVersion, LineageSnapshot } from "./inheritanceChain";
 
@@ -202,7 +202,34 @@ export async function loadTargetedLineageSnapshot(
   const trustedEndorsers = new Map<string, Set<string>>();
   const endorsements: LineageSnapshot["endorsements"] = new Map();
   const identities = new Map<string, bigint>();
-  const counts = new Map<string, number>();
+  const pageSize = 200;
+  type VersionRef = { personHash: string; versionIndex: number };
+  type FamilyRecord = {
+    personHash: string;
+    versionIndex: bigint;
+    fatherHash: string;
+    motherHash: string;
+  };
+  const records = new Map<string, FamilyRecord>();
+  const readRecords = async (refs: VersionRef[]) => {
+    const missing = new Map<string, VersionRef>();
+    for (const ref of refs) {
+      const key = `${ref.personHash}:${ref.versionIndex}`;
+      if (!records.has(key)) missing.set(key, ref);
+    }
+    if (!missing.size) return;
+    charge(missing.size);
+    const batch = [...missing.values()];
+    const [, exists, rows] = await deepFamily.versionBatch(batch, ZeroAddress, true, overrides);
+    if (BigInt(exists) !== (1n << BigInt(batch.length)) - 1n || rows.length !== batch.length)
+      fail("Requested family versions are missing");
+    batch.forEach(({ personHash, versionIndex }, i) => {
+      const record: FamilyRecord = rows[i];
+      if (lower(record.personHash) !== personHash || BigInt(record.versionIndex) !== BigInt(versionIndex))
+        fail("Family version metadata is inconsistent");
+      records.set(`${personHash}:${versionIndex}`, record);
+    });
+  };
   const identityOf = async (personHash: string) => {
     const key = lower(personHash);
     if (identities.has(key)) return identities.get(key)!;
@@ -214,13 +241,11 @@ export async function loadTargetedLineageSnapshot(
     return identity;
   };
   const countVersions = async (personHash: string) => {
-    if (counts.has(personHash)) return counts.get(personHash)!;
     const count = boundedInteger(
       await deepFamily.personVersionsCount(personHash, overrides),
       Number.MAX_SAFE_INTEGER,
       "version count",
     );
-    counts.set(personHash, count);
     return count;
   };
   const readVersion = async (personHash: string, versionIndex: number): Promise<IndexedVersion> => {
@@ -228,18 +253,10 @@ export async function loadTargetedLineageSnapshot(
     const existing = versions.get(key)?.find((version) => version.versionIndex === versionIndex);
     if (existing) return existing;
     boundedInteger(versionIndex, Number.MAX_SAFE_INTEGER, "version index", 1);
-    if (versionIndex > (await countVersions(key))) fail("Requested family version does not exist");
-    charge();
-    const [record, identity] = await Promise.all([
-      deepFamily.personVersionAt(key, versionIndex - 1, overrides),
-      identityOf(key),
-    ]);
-    if (
-      lower(record.personHash) !== key ||
-      BigInt(record.versionIndex) !== BigInt(versionIndex) ||
-      identity === 0n
-    )
-      fail("Family version metadata is inconsistent");
+    await readRecords([{ personHash: key, versionIndex }]);
+    const record = records.get(`${key}:${versionIndex}`)!;
+    const identity = await identityOf(key);
+    if (identity === 0n) fail("Family version metadata is inconsistent");
     let parentOpening: {
       fatherIdentityCommitment: bigint;
       motherIdentityCommitment: bigint;
@@ -340,8 +357,8 @@ export async function loadTargetedLineageSnapshot(
     );
     charge(count);
     const accounts: string[] = [];
-    for (let offset = 0; offset < count; offset += 200) {
-      const size = Math.min(200, count - offset);
+    for (let offset = 0; offset < count; offset += pageSize) {
+      const size = Math.min(pageSize, count - offset);
       const page = await deepFamily.trustedEndorsersPage(personHash, versionIndex, offset, size, overrides);
       if (page.length !== size) fail("Trusted endorser list is incomplete");
       for (const address of page) {
@@ -438,9 +455,12 @@ export async function loadTargetedLineageSnapshot(
     const personHash = lower(wrapIdentityCommitmentAsPersonHash(parent));
     const count = await countVersions(personHash);
     if (count > remaining) throw new LineageSnapshotLimitError();
-    for (let versionIndex = 1; versionIndex <= count; versionIndex++) {
-      await readVersion(personHash, versionIndex);
-      await readTrusted(parent, versionIndex);
+    for (let offset = 0; offset < count; offset += pageSize) {
+      const refs = Array.from({ length: Math.min(pageSize, count - offset) }, (_, i) => ({
+        personHash, versionIndex: offset + i + 1,
+      }));
+      await readRecords(refs);
+      for (const { versionIndex } of refs) await readTrusted(parent, versionIndex);
     }
     if (request.includeChildren === false || count === 0) continue;
     const childIdentities = new Set<bigint>();
@@ -453,22 +473,24 @@ export async function loadTargetedLineageSnapshot(
         "child count",
       );
       charge(children);
-      for (let childIndex = 0; childIndex < children; childIndex++) {
-        const child = await deepFamily.childrenOf(personHash, parentVersion, childIndex, overrides);
-        const childHash = lower(child.childHash);
-        const childVersion = boundedInteger(
-          child.childVersionIndex,
-          Number.MAX_SAFE_INTEGER,
-          "child version",
-          1,
-        );
-        const childRecord = await readVersion(childHash, childVersion);
-        if (
-          childRecord.fatherIdentityCommitment !== parent &&
-          childRecord.motherIdentityCommitment !== parent
-        )
-          fail("Child listing does not refer to its requested parent");
-        childIdentities.add(childRecord.identityCommitment);
+      for (let offset = 0; offset < children; offset += pageSize) {
+        const size = Math.min(pageSize, children - offset);
+        const page = await deepFamily.childrenPage(personHash, parentVersion, offset, size, overrides);
+        if (page.length !== size) fail("Child list is incomplete");
+        const refs = page.map((child: { childHash: string; childVersionIndex: bigint }) => ({
+          personHash: lower(child.childHash),
+          versionIndex: boundedInteger(child.childVersionIndex, Number.MAX_SAFE_INTEGER, "child version", 1),
+        }));
+        await readRecords(refs);
+        for (const ref of refs) {
+          const childRecord = await readVersion(ref.personHash, ref.versionIndex);
+          if (
+            childRecord.fatherIdentityCommitment !== parent &&
+            childRecord.motherIdentityCommitment !== parent
+          )
+            fail("Child listing does not refer to its requested parent");
+          childIdentities.add(childRecord.identityCommitment);
+        }
       }
     }
     for (const childIdentity of childIdentities) {

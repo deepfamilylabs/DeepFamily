@@ -2,7 +2,7 @@ import { ethers } from "ethers";
 import { getTransactionErrorContext } from "@deepfamily/chain-client";
 import { encodePublicStoryRecord } from "../../../shared/config/storyEncoding";
 import { getFriendlyErrorMessage } from "../../../shared/lib/errors";
-import type { NodeData, StoryRecord, StoryMetadata } from "../../../shared/model";
+import type { StoryRecord, StoryMetadata } from "../../../shared/model";
 import { formatHashMiddle } from "../../../shared/model";
 
 export interface PrefetchedStoryState {
@@ -105,30 +105,6 @@ export function isRecordFormDirty(formData: RecordFormData): boolean {
 
 export function sortStoryRecords(records: StoryRecord[] | undefined): StoryRecord[] {
   return [...(records || [])].sort((a, b) => a.recordIndex - b.recordIndex);
-}
-
-export function buildNodeDetailsFromNft(data: any, tokenId: string | undefined): NodeData {
-  const core = data.core;
-  return {
-    id: `${data.personHash}:${data.versionIndex}`,
-    personHash: data.personHash,
-    versionIndex: data.versionIndex,
-    fullName: core?.fullName,
-    nickname: core?.nickname,
-    disclosureMask: core?.disclosureMask,
-    isBirthBC: core?.isBirthBC,
-    isDeathBC: core?.isDeathBC,
-    gender: core?.gender,
-    birthYear: core?.birthYear,
-    birthMonth: core?.birthMonth,
-    birthDay: core?.birthDay,
-    birthPlace: core?.birthPlace,
-    deathYear: core?.deathYear,
-    deathMonth: core?.deathMonth,
-    deathDay: core?.deathDay,
-    deathPlace: core?.deathPlace,
-    tokenId,
-  } as NodeData;
 }
 
 export function getValidTokenId(tokenId: string | undefined): string | undefined {

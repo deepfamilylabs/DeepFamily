@@ -7,13 +7,18 @@ import { usePersonGateway } from "./usePersonGateway";
 export function useTokenDetail(tokenId?: string) {
   const gateway = usePersonGateway();
   const [revision, setRevision] = useState(0);
-  const retry = useCallback(() => setRevision((value) => value + 1), []);
   const request = useMemo(() => ({ gateway, tokenId, revision }), [gateway, tokenId, revision]);
   const [result, setResult] = useState<{
     request: typeof request;
     detail?: TokenDetail;
     error?: unknown;
   }>();
+
+  const refetch = useCallback((options?: { keepData?: boolean }) => {
+    if (!options?.keepData) setResult(undefined);
+    setRevision((value) => value + 1);
+  }, []);
+  const retry = useCallback(() => refetch(), [refetch]);
 
   useEffect(() => {
     const { gateway, tokenId } = request;
@@ -40,9 +45,14 @@ export function useTokenDetail(tokenId?: string) {
 
   const current = result?.request === request ? result : undefined;
   return {
-    detail: current?.detail,
+    // In-place revalidation may retain data only for the same token and chain context.
+    detail:
+      result && result.request.gateway === gateway && result.request.tokenId === tokenId
+        ? result.detail
+        : undefined,
     error: current?.error,
     loading: hasToken(tokenId) && !current,
     retry,
+    refetch,
   };
 }

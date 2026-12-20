@@ -24,14 +24,14 @@ import {
   type TranslateFn,
   useFamilyTreeProjection,
   usePaperPdfExport,
-  useTreeNodeAccess,
   useTreeGraphData,
   useTreeStatus,
 } from "../domains/tree";
 import { useConfig } from "../domains/config";
 import { treeRootLabel, type NodeId } from "../shared/model";
 import { FamilySettingsDrawer } from "./family/FamilySettingsDrawer";
-import { TreePageBar } from "./tree/sections/TreePageBar";
+import { TreePageBar, TreeReadWarning } from "./tree/sections/TreePageBar";
+import { useStoryPreviews } from "./tree/useStoryPreviews";
 import { PaperBookBar } from "./genealogyBook/PaperBookBar";
 import { PaperReadingBar } from "./genealogyBook/PaperReadingBar";
 import { PaperSettingsDrawer } from "./genealogyBook/PaperSettingsDrawer";
@@ -130,7 +130,6 @@ export default function GenealogyBookPage() {
   const [paperSettingsOpen, setPaperSettingsOpen] = useState(false);
   const { style, setStyle } = usePersistedPaperStyle();
   const projection = useFamilyTreeProjection();
-  const { getStoryData } = useTreeNodeAccess();
   const { rootId, rootExists, nodesData } = useTreeGraphData();
   const { loading, progress, contractMessage, refresh, clearAllCaches } = useTreeStatus();
   const { rootHash, rootVersionIndex } = useConfig();
@@ -210,6 +209,16 @@ export default function GenealogyBookPage() {
   );
   const paperVars = useMemo(() => buildPaperVars(appearance), [appearance]);
   const hasRoot = Boolean(projection.rootId && rootExists);
+  const people = useMemo(
+    () => projection.graph.nodes.map(({ id }) => projection.nodesData[id]).filter(Boolean),
+    [projection.graph.nodes, projection.nodesData],
+  );
+  const { attach, pending, incomplete } = useStoryPreviews(people, people);
+  const paperNodes = useMemo(() => {
+    const next = { ...projection.nodesData };
+    for (const person of people) next[person.id] = attach(person);
+    return next;
+  }, [people, attach, projection.nodesData]);
   const rootLabel = treeRootLabel(rootId ? nodesData[rootId] : undefined, rootHash);
   const defaultHallName = t("genealogyBook.ouHallName", "DeepFamily");
   const hallNameInputValue = appearance.hallName ?? defaultHallName;
@@ -223,12 +232,12 @@ export default function GenealogyBookPage() {
   const autoSpineTitle = useMemo(() => {
     const generations = buildPaperGenerations({
       graph: projection.graph,
-      nodesData: projection.nodesData,
+      nodesData: paperNodes,
       spouseLinks: projection.spouseLinks,
       t: translateForPaper,
     });
     return getPaperSpineTitle(generations, translateForPaper);
-  }, [projection.graph, projection.nodesData, projection.spouseLinks, translateForPaper]);
+  }, [projection.graph, paperNodes, projection.spouseLinks, translateForPaper]);
 
   // Prefill the input with the auto title when there is no saved override; pass the override (blank
   // when the user cleared it) to the view so all renderers stay in sync with the input.
@@ -255,23 +264,6 @@ export default function GenealogyBookPage() {
   // Without a genealogy there is nothing to read and nothing to scroll, and the family bar carries
   // the only way out of that state (refresh, clear caches, settings) — so it always stays put.
   const familyBarCollapsed = hasRoot && readingView.chromeCollapsed;
-
-  useEffect(() => {
-    if (!hasRoot) return;
-
-    projection.graph.nodes.forEach((node) => {
-      const nodeData = projection.nodesData[node.id];
-      const tokenId = nodeData?.tokenId;
-      const totalRecords = Number(nodeData?.storyMetadata?.totalRecords || 0);
-      const loadedRecords = Array.isArray(nodeData?.storyRecords)
-        ? nodeData.storyRecords.length
-        : 0;
-      if (!tokenId || totalRecords <= 0 || loadedRecords >= totalRecords) return;
-      getStoryData(tokenId, { nodeIdHint: node.id }).catch(() => {
-        /* Paper view can still render the core story fallback. */
-      });
-    });
-  }, [getStoryData, hasRoot, projection.graph.nodes, projection.nodesData]);
 
   // ← / → turn leaves, the way they do in any reader. Ignored while a field has focus so typing a
   // hall name into the drawer never pages the book out from under it.
@@ -328,6 +320,7 @@ export default function GenealogyBookPage() {
           onToggleConfig={() => setFamilySettingsOpen((value) => !value)}
         />
       </div>
+      <TreeReadWarning storiesUnavailable={incomplete} />
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
         <FamilySettingsDrawer
           t={t}
@@ -345,7 +338,7 @@ export default function GenealogyBookPage() {
             onExportPdf={() =>
               exportPdf(exportRef.current, style, paperVars, appearance.exportMarginPx)
             }
-            exportDisabled={!hasRoot || loading || exporting}
+            exportDisabled={!hasRoot || loading || pending || exporting}
             exporting={exporting}
           />
 
@@ -358,7 +351,7 @@ export default function GenealogyBookPage() {
                   style={style}
                   graph={projection.graph}
                   rootId={projection.rootId}
-                  nodesData={projection.nodesData}
+                  nodesData={paperNodes}
                   spouseLinks={projection.spouseLinks}
                   hasRoot={hasRoot}
                   loading={loading}

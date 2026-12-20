@@ -5,8 +5,7 @@ import { sanitizeErrorForLogging } from "../../../../../shared/lib/errors";
 interface UseMintTargetStatusArgs {
   isOpen: boolean;
   address?: string | null;
-  contract?: any;
-  getVersionIdentitySuite?: (personHash: string, versionIndex: number) => Promise<number>;
+  getMintTarget?: (personHash: string, versionIndex: number) => Promise<readonly [number, { versionIndex: bigint }]>;
   targetPersonHash: string;
   targetVersionIndex: number;
   hasValidTarget: boolean;
@@ -23,8 +22,7 @@ const defaultTargetStatus = {
 export function useMintTargetStatus({
   isOpen,
   address,
-  contract,
-  getVersionIdentitySuite,
+  getMintTarget,
   targetPersonHash,
   targetVersionIndex,
   hasValidTarget,
@@ -46,13 +44,7 @@ export function useMintTargetStatus({
     setStatus({ ...defaultTargetStatus, targetKey, isCheckingStatus: true });
 
     const loadStatus = async () => {
-      if (
-        !address ||
-        !getVersionIdentitySuite ||
-        !targetPersonHash ||
-        !targetVersionIndex ||
-        !contract
-      ) {
+      if (!address || !getMintTarget || !targetPersonHash || !targetVersionIndex) {
         if (!cancelled) {
           setStatus({
             ...defaultTargetStatus,
@@ -64,10 +56,7 @@ export function useMintTargetStatus({
       }
 
       try {
-        const [selfSuiteId, endorsement] = await Promise.all([
-          getVersionIdentitySuite(targetPersonHash, targetVersionIndex),
-          contract.endorsementOf(targetPersonHash, address),
-        ]);
+        const [selfSuiteId, endorsement] = await getMintTarget(targetPersonHash, targetVersionIndex);
         if (cancelled) return;
 
         setStatus({
@@ -99,8 +88,7 @@ export function useMintTargetStatus({
     };
   }, [
     address,
-    contract,
-    getVersionIdentitySuite,
+    getMintTarget,
     hasValidTarget,
     isOpen,
     reset,

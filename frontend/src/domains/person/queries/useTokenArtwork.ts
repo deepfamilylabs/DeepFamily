@@ -1,11 +1,16 @@
 import { useEffect, useMemo, useState } from "react";
 import { useConfig, type AppConfig } from "../../config";
-import { getScopedQueryClient } from "../../../shared/cache/queryClient";
+import { buildQueryCacheScope, getScopedQueryClient } from "../../../shared/cache/queryClient";
 import { nftKey } from "../../../shared/cache/queryKeys";
 import { TTL } from "../../../shared/cache/ttl";
-import { createDeepFamilyContract, createDeepFamilyReaderContract } from "../../../shared/clients/contractFactory";
+import {
+  createDeepFamilyContract,
+  createDeepFamilyReaderContract,
+} from "../../../shared/clients/contractFactory";
 import { getReadonlyProvider } from "../../../shared/clients/providerRegistry";
-import { parseNftProfile, type ParsedNftDetails } from "../../../shared/model/personDetailParsers";
+import { profilesAt } from "../../../shared/clients/familyBatches";
+import { createSnapshotReader } from "../../../shared/clients/readSnapshot";
+import type { ParsedNftDetails } from "../../../shared/model/personDetailParsers";
 import { hasToken } from "../../../shared/model/versionView";
 
 type ArtworkScope = Pick<AppConfig, "readerAddress" | "contractAddress" | "rpcUrl" | "chainId">;
@@ -17,23 +22,49 @@ function artworkContract(scope: ArtworkScope) {
   );
 }
 
-// Pickers can have just the token ID. Reuse the normal detail read whenever available.
+// Coalesce visible token IDs within a render, keeping chains and collections isolated.
+const pendingProfiles = new Map<string, { ids: string[]; rows: ReturnType<typeof profilesAt> }>();
+
+async function portraitFlag(scope: ArtworkScope, id: string) {
+  const key = buildQueryCacheScope(scope);
+  let batch = pendingProfiles.get(key);
+  if (!batch) {
+    const ids: string[] = [];
+    const rows = Promise.resolve().then(() => {
+      pendingProfiles.delete(key);
+      const reader = createDeepFamilyReaderContract(
+        scope.readerAddress,
+        getReadonlyProvider(scope.rpcUrl, scope.chainId),
+      );
+      const snapshots = createSnapshotReader(reader, getScopedQueryClient(scope));
+      return snapshots.run((snapshot) => profilesAt(snapshot, ids));
+    });
+    batch = { ids, rows };
+    pendingProfiles.set(key, batch);
+  }
+  batch.ids.push(id);
+  const profile = (await batch.rows).get(id)!;
+  if ("error" in profile) throw profile.error;
+  return profile.value.hasAvatar === true;
+}
+
+// A version page supplies this flag directly. Standalone token links may have only an ID.
 async function hasPortrait(scope: ArtworkScope, tokenId: string | number) {
   const cache = getScopedQueryClient(scope);
   const key = nftKey(tokenId);
-  const details = cache.get<ParsedNftDetails>(key, TTL.nftDetails) ??
-    await cache.getInflight<ParsedNftDetails>(key);
+  const details =
+    cache.get<ParsedNftDetails>(key, TTL.nftDetails) ??
+    (await cache.getInflight<ParsedNftDetails>(key));
   if (details?.core.hasAvatar !== undefined) return details.core.hasAvatar;
 
-  return cache.fetchQuery(`${key}:has-avatar`, async () => {
-    const reader = createDeepFamilyReaderContract(
-      scope.readerAddress,
-      getReadonlyProvider(scope.rpcUrl, scope.chainId),
-    );
-    return parseNftProfile(await reader.getNFTProfile(tokenId)).hasAvatar === true;
-  }, TTL.nftDetails);
+  return cache.fetchQuery(
+    `${key}:has-avatar`,
+    () => portraitFlag(scope, String(tokenId)),
+    TTL.nftDetails,
+  );
 }
 
+// Images are immutable mint payloads. tokenURI has no batch selector.
 function readArtwork(scope: ArtworkScope, tokenId: string | number) {
   return getScopedQueryClient(scope).fetchQuery<string>(
     `${nftKey(tokenId)}:artwork`,
@@ -76,20 +107,30 @@ export function useTokenArtwork(
 
   useEffect(() => {
     const { contractAddress, rpcUrl, tokenId, hasAvatar } = request;
-    if (!contractAddress || !rpcUrl || !tokenId || !hasToken(tokenId) || hasAvatar === false) return;
+    if (!contractAddress || !rpcUrl || !tokenId || !hasToken(tokenId) || hasAvatar === false)
+      return;
     let current = true;
+    let dequeue: (() => void) | undefined;
     const load = async () => {
       try {
-        if (hasAvatar === undefined && !(await hasPortrait(request, tokenId))) return;
-        if (!current) return;
         const uri = await readArtwork(request, tokenId);
         if (current) setResult({ request, uri });
       } catch {
         // An unavailable portrait must not prevent viewing the profile.
       }
     };
-    const dequeue = thumbnail ? enqueueThumbnail(load) : undefined;
-    if (!thumbnail) void load();
+    const display = () => {
+      if (!current) return;
+      if (thumbnail) dequeue = enqueueThumbnail(load);
+      else void load();
+    };
+    if (hasAvatar) display();
+    else
+      void hasPortrait(request, tokenId)
+        .then((available) => {
+          if (available) display();
+        })
+        .catch(() => undefined);
     return () => {
       current = false;
       dequeue?.();

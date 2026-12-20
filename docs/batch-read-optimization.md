@@ -10,15 +10,17 @@ and node execution cost.
 | Runtime | Reference bytes | Current bytes | Headroom under 24,576 B |
 | --- | ---: | ---: | ---: |
 | DeepFamily | 24,345 | 23,209 | 1,367 |
-| DeepFamilyReader | 9,576 | 14,340 | 10,236 |
+| DeepFamilyReader | 9,576 | 14,953 | 9,623 |
 | NFTProfileLib → FamilyLogicLib | 13,595 | 15,952 | 8,624 |
 
 The implementation has a 23,552 B budget in [the size check](../scripts/check-contract-size.mjs).
 The proxy layout has no new fields. The statically linked library handles profile reads,
 mint verification, rendering and module validation. The Reader binds its sources at
 construction and performs read-only calls to them. Use a fresh deployment with the
-matching Reader, library, ABIs and frontend. Direct clients should use the Reader for
-`getNFTProfile`, `versionTokenAt` and paginated user and trusted endorsements.
+matching Reader, library, ABIs and frontend. The Reader size above includes the
+subsequent addition of `getStorySummaries`. The frontend uses `getNFTProfiles`,
+`listVersionTokens`, `getStorySummaries` and paginated user and trusted endorsements.
+The wallet measurement below excludes the one-time deployment checks at startup.
 See the [contract API](contracts.md#deepfamilyreadersol---aggregated-read-contract).
 
 A prototype that assembled ownership and public fields in one DeepFamily loop

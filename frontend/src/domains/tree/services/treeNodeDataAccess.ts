@@ -1,3 +1,5 @@
+import { QueryCache } from "../../../shared/cache/QueryCache";
+import { createSnapshotReader } from "../../../shared/clients/readSnapshot";
 import { isIndexedDBSupported } from "../../../shared/cache/persistence";
 import {
   applyOwnerToTokenNode,
@@ -174,7 +176,9 @@ export function createTreeNodeDataAccess(options: TreeNodeDataAccessOptions): Tr
     if (!nftContract?.ownerOf) return null;
 
     try {
-      const owner = await nftContract.ownerOf(tokenId);
+      const owner = await createSnapshotReader(nftContract, new QueryCache()).run(({ call }) =>
+        call("ownerOf", tokenId),
+      );
       options.setNodesData((prev) => applyOwnerToTokenNode(prev, tokenId, owner));
       return owner;
     } catch {

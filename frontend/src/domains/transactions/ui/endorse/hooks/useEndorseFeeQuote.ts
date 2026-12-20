@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ethers } from "ethers";
+import { QueryCache } from "../../../../../shared/cache/QueryCache";
+import { createSnapshotReader, lostBlock } from "../../../../../shared/clients/readSnapshot";
 import { createDeepTokenContract } from "../../../../../shared/clients/contractFactory";
 import type { EndorseFeeQuote, ExecuteEndorseFlowResult } from "../model/endorseTypes";
 
@@ -39,16 +41,23 @@ export function useEndorseFeeQuote({ isOpen, address, contract }: UseEndorseFeeQ
 
     const loadFeeQuote = async () => {
       try {
-        const deepTokenAddress = await contract.deepFamilyToken();
-        const tokenContract = createDeepTokenContract(deepTokenAddress, contract.runner);
-
-        const [fee, decimalsRaw, balance, protocolFeeBps, symbol] = await Promise.all([
-          tokenContract.recentReward(),
-          tokenContract.decimals(),
-          tokenContract.balanceOf(address),
-          contract.protocolEndorsementFeeBps(),
-          tokenContract.symbol().catch(() => "DEEP"),
-        ]);
+        const snapshots = createSnapshotReader(contract, new QueryCache(), address);
+        const { deepTokenAddress, fee, decimalsRaw, balance, protocolFeeBps, symbol } =
+          await snapshots.run(async ({ call, callContract }) => {
+            const deepTokenAddress = await call("deepFamilyToken");
+            const token = createDeepTokenContract(deepTokenAddress, contract.runner);
+            const [fee, decimalsRaw, balance, protocolFeeBps, symbol] = await Promise.all([
+              callContract(token, "recentReward"),
+              callContract(token, "decimals"),
+              callContract(token, "balanceOf", address),
+              call("protocolEndorsementFeeBps"),
+              callContract(token, "symbol").catch((error) => {
+                if (lostBlock(error)) throw error;
+                return "DEEP";
+              }),
+            ]);
+            return { deepTokenAddress, fee, decimalsRaw, balance, protocolFeeBps, symbol };
+          });
         const decimals = Number(decimalsRaw);
 
         if (cancelled) return;

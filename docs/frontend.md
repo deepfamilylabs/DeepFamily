@@ -270,6 +270,13 @@ Source changes discard pending results. The cache separates network, RPC endpoin
 proxy, Reader, viewer, block and calldata. Reader calls and Archive bytecode reads
 share a queue with four active requests per provider.
 
+A batch reduces the number of calls. Pinning a block keeps their results consistent.
+For example, a transfer between two ownership pages can move the final NFT into an
+already visited slot. Both pages must see the same ownership order. Each independent
+query checks the chain and block before and after reading, including on a cache hit.
+A refresh selects a new head. A lost snapshot restarts the operation once. A fixed
+supplementary read fails with its source instead of switching blocks independently.
+
 [Tree traversal](../frontend/src/domains/tree/services/readTreeGraph.ts) resolves the
 root, recommended sources, visible descendants, co-parents, pins and profiles at one
 block. Progress updates during traversal. The graph is published after the final
@@ -277,6 +284,31 @@ block check, so a reorganization can discard the entire attempt. Relationship ch
 and endorsements trigger a fresh traversal. The detail dialog rechecks ownership
 on open. Archive metadata and record pages, including the bytecode used to verify
 the contents, share one snapshot. A lost block restarts the complete story read.
+If a required version batch fails or the final snapshot check fails, the page
+keeps the last validated tree and offers a retry. An initial failure shows the
+error and retry action in place of the loading indicator.
+
+[Story previews](../frontend/src/shared/clients/storyPreviews.ts) read Archive
+summaries for the NFTs displayed in the current projection. The Encyclopedia
+count includes each displayed node with at least one ordinary record. The people
+page fetches verified biographies for visible cards, extending the read to all
+projected people for text searches. The genealogy book loads biographies before
+PDF export. These previews share the validated tree block. Each summary includes
+record zero when it exists. Full details and the story editor reuse it, then load
+subsequent references from index one. Token searches read the identity and story
+page at the same block. Opening a biography in a list skips the full profile read.
+
+The frontend requires a Reader with `getStorySummaries`. Startup probes version
+and story batches with empty arrays and checks the Family and Archive bindings
+before querying the tree. A failed probe offers a retry. The frontend never
+switches to per-token state and record queries. Deploy a matching Reader and set
+the configured Reader address before serving this frontend.
+
+Version pickers batch avatar availability. Standalone visible portraits coalesce
+profile queries per collection. Portrait bytes load only on demand via `tokenURI`.
+Endorsement and mint status combine the target and wallet reads at the same block.
+Submission checks use current state and mint verification reads the profile and
+story summary at the receipt block.
 
 [familyBatches.ts](../frontend/src/shared/clients/familyBatches.ts) groups up to 200
 distinct versions and 50 distinct profiles per call. Tree nodes use complete relationship

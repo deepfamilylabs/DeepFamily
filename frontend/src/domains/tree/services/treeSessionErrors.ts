@@ -1,3 +1,4 @@
+import { isRpcRateLimit } from "../../../shared/clients/readSnapshot";
 import { resolveErrorReason } from "../../../shared/lib/errors";
 
 export type TreeSessionStatus =
@@ -28,11 +29,6 @@ export function classifyTreeSessionConnectionError(error: any): TreeSessionStatu
   const message = getErrorMessage(error);
   const code = getErrorCode(error);
   const reason = resolveErrorReason(error);
-  const isRateLimit =
-    code === -32005 ||
-    /Too\s*many\s*requests|daily\s*request\s*count\s*exceeded|rate[-\s]?limit|status\s*429/i.test(
-      message,
-    );
   const isConnectionRefused = /ECONNREFUSED|ERR_CONNECTION_REFUSED|connection\s*refused/i.test(
     message,
   );
@@ -48,7 +44,7 @@ export function classifyTreeSessionConnectionError(error: any): TreeSessionStatu
     /network|timeout|ECONN|ENET|EAI_AGAIN/i.test(message) ||
     String(code).includes("NETWORK");
 
-  if (isRateLimit) return "rateLimited";
+  if (isRpcRateLimit(error)) return "rateLimited";
   if (isNetwork) return "networkError";
   return "contractModeRootNotFound";
 }

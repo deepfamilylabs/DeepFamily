@@ -58,6 +58,15 @@ describe("tree runtime cache binding", () => {
     expect(result.current.queryCacheRef.current.get(tvKey(personHash), 60_000)).toBe(22);
   });
 
+  it("waits for the batch Reader probe before starting a graph query", () => {
+    mocks.config = { ...mocks.config, contractAddress: "" };
+    const { result, rerender } = renderHook(() => useTreeRuntime());
+    expect(result.current.api).toBeNull();
+    mocks.config = { ...mocks.config, contractAddress: scopeA.contractAddress };
+    act(() => rerender());
+    expect(result.current.api).not.toBeNull();
+  });
+
   it("isolates storage across endpoints without storing the RPC URL", () => {
     const { result, rerender } = renderHook(() => useTreeRuntime());
     const previous = result.current.storageNS;

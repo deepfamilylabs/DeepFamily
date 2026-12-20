@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
     DEEP_FAMILY: vi.fn(),
     ARCHIVE: vi.fn(),
     getVersionSummaries: vi.fn(),
+    getStorySummaries: vi.fn(),
   },
   deepFamily: {
     deepFamilyToken: vi.fn(),
@@ -42,6 +43,7 @@ describe("resolveModuleAddresses", () => {
     mocks.reader.ARCHIVE.mockResolvedValue(archive);
     mocks.deepFamily.archive.mockResolvedValue(archive);
     mocks.reader.getVersionSummaries.mockResolvedValue([]);
+    mocks.reader.getStorySummaries.mockResolvedValue([]);
     mocks.deepFamily.deepFamilyToken.mockResolvedValue(tokenAddress);
   });
 
@@ -69,6 +71,8 @@ describe("resolveModuleAddresses", () => {
     const options = { rpcUrl: "http://rpc.local", readerAddress };
     mocks.reader.getVersionSummaries.mockRejectedValueOnce(new Error("unknown selector"));
     await expect(resolveModuleAddresses(options)).rejects.toThrow(/unknown selector/);
+    mocks.reader.getStorySummaries.mockRejectedValueOnce(new Error("unknown story selector"));
+    await expect(resolveModuleAddresses(options)).rejects.toThrow(/unknown story selector/);
     mocks.reader.ARCHIVE.mockResolvedValueOnce(tokenAddress);
     await expect(resolveModuleAddresses(options)).rejects.toThrow(/Incompatible/);
   });

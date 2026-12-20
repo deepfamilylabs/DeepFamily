@@ -7,7 +7,9 @@ import { PersonModalIcon, TokenArtwork, TokenThumbnail } from "./TokenArtwork";
 
 const mocks = vi.hoisted(() => ({
   tokenURI: vi.fn(),
-  getNFTProfile: vi.fn(async () => ({ disclosureMask: 0n, avatar: { payloadLength: 123n } })),
+  getNFTProfiles: vi.fn(async (ids: string[]) =>
+    ids.map(() => ({ disclosureMask: 0n, avatar: { payloadLength: 123n } })),
+  ),
   config: { readerAddress: "0x1235", chainId: 1, rpcUrl: "https://test.invalid", contractAddress: "0x1234" },
 }));
 vi.mock("../../config", () => ({ useConfig: () => mocks.config }));
@@ -16,7 +18,7 @@ vi.mock("../../../shared/clients/contractFactory", () => ({
     tokenURI: mocks.tokenURI,
   }),
   createDeepFamilyReaderContract: () => ({
-    getNFTProfile: mocks.getNFTProfile,
+    getNFTProfiles: mocks.getNFTProfiles,
   }),
 }));
 vi.mock("../../../shared/clients/providerRegistry", () => ({ getReadonlyProvider: () => ({}) }));
@@ -31,7 +33,7 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   mocks.tokenURI.mockReset();
-  mocks.getNFTProfile.mockReset();
+  mocks.getNFTProfiles.mockReset();
   mocks.config.chainId = 1;
   mocks.config.contractAddress = "0x1234";
 });
@@ -41,7 +43,7 @@ describe("TokenArtwork", () => {
     const { container, rerender } = render(<PersonModalIcon />);
     expect(container.childElementCount).toBe(0);
     rerender(<PersonModalIcon tokenId="0" />);
-    expect(mocks.getNFTProfile).not.toHaveBeenCalled();
+    expect(mocks.getNFTProfiles).not.toHaveBeenCalled();
 
     mocks.tokenURI.mockResolvedValueOnce(uri);
     rerender(<PersonModalIcon tokenId="46" />);
@@ -65,12 +67,12 @@ describe("TokenArtwork", () => {
     );
     await act(async () => {});
     expect(container.querySelector("svg, img")).toBeNull();
-    expect(mocks.getNFTProfile).not.toHaveBeenCalled();
+    expect(mocks.getNFTProfiles).not.toHaveBeenCalled();
     expect(mocks.tokenURI).not.toHaveBeenCalled();
   });
 
   it("checks an unknown profile once and never requests artwork for an empty reference", async () => {
-    mocks.getNFTProfile.mockResolvedValueOnce({ disclosureMask: 0n, avatar: { payloadLength: 0n } });
+    mocks.getNFTProfiles.mockResolvedValueOnce([{ disclosureMask: 0n, avatar: { payloadLength: 0n } }]);
     const { container } = render(
       <>
         <TokenThumbnail tokenId={48} className="size-10" />
@@ -78,7 +80,7 @@ describe("TokenArtwork", () => {
       </>,
     );
     await act(async () => {});
-    expect(mocks.getNFTProfile).toHaveBeenCalledTimes(1);
+    expect(mocks.getNFTProfiles).toHaveBeenCalledTimes(1);
     expect(mocks.tokenURI).not.toHaveBeenCalled();
     expect(container.querySelector("svg, img")).toBeNull();
   });
@@ -122,6 +124,8 @@ describe("TokenArtwork", () => {
         {} as IntersectionObserver,
       );
     });
+    expect(mocks.getNFTProfiles).toHaveBeenCalledTimes(1);
+    expect(mocks.getNFTProfiles).toHaveBeenCalledWith(["101", "102"]);
     expect(mocks.tokenURI.mock.calls).toEqual([["101"], ["102"]]);
     expect(screen.getAllByRole("img", { name: "NFT image #101" })).toHaveLength(2);
     fireEvent.error(screen.getByRole("img", { name: "NFT image #102" }));
@@ -174,7 +178,7 @@ describe("TokenArtwork", () => {
     render(<TokenArtwork tokenId="76" hasAvatar />);
     expect((await screen.findByRole("img")).getAttribute("src")).toBe(nextImage);
     expect(mocks.tokenURI).toHaveBeenCalledTimes(2);
-    expect(mocks.getNFTProfile).not.toHaveBeenCalled();
+    expect(mocks.getNFTProfiles).not.toHaveBeenCalled();
   });
 
   it("keeps the detail view usable if artwork is unavailable", async () => {

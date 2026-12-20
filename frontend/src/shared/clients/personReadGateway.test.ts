@@ -27,7 +27,7 @@ describe("personReadGateway", () => {
     const gateway = createPersonReadGateway({
       getVersionDetails: async () => decode("getVersionDetails", [version, 42n, 3n, 41n]),
       getNFTDetails: async () => decode("getNFTDetails", [version, core, 19n]),
-      listStoryRecords: async () => ({ records: [] }),
+      getStorySummaries: async () => [{ state: { totalRecords: 0n } }],
     }, new QueryCache());
 
     await expect(gateway.getVersionDetails(hash, 2)).resolves.toMatchObject({
@@ -194,7 +194,7 @@ describe("personReadGateway", () => {
   it("deduplicates inflight nft detail requests", async () => {
     let resolveRequest: ((value: any) => void) | undefined;
     const contract = {
-      listStoryRecords: vi.fn().mockResolvedValue({ records: [] }),
+      getStorySummaries: vi.fn().mockResolvedValue([{ state: { totalRecords: 0n } }]),
       getNFTDetails: vi.fn(
         () =>
           new Promise((resolve) => {
@@ -265,7 +265,9 @@ describe("personReadGateway", () => {
         getCode: vi.fn().mockResolvedValue("0x00ff"),
       },
       ARCHIVE: async () => "0x0000000000000000000000000000000000000022",
-      listStoryRecords: vi.fn().mockRejectedValueOnce(new Error("archive unavailable")).mockResolvedValue({ records: [ref] }),
+      getStorySummaries: vi.fn().mockRejectedValueOnce(new Error("archive unavailable"))
+        .mockResolvedValue([{ state: { totalRecords: 1n }, initial: ref }]),
+      listStoryRecords: vi.fn().mockResolvedValue({ records: [ref] }),
     };
     const gateway = createPersonReadGateway(contract, new QueryCache());
     const read = () => gateway.getNFTDetails("42", { ttlMs: 60_000 });
@@ -292,13 +294,13 @@ describe("personReadGateway", () => {
       getNFTDetails: vi.fn().mockRejectedValueOnce(new Error("NFT missing")).mockResolvedValue([
         { personHash: "0xabc", versionIndex: 1n }, { disclosureMask: 1n, identity: { fullName: "Alice" } },
       ]),
-      listStoryRecords: vi.fn().mockResolvedValue({ records: [{ schemaId: STORY_ENVELOPE_SCHEMA_ID }] }),
+      getStorySummaries: vi.fn().mockResolvedValue([{ state: { totalRecords: 1n }, initial: { schemaId: STORY_ENVELOPE_SCHEMA_ID } }]),
       ARCHIVE: vi.fn(),
       runner: { getNetwork: vi.fn() },
     };
     const gateway = createPersonReadGateway(contract, new QueryCache());
     await expect(gateway.getNFTDetails("42")).rejects.toThrow("NFT missing");
-    expect(contract.listStoryRecords).not.toHaveBeenCalled();
+    expect(contract.getStorySummaries).not.toHaveBeenCalled();
     const details = await gateway.getNFTDetails("42");
     expect(details.core.fullName).toBe("Alice");
     expect(details.core.biographyUnavailable).toBeUndefined();
@@ -330,14 +332,13 @@ describe("personReadGateway", () => {
     const contract = {
       runner: { getNetwork: async () => ({ chainId: 31337n }), getCode },
       ARCHIVE: async () => archive,
-      getStoryState: vi.fn(async () => ({
+      getStorySummaries: vi.fn(async () => [{ initial: ref, state: {
         totalRecords: 1n,
         totalPayloadLength: BigInt(bytes.length),
         recordsHead: ethers.ZeroHash,
         lastUpdateTime: 12n,
         isSealed: false,
-      })),
-      getStoryRecordRef: vi.fn(async () => ref),
+      } }]),
       listStoryRecords: vi.fn(async () => ({
         records: [ref],
         totalRecords: 1n,
@@ -351,8 +352,8 @@ describe("personReadGateway", () => {
     expect(one).toEqual(two);
     expect(one.totalRecords).toBe(1);
     expect(one.totalPayloadLength).toBe(bytes.length);
-    expect(contract.getStoryState).toHaveBeenCalledTimes(1);
-    expect(contract.getStoryRecordRef).toHaveBeenCalledWith("42", 0);
+    expect(contract.getStorySummaries).toHaveBeenCalledTimes(1);
+    expect(contract.getStorySummaries).toHaveBeenCalledWith(["42"]);
     expect(one.biographyPayloadLength).toBeUndefined();
     const records = await gateway.getStoryRecords("42", 0, 10);
     expect(records).toHaveLength(1);
@@ -370,17 +371,16 @@ describe("personReadGateway", () => {
 
   it("identifies the biography in metadata without downloading or decoding its payload", async () => {
     const contract = {
-      getStoryState: vi.fn().mockResolvedValue({
+      getStorySummaries: vi.fn().mockResolvedValue([{ state: {
         totalRecords: 2n,
         totalPayloadLength: 300n,
         recordsHead: ethers.id("head"),
         lastUpdateTime: 12n,
         isSealed: false,
-      }),
-      getStoryRecordRef: vi.fn().mockResolvedValue({
+      }, initial: {
         schemaId: STORY_BIOGRAPHY_SCHEMA_ID,
         blob: { payloadLength: 200n },
-      }),
+      } }]),
     };
     const gateway = createPersonReadGateway(contract, new QueryCache());
     const metadata = await gateway.getStoryMetadata("42");
@@ -389,15 +389,15 @@ describe("personReadGateway", () => {
       totalPayloadLength: 300,
       biographyPayloadLength: 200,
     });
-    contract.getStoryState.mockResolvedValue({
+    contract.getStorySummaries.mockResolvedValue([{ state: {
       totalRecords: 0n,
       totalPayloadLength: 0n,
       recordsHead: ethers.ZeroHash,
       lastUpdateTime: 0n,
       isSealed: false,
-    });
+    } }]);
     expect((await gateway.getStoryMetadata("43")).biographyPayloadLength).toBeUndefined();
-    expect(contract.getStoryRecordRef).toHaveBeenCalledTimes(1);
+    expect(contract.getStorySummaries).toHaveBeenCalledTimes(2);
   });
 
   it("parses endorsement pages and preserves verified unknown Story schemas", async () => {

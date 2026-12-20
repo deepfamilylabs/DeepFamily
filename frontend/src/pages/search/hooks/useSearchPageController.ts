@@ -1,5 +1,6 @@
 import type { PersonVersionRow } from "../../../shared/model/versionView";
-import type { ReadCursor } from "../../../shared/clients/readSnapshot";
+import type { ParsedNftDetails } from "../../../shared/clients/personReadGateway";
+import { lostBlock, type ReadCursor } from "../../../shared/clients/readSnapshot";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
@@ -33,6 +34,8 @@ import {
   type TrustedEndorsersForm,
   type TrustedEndorsersPageData,
 } from "../model/searchPageModel";
+
+type StoryQuery = StoryRecordsForm & { includeIdentity?: boolean };
 
 type PageRequest<T, G = ReturnType<typeof useTreeGateway>> = {
   gateway: G;
@@ -224,6 +227,7 @@ export function useSearchPageController() {
   const [storyRecordsPage, setStoryRecordsPage] = useState(firstPage);
   const [storyRecordsLoading, setStoryRecordsLoading] = useState<boolean>(false);
   const [storyRecordsError, setStoryRecordsError] = useState<string | null>(null);
+  const [nftIdentity, setNftIdentity] = useState<ParsedNftDetails | null>(null);
   const [storyRecordsData, setStoryRecordsData] = useState<StoryRecord[]>([]);
   const [storyRecordsTotal, setStoryRecordsTotal] = useState<number>(0);
   const [storyRecordsHasMore, setStoryRecordsHasMore] = useState<boolean>(false);
@@ -501,13 +505,14 @@ export function useSearchPageController() {
     );
   });
 
-  const storyRecordsRequest = useRef<PageRequest<StoryRecordsForm, typeof personGateway> | null>(null);
+  const storyRecordsRequest = useRef<PageRequest<StoryQuery, typeof personGateway> | null>(null);
   const onQueryStoryRecords = useCallback(
-    async (data: StoryRecordsForm, offset = 0, cursor: ReadCursor = {}) => {
+    async (data: StoryQuery, offset = 0, cursor: ReadCursor = {}) => {
       const request = { gateway: personGateway, data, offset, cursor };
       storyRecordsRequest.current = request;
       setStoryRecordsQueried(true);
       if (offset === 0) {
+        setNftIdentity(null);
         setStoryRecordsData([]);
         setStoryRecordsTotal(0);
         setStoryRecordsHasMore(false);
@@ -520,14 +525,22 @@ export function useSearchPageController() {
         if (!/^[1-9]\d*$/.test(String(data.tokenId))) {
           throw new Error(t("search.validation.tokenIdRequired"));
         }
-        const { story, out, biographyOffset } = await personGateway.withStorySnapshot(async (reader) => {
-          const metadata = await reader.getStoryMetadata(String(data.tokenId));
+        const { story, out, biographyOffset, identity } = await personGateway.withStorySnapshot(async (reader) => {
+          const id = String(data.tokenId);
+          const [metadata, identity] = await Promise.all([
+            reader.getStoryMetadata(id),
+            data.includeIdentity ? reader.getNFTDetails(id).catch((error) => {
+              if (lostBlock(error)) throw error;
+              return null;
+            }) : null,
+          ]);
           const biographyOffset = metadata.biographyPayloadLength !== undefined ? 1 : 0;
           const out = await reader.listStoryRecordsPage(data.tokenId, offset + biographyOffset, data.pageSize);
           const story = getStoryPresentation(out.records, { ...metadata, totalRecords: out.totalRecords });
-          return { story, out, biographyOffset };
+          return { story, out, biographyOffset, identity };
         }, cursor);
         if (request !== storyRecordsRequest.current) return;
+        setNftIdentity(identity);
         setStoryRecordsData(story.records);
         setStoryRecordsTotal(story.totalRecords);
         setStoryRecordsHasMore(out.hasMore);
@@ -543,6 +556,7 @@ export function useSearchPageController() {
 
   const onResetStoryRecordsQuery = useCallback(() => {
     storyRecordsRequest.current = null;
+    setNftIdentity(null);
     setStoryRecordsLoading(false);
     setStoryRecordsData([]);
     setStoryRecordsTotal(0);
@@ -565,7 +579,11 @@ export function useSearchPageController() {
       setStoryRecordsError(t("search.validation.tokenIdRequired"));
       return;
     }
-    await onQueryStoryRecords({ tokenId, pageSize: storyRecordsPageSize }, offset, storyRecordsRequest.current?.cursor);
+    const last = storyRecordsRequest.current;
+    await onQueryStoryRecords(
+      { tokenId, pageSize: storyRecordsPageSize, includeIdentity: last?.data.includeIdentity },
+      offset, last?.cursor,
+    );
   });
 
   const childrenRequest = useRef<PageRequest<ChildrenForm> | null>(null);
@@ -745,6 +763,7 @@ export function useSearchPageController() {
       form: storyRecordsForm,
       state: {
         data: storyRecordsData,
+        nftIdentity,
         total: storyRecordsTotal,
         offset: storyRecordsPage.offset,
         loading: storyRecordsLoading,

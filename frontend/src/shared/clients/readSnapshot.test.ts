@@ -55,6 +55,14 @@ function fixture(total: number | bigint = 100) {
   return { gateway, cache, rpc, reader };
 }
 
+const profile = [
+  "Ada",
+  0,
+  ["", 0, false, 0, 0, 0],
+  ["", false, 0, 0, 0, ""],
+  [ZeroHash, ZeroAddress, 0, 0],
+];
+
 describe("snapshot-bound Reader RPC", () => {
   it("reads a cold wallet of 100 in exactly two eth_calls, with no hidden detail calls", async () => {
     const { rpc, gateway } = fixture();
@@ -105,6 +113,29 @@ describe("snapshot-bound Reader RPC", () => {
     },
   );
 
+  it("restarts all related contracts together and keeps their calldata caches separate", async () => {
+    const { reader, rpc, cache } = fixture();
+    const other = { getAddress: async () => owner, interface: abi } as any;
+    const original = rpc.head.hash;
+    const replacement = id("new canonical head");
+    const seen: string[] = [];
+    rpc.call.mockImplementation(async (tx, tag) => {
+      expect(tx.from).toBe(owner);
+      expect(tag).toEqual({ blockHash: rpc.head.hash, requireCanonical: true });
+      seen.push(tx.to);
+      if (tx.to === owner && rpc.head.hash === original) {
+        rpc.head.hash = replacement;
+        throw new Error("missing trie node");
+      }
+      return abi.encodeFunctionResult("ARCHIVE", [tx.to]);
+    });
+    const result = await createSnapshotReader(reader, cache, owner).run(async ({ call, callContract }) =>
+      [await call("ARCHIVE"), await callContract(other, "ARCHIVE")],
+    );
+    expect(seen).toEqual([target, owner, target, owner]);
+    expect(result).toEqual([target, owner]);
+  });
+
   it("does not attach labels from a replacement block or a different viewer to old rows", async () => {
     const { rpc, reader, cache } = fixture();
     const cursor: ReadCursor = {};
@@ -130,6 +161,7 @@ describe("snapshot-bound Reader RPC", () => {
     const { rpc, reader, cache } = fixture();
     rpc.call.mockImplementation(async (tx) => {
       const { name } = abi.parseTransaction(tx)!;
+      if (name === "getNFTProfiles") return abi.encodeFunctionResult(name, [[profile]]);
       if (name === "listVersionTokens")
         return abi.encodeFunctionResult(name, [
           [large],
@@ -143,7 +175,7 @@ describe("snapshot-bound Reader RPC", () => {
     });
     const gateway = createPersonReadGateway(reader, cache);
     expect(await gateway.listVersionTokens(hash, 1, 0, 1)).toMatchObject({
-      rows: [{ tokenId: String(large), cumulativeEndorsementCount: (1n << 192n) - 1n }],
+      rows: [{ tokenId: String(large), hasAvatar: false, cumulativeEndorsementCount: (1n << 192n) - 1n }],
       totalCount: String(large),
     });
     expect(await gateway.listVersionEndorsements(hash, 0, 1)).toMatchObject({
@@ -226,6 +258,16 @@ describe("snapshot-bound Reader RPC", () => {
     },
   );
 
+  it("keeps a nested RPC rate limit from splitting a required version batch", async () => {
+    const { rpc, reader, cache } = fixture();
+    const error = { code: "UNKNOWN_ERROR", info: { error: { code: 429 } } };
+    rpc.call.mockRejectedValue(error);
+    const gateway = createPersonReadGateway(reader, cache, owner);
+    const targets = [1, 2, 3].map((v) => ({ h: hash, v }));
+    await expect(gateway.readNodes(targets, () => true)).rejects.toBe(error);
+    expect(rpc.call).toHaveBeenCalledTimes(2);
+  });
+
   it("coalesces equal calldata and limits concurrent calls on slow nodes", async () => {
     const { rpc, reader, cache } = fixture();
     const normal = rpc.call.getMockImplementation()!;
@@ -301,15 +343,17 @@ describe("snapshot-bound Reader RPC", () => {
     ]);
   });
 
-  it("restarts metadata and all archive pages when the last page loses its block", async () => {
+  const archiveReads = ["listStoryRecords", "eth_getCode"];
+  it.each(archiveReads)("restarts the full story if %s loses the last block", async (failure) => {
     const { reader, cache, rpc } = fixture();
     const gateway = createPersonReadGateway(reader, cache, owner);
     const replacement = id("new archive");
     const { head } = rpc;
     const reads: string[] = [];
     const payloads = new Map<string, string>();
+    const addressAt = (index: number) => "0x" + (index + 11).toString(16).padStart(40, "0");
     const ref = (index: number) => {
-      const pointer = "0x" + (index + 11).toString(16).padStart(40, "0");
+      const pointer = addressAt(index);
       const text = head.hash === replacement ? "new" : "old";
       const bytes = encodeStoryRecord({
         title: text,
@@ -326,6 +370,10 @@ describe("snapshot-bound Reader RPC", () => {
     rpc.send.mockImplementation(async (method, params) => {
       if (method !== "eth_getCode") return send(method, params);
       expect(params[1]).toEqual({ blockHash: head.hash, requireCanonical: true });
+      if (failure === method && params[0].toLowerCase() === addressAt(5) && head.hash !== replacement) {
+        head.hash = replacement;
+        throw new Error("missing trie node");
+      }
       peak = Math.max(peak, ++active);
       await new Promise((resolve) => setTimeout(resolve, 2));
       --active;
@@ -335,27 +383,26 @@ describe("snapshot-bound Reader RPC", () => {
       expect(block.blockHash).toBe(head.hash);
       const { name, args } = abi.parseTransaction(tx)!;
       const encode = (values: unknown[]) => abi.encodeFunctionResult(name, values);
-      if (name === "getStoryState") {
+      if (name === "getStorySummaries") {
         reads.push("state");
-        return encode([[ZeroHash, 6, 123, 42, head.hash === replacement]]);
+        return encode([[[[ZeroHash, 6, 123, 42, head.hash === replacement], ref(0)]]]);
       }
-      if (name === "getStoryRecordRef") return encode([ref(0)]);
       if (name === "ARCHIVE") return encode([target]);
       if (name !== "listStoryRecords") throw new Error(name);
       const start = Number(args[1]);
       reads.push("page" + start);
-      if (start === 5 && head.hash !== replacement) {
+      if (failure === name && start === 5 && head.hash !== replacement) {
         head.hash = replacement;
         throw new Error("missing trie node");
       }
       return encode([
-        Array.from({ length: start === 0 ? 5 : 1 }, (_, i) => ref(start + i)),
+        Array.from({ length: start === 1 ? 4 : 1 }, (_, i) => ref(start + i)),
         6,
-        start === 0,
-        start === 0 ? 5 : 6,
+        start === 1,
+        start === 1 ? 5 : 6,
       ]);
     });
-    const story = await gateway.getCompleteStory("1", 5);
+    const story = await gateway.getCompleteStory("1", 4);
     expect(story.metadata.isSealed).toBe(true);
     expect(story.records.map((row) => row.content)).toEqual([
       "new0",
@@ -365,7 +412,7 @@ describe("snapshot-bound Reader RPC", () => {
       "new4",
       "new5",
     ]);
-    expect(reads).toEqual(["state", "page0", "page5", "state", "page0", "page5"]);
+    expect(reads).toEqual(["state", "page1", "page5", "state", "page1", "page5"]);
     expect(peak).toBe(4);
   });
 
@@ -378,13 +425,6 @@ describe("snapshot-bound Reader RPC", () => {
 });
 
 describe("person queries at one verified block", () => {
-  const profile = [
-    "Ada",
-    0,
-    ["", 0, false, 0, 0, 0],
-    ["", false, 0, 0, 0, ""],
-    [ZeroHash, ZeroAddress, 0, 0],
-  ];
   const version = [hash, ZeroHash, ZeroHash, 1, 0, 0, 5, owner, 123];
   const family = "0x0000000000000000000000000000000000000003";
   const erc721 = new Interface(["function ownerOf(uint256) view returns (address)"]);
@@ -410,7 +450,8 @@ describe("person queries at one verified block", () => {
         expect(args[0]).toBe(BigInt(pin));
         return encode([version, profile, 1]);
       }
-      if (name === "getStoryState") return encode([[ZeroHash, 0, 0, pin, false]]);
+      if (name === "getStorySummaries")
+        return encode([[[[ZeroHash, 0, 0, pin, false], [[ZeroHash, ZeroAddress, 0, 0], ZeroHash, ZeroAddress, 0]]]]);
       throw new Error(name);
     });
     expect((await detail()).displayTokenId).toBe("7");
@@ -449,9 +490,9 @@ describe("person queries at one verified block", () => {
       const encode = (values: unknown[]) => abi.encodeFunctionResult(name, values);
       if (name === "DEEP_FAMILY") return encode([family]);
       if (name === "getNFTDetails") return encode([version, profile, 0]);
-      if (name === "getStoryState") {
+      if (name === "getStorySummaries") {
         if (archiveFailed) throw new Error("archive unavailable");
-        return encode([[ZeroHash, 0, 0, 1, false]]);
+        return encode([[[[ZeroHash, 0, 0, 1, false], [[ZeroHash, ZeroAddress, 0, 0], ZeroHash, ZeroAddress, 0]]]]);
       }
       throw new Error(name);
     });

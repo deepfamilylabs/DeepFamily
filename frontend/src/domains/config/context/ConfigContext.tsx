@@ -28,6 +28,7 @@ export type AppConfig = ConfigValues & {
   reset: () => void;
   defaults: ConfigValues;
   moduleResolutionError: string | null;
+  retryModuleResolution: () => void;
   rootHistory: string[];
   addRootToHistory: (hash: string) => void;
   removeRootFromHistory: (hash: string) => void;
@@ -125,6 +126,11 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
   const defaults = useMemo(() => getEnvDefaults(), []);
   const [state, setState] = useState<ConfigValues>(() => normalizeStoredConfig(defaults));
   const [moduleResolutionError, setModuleResolutionError] = useState<string | null>(null);
+  const [resolutionAttempt, setResolutionAttempt] = useState(0);
+  const retryModuleResolution = useCallback(() => {
+    setModuleResolutionError(null);
+    setResolutionAttempt((attempt) => attempt + 1);
+  }, []);
   const [rootHistory, setRootHistory] = useState<string[]>(() => {
     try {
       const raw = localStorage.getItem(ROOT_HISTORY_KEY);
@@ -171,6 +177,7 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
     }
 
     let cancelled = false;
+    setModuleResolutionError(null);
     resolveModuleAddresses({
       rpcUrl,
       chainId: state.chainId,
@@ -180,7 +187,7 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
         if (cancelled) return;
         setModuleResolutionError(null);
         setState((prev) => {
-          if (prev.rpcUrl.trim() !== rpcUrl || prev.readerAddress.trim() !== readerAddress) {
+          if (prev.rpcUrl.trim() !== rpcUrl || prev.readerAddress.trim() !== readerAddress || prev.chainId !== state.chainId) {
             return prev;
           }
           const next = {
@@ -205,7 +212,7 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
         const message = error instanceof Error ? error.message : String(error);
         setModuleResolutionError(message);
         setState((prev) => {
-          if (prev.rpcUrl.trim() !== rpcUrl || prev.readerAddress.trim() !== readerAddress) {
+          if (prev.rpcUrl.trim() !== rpcUrl || prev.readerAddress.trim() !== readerAddress || prev.chainId !== state.chainId) {
             return prev;
           }
           if (!prev.contractAddress && !prev.tokenAddress) {
@@ -224,7 +231,7 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [state.rpcUrl, state.chainId, state.readerAddress]);
+  }, [state.rpcUrl, state.chainId, state.readerAddress, resolutionAttempt]);
 
   const addRootToHistory = useCallback((hash: string) => {
     const normalized = (hash || "").trim();
@@ -251,12 +258,13 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
 
   const update = useCallback(
     (partial: ConfigUpdates) => {
-      if (partial.readerAddress != null) setModuleResolutionError(null);
+      if (moduleResolutionError && (partial.readerAddress != null || partial.rpcUrl != null || partial.chainId != null))
+        retryModuleResolution();
       setState((prev) => {
         const next = { ...prev, ...partial, stateReadMode: defaults.stateReadMode };
         if (
-          partial.readerAddress != null &&
-          !sameAddress(partial.readerAddress, prev.readerAddress)
+          !sameAddress(next.readerAddress, prev.readerAddress) ||
+          next.rpcUrl !== prev.rpcUrl || next.chainId !== prev.chainId
         ) {
           next.contractAddress = "";
           next.tokenAddress = "";
@@ -287,7 +295,7 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
         return next;
       });
     },
-    [defaults.stateReadMode],
+    [defaults.stateReadMode, moduleResolutionError, retryModuleResolution],
   );
 
   const reset = useCallback(() => {
@@ -295,8 +303,8 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
       localStorage.removeItem(STORAGE_KEY);
     } catch {}
     setState(getEnvDefaults());
-    setModuleResolutionError(null);
-  }, []);
+    retryModuleResolution();
+  }, [retryModuleResolution]);
 
   const value = useMemo<AppConfig>(
     () => ({
@@ -305,6 +313,7 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
       reset,
       defaults,
       moduleResolutionError,
+      retryModuleResolution,
       rootHistory,
       addRootToHistory,
       removeRootFromHistory,
@@ -314,6 +323,7 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
       state,
       defaults,
       moduleResolutionError,
+      retryModuleResolution,
       rootHistory,
       update,
       reset,

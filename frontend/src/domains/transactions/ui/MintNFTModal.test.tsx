@@ -37,6 +37,7 @@ const mocks = vi.hoisted(() => ({
   endorsementOf: vi.fn(),
   contract: {} as any,
   readDeepFamilyContract: null as any,
+  readSource: "reader-a",
   personGateway: {
     listVersionOptions: vi.fn(async () => ({
       versions: [] as { versionIndex: number; endorsementCount: number; latestTokenId: string; isMinted: boolean; addedBy: string; timestamp: number }[],
@@ -80,14 +81,20 @@ vi.mock("../../wallet", () => ({
   }),
 }));
 
-vi.mock("../hooks/useContractClient", () => ({
-  useContractClient: () => ({
-    getVersionDetails: mocks.getVersionDetails,
-    getVersionIdentitySuite: mocks.getVersionIdentitySuite,
-    contract: mocks.contract,
-    readDeepFamilyContract: mocks.readDeepFamilyContract,
-  }),
-}));
+vi.mock("../hooks/useContractClient", () => {
+  const getMintTarget = (hash: string, index: number) => Promise.all([
+    mocks.getVersionIdentitySuite(hash, index),
+    (mocks.readDeepFamilyContract ?? mocks.contract).endorsementOf(hash, mocks.address),
+  ]);
+  return {
+    useContractClient: () => ({
+      getMintTarget,
+      contract: mocks.contract,
+      readDeepFamilyContract: mocks.readDeepFamilyContract,
+      readSource: mocks.readSource,
+    }),
+  };
+});
 
 vi.mock("../../tree", () => ({
   useTreeMutations: () => ({
@@ -294,6 +301,7 @@ describe("MintNFTModal", () => {
       endorsementOf: mocks.endorsementOf,
     };
     mocks.readDeepFamilyContract = null;
+    mocks.readSource = "reader-a";
     mocks.mintRunOrThrow.mockReset();
     mocks.mintReset.mockReset();
     mocks.mintFlow = { status: "idle" };
@@ -353,6 +361,24 @@ describe("MintNFTModal", () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+  });
+
+  it("keeps the calculator mounted when Reader validation finishes, but clears it on wallet change", () => {
+    const contract = mocks.contract;
+    mocks.contract = null;
+    const view = renderMintModal({ initialPersonHash: undefined, initialVersionIndex: undefined });
+    const form = screen.getByTestId("person-hash-calculator");
+    mocks.contract = contract;
+    mocks.readDeepFamilyContract = contract;
+    view.refresh();
+    expect(screen.getByTestId("person-hash-calculator")).toBe(form);
+    mocks.address = "0x00000000000000000000000000000000000000bb";
+    view.refresh();
+    const otherWallet = screen.getByTestId("person-hash-calculator");
+    expect(otherWallet).not.toBe(form);
+    mocks.readSource = "reader-b";
+    view.refresh();
+    expect(screen.getByTestId("person-hash-calculator")).not.toBe(otherWallet);
   });
 
   it("waits for the selected relation record before computing a hash preview", async () => {

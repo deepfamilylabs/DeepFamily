@@ -642,6 +642,9 @@
       "contractModeRootNotFound": "Root node version not found. Please check the hash and version number.",
       "rootNotFound": "Root node not found. Please check the Root configuration or wait for indexing",
       "networkError": "Network request failed",
+      "readFailed": "Could not load the family tree. Please retry.",
+      "refreshFailed": "{{reason}} Showing the last loaded tree.",
+      "storiesUnavailable": "Some biographies or story counts could not be loaded.",
       "rateLimited": "RPC rate limit exceeded. Please try again later.",
       "rootNotTrustedEndorsed": "The current root version is not endorsed by any recommended source."
     },
@@ -1535,8 +1538,8 @@
   "dataSource": {
     "readerUnset": "No contract set",
     "readerUnsetDetail": "No contract address is configured for this network",
-    "readerUnreachable": "Contract not found",
-    "readerUnreachableDetail": "No contract is deployed at the configured address",
+    "readerUnreachable": "Reader unavailable",
+    "readerUnreachableDetail": "Could not verify the Reader. Check the RPC and that the Reader supports batch queries.",
     "rootUnset": "No root set",
     "rootUnsetDetail": "Pick a root person in family settings to start reading this network",
     "rootMissing": "Root not found",

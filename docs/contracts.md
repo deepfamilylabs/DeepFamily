@@ -506,9 +506,20 @@ membership.
 
 ```solidity
 function getStoryState(uint256 tokenId) external view returns (IDeepFamilyArchive.StoryState memory state)
+function getStorySummaries(uint256[] calldata tokenIds) external view returns (StorySummary[] memory rows)
 function getStoryRecordRef(uint256 tokenId, uint64 index) external view returns (IDeepFamilyArchive.StoryRecordRef memory record)
 function listStoryRecords(uint256 tokenId, uint256 offset, uint256 limit) external view returns (IDeepFamilyArchive.StoryRecordRef[] memory records, uint256 totalRecords, bool hasMore, uint256 nextOffset)
 ```
+
+`getStorySummaries` accepts up to 100 existing token IDs and preserves input order.
+Each row contains the Archive `state` and the first record reference in `initial`.
+Ignore `initial` when `state.totalRecords` is zero. A first record with
+`STORY_BIOGRAPHY_SCHEMA_ID` is the mint biography and counts toward the Archive
+total. A first record with any other schema is an ordinary record. The Reader
+returns only references, so clients can fetch and verify selected payloads separately.
+The frontend probes this selector with an empty array at startup. A deployment
+that predates this selector needs an updated Reader bound to the same Family
+and Archive. Existing story records and NFT data require no migration.
 
 ### Events System
 

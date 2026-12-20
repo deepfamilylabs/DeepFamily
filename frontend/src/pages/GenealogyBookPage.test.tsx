@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import React from "react";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import GenealogyBookPage from "./GenealogyBookPage";
 
@@ -23,6 +23,7 @@ const mocks = vi.hoisted(() => ({
     clearAllCaches: vi.fn(),
   },
   getStoryData: vi.fn().mockResolvedValue(null),
+  getStoryPreviews: vi.fn(),
   exportPdf: vi.fn().mockResolvedValue(undefined),
   chromeCollapsed: false,
   readingView: {
@@ -180,6 +181,7 @@ vi.mock("../domains/tree", () => ({
       data-style={props.style}
       data-has-root={String(props.hasRoot)}
       data-node-count={String(props.graph.nodes.length)}
+      data-biography={props.nodesData[props.rootId]?.nftPublicStory}
       data-spine-title-override={props.spineTitleOverride ?? ""}
       data-hall-name={props.hallName ?? ""}
       data-color-theme={props.paperVars?.["--df-paper-test-theme"] ?? ""}
@@ -193,7 +195,10 @@ vi.mock("../domains/tree", () => ({
   ),
   useFamilyTreeProjection: () => mocks.projection,
   usePaperPdfExport: () => ({ exporting: false, exportPdf: mocks.exportPdf }),
-  useTreeNodeAccess: () => ({ getStoryData: mocks.getStoryData }),
+  useTreeNodeAccess: () => ({
+    getStoryData: mocks.getStoryData,
+    getStoryPreviews: mocks.getStoryPreviews,
+  }),
   useTreeGraphData: () => ({
     rootId: mocks.projection.rootId,
     rootExists: mocks.rootExists,
@@ -220,11 +225,12 @@ describe("GenealogyBookPage", () => {
     mocks.rootExists = true;
     mocks.status.loading = false;
     mocks.status.progress = { created: 1, depth: 1 };
-    mocks.status.contractMessage = "ready";
+    mocks.status.contractMessage = "";
     mocks.status.refresh.mockReset();
     mocks.status.clearAllCaches.mockReset();
     mocks.getStoryData.mockReset();
     mocks.getStoryData.mockResolvedValue(null);
+    mocks.getStoryPreviews.mockReset().mockResolvedValue(new Map());
     Object.values(mocks.readingView).forEach((spy) => spy.mockReset());
     mocks.chromeCollapsed = false;
     mocks.projection.rootId = "0xroot-v-1";
@@ -770,7 +776,52 @@ describe("GenealogyBookPage", () => {
     expect(JSON.parse(localStorage.getItem("df:paperAppearance") || "{}").hallName).toBeNull();
   });
 
-  it("preloads missing story records for paper records", async () => {
+  it("keeps retry visible when the reading toolbar is collapsed", () => {
+    mocks.status.contractMessage = "RPC rate limited";
+    mocks.chromeCollapsed = true;
+    render(<GenealogyBookPage />);
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toContain("RPC rate limited");
+    expect(screen.getByTestId("paper-family-bar-slot").contains(alert)).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(mocks.status.refresh).toHaveBeenCalledOnce();
+  });
+
+  it("waits for biographies before export and ignores late previews from a previous Reader", async () => {
+    const person = { id: "0xroot-v-1", personHash: "0xroot", versionIndex: 1, tokenId: "7" };
+    mocks.projection.nodesData = { [person.id]: person };
+    const previews = (text: string) =>
+      new Map([
+        [
+          "7",
+          {
+            nftPublicStory: text,
+            storyMetadata: { totalRecords: 2, biographyPayloadLength: 10 },
+          },
+        ],
+      ]);
+    let finish!: (value: ReturnType<typeof previews>) => void;
+    mocks.getStoryPreviews.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const view = render(<GenealogyBookPage />);
+    const button = screen.getByTestId("paper-export-button") as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    const cancelled = mocks.getStoryPreviews.mock.calls[0][2];
+    mocks.getStoryPreviews = vi.fn().mockResolvedValue(previews("Current"));
+    view.rerender(<GenealogyBookPage />);
+    await waitFor(() => expect(screen.getByTestId("paper-view").dataset.biography).toBe("Current"));
+    expect(button.disabled).toBe(false);
+    expect(cancelled()).toBe(true);
+    await act(async () => finish(previews("Outdated")));
+    expect(screen.getByTestId("paper-view").dataset.biography).toBe("Current");
+    expect(mocks.getStoryData).not.toHaveBeenCalled();
+  });
+
+  it("fills a partial story with the biography preview without fetching the entire archive", async () => {
     mocks.projection.nodesData = {
       "0xroot-v-1": {
         id: "0xroot-v-1",
@@ -799,10 +850,13 @@ describe("GenealogyBookPage", () => {
       },
     };
 
+    mocks.getStoryPreviews.mockResolvedValue(new Map([["7", {
+      nftPublicStory: "Biography only",
+      storyMetadata: { totalRecords: 2, biographyPayloadLength: 10 },
+    }]]));
     render(<GenealogyBookPage />);
-
-    await waitFor(() => {
-      expect(mocks.getStoryData).toHaveBeenCalledWith("7", { nodeIdHint: "0xroot-v-1" });
-    });
+    await waitFor(() => expect(screen.getByTestId("paper-view").dataset.biography).toBe("Biography only"));
+    expect(mocks.getStoryPreviews).toHaveBeenCalledWith(["7"], new Set(["7"]), expect.any(Function), undefined);
+    expect(mocks.getStoryData).not.toHaveBeenCalled();
   });
 });

@@ -4,24 +4,33 @@ import { useWallet } from "../../wallet";
 import {
   createArchiveContract,
   createDeepFamilyContract,
+  createDeepFamilyReaderContract,
 } from "../../../shared/clients/contractFactory";
+import { storySummaryAt } from "../../../shared/clients/familyBatches";
+import { createSnapshotReader } from "../../../shared/clients/readSnapshot";
+import { getScopedQueryClient } from "../../../shared/cache/queryClient";
 import { getReadonlyProvider } from "../../../shared/clients/providerRegistry";
 
 /** Resolve write access from the configured chain, without trusting prefetched NFT ownership. */
 export function useNftStoryAccess(tokenId?: string | number | null) {
-  const { rpcUrl, contractAddress, chainId } = useConfig();
+  const { rpcUrl, contractAddress, readerAddress, chainId } = useConfig();
   const { address, chainId: walletChainId } = useWallet();
   const context = useMemo(() => {
-    if (!rpcUrl || !contractAddress || !tokenId || !/^[1-9]\d*$/.test(String(tokenId))) return null;
+    if (!rpcUrl || !readerAddress || !contractAddress || !tokenId || !/^[1-9]\d*$/.test(String(tokenId))) return null;
     const provider = getReadonlyProvider(rpcUrl, chainId);
     return {
       tokenId: String(tokenId),
       contract: createDeepFamilyContract(contractAddress, provider),
+      snapshots: createSnapshotReader(
+        createDeepFamilyReaderContract(readerAddress, provider),
+        getScopedQueryClient({ rpcUrl, contractAddress, readerAddress, chainId }),
+        address,
+      ),
       provider,
       address,
       correctNetwork: walletChainId === chainId,
     };
-  }, [rpcUrl, contractAddress, chainId, tokenId, address, walletChainId]);
+  }, [rpcUrl, contractAddress, readerAddress, chainId, tokenId, address, walletChainId]);
   const activeContext = useRef(context);
   activeContext.current = context;
   const requestId = useRef(0);
@@ -38,12 +47,9 @@ export function useNftStoryAccess(tokenId?: string | number | null) {
     if (!context) return false;
     setResult({ context, checking: true, error: false });
     try {
-      const [owner, archiveAddress] = await Promise.all([
-        context.contract.ownerOf(context.tokenId),
-        context.contract.archive(),
-      ]);
-      const archive = createArchiveContract(archiveAddress, context.provider);
-      const state = await archive.storyState(context.tokenId);
+      const [owner, { state }] = await context.snapshots.run((snapshot) =>
+        Promise.all([snapshot.ownerOf(context.tokenId), storySummaryAt(snapshot, context.tokenId)]),
+      );
       if (request !== requestId.current || activeContext.current !== context) return false;
       setResult({ context, owner, isSealed: state.isSealed, checking: false, error: false });
       return Boolean(

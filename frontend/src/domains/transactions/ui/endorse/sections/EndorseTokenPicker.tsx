@@ -125,7 +125,7 @@ export function EndorseTokenPicker({
                     : "border-hairline text-ink-muted hover:border-primary/60"
                 }`}
               >
-                <TokenThumbnail tokenId={token.tokenId} className="size-16" />
+                <TokenThumbnail tokenId={token.tokenId} hasAvatar={token.profileUnavailable ? false : token.hasAvatar} className="size-16" />
                 <span className="max-w-full truncate">#{token.tokenId}</span>
               </button>
             );

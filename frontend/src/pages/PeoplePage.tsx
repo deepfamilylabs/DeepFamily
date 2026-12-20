@@ -14,7 +14,7 @@ import { PeoplePageHead } from "./people/sections/PeoplePageHead";
 import { PeopleResultsSection } from "./people/sections/PeopleResultsSection";
 import { PeopleToolbar } from "./people/sections/PeopleToolbar";
 import { FamilySettingsDrawer } from "./family/FamilySettingsDrawer";
-import { TreePageBar } from "./tree/sections/TreePageBar";
+import { TreePageBar, TreeReadWarning } from "./tree/sections/TreePageBar";
 
 export default function PeoplePage() {
   const { t } = useTranslation();
@@ -54,6 +54,7 @@ export default function PeoplePage() {
         configOpen={settingsOpen}
         onToggleConfig={() => setSettingsOpen((value) => !value)}
       />
+      <TreeReadWarning storiesUnavailable={peoplePage.storiesUnavailable} />
       <div className="relative flex items-start">
         <FamilySettingsDrawer
           t={t}
@@ -76,7 +77,7 @@ export default function PeoplePage() {
             t={t}
             projectionEnabled={peoplePage.projectionEnabled}
             loading={peoplePage.loading}
-            error={peoplePage.error}
+            error={rootExists ? undefined : peoplePage.error}
             retry={peoplePage.retry}
             filters={peoplePage.filters}
             view={peoplePage.view}

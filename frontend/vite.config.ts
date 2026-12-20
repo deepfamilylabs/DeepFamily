@@ -96,6 +96,9 @@ const getManualChunk = (id: string): string | undefined => {
   // every chunk the entry imports, and the CSP blocked zod's eval probe on every page load.
   if (normalized.endsWith('/src/zodInit.ts')) return 'ui-vendor'
 
+  // Keep the generated family ABIs cacheable across changes to the tree and person views.
+  if (normalized.includes('/src/abi/DeepFamily')) return 'family-abi'
+
   if (
     normalized.includes('/src/domains/person/') ||
     normalized.includes('/src/domains/tree/')

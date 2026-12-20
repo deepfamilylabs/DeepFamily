@@ -38,7 +38,7 @@ export default function EndorseCompactModal({
 }: EndorseCompactModalProps) {
   const { t } = useTranslation();
   const { address } = useWallet();
-  const { contract, readDeepFamilyContract, getVersionDetails } = useContractClient();
+  const { contract, readDeepFamilyContract, getEndorseTarget } = useContractClient();
   const flow = useEndorseFlow();
   const resetFlow = flow.reset;
   const scope = useMemo(
@@ -52,13 +52,12 @@ export default function EndorseCompactModal({
   const target = useEndorseTargetStatus({
     isOpen,
     address,
-    contract: readDeepFamilyContract ?? contract,
-    getVersionDetails: getVersionDetails ?? undefined,
+    getEndorseTarget,
     targetPersonHash: personHash,
     targetVersionIndex: versionIndex,
     hasValidTarget,
   });
-  const quote = useEndorseFeeQuote({ isOpen, address, contract });
+  const quote = useEndorseFeeQuote({ isOpen, address, contract: readDeepFamilyContract ?? contract });
   const { markEndorsed } = target;
   const { applySuccessResult } = quote;
 

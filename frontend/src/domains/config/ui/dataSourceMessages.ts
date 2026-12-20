@@ -26,9 +26,9 @@ export const DATA_SOURCE_PROBLEM_TEXT: Record<DataSourceProblem, DataSourceProbl
   },
   readerUnreachable: {
     labelKey: "dataSource.readerUnreachable",
-    labelFallback: "Contract not found",
+    labelFallback: "Reader unavailable",
     detailKey: "dataSource.readerUnreachableDetail",
-    detailFallback: "No contract is deployed at the configured address",
+    detailFallback: "Could not verify the Reader. Check the RPC and that the Reader supports batch queries.",
   },
   rootUnset: {
     labelKey: "dataSource.rootUnset",

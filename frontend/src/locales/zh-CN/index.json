@@ -642,7 +642,10 @@
       "contractModeRootNotFound": "未找到该根节点版本，请检查哈希与版本序号",
       "rootNotFound": "未找到根节点，请检查哈希与版本序号或等待索引",
       "networkError": "网络请求失败",
-      "rateLimited": "已达到每日请求上限，请稍后再试",
+      "readFailed": "家谱读取失败，请重试",
+      "refreshFailed": "{{reason}}，当前显示上次加载的家谱",
+      "storiesUnavailable": "部分传记或故事统计未能加载",
+      "rateLimited": "RPC 请求受到限流，请稍后再试",
       "rootNotTrustedEndorsed": "当前根版本未被任何推荐来源背书"
     },
     "actions": {
@@ -1535,8 +1538,8 @@
   "dataSource": {
     "readerUnset": "未配置合约",
     "readerUnsetDetail": "该网络尚未配置合约地址",
-    "readerUnreachable": "合约不存在",
-    "readerUnreachableDetail": "所配置的地址上没有部署合约",
+    "readerUnreachable": "Reader 不可用",
+    "readerUnreachableDetail": "无法验证 Reader，请检查 RPC 和 Reader 是否支持批量查询。",
     "rootUnset": "未设置根节点",
     "rootUnsetDetail": "请在家族设置中选择一个根节点，才能读取该网络",
     "rootMissing": "根节点不存在",

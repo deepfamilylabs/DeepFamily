@@ -55,7 +55,7 @@ function PeopleStatStrip({
       <Metric
         icon={<BookOpen className="w-3.5 h-3.5" />}
         label={t("people.withEncyclopedia", "Encyclopedia")}
-        value={stats.storyCount}
+        value={stats.storyCount ?? "—"}
       />
       <div className="w-px h-8 bg-hairline" />
       <Metric
@@ -67,7 +67,7 @@ function PeopleStatStrip({
   );
 }
 
-function Metric({ icon, label, value }: { icon: ReactNode; label: string; value: number }) {
+function Metric({ icon, label, value }: { icon: ReactNode; label: string; value: number | string }) {
   return (
     <div className="flex flex-col gap-1.5 min-w-[3.5rem]">
       <div className="flex items-center gap-1.5 text-ink-subtle">

@@ -70,13 +70,15 @@ vi.mock("../../wallet", () => ({
   }),
 }));
 
-vi.mock("../hooks/useContractClient", () => ({
-  useContractClient: () => ({
-    getVersionDetails: mocks.getVersionDetails,
-    getNFTDetails: mocks.getNFTDetails,
-    contract: mocks.contract,
-  }),
-}));
+vi.mock("../hooks/useContractClient", () => {
+  const getEndorseTarget = (hash: string, index: number) => Promise.all([
+    mocks.getVersionDetails(hash, index),
+    mocks.contract?.endorsementOf(hash, address),
+  ]);
+  return {
+    useContractClient: () => ({ getEndorseTarget, contract: mocks.contract }),
+  };
+});
 
 vi.mock("../../../shared/clients/contractFactory", () => ({
   createDeepTokenContract: () => mocks.tokenContract,

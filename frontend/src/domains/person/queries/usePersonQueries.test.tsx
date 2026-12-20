@@ -3,6 +3,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { buildStoryDataResult, type StoryRecord, type StoryMetadata } from "../../../shared/model";
 import { TTL } from "../../../shared/cache/ttl";
+import { useTokenDetail } from "./useTokenDetail";
 import { useNFTDetails } from "./useNFTDetails";
 import { usePersonDetails } from "./usePersonDetails";
 import { useStoryData } from "./useStoryData";
@@ -27,6 +28,7 @@ const mocks = vi.hoisted(() => ({
   gateway: {
     getVersionDetails: vi.fn(),
     getNFTDetails: vi.fn(),
+    getTokenDetail: vi.fn(),
     getCompleteStory: vi.fn(),
   },
   gatewayEnabled: true,
@@ -63,6 +65,7 @@ describe("person query hooks", () => {
     mocks.gatewayEnabled = true;
     mocks.gateway.getVersionDetails.mockReset();
     mocks.gateway.getNFTDetails.mockReset();
+    mocks.gateway.getTokenDetail.mockReset();
     mocks.gateway.getCompleteStory.mockReset();
   });
 
@@ -120,6 +123,27 @@ describe("person query hooks", () => {
     const invalidVersion = renderHook(() => usePersonDetails("0xperson", 0));
     expect(invalidVersion.result.current.loading).toBe(false);
     expect(mocks.gateway.getVersionDetails).not.toHaveBeenCalled();
+  });
+
+  it("retains the editor during a background refresh only while its token is unchanged", async () => {
+    const pending = createDeferred<any>();
+    const second = createDeferred<any>();
+    const original = { node: { tokenId: "42" }, story: { records: [] } };
+    mocks.gateway.getTokenDetail.mockResolvedValueOnce(original)
+      .mockReturnValueOnce(pending.promise).mockReturnValueOnce(second.promise);
+    const { result, rerender } = renderHook((id) => useTokenDetail(id), { initialProps: "42" });
+    await waitFor(() => expect(result.current.detail).toBe(original));
+    act(() => result.current.refetch({ keepData: true }));
+    expect(result.current.loading).toBe(true);
+    expect(result.current.detail).toBe(original);
+    rerender("43");
+    expect(result.current.detail).toBeUndefined();
+    await act(async () => pending.resolve(original));
+    expect(result.current.detail).toBeUndefined();
+    await act(async () => second.resolve({ node: { tokenId: "43" } }));
+    expect(result.current.detail?.node.tokenId).toBe("43");
+    expect(mocks.gateway.getNFTDetails).not.toHaveBeenCalled();
+    expect(mocks.gateway.getCompleteStory).not.toHaveBeenCalled();
   });
 
   it("useNFTDetails skips zero token ids and surfaces gateway errors", async () => {

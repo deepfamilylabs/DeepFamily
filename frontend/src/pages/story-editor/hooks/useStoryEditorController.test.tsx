@@ -51,8 +51,10 @@ vi.mock("../../../domains/person", async (importOriginal) => ({
   // shared order preference are part of what these tests exercise.
   ...(await importOriginal<typeof import("../../../domains/person")>()),
   useNftStoryAccess: () => mocks.access,
-  useNFTDetails: () => ({ data: undefined }),
-  useStoryData: () => mocks.storyQuery,
+  useTokenDetail: () => ({
+    ...mocks.storyQuery,
+    detail: { story: mocks.storyQuery.data },
+  }),
   getEditableRecordTypeOptions: () => [],
   getRecordTypeIcon: () => () => null,
   getRecordTypeColorClass: () => "",

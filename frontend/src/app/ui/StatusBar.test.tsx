@@ -7,6 +7,7 @@ import StatusBar from "./StatusBar";
 import type { ChainStatus } from "./useChainStatus";
 
 const mocks = vi.hoisted(() => ({
+  rootExists: false,
   status: {
     liveness: "live",
     blockNumber: 1234,
@@ -47,11 +48,21 @@ vi.mock("./useChainStatus", () => ({
   useChainStatus: () => mocks.status,
 }));
 
+vi.mock("../../domains/tree", () => ({
+  useTreeGraphData: () => ({ rootExists: mocks.rootExists }),
+}));
+
 vi.mock("../../domains/config", () => ({
   RpcNetworkList: () => <div data-testid="rpc-network-list" />,
   useDataSourceHealth: () => mocks.health,
   useNetworkName: () => mocks.networkName,
   DATA_SOURCE_PROBLEM_TEXT: {
+    rootUnreachable: {
+      labelKey: "dataSource.rootUnreachable",
+      labelFallback: "Root check failed",
+      detailKey: "dataSource.rootUnreachableDetail",
+      detailFallback: "Could not check this root",
+    },
     rootMissing: {
       labelKey: "dataSource.rootMissing",
       labelFallback: "Root not found",
@@ -71,6 +82,7 @@ function renderBar() {
 
 describe("StatusBar", () => {
   beforeEach(() => {
+    mocks.rootExists = false;
     mocks.status = {
       liveness: "live",
       blockNumber: 1234,
@@ -145,6 +157,25 @@ describe("StatusBar", () => {
     expect(screen.getByTitle("This root person is not recorded on this network")).toBeTruthy();
     expect(container.querySelector(".bg-warning")).toBeTruthy();
     expect(container.querySelector(".bg-success")).toBeNull();
+  });
+
+  it("clears a failed root probe when the tree retry validates the root", () => {
+    mocks.health = {
+      reader: "ok",
+      root: "unreachable",
+      problem: "rootUnreachable",
+      isChecking: false,
+    };
+    const bar = renderBar();
+    expect(screen.getByText("Root check failed")).toBeTruthy();
+    mocks.rootExists = true;
+    bar.rerender(
+      <MemoryRouter>
+        <StatusBar />
+      </MemoryRouter>,
+    );
+    expect(screen.queryByText("Root check failed")).toBeNull();
+    expect(screen.getByText("Live")).toBeTruthy();
   });
 
   it("lets an unreachable RPC speak for itself rather than blaming the data", () => {

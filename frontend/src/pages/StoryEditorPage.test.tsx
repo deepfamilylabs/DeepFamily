@@ -84,14 +84,11 @@ vi.mock("../domains/person", async (importOriginal) => {
   return {
     ...actual,
     useNftStoryAccess: () => mocks.access,
-    useNFTDetails: () => ({
-      data: mocks.nftDetails,
-      loading: false,
-      error: null,
-      refetch: vi.fn(),
-    }),
-    useStoryData: () => ({
-      data: mocks.storyData,
+    useTokenDetail: () => ({
+      detail: {
+        node: mocks.nftDetails && { ...mocks.nftDetails, ...mocks.nftDetails.core },
+        story: mocks.storyData,
+      },
       loading: mocks.storyLoading,
       error: mocks.storyError,
       refetch: vi.fn(),

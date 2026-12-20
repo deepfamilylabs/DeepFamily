@@ -15,10 +15,15 @@ import { buildTreeStorageNamespace } from "./treeStorageScope";
 
 export function useTreeRuntime() {
   const { address } = useWallet();
-  const { rpcUrl, contractAddress, readerAddress, rootHash, rootVersionIndex, chainId } =
-    useConfig();
+  const {
+    rpcUrl, contractAddress, readerAddress, rootHash, rootVersionIndex, chainId,
+    moduleResolutionError, retryModuleResolution,
+  } = useConfig();
   const [refreshTick, setRefreshTick] = useState(1);
-  const refresh = useCallback(() => setRefreshTick((tick) => tick + 1), []);
+  const refresh = useCallback(() => {
+    if (moduleResolutionError) retryModuleResolution();
+    setRefreshTick((tick) => tick + 1);
+  }, [moduleResolutionError, retryModuleResolution]);
 
   const provider = useMemo(() => {
     if (!rpcUrl) return null;
@@ -30,13 +35,14 @@ export function useTreeRuntime() {
   }, [rpcUrl, chainId]);
 
   const contract = useMemo(() => {
-    if (!provider || !readerAddress) return null;
+    // A configured address is usable only after its module bindings and batch API pass.
+    if (!provider || !contractAddress || !readerAddress) return null;
     try {
       return createDeepFamilyReaderContract(readerAddress, provider);
     } catch {
       return null;
     }
-  }, [provider, readerAddress]);
+  }, [provider, contractAddress, readerAddress]);
 
   const nftContract = useMemo(() => {
     if (!provider || !contractAddress) return null;
@@ -93,6 +99,7 @@ export function useTreeRuntime() {
 
   return {
     viewer: address,
+    readerUnavailable: Boolean(moduleResolutionError),
     rpcUrl,
     contractAddress,
     rootHash,

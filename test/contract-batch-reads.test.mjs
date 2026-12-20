@@ -2,6 +2,11 @@ import "../hardhat-test-setup.mjs";
 import hre from "hardhat";
 import { expect } from "chai";
 import { readFileSync } from "node:fs";
+import {
+  encodeStoryRecord,
+  STORY_BIOGRAPHY_SCHEMA_ID,
+  STORY_ENVELOPE_SCHEMA_ID,
+} from "@deepfamily/protocol-core";
 import { deployIntegratedFixture } from "./fixtures/integrated.mjs";
 import {
   addPerson,
@@ -208,6 +213,48 @@ describe("Bounded family batch reads", function () {
         expect(await family.ownerOf(row.tokenId)).to.equal(owner);
       }
     }
+  });
+
+  it("reads Archive counts and record zero for empty, ordinary and biography-first NFTs", async () => {
+    const { ethers, family, reader, person, args } = await createFamily();
+    const archive = await ethers.getContractAt("DeepFamilyArchive", await reader.ARCHIVE());
+    const story = (recordType) =>
+      encodeStoryRecord({ title: "", content: "Memoir", recordType, attachmentURI: "" });
+    await family.mintPersonVersionNFT(...args);
+    await family.mintPersonVersionNFT(...args);
+    await family.mintPersonVersionNFT(
+      ...(await stubMintArgs(ethers, person, { storyPayload: story(0) })),
+    );
+    const payload = story(1);
+    for (const id of [2, 3]) {
+      const state = await archive.storyState(id);
+      await archive.appendStoryRecord(
+        id,
+        state.totalRecords,
+        state.recordsHead,
+        STORY_ENVELOPE_SCHEMA_ID,
+        payload,
+        ethers.keccak256(payload),
+      );
+    }
+    const rows = await reader.getStorySummaries([3, 1, 2, 3]);
+    expect(rows.map((row) => row.state.totalRecords)).to.deep.equal([2n, 0n, 1n, 2n]);
+    expect(rows[0].initial.schemaId).to.equal(STORY_BIOGRAPHY_SCHEMA_ID);
+    expect(rows[0].initial).to.deep.equal(await reader.getStoryRecordRef(3, 0));
+    expect(rows[1].initial.blob.pointer).to.equal(ethers.ZeroAddress);
+    expect(rows[2].initial.schemaId).to.equal(STORY_ENVELOPE_SCHEMA_ID);
+    expect(rows[2].state).to.deep.equal(await reader.getStoryState(2));
+    expect(rows[3]).to.deep.equal(rows[0]);
+    expect(await reader.getStorySummaries([])).to.have.length(0);
+    expect(await reader.getStorySummaries(Array(100).fill(2))).to.have.length(100);
+    await expect(reader.getStorySummaries(Array(101).fill(0))).to.be.revertedWithCustomError(
+      reader,
+      "PageSizeExceedsLimit",
+    );
+    await expect(reader.getStorySummaries([4])).to.be.revertedWithCustomError(
+      family,
+      "ERC721NonexistentToken",
+    );
   });
 
   it("enforces the batch limits before reading or allocating", async () => {

@@ -53,7 +53,7 @@ export interface ProjectedPeopleLookup {
 export interface PeoplePageStats {
   totalCount: number;
   totalNFTs: number;
-  storyCount: number;
+  storyCount: number | null;
 }
 
 export function selectProjectedMintedPeople(
@@ -111,7 +111,9 @@ export function getPeoplePageStats(params: {
     uniquePeople.add(String(data.personHash || "").toLowerCase());
   }
 
-  const storyCount = params.people.filter(hasDetailedStory).length;
+  const storyCount = params.people.some((person) => !person.storyMetadata && !person.storyRecords)
+    ? null
+    : params.people.filter(hasDetailedStory).length;
 
   return {
     totalCount: uniquePeople.size,

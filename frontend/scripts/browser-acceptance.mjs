@@ -445,7 +445,7 @@ async function checkIdentitySuiteUpgrade({ env, baseline, address, reader, rootH
   assert.equal(mixed.identitySuiteId, 2n);
   assert.equal(mixed.fatherIdentityCommitment, registration.identityCommitment);
   assert.equal(wrapIdentityCommitmentAsPersonHash(mixed.motherIdentityCommitment), legacyHash);
-  const version = await deployed.deepFamily.personVersionAt(newUserSuite2Hash, 0);
+  const [version] = await deployed.deepFamily.personVersionsPage(newUserSuite2Hash, 0, 1);
   assert.equal(version.fatherVersionIndex, 1n);
   assert.equal(version.motherVersionIndex, 0n);
 
@@ -481,7 +481,7 @@ async function checkIdentitySuiteUpgrade({ env, baseline, address, reader, rootH
   assert.equal(await deployed.deepFamily.personVersionsCount(registration.personHash), 3n);
   assert.equal((await deployed.lineageIndex.versionParents(registration.personHash, 3)).identitySuiteId, 1n);
   assert.equal(await deployed.deepFamily.personVersionsCount(otherHash), 1n);
-  assert.equal((await deployed.deepFamily.personVersionAt(newUserSuite2Hash, 0)).fatherHash, registration.personHash);
+  assert.equal((await deployed.deepFamily.personVersionsPage(newUserSuite2Hash, 0, 1))[0].fatherHash, registration.personHash);
 
   // This parent previously appeared only inside someone else's suite-1 family record.
   const parentOnly = { ...child, fullName: "Browser Acceptance Parent With No Own Version" };
@@ -567,12 +567,12 @@ async function checkIdentitySuiteUpgrade({ env, baseline, address, reader, rootH
   await addVersion(ambiguous, "two-existing-identities-add-version-to-selected-person-hash", family);
   assert.equal(await deployed.deepFamily.personVersionsCount(newUserSuite2Hash), 2n);
   assert.equal(await deployed.deepFamily.personVersionsCount(newUserSuite1Hash), 0n);
-  const withOfflineParent = await deployed.deepFamily.personVersionAt(newUserSuite2Hash, 1);
+  const [originalVersion, withOfflineParent] = await deployed.deepFamily.personVersionsPage(newUserSuite2Hash, 0, 2);
   assert.equal(withOfflineParent.fatherHash, offlineHash);
   assert.equal(withOfflineParent.fatherVersionIndex, 0n);
   assert.equal(withOfflineParent.motherHash, currentMotherHash);
   assert.equal(withOfflineParent.motherVersionIndex, 0n);
-  assert.equal((await deployed.deepFamily.personVersionAt(newUserSuite2Hash, 0)).motherHash, legacyHash);
+  assert.equal(originalVersion.motherHash, legacyHash);
   assert.equal(await deployed.deepFamily.personVersionsCount(offlineHash), 0n);
   assert.equal(await deployed.deepFamily.childrenCount(offlineHash, 0), 1n);
 
@@ -747,7 +747,10 @@ async function checkMintSuiteUpgrade({
     assert.equal(call.args.avatar.startsWith("0xffd8"), suite === 1);
     if (suite === 1) assert.equal(decodeStoryRecord(call.args.storyPayload).content, biography);
     else assert.equal(call.args.storyPayload, "0x");
-    const profile = await deployed.deepFamilyReader.getNFTProfile(tokenId);
+    const at = { blockTag: receipt.blockNumber };
+    const [profile] = await deployed.deepFamilyReader.getNFTProfiles([tokenId], at);
+    const [summary] = await deployed.deepFamilyReader.getStorySummaries([tokenId], at);
+    assert.equal(summary.state.totalRecords, suite === 1 ? 1n : 0n);
     assert.equal(profile.nickname, call.args.profile.nickname);
     assert.equal(profile.disclosureMask, mask);
     const metadata = JSON.parse(Buffer.from((await family.tokenURI(tokenId)).split(",")[1], "base64").toString());
@@ -974,7 +977,7 @@ async function checkConcurrentVersionMints({ baseUrl, rpcUrl, reader, rootHash, 
   report.checks.push({ label: "search-includes-earlier-and-latest-mints", status: "passed" });
 
   // Pick a third NFT so the displayed, latest and endorsed IDs are all distinct.
-  const { tokenId: first } = await deployed.deepFamilyReader.versionTokenAt(personHash, versionIndex, 0);
+  const { tokenIds: [first] } = await deployed.deepFamilyReader.listVersionTokens(personHash, versionIndex, 0, 1);
   const firstImage = await readImage(first);
   assert.ok(firstImage);
   const firstRow = page.getByRole("button", { name: `#${first}`, exact: true }).locator("..");

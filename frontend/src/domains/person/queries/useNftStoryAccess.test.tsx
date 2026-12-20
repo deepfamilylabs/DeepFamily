@@ -12,7 +12,7 @@ const mocks = vi.hoisted(() => {
     listeners.delete(filter);
   });
   return {
-    config: { rpcUrl: "http://localhost:8545", contractAddress: "0xcontract", chainId: 31337 },
+    config: { rpcUrl: "http://localhost:8545", contractAddress: "0xcontract", readerAddress: "0xreader", chainId: 31337 },
     wallet: {
       address: "0x00000000000000000000000000000000000000aa" as string | null,
       chainId: 31337,
@@ -41,6 +41,10 @@ vi.mock("../../../shared/clients/providerRegistry", () => ({
 }));
 vi.mock("../../../shared/clients/contractFactory", () => ({
   createDeepFamilyContract: () => mocks.main,
+  createDeepFamilyReaderContract: () => ({
+    ownerOf: mocks.main.ownerOf,
+    getStorySummaries: async ([id]: string[]) => [{ state: await mocks.archive.storyState(id) }],
+  }),
   createArchiveContract: () => mocks.archive,
 }));
 beforeEach(() => {

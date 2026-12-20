@@ -700,6 +700,108 @@
     {
       "inputs": [
         {
+          "internalType": "uint256[]",
+          "name": "tokenIds",
+          "type": "uint256[]"
+        }
+      ],
+      "name": "getStorySummaries",
+      "outputs": [
+        {
+          "components": [
+            {
+              "components": [
+                {
+                  "internalType": "bytes32",
+                  "name": "recordsHead",
+                  "type": "bytes32"
+                },
+                {
+                  "internalType": "uint64",
+                  "name": "totalRecords",
+                  "type": "uint64"
+                },
+                {
+                  "internalType": "uint64",
+                  "name": "totalPayloadLength",
+                  "type": "uint64"
+                },
+                {
+                  "internalType": "uint64",
+                  "name": "lastUpdateTime",
+                  "type": "uint64"
+                },
+                {
+                  "internalType": "bool",
+                  "name": "isSealed",
+                  "type": "bool"
+                }
+              ],
+              "internalType": "struct IDeepFamilyArchive.StoryState",
+              "name": "state",
+              "type": "tuple"
+            },
+            {
+              "components": [
+                {
+                  "components": [
+                    {
+                      "internalType": "bytes32",
+                      "name": "payloadHash",
+                      "type": "bytes32"
+                    },
+                    {
+                      "internalType": "address",
+                      "name": "pointer",
+                      "type": "address"
+                    },
+                    {
+                      "internalType": "uint64",
+                      "name": "payloadLength",
+                      "type": "uint64"
+                    },
+                    {
+                      "internalType": "uint32",
+                      "name": "segmentCount",
+                      "type": "uint32"
+                    }
+                  ],
+                  "internalType": "struct IDeepFamilyArchive.BlobRef",
+                  "name": "blob",
+                  "type": "tuple"
+                },
+                {
+                  "internalType": "bytes32",
+                  "name": "schemaId",
+                  "type": "bytes32"
+                },
+                {
+                  "internalType": "address",
+                  "name": "author",
+                  "type": "address"
+                },
+                {
+                  "internalType": "uint64",
+                  "name": "timestamp",
+                  "type": "uint64"
+                }
+              ],
+              "internalType": "struct IDeepFamilyArchive.StoryRecordRef",
+              "name": "initial",
+              "type": "tuple"
+            }
+          ],
+          "internalType": "struct DeepFamilyReader.StorySummary[]",
+          "name": "rows",
+          "type": "tuple[]"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
           "internalType": "bytes32",
           "name": "personHash",
           "type": "bytes32"

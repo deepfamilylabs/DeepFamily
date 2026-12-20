@@ -2,6 +2,8 @@
 
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ZeroHash } from "ethers";
+import { createTreeSnapshotReader } from "../api/treeReadGateway";
 import { QueryCache } from "../../../shared/cache/QueryCache";
 import type { NodeData } from "../../../shared/model";
 import { buildTreeStorageNamespace } from "./treeStorageScope";
@@ -57,6 +59,82 @@ describe("tree plaintext IndexedDB scope", () => {
 
   afterEach(() => {
     cleanup();
+  });
+
+  function mountTree(reader: any) {
+    const cache = new QueryCache();
+    const options = {
+      rootId: nodeId,
+      rootHash: personHash,
+      rootVersionIndex: 1,
+      provider: reader.runner,
+      contract: reader,
+      api: { withTreeSnapshot: createTreeSnapshotReader(reader, cache) },
+      queryCacheRef: { current: cache },
+      storageNS: "refresh-test",
+      edgesUnionKey: "union",
+      edgesStrictKey: "strict",
+      traversal: "dfs" as const,
+      childrenMode: "strict" as const,
+      strictIncludeUnversionedChildren: false,
+      trustedSourceFilterEnabled: false,
+      childrenPageLimit: 100,
+      t: (key: string) => key,
+      push: vi.fn(),
+    };
+    return renderHook((refreshTick: number) => useTreeGraphState({ ...options, refreshTick }), {
+      initialProps: 1,
+    });
+  }
+
+  it.each([
+    ["Failed to fetch", "networkError"],
+    ["429 rate limited", "rateLimited"],
+    ["Block unavailable", "readFailed"],
+  ])("reports a snapshot failure before root preflight: %s", async (message, status) => {
+    const { result } = mountTree({
+      runner: { send: vi.fn().mockRejectedValue(new Error(message)) },
+    });
+    await waitFor(() => expect(result.current.settled).toBe(true));
+    expect(result.current.loading).toBe(false);
+    expect(result.current.rootExists).toBe(false);
+    expect(result.current.contractMessage).toBe("familyTree.status." + status);
+  });
+
+  it("retains the validated graph on a failed version batch and updates on retry", async () => {
+    const version = {
+      personHash,
+      versionIndex: 1n,
+      endorsementCount: 3n,
+      fatherHash: ZeroHash,
+      motherHash: ZeroHash,
+    };
+    const details = { version, latestTokenId: 23n, pinnedTokenId: 0n, tokenCount: 1n };
+    const reader = {
+      getVersionDetails: async () => details,
+      getVersionDetailsBatch: vi.fn(async () => ({
+        summaries: [{ exists: true, ...details }],
+        records: [version],
+      })),
+      getNFTProfiles: async () => [{ disclosureMask: 1n, identity: { fullName: "Ada" } }],
+      listChildren: async () => [[], [], 0n, false, 0n],
+      listPersonVersions: async () => [[], 1n, false, 0n],
+    };
+    const { result, rerender } = mountTree(reader);
+    await waitFor(() => expect(result.current.nodesData[nodeId]?.tokenId).toBe("23"));
+    const committed = result.current;
+    reader.getVersionDetailsBatch.mockRejectedValueOnce(new Error("429 rate limited"));
+    rerender(2);
+    await waitFor(() =>
+      expect(result.current.contractMessage).toBe("familyTree.status.rateLimited"),
+    );
+    expect(result.current.nodesData).toBe(committed.nodesData);
+    expect(result.current.reachableNodeIds).toBe(committed.reachableNodeIds);
+    expect(result.current.progress).toEqual(committed.progress);
+    details.latestTokenId = 24n;
+    rerender(3);
+    await waitFor(() => expect(result.current.nodesData[nodeId]?.tokenId).toBe("24"));
+    expect(result.current.contractMessage).toBe("");
   });
 
   it("is not settled until a build has a result, and settles when there is no root to build", async () => {

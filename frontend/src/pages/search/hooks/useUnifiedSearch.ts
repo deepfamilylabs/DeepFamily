@@ -3,7 +3,6 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useAccountGateway, usePersonGateway } from "../../../domains/person";
 import { identityKey, type MintedIdentity } from "../../../shared/clients/accountReadGateway";
 import { lostBlock } from "../../../shared/clients/readSnapshot";
-import type { ParsedNftDetails } from "../../../shared/clients/personReadGateway";
 import { MAX_SEARCH_PAGE_SIZE } from "../model/searchPageModel";
 import {
   detectSearchSubject,
@@ -50,7 +49,6 @@ export function useUnifiedSearch() {
   const [pageSize, setPageSize] = useState<number>(MAX_SEARCH_PAGE_SIZE);
   const [recent, setRecent] = useState<string[]>([]);
   const [calculatorOpen, setCalculatorOpen] = useState(false);
-  const [nftIdentity, setNftIdentity] = useState<ParsedNftDetails | null>(null);
   const [rowIdentities, setRowIdentities] = useState<Record<string, MintedIdentity>>({});
 
   useEffect(() => {
@@ -132,7 +130,9 @@ export function useUnifiedSearch() {
         if (id === undefined || !/^[1-9]\d*$/.test(String(id))) return;
         search.storyRecords.form.setValue("tokenId", id);
         search.storyRecords.form.setValue("pageSize", size);
-        await search.storyRecords.actions.query({ tokenId: id, pageSize: size }, 0);
+        await search.storyRecords.actions.query({
+          tokenId: id, pageSize: size, includeIdentity: target.kind === "tokenId",
+        }, 0);
         return;
       }
       if (key === "personNfts" && target.kind === "personHash") {
@@ -457,29 +457,6 @@ export function useUnifiedSearch() {
     };
   }, [accountGateway, identityPairs, identityAnchor, restartIdentities]);
 
-  // A token id alone says nothing about who it is. Minting reveals the person
-  // on-chain, so resolve it and show the identity above the facets.
-  useEffect(() => {
-    if (!submitted || submitted.kind !== "tokenId" || !personGateway) {
-      setNftIdentity(null);
-      return;
-    }
-    let cancelled = false;
-    setNftIdentity(null);
-    void (async () => {
-      try {
-        const details = await personGateway.getNFTDetails(String(submitted.tokenId));
-        if (!cancelled) setNftIdentity(details);
-      } catch {
-        // Supplementary: the story query still works without the identity.
-        if (!cancelled) setNftIdentity(null);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [personGateway, submitted]);
-
   const availableFacets = useMemo(() => getFacetsForSubject(submitted), [submitted]);
 
   const activeFacetState = useMemo(() => {
@@ -595,7 +572,7 @@ export function useUnifiedSearch() {
     retryActive,
     calculatorOpen,
     setCalculatorOpen,
-    nftIdentity,
+    nftIdentity: submitted?.kind === "tokenId" ? search.storyRecords.state.nftIdentity : null,
     rowIdentities,
     identityKey,
   };
