@@ -43,7 +43,7 @@ export async function verifyConfirmedVersion(input: {
     input.result.transactionHash,
     () => Promise.all([
       reader.DEEP_FAMILY(at),
-      reader.getVersionDetails(input.result.hash, input.result.index, at),
+      reader.getVersionDetails(input.result.hash, input.result.index, ethers.ZeroAddress, at),
     ]),
   );
   if (!sameHex(readerDeepFamily, input.contractAddress)) {

@@ -206,7 +206,7 @@ describe("Trusted Endorser Sources", function () {
       ["personVersionsPage", [personHash, 0, max + 1]],
       ["packedStatsPage", [personHash, user, 0, max + 1]],
       ["packedEndorsementsPage", [user, 0, max + 1]],
-      ["versionTokensPage", [personHash, 1, 0, max + 1]],
+      ["versionTokenRecordsPage", [personHash, 1, 0, max + 1]],
       ["trustedEndorsersPage", [personHash, 1, 0, max + 1]],
     ]) {
       await expect(deepFamily[method](...args)).to.be.revertedWithCustomError(

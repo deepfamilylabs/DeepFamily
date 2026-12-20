@@ -31,19 +31,24 @@ export function versionTokens(latest: Uint, pin: Uint) {
   };
 }
 
-export function versionStatsPage(out: any) {
-  const [indices, counts, latest, , , , totals, pins] = out;
-  if (
-    !indices ||
-    ![counts, latest, totals, pins].every((column) => column?.length === indices.length)
-  )
-    throw new Error("Incomplete version stats");
-  return Array.from(indices, (index, i) => ({
-    versionIndex: safeIndex(index),
-    endorsementCount: chainUint(counts[i]),
-    tokenCount: chainUint(totals[i]),
-    ...versionTokens(latest[i], pins[i]),
-  }));
+type VersionStatsRow = {
+  versionIndex: Uint;
+  endorsementCount: Uint;
+  latestTokenId: Uint;
+  tokenCount: Uint;
+  pinnedTokenId: Uint;
+};
+
+export function versionStatsPage({ items }: { items: readonly VersionStatsRow[] }) {
+  return Array.from(items, (row) => {
+    if (row.pinnedTokenId == null) throw new Error("Incomplete version stats");
+    return {
+      versionIndex: safeIndex(row.versionIndex),
+      endorsementCount: chainUint(row.endorsementCount),
+      tokenCount: chainUint(row.tokenCount),
+      ...versionTokens(row.latestTokenId, row.pinnedTokenId),
+    };
+  });
 }
 
 export type VersionStats = ReturnType<typeof versionStatsPage>[number];

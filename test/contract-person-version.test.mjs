@@ -258,7 +258,7 @@ describe("Person Version (add-person) Tests", function () {
     const childHash = computePersonHash(hre.ethers, childCommitment);
     const [, totalVersions] = await reader.listPersonVersions(childHash, 0, 0);
     expect(totalVersions).to.equal(2n);
-    expect((await reader.getVersionDetails(childHash, 2)).version.motherVersionIndex).to.equal(0n);
+    expect((await reader.getVersionDetails(childHash, 2, hre.ethers.ZeroAddress)).version.motherVersionIndex).to.equal(0n);
     expect(await token.totalAdditions()).to.equal(1n);
     expect(await token.balanceOf(signerAddress)).to.equal(balanceBefore + firstReward);
   });
@@ -336,7 +336,7 @@ describe("Person Version (add-person) Tests", function () {
     expect(childVersions[0].motherHash).to.equal(ZERO_HASH);
 
     const [zeroIdxChildren] = await reader.listChildren(fatherHash, 0, 0, 10);
-    expect(zeroIdxChildren).to.include(childHash);
+    expect(zeroIdxChildren.map((row) => row.childHash)).to.include(childHash);
   });
 
   it("allows re-submitting a version to backfill parents and link trees", async () => {
@@ -386,9 +386,9 @@ describe("Person Version (add-person) Tests", function () {
     expect(versions[1].motherHash).to.equal(motherHash);
 
     const [fatherChildren] = await reader.listChildren(fatherHash, 1, 0, 10);
-    expect(fatherChildren).to.include(childHash);
+    expect(fatherChildren.map((row) => row.childHash)).to.include(childHash);
     const [motherChildren] = await reader.listChildren(motherHash, 1, 0, 10);
-    expect(motherChildren).to.include(childHash);
+    expect(motherChildren.map((row) => row.childHash)).to.include(childHash);
   });
 
   it("reverts when proof submitter does not match caller", async () => {

@@ -1,84 +1,106 @@
 // Release-frozen Story Archive and Reader wire interfaces.
-const definition = {
-  schemaVersion: 1,
-  types: {
-    BlobRef: [
+const types = {
+  BlobRef: [
+    {
+      name: "payloadHash",
+      type: "bytes32",
+    },
+    {
+      name: "pointer",
+      type: "address",
+    },
+    {
+      name: "payloadLength",
+      type: "uint64",
+    },
+    {
+      name: "segmentCount",
+      type: "uint32",
+    },
+  ],
+  StoryRecordRef: [
+    {
+      name: "blob",
+      type: "tuple",
+      components: [
+        {
+          name: "payloadHash",
+          type: "bytes32",
+        },
+        {
+          name: "pointer",
+          type: "address",
+        },
+        {
+          name: "payloadLength",
+          type: "uint64",
+        },
+        {
+          name: "segmentCount",
+          type: "uint32",
+        },
+      ],
+    },
+    {
+      name: "schemaId",
+      type: "bytes32",
+    },
+    {
+      name: "author",
+      type: "address",
+    },
+    {
+      name: "timestamp",
+      type: "uint64",
+    },
+  ],
+  StoryState: [
+    {
+      name: "recordsHead",
+      type: "bytes32",
+    },
+    {
+      name: "totalRecords",
+      type: "uint64",
+    },
+    {
+      name: "totalPayloadLength",
+      type: "uint64",
+    },
+    {
+      name: "lastUpdateTime",
+      type: "uint64",
+    },
+    {
+      name: "isSealed",
+      type: "bool",
+    },
+  ],
+};
+
+function summaryQuery(name, selector) {
+  return {
+    type: "function",
+    name,
+    selector,
+    stateMutability: "view",
+    inputs: [{ name: "tokenIds", type: "uint256[]" }],
+    outputs: [
       {
-        name: "payloadHash",
-        type: "bytes32",
-      },
-      {
-        name: "pointer",
-        type: "address",
-      },
-      {
-        name: "payloadLength",
-        type: "uint64",
-      },
-      {
-        name: "segmentCount",
-        type: "uint32",
-      },
-    ],
-    StoryRecordRef: [
-      {
-        name: "blob",
-        type: "tuple",
+        name: "rows",
+        type: "tuple[]",
         components: [
-          {
-            name: "payloadHash",
-            type: "bytes32",
-          },
-          {
-            name: "pointer",
-            type: "address",
-          },
-          {
-            name: "payloadLength",
-            type: "uint64",
-          },
-          {
-            name: "segmentCount",
-            type: "uint32",
-          },
+          { name: "state", type: "tuple", components: types.StoryState },
+          { name: "initial", type: "tuple", components: types.StoryRecordRef },
         ],
       },
-      {
-        name: "schemaId",
-        type: "bytes32",
-      },
-      {
-        name: "author",
-        type: "address",
-      },
-      {
-        name: "timestamp",
-        type: "uint64",
-      },
     ],
-    StoryState: [
-      {
-        name: "recordsHead",
-        type: "bytes32",
-      },
-      {
-        name: "totalRecords",
-        type: "uint64",
-      },
-      {
-        name: "totalPayloadLength",
-        type: "uint64",
-      },
-      {
-        name: "lastUpdateTime",
-        type: "uint64",
-      },
-      {
-        name: "isSealed",
-        type: "bool",
-      },
-    ],
-  },
+  };
+}
+
+const definition = {
+  schemaVersion: 1,
+  types,
   deepFamilyArchive: {
     abiPolicy: {
       nonErrorFragments: "exact-set",
@@ -597,6 +619,7 @@ const definition = {
           },
         ],
       },
+      summaryQuery("storySummaries", "0x4043a59b"),
       {
         type: "function",
         name: "supportsInterface",
@@ -644,6 +667,7 @@ const definition = {
       },
       activeBinding: "DEEP_FAMILY.archive() == address(this)",
       story: {
+        summaryBatchMaximum: 100,
         authorization: "msg.sender == DEEP_FAMILY.ownerOf(tokenId)",
         schema: "nonzero opaque bytes; reserved biography schema rejected by ordinary append",
         expectedPayloadHash: "mandatory keccak256(payload)",
@@ -689,7 +713,8 @@ const definition = {
             flag: 1,
             maximumUtf8Bytes: 512,
             encoding: "uint16be(length) || UTF-8 excerpt || gzip-v1 member",
-            excerpt: "complete content or longest Unicode scalar prefix fitting 509 bytes plus U+2026",
+            excerpt:
+              "complete content or longest Unicode scalar prefix fitting 509 bytes plus U+2026",
             unflagged: "gzip-v1 member only, no NFT description",
           },
           editableTypes: [1, 19],
@@ -847,6 +872,7 @@ const definition = {
           },
         ],
       },
+      summaryQuery("getStorySummaries", "0x619c3478"),
       {
         type: "function",
         name: "listStoryRecords",
@@ -1126,6 +1152,7 @@ const definition = {
       archiveReverseBinding: "FamilyBound(candidate).DEEP_FAMILY() == address(this)",
       archiveKind: "0xbc9b8c5e2836ffe8b3db14ba7b3e2b5a7c8714f4a9e01b435aad3396f45af12c",
       erc165: true,
+      archiveSummariesInterfaceId: "0x4043a59b",
       mintBiography:
         "optional compressed payload; initialized in Archive before safeMint; no supplementInfo.story",
     },

@@ -65,9 +65,9 @@ export function useContractClient() {
     const family = readDeepFamilyContract;
     return {
       getEndorseTarget: (hash: string, index: number) =>
-        snapshots.run(({ call, callContract }) =>
+        snapshots.run(({ call, callContract, viewer }) =>
           Promise.all([
-            call("getVersionDetails", hash, index),
+            call("getVersionDetails", hash, index, viewer),
             address ? callContract(family, "endorsementOf", hash, address) : null,
           ]),
         ),

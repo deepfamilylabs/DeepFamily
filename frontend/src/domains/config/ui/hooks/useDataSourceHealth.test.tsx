@@ -29,9 +29,7 @@ import { useDataSourceHealth } from "./useDataSourceHealth";
 
 function listReturning(totalVersions: number) {
   return vi.fn().mockResolvedValue({
-    versionIndices: [],
-    endorsementCounts: [],
-    latestTokenIds: [],
+    rows: [],
     totalVersions,
     hasMore: false,
     nextOffset: 0,

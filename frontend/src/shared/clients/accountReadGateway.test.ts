@@ -10,11 +10,10 @@ describe("accountReadGateway", () => {
   it("reads account endorsements through the reader in one call", async () => {
     const reader = {
       listUserEndorsements: vi.fn(async () => ({
-        personHashes: [personA, personB],
-        versionIndices: [1n, 2n],
-        endorsementCounts: [5n, 3n],
-        latestTokenIds: [101n, 0n],
-        endorsedTokenIds: [100n, 0n],
+        items: [
+          { personHash: personA, versionIndex: 1n, endorsementCount: 5n, latestTokenId: 101n, endorsedTokenId: 100n },
+          { personHash: personB, versionIndex: 2n, endorsementCount: 3n, latestTokenId: 0n, endorsedTokenId: 0n },
+        ],
         totalCount: 7n,
         hasMore: true,
         nextOffset: 2n,

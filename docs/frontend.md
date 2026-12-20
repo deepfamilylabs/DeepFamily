@@ -284,6 +284,8 @@ block check, so a reorganization can discard the entire attempt. Relationship ch
 and endorsements trigger a fresh traversal. The detail dialog rechecks ownership
 on open. Archive metadata and record pages, including the bytecode used to verify
 the contents, share one snapshot. A lost block restarts the complete story read.
+If a transaction receipt clears the cache during a tree read, the active build
+restarts once on a fresh block. A cancelled build cannot restart or replace the graph.
 If a required version batch fails or the final snapshot check fails, the page
 keeps the last validated tree and offers a retry. An initial failure shows the
 error and retry action in place of the loading indicator.
@@ -298,11 +300,16 @@ record zero when it exists. Full details and the story editor reuse it, then loa
 subsequent references from index one. Token searches read the identity and story
 page at the same block. Opening a biography in a list skips the full profile read.
 
-The frontend requires a Reader with `getStorySummaries`. Startup probes version
-and story batches with empty arrays and checks the Family and Archive bindings
-before querying the tree. A failed probe offers a retry. The frontend never
-switches to per-token state and record queries. Deploy a matching Reader and set
-the configured Reader address before serving this frontend.
+The frontend requires a matching Family, Reader and Archive with bounded summary reads.
+Startup probes version, relationship and story batches with empty arrays, queries a
+zero-length `listVersionEndorsements` page with an explicit viewer and checks the Family
+and Archive bindings before querying the tree. A failed probe offers a retry. Address
+resolution updates the active session in memory. Saving user preferences is separate,
+so a late response cannot overwrite a newer root chosen in another tab.
+The frontend never switches to per-token state and record queries. The Reader validates
+the requested IDs once, then makes one Archive call for up to 100 distinct previews.
+A proxy bound to an earlier Archive needs a [matching deployment](contracts.md#story-queries).
+Set the configured Reader address before serving this frontend.
 
 Version pickers batch avatar availability. Standalone visible portraits coalesce
 profile queries per collection. Portrait bytes load only on demand via `tokenURI`.
@@ -354,7 +361,9 @@ choose a thumbnail, then confirm **Pin NFT**. **Use latest NFT** clears the pin.
 Both actions require a wallet transaction and gas. Each choice is public on chain and
 applies to that wallet, person and version across devices.
 
-The Reader uses the wallet address as the `eth_call` sender. Version caches and tree snapshots
+Every query that displays a pin passes the snapshot's wallet address as the final
+`viewer` argument. The public view and count-only reads use the zero address, so a
+wallet can load public counts without reading its pins. Version caches and tree snapshots
 separate viewers. A nonzero `pinnedTokenId` supplies the `displayTokenId`. Otherwise the page uses
 `latestTokenId`. Direct `/person/:tokenId` URLs always show the requested NFT. A pin has no
 effect on endorsements, fees or ownership.
@@ -363,7 +372,7 @@ The node dialog calls `listVersionTokens` only when the pin control is expanded.
 pages through thumbnails in mint order. The mint result uses the `PersonNFTMinted`
 event in the confirmed receipt. Version views refresh through the Reader
 and reload NFT details by token ID when the displayed submission changes. Person search uses
-the per-version `tokenCounts` from `listVersionEndorsements` to page across all submissions
+each row's `tokenCount` from `listVersionEndorsements` to page across all submissions
 in version order, then mint order within each version.
 
 The frontend caches NFT details separately from the optional biography. It reads the first
@@ -833,8 +842,15 @@ The mode is carried through recovery, receive-code creation (including convenien
 codes), letters, funding, claims, receive presentations and revocation. Stale results and previews
 from another mode cannot be reused.
 
-In chain mode, `loadTargetedLineageSnapshot` loads selected parents, children and budget
-qualifications through `getMerkleProof`, `versionParents` and `getEndorsementMetadata`.
+In chain mode, `loadTargetedLineageSnapshot` verifies the configured Reader, family and
+lineage index at the snapshot block. It requests `listVersionLinks`, `listChildren` and
+`listTrustedEndorsers` from the Reader in windows of up to 200. The first page supplies
+the total. Relationship reads omit NFT statistics and submitter details. The Worker
+checks page lengths, offsets and totals and rejects incomplete scans.
+It reuses parent records, deduplicates child references and calls `getVersionLinks` for
+missing relationships. `getLineageEndorsement` returns the family and indexed versions
+together for comparison. The Worker still checks the index's parent openings, digests
+and Merkle paths locally. Rebuild mode never sends those targeted requests.
 Unspecified parent-version references (version zero) remain eligible candidates, and a co-parent
 need not have a registered record. Each leaf and physical slot is checked against the paired
 roots at one fixed block. Per-request limits fail explicitly, without accepting incomplete

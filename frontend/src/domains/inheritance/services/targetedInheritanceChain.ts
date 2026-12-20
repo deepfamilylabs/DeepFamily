@@ -7,7 +7,7 @@ import {
   wrapIdentityCommitmentAsPersonHash,
   type LineageTree,
 } from "@deepfamily/protocol-core";
-import { getAddress, isError, ZeroAddress, type BigNumberish, type ethers } from "ethers";
+import { getAddress, isError, type BigNumberish, type ethers } from "ethers";
 import { InheritanceError } from "../model/inheritanceErrors";
 import type { IndexedVersion, LineageSnapshot } from "./inheritanceChain";
 
@@ -114,21 +114,20 @@ export class RequestedLineagePaths implements LineageTree {
  */
 export async function loadTargetedLineageSnapshot(
   lineageIndex: ethers.Contract,
-  deepFamily: ethers.Contract,
+  { reader, familyAddress }: { reader: ethers.Contract; familyAddress: string },
   request: TargetedLineageRequest,
 ): Promise<LineageSnapshot> {
   const provider = lineageIndex.runner?.provider;
-  const familyProvider = deepFamily.runner?.provider;
-  if (!provider || !familyProvider) throw new Error("Lineage contracts have no provider");
-  const [network, familyNetwork, head, indexAddress, familyAddress] = await Promise.all([
+  const readerProvider = reader.runner?.provider;
+  if (!provider || !readerProvider) throw new Error("Lineage contracts have no provider");
+  const [network, readerNetwork, head, indexAddress] = await Promise.all([
     provider.getNetwork(),
-    familyProvider === provider ? undefined : familyProvider.getNetwork(),
+    readerProvider === provider ? undefined : readerProvider.getNetwork(),
     provider.getBlockNumber(),
     lineageIndex.getAddress(),
-    deepFamily.getAddress(),
   ]);
-  if (familyNetwork && familyNetwork.chainId !== network.chainId)
-    fail("Family history provider uses another chain");
+  if (readerNetwork && readerNetwork.chainId !== network.chainId)
+    fail("Reader provider uses another chain");
   const blockNumber = boundedInteger(
     request.blockNumber ?? head,
     Number.MAX_SAFE_INTEGER,
@@ -140,7 +139,7 @@ export async function loadTargetedLineageSnapshot(
   const overrides = { blockTag: blockNumber };
   const recordLimit = boundedInteger(request.limits?.records ?? 2000, 100_000, "record limit", 1);
   if (
-    typeof lineageIndex.getEndorsementMetadata !== "function" ||
+    typeof reader.getLineageEndorsement !== "function" ||
     typeof lineageIndex.versionParents !== "function"
   ) {
     throw new InheritanceError(
@@ -153,9 +152,9 @@ export async function loadTargetedLineageSnapshot(
     if (count > remaining) throw new LineageSnapshotLimitError();
     remaining -= count;
   };
-  const [boundFamily, boundIndex, roots, sizes] = await Promise.all([
+  const [boundFamily, sources, roots, sizes] = await Promise.all([
     lineageIndex.DEEP_FAMILY(overrides),
-    deepFamily.lineageIndex(overrides),
+    reader.getLineageSources(overrides),
     Promise.all([0, 1].map((id) => lineageIndex.root(id, overrides).then(field))),
     Promise.all(
       [0, 1].map((id) =>
@@ -167,8 +166,12 @@ export async function loadTargetedLineageSnapshot(
       ),
     ),
   ]);
-  if (lower(boundFamily) !== lower(familyAddress) || lower(boundIndex) !== lower(indexAddress))
-    fail("Family and lineage index do not match");
+  if (
+    lower(boundFamily) !== lower(familyAddress) ||
+    lower(sources.family) !== lower(familyAddress) ||
+    lower(sources.index) !== lower(indexAddress)
+  )
+    fail("Reader, family and lineage index do not match");
   let checkpointId: bigint;
   let checkpoint: ethers.Result;
   try {
@@ -203,6 +206,28 @@ export async function loadTargetedLineageSnapshot(
   const endorsements: LineageSnapshot["endorsements"] = new Map();
   const identities = new Map<string, bigint>();
   const pageSize = 200;
+  // The first Reader page carries the total. Reject partial or shifting windows
+  // before using their rows, even when the RPC successfully decoded the response.
+  type Page = { hasMore: boolean; nextOffset: bigint };
+  const checkPage = (
+    page: Page,
+    rawTotal: bigint,
+    length: number,
+    offset: number,
+    previous: number | undefined,
+    label: string,
+  ) => {
+    const total = boundedInteger(rawTotal, Number.MAX_SAFE_INTEGER, label);
+    const end = Math.min(offset + pageSize, total);
+    if (
+      (previous !== undefined && total !== previous) ||
+      length !== end - offset ||
+      page.nextOffset !== BigInt(end) ||
+      page.hasMore !== (end < total)
+    )
+      fail(`Inconsistent ${label} page`);
+    return total;
+  };
   type VersionRef = { personHash: string; versionIndex: number };
   type FamilyRecord = {
     personHash: string;
@@ -210,7 +235,20 @@ export async function loadTargetedLineageSnapshot(
     fatherHash: string;
     motherHash: string;
   };
-  const records = new Map<string, FamilyRecord>();
+  const records = new Map<string, { record: FamilyRecord; verified?: IndexedVersion }>();
+  const cacheRecord = (personHash: string, versionIndex: number, record: FamilyRecord) => {
+    if (lower(record.personHash) !== personHash || BigInt(record.versionIndex) !== BigInt(versionIndex))
+      fail("Family version metadata is inconsistent");
+    const key = `${personHash}:${versionIndex}`;
+    const previous = records.get(key);
+    if (!previous) {
+      charge();
+      records.set(key, { record });
+    } else if (
+      lower(record.fatherHash) !== lower(previous.record.fatherHash) ||
+      lower(record.motherHash) !== lower(previous.record.motherHash)
+    ) fail("Conflicting family version records");
+  };
   const readRecords = async (refs: VersionRef[]) => {
     const missing = new Map<string, VersionRef>();
     for (const ref of refs) {
@@ -218,17 +256,11 @@ export async function loadTargetedLineageSnapshot(
       if (!records.has(key)) missing.set(key, ref);
     }
     if (!missing.size) return;
-    charge(missing.size);
+    if (missing.size > remaining) throw new LineageSnapshotLimitError();
     const batch = [...missing.values()];
-    const [, exists, rows] = await deepFamily.versionBatch(batch, ZeroAddress, true, overrides);
-    if (BigInt(exists) !== (1n << BigInt(batch.length)) - 1n || rows.length !== batch.length)
-      fail("Requested family versions are missing");
-    batch.forEach(({ personHash, versionIndex }, i) => {
-      const record: FamilyRecord = rows[i];
-      if (lower(record.personHash) !== personHash || BigInt(record.versionIndex) !== BigInt(versionIndex))
-        fail("Family version metadata is inconsistent");
-      records.set(`${personHash}:${versionIndex}`, record);
-    });
+    const rows = await reader.getVersionLinks(batch, overrides);
+    if (rows.length !== batch.length) fail("Requested family versions are missing");
+    batch.forEach(({ personHash, versionIndex }, i) => cacheRecord(personHash, versionIndex, rows[i]));
   };
   const identityOf = async (personHash: string) => {
     const key = lower(personHash);
@@ -240,30 +272,9 @@ export async function loadTargetedLineageSnapshot(
     identities.set(key, identity);
     return identity;
   };
-  const countVersions = async (personHash: string) => {
-    const count = boundedInteger(
-      await deepFamily.personVersionsCount(personHash, overrides),
-      Number.MAX_SAFE_INTEGER,
-      "version count",
-    );
-    return count;
-  };
-  const readVersion = async (personHash: string, versionIndex: number): Promise<IndexedVersion> => {
-    const key = lower(personHash);
-    const existing = versions.get(key)?.find((version) => version.versionIndex === versionIndex);
-    if (existing) return existing;
-    boundedInteger(versionIndex, Number.MAX_SAFE_INTEGER, "version index", 1);
-    await readRecords([{ personHash: key, versionIndex }]);
-    const record = records.get(`${key}:${versionIndex}`)!;
-    const identity = await identityOf(key);
-    if (identity === 0n) fail("Family version metadata is inconsistent");
-    let parentOpening: {
-      fatherIdentityCommitment: bigint;
-      motherIdentityCommitment: bigint;
-      identitySuiteId?: bigint;
-    };
+  const readParentOpening = async (key: string, versionIndex: number) => {
     try {
-      parentOpening = await lineageIndex.versionParents(key, versionIndex, overrides);
+      return await lineageIndex.versionParents(key, versionIndex, overrides);
     } catch (cause) {
       if (
         (isError(cause, "CALL_EXCEPTION") && (cause.data === null || cause.data === "0x")) ||
@@ -276,6 +287,22 @@ export async function loadTargetedLineageSnapshot(
       }
       throw cause;
     }
+  };
+  const readVersion = async (personHash: string, versionIndex: number): Promise<IndexedVersion> => {
+    const key = lower(personHash);
+    const recordKey = `${key}:${versionIndex}`;
+    boundedInteger(versionIndex, Number.MAX_SAFE_INTEGER, "version index", 1);
+    if (!records.has(recordKey)) await readRecords([{ personHash: key, versionIndex }]);
+    const entry = records.get(recordKey)!;
+    if (entry.verified) return entry.verified;
+    const { record } = entry;
+    // The three independent lookups share the block tag and can use one RPC batch.
+    const [identity, parentOpening, indexedDigest] = await Promise.all([
+      identityOf(key),
+      readParentOpening(key, versionIndex),
+      lineageIndex.parentsDigestOf(key, versionIndex, overrides),
+    ]);
+    if (identity === 0n) fail("Family version metadata is inconsistent");
     const father = field(parentOpening.fatherIdentityCommitment);
     const mother = field(parentOpening.motherIdentityCommitment);
     const parentHash = (identity: bigint) =>
@@ -292,7 +319,7 @@ export async function loadTargetedLineageSnapshot(
       fatherIdentityCommitment: father,
       motherIdentityCommitment: mother,
     });
-    if (field(await lineageIndex.parentsDigestOf(key, versionIndex, overrides)) !== digest)
+    if (field(indexedDigest) !== digest)
       fail("Family parent metadata does not match its indexed digest");
     const version = {
       personHash: key,
@@ -304,7 +331,7 @@ export async function loadTargetedLineageSnapshot(
     };
     const list = versions.get(key) ?? [];
     list.push(version);
-    list.sort((left, right) => left.versionIndex - right.versionIndex);
+    entry.verified = version;
     versions.set(key, list);
     return version;
   };
@@ -344,26 +371,21 @@ export async function loadTargetedLineageSnapshot(
     trees[treeId].add(index, path);
     return path;
   };
-  const trustedCache = new Map<string, string[]>();
   const readTrusted = async (rootIdentity: bigint, versionIndex: number) => {
     const personHash = lower(wrapIdentityCommitmentAsPersonHash(rootIdentity));
     const key = `${personHash}:${versionIndex}`;
-    if (trustedCache.has(key)) return trustedCache.get(key)!;
+    const cached = trustedEndorsers.get(key);
+    if (cached) return cached;
     await readVersion(personHash, versionIndex);
-    const count = boundedInteger(
-      await deepFamily.trustedEndorsersCount(personHash, versionIndex, overrides),
-      Number.MAX_SAFE_INTEGER,
-      "trusted endorser count",
-    );
-    charge(count);
-    const accounts: string[] = [];
-    for (let offset = 0; offset < count; offset += pageSize) {
-      const size = Math.min(pageSize, count - offset);
-      const page = await deepFamily.trustedEndorsersPage(personHash, versionIndex, offset, size, overrides);
-      if (page.length !== size) fail("Trusted endorser list is incomplete");
-      for (const address of page) {
+    let count: number | undefined;
+    const accounts = new Set<string>();
+    for (let offset = 0; count === undefined || offset < count; offset += pageSize) {
+      const page = await reader.listTrustedEndorsers(personHash, versionIndex, offset, pageSize, overrides);
+      count = checkPage(page, page.totalCount, page.accounts.length, offset, count, "trusted endorser");
+      if (offset === 0) charge(count);
+      for (const address of page.accounts) {
         const account = lower(getAddress(address));
-        if (BigInt(account) === 0n || accounts.includes(account))
+        if (BigInt(account) === 0n || accounts.has(account))
           fail("Trusted endorser list is inconsistent");
         const slot = await lineageIndex.trustedLeafIndex(
           personHash,
@@ -381,11 +403,10 @@ export async function loadTargetedLineageSnapshot(
             account,
           }),
         );
-        accounts.push(account);
+        accounts.add(account);
       }
     }
-    trustedCache.set(key, accounts);
-    trustedEndorsers.set(key, new Set(accounts));
+    trustedEndorsers.set(key, accounts);
     return accounts;
   };
   const endorsementCache = new Set<string>();
@@ -394,9 +415,9 @@ export async function loadTargetedLineageSnapshot(
     const key = `${personHash}:${account}`;
     if (endorsementCache.has(key)) return;
     charge();
-    let metadata: { versionIndex: bigint; writtenAt: bigint };
+    let metadata: { familyVersion: bigint; indexedVersion: bigint; writtenAt: bigint };
     try {
-      metadata = await lineageIndex.getEndorsementMetadata(personHash, account, overrides);
+      metadata = await reader.getLineageEndorsement(personHash, account, overrides);
     } catch (cause) {
       if (
         (isError(cause, "CALL_EXCEPTION") && (cause.data === null || cause.data === "0x")) ||
@@ -410,12 +431,11 @@ export async function loadTargetedLineageSnapshot(
       throw cause;
     }
     const versionIndex = boundedInteger(
-      metadata.versionIndex,
+      metadata.indexedVersion,
       Number.MAX_SAFE_INTEGER,
       "endorsed version",
     );
-    const endorsement = await deepFamily.endorsementOf(personHash, account, overrides);
-    if (BigInt(endorsement.versionIndex) !== BigInt(versionIndex))
+    if (BigInt(metadata.familyVersion) !== BigInt(versionIndex))
       fail("Family and index endorsement versions do not match");
     const timestamp = BigInt(metadata.writtenAt);
     if (timestamp < 0n || timestamp >= 1n << 64n || timestamp > BigInt(anchor.timestamp))
@@ -453,31 +473,28 @@ export async function loadTargetedLineageSnapshot(
   for (const parent of parents) {
     if (parent === 0n) fail("Parent identity must be nonzero");
     const personHash = lower(wrapIdentityCommitmentAsPersonHash(parent));
-    const count = await countVersions(personHash);
-    if (count > remaining) throw new LineageSnapshotLimitError();
-    for (let offset = 0; offset < count; offset += pageSize) {
-      const refs = Array.from({ length: Math.min(pageSize, count - offset) }, (_, i) => ({
-        personHash, versionIndex: offset + i + 1,
-      }));
-      await readRecords(refs);
-      for (const { versionIndex } of refs) await readTrusted(parent, versionIndex);
+    let count: number | undefined;
+    for (let offset = 0; count === undefined || offset < count; offset += pageSize) {
+      const page = await reader.listVersionLinks(personHash, offset, pageSize, overrides);
+      count = checkPage(page, page.totalVersions, page.links.length, offset, count, "version");
+      if (offset === 0 && count > remaining) throw new LineageSnapshotLimitError();
+      for (const [i, record] of page.links.entries()) {
+        const versionIndex = offset + i + 1;
+        cacheRecord(personHash, versionIndex, record);
+        await readTrusted(parent, versionIndex);
+      }
     }
     if (request.includeChildren === false || count === 0) continue;
     const childIdentities = new Set<bigint>();
     // A child's parent-version hint is optional and does not restrict the budget's
     // root version. Include the unspecified bucket and every known version bucket.
     for (let parentVersion = 0; parentVersion <= count; parentVersion++) {
-      const children = boundedInteger(
-        await deepFamily.childrenCount(personHash, parentVersion, overrides),
-        Number.MAX_SAFE_INTEGER,
-        "child count",
-      );
-      charge(children);
-      for (let offset = 0; offset < children; offset += pageSize) {
-        const size = Math.min(pageSize, children - offset);
-        const page = await deepFamily.childrenPage(personHash, parentVersion, offset, size, overrides);
-        if (page.length !== size) fail("Child list is incomplete");
-        const refs = page.map((child: { childHash: string; childVersionIndex: bigint }) => ({
+      let children: number | undefined;
+      for (let offset = 0; children === undefined || offset < children; offset += pageSize) {
+        const page = await reader.listChildren(personHash, parentVersion, offset, pageSize, overrides);
+        children = checkPage(page, page.totalCount, page.items.length, offset, children, "child");
+        if (offset === 0) charge(children);
+        const refs = page.items.map((child: { childHash: string; childVersionIndex: bigint }) => ({
           personHash: lower(child.childHash),
           versionIndex: boundedInteger(child.childVersionIndex, Number.MAX_SAFE_INTEGER, "child version", 1),
         }));
@@ -508,13 +525,14 @@ export async function loadTargetedLineageSnapshot(
       boundedInteger(item.rootVersionIndex, Number.MAX_SAFE_INTEGER, "root version", 1),
     );
   }
+  for (const list of versions.values()) list.sort((left, right) => left.versionIndex - right.versionIndex);
   const finalAnchor = await provider.getBlock(blockNumber);
   if (finalAnchor?.hash !== anchor.hash) fail("Lineage snapshot block was reorganized");
   if (
-    familyProvider !== provider &&
-    (await familyProvider.getBlock(blockNumber))?.hash !== anchor.hash
+    readerProvider !== provider &&
+    (await readerProvider.getBlock(blockNumber))?.hash !== anchor.hash
   )
-    fail("Family history does not share the lineage block anchor");
+    fail("Reader does not share the lineage block anchor");
   return {
     blockNumber,
     blockHash: anchor.hash!,

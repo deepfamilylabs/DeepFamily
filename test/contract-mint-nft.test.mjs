@@ -156,20 +156,17 @@ describe("Mint NFT Tests", function () {
     expect((await reader.getNFTProfile(3)).disclosureMask).to.equal(0n);
     expect(await readMetadata(deepFamily, 3)).to.deep.equal({ name: "#3" });
 
-    const details = await reader.getVersionDetails(personHash, 1);
+    const details = await reader.getVersionDetails(personHash, 1, hre.ethers.ZeroAddress);
     expect(details.latestTokenId).to.equal(3n);
     expect(details.tokenCount).to.equal(3n);
     expect(details.version.endorsementCount).to.equal(2n);
     expect(await deepFamily.versionTokenSummary(personHash, 1)).to.deep.equal([3n, 3n]);
     const first = await reader.listVersionTokens(personHash, 1, 0, 2);
-    expect(first.tokenIds).to.deep.equal([1n, 2n]);
-    expect(first.owners).to.deep.equal([signer.address, signer.address]);
-    expect(first.cumulativeEndorsementCounts).to.deep.equal([0n, 0n]);
+    expect(first.items).to.deep.equal([[1n, signer.address, 0n], [2n, signer.address, 0n]]);
     expect(first.totalCount).to.equal(3n);
     expect(first.hasMore).to.equal(true);
     const last = await reader.listVersionTokens(personHash, 1, first.nextOffset, 2);
-    expect(last.tokenIds).to.deep.equal([3n]);
-    expect(last.owners).to.deep.equal([second.address]);
+    expect(last.items).to.deep.equal([[3n, second.address, 0n]]);
     expect(last.hasMore).to.equal(false);
     const nft = await reader.getNFTDetails(2);
     expect(nft.version).to.deep.equal(details.version);
@@ -181,7 +178,7 @@ describe("Mint NFT Tests", function () {
     expect(nft.cumulativeEndorsementCount).to.equal(0n);
     const empty = await reader.listVersionTokens(personHash, 1, 3, 2);
     expect(empty.totalCount).to.equal(3n);
-    expect(empty.tokenIds).to.deep.equal([]);
+    expect(empty.items).to.deep.equal([]);
     await expect(reader.listVersionTokens(personHash, 1, 0, 201)).to.be.revertedWithCustomError(
       reader,
       "PageSizeExceedsLimit",

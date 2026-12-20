@@ -84,40 +84,19 @@ function fixture() {
         ),
     ),
   };
-  const family = {
-    runner: { provider },
-    interface: iface,
-    getAddress: async () => FAMILY,
-    lineageIndex: vi.fn(async (_options?: unknown) => INDEX),
-    personVersionsCount: vi.fn(async (_person?: string, _options?: unknown) => 1n),
-    versionBatch: vi.fn(async (
-      refs: { personHash: string; versionIndex: number }[],
-      _viewer: string, _details: boolean, _options: unknown,
-    ) => [
-      refs.map(() => 0n),
-      (1n << BigInt(refs.length)) - 1n,
-      refs.map(({ personHash, versionIndex }) => ({
-        personHash, versionIndex: BigInt(versionIndex),
-        fatherHash: personHash === HEIR ? ROOT : ZERO,
-        motherHash: ZERO as string,
-      })),
-    ] as const),
-    trustedEndorsersCount: vi.fn(
-      async (_person?: string, _version?: number, _options?: unknown) => 1n,
-    ),
-    trustedEndorsersPage: vi.fn(
-      async (_person?: string, _version?: number, _index?: number, _count?: number, _options?: unknown) => [ACCOUNT],
-    ),
-    childrenCount: vi.fn(async (_person?: string, _version?: number, _options?: unknown) => 1n),
-    childrenPage: vi.fn(
-      async (_person: string, _version: number, _index: number, count: number, _options: unknown) =>
-        Array.from({ length: count }, () => ({ childHash: HEIR, childVersionIndex: 1n })),
-    ),
-    endorsementOf: vi.fn(
-      async (_person?: string, _account?: string, _options?: unknown) => ({
-        versionIndex: 1n, tokenId: 0n,
-      }),
-    ),
+  const counts = {
+    versions: vi.fn(async (_person?: string) => 1n),
+    trusted: vi.fn(async (_person?: string, _version?: number) => 1n),
+    children: vi.fn(async (_person?: string, _version?: number) => 1n),
+  };
+  const record = (personHash: string, versionIndex: number) => ({
+    personHash, versionIndex: BigInt(versionIndex),
+    fatherHash: personHash === HEIR ? ROOT : ZERO,
+    motherHash: ZERO as string,
+  });
+  const window = (total: bigint, offset: number, limit: number) => {
+    const end = Math.min(Number(total), offset + limit);
+    return { length: end - offset, hasMore: end < total, nextOffset: BigInt(end) };
   };
   const index = {
     runner: { provider },
@@ -125,12 +104,6 @@ function fixture() {
     DEEP_FAMILY: vi.fn(async (_options?: unknown) => FAMILY),
     root: vi.fn(async (id: number, _options?: unknown) => trees[id].root),
     size: vi.fn(async (id: number, _options?: unknown) => trees[id].sizeBigInt),
-    getEndorsementMetadata: vi.fn(
-      async (_person?: string, _account?: string, _options?: unknown) => ({
-        versionIndex: 1n,
-        writtenAt: 100n,
-      }),
-    ),
     currentCheckpointId: vi.fn(async (_options?: unknown) => 7n),
     getCheckpoint: vi.fn(async (_id?: bigint, _options?: unknown) => ({
       endorsementRoot: trees[0].root,
@@ -176,12 +149,42 @@ function fixture() {
       };
     }),
   };
+  const reader = {
+    runner: { provider },
+    getLineageSources: vi.fn(async (_options?: unknown) => ({ family: FAMILY, index: INDEX })),
+    getLineageEndorsement: vi.fn(async (_person: string, _account: string, _options: unknown) => ({
+      familyVersion: 1n, indexedVersion: 1n, writtenAt: 100n,
+    })),
+    getVersionLinks: vi.fn(async (refs: { personHash: string; versionIndex: number }[], _options: unknown) =>
+      refs.map(({ personHash, versionIndex }) => record(personHash, versionIndex)),
+    ),
+    listVersionLinks: vi.fn(async (hash: string, offset: number, limit: number, _options: unknown) => {
+      const totalVersions = await counts.versions(hash);
+      const { length, ...windowInfo } = window(totalVersions, offset, limit);
+      const versions = Array.from({ length }, (_, i) => record(hash, offset + i + 1));
+      return { ...windowInfo, totalVersions, links: versions };
+    }),
+    listTrustedEndorsers: vi.fn(async (hash: string, v: number, offset: number, limit: number, _options: unknown) => {
+      const totalCount = await counts.trusted(hash, v);
+      const { length, ...windowInfo } = window(totalCount, offset, limit);
+      return { ...windowInfo, totalCount, accounts: Array.from({ length }, () => ACCOUNT) };
+    }),
+    listChildren: vi.fn(async (hash: string, v: number, offset: number, limit: number, _options: unknown) => {
+      const totalCount = await counts.children(hash, v);
+      const { length, ...windowInfo } = window(totalCount, offset, limit);
+      return {
+        ...windowInfo, totalCount,
+        items: Array.from({ length }, () => ({ childHash: HEIR, childVersionIndex: 1n })),
+      };
+    }),
+  };
+  const source = { reader: reader as any, familyAddress: FAMILY };
   const eligibility = [
     { heirIdentityCommitment: HEIR_IC, rootIdentityCommitment: ROOT_IC, rootVersionIndex: 1 },
   ];
   const load = (request: Parameters<typeof loadTargetedLineageSnapshot>[2] = { eligibility }) =>
-    loadTargetedLineageSnapshot(index as any, family as any, request);
-  return { provider, index, family, trees, logs, eligibility, load };
+    loadTargetedLineageSnapshot(index as any, source, request);
+  return { provider, index, reader, source, counts, trees, logs, eligibility, load };
 }
 describe("targeted on-chain lineage paths", () => {
   it("loads funding choices and authenticated paths without global tree replay", async () => {
@@ -223,9 +226,9 @@ describe("targeted on-chain lineage paths", () => {
     const f = fixture(),
       snapshot = await f.load();
     expect(snapshot.versions.get(HEIR)).toHaveLength(1);
-    expect(f.family.childrenCount).not.toHaveBeenCalled();
-    expect(f.family.childrenPage).not.toHaveBeenCalled();
-    expect(f.family.versionBatch).toHaveBeenCalledTimes(2);
+    expect(f.reader.listVersionLinks).not.toHaveBeenCalled();
+    expect(f.reader.listChildren).not.toHaveBeenCalled();
+    expect(f.reader.getVersionLinks).toHaveBeenCalledTimes(2);
     expect(snapshot).toMatchObject({
       blockNumber: 10,
       checkpointId: 7n,
@@ -235,24 +238,65 @@ describe("targeted on-chain lineage paths", () => {
   });
   it("pages children and reads repeated version references only once at the selected block", async () => {
     const f = fixture();
-    f.family.childrenCount.mockImplementation(async (_, v) => v === 0 ? 201n : 0n);
+    f.counts.children.mockImplementation(async (_, v) => v === 0 ? 201n : 0n);
     await f.load({ parentIdentityCommitments: [ROOT_IC], blockNumber: 9 });
-    expect(f.family.childrenPage.mock.calls).toEqual([
+    expect(f.reader.listChildren.mock.calls).toEqual([
       [ROOT, 0, 0, 200, { blockTag: 9 }],
-      [ROOT, 0, 200, 1, { blockTag: 9 }],
+      [ROOT, 0, 200, 200, { blockTag: 9 }],
+      [ROOT, 1, 0, 200, { blockTag: 9 }],
     ]);
-    expect(f.family.versionBatch.mock.calls.map(([refs]) => refs)).toEqual([
-      [{ personHash: ROOT, versionIndex: 1 }],
+    expect(f.reader.listVersionLinks.mock.calls).toEqual([[ROOT, 0, 200, { blockTag: 9 }]]);
+    expect(f.reader.listTrustedEndorsers.mock.calls).toEqual([[ROOT, 1, 0, 200, { blockTag: 9 }]]);
+    expect(f.reader.getLineageEndorsement.mock.calls).toEqual([[HEIR, ACCOUNT, { blockTag: 9 }]]);
+    expect(f.reader.getVersionLinks.mock.calls.map(([refs]) => refs)).toEqual([
       [{ personHash: HEIR, versionIndex: 1 }],
     ]);
   });
 
+  it("pages all selected parent versions without redundant lookups or per-version counts", async () => {
+    const f = fixture();
+    f.counts.versions.mockResolvedValue(201n);
+    f.counts.trusted.mockResolvedValue(0n);
+    const snapshot = await f.load({ parentIdentityCommitments: [ROOT_IC], includeChildren: false });
+    expect(snapshot.versions.get(ROOT)?.map((v) => v.versionIndex)).toEqual(
+      Array.from({ length: 201 }, (_, i) => i + 1),
+    );
+    expect(f.reader.listVersionLinks.mock.calls.map((args) => args[1])).toEqual([0, 200]);
+    expect(f.reader.listTrustedEndorsers).toHaveBeenCalledTimes(201);
+    expect(f.index.identityCommitmentOf).toHaveBeenCalledTimes(1);
+    expect(f.reader.getVersionLinks).not.toHaveBeenCalled();
+    expect(f.reader.listChildren).not.toHaveBeenCalled();
+  });
+
   it("rejects incomplete child pages and missing versions", async () => {
     const f = fixture();
-    f.family.childrenPage.mockResolvedValueOnce([]);
+    f.reader.listChildren.mockResolvedValueOnce({
+      items: [], totalCount: 1n, nextOffset: 1n, hasMore: false,
+    });
     await expect(f.load({ parentIdentityCommitments: [ROOT_IC] })).rejects.toMatchObject({ code: "snapshotMismatch" });
-    f.family.versionBatch.mockResolvedValueOnce([[0n], 0n, []]);
+    f.reader.getVersionLinks.mockResolvedValueOnce([]);
     await expect(f.load()).rejects.toMatchObject({ code: "snapshotMismatch" });
+    f.reader.getVersionLinks.mockResolvedValueOnce([{
+      personHash: ZERO, versionIndex: 0n, fatherHash: ZERO, motherHash: ZERO,
+    }]);
+    await expect(f.load()).rejects.toMatchObject({ code: "snapshotMismatch" });
+  });
+
+  it.each(["total", "cursor", "hasMore"])("rejects a shifting page %s", async (problem) => {
+    const f = fixture();
+    f.counts.children.mockResolvedValue(201n);
+    const list = f.reader.listChildren.getMockImplementation()!;
+    f.reader.listChildren.mockImplementation(async (...args) => {
+      const page = await list(...args);
+      if (args[2] === 200) {
+        if (problem === "total") page.totalCount++;
+        if (problem === "cursor") page.nextOffset = 200n;
+        if (problem === "hasMore") page.hasMore = true;
+      }
+      return page;
+    });
+    await expect(f.load({ parentIdentityCommitments: [ROOT_IC] })).rejects.toMatchObject({ code: "snapshotMismatch" });
+    expect(f.reader.listChildren).toHaveBeenCalledTimes(2);
   });
 
   it("supports parent selection with child enumeration disabled", async () => {
@@ -262,24 +306,23 @@ describe("targeted on-chain lineage paths", () => {
       includeChildren: false,
       eligibility: f.eligibility,
     });
-    expect(f.family.childrenCount).not.toHaveBeenCalled();
+    expect(f.reader.listChildren).not.toHaveBeenCalled();
   });
   it("fixes every metadata and proof read to one block and rechecks its anchor", async () => {
     const f = fixture();
-    await f.load({ eligibility: f.eligibility, blockNumber: 9 });
+    await f.load({ parentIdentityCommitments: [ROOT_IC], eligibility: f.eligibility, blockNumber: 9 });
     for (const method of [
-      f.family.lineageIndex,
-      f.family.personVersionsCount,
-      f.family.versionBatch,
-      f.family.trustedEndorsersCount,
-      f.family.trustedEndorsersPage,
-      f.family.endorsementOf,
+      f.reader.getLineageSources,
+      f.reader.listVersionLinks,
+      f.reader.getVersionLinks,
+      f.reader.listTrustedEndorsers,
+      f.reader.listChildren,
+      f.reader.getLineageEndorsement,
       f.index.DEEP_FAMILY,
       f.index.root,
       f.index.size,
       f.index.currentCheckpointId,
       f.index.getCheckpoint,
-      f.index.getEndorsementMetadata,
       f.index.identityCommitmentOf,
       f.index.parentsDigestOf,
       f.index.versionParents,
@@ -293,8 +336,7 @@ describe("targeted on-chain lineage paths", () => {
   });
   it("treats cancelled endorsements as ineligible without scanning former events", async () => {
     const f = fixture();
-    f.family.endorsementOf.mockResolvedValue({ versionIndex: 0n, tokenId: 0n });
-    f.index.getEndorsementMetadata.mockResolvedValue({ versionIndex: 0n, writtenAt: 0n });
+    f.reader.getLineageEndorsement.mockResolvedValue({ familyVersion: 0n, indexedVersion: 0n, writtenAt: 0n });
     f.trees[0].update(1n, 0n);
     const snapshot = await f.load();
     expect(
@@ -319,9 +361,7 @@ describe("targeted on-chain lineage paths", () => {
         writtenAt: 200n,
       }),
     );
-    f.family.personVersionsCount.mockResolvedValue(2n);
-    f.family.endorsementOf.mockResolvedValue({ versionIndex: 2n, tokenId: 0n });
-    f.index.getEndorsementMetadata.mockResolvedValue({ versionIndex: 2n, writtenAt: 200n });
+    f.reader.getLineageEndorsement.mockResolvedValue({ familyVersion: 2n, indexedVersion: 2n, writtenAt: 200n });
     f.logs.push(event(2, 200, 8));
     const snapshot = await f.load();
     expect(snapshot.endorsements.get(HEIR)?.get(ACCOUNT)).toEqual({
@@ -354,6 +394,8 @@ describe("targeted on-chain lineage paths", () => {
     "retired checkpoint",
     "future checkpoint",
     "binding",
+    "reader family",
+    "reader index",
     "person hash",
     "parents",
   ])("rejects inconsistent %s metadata", async (attack) => {
@@ -380,8 +422,18 @@ describe("targeted on-chain lineage paths", () => {
         retiredAt: 0n,
       });
     if (attack === "binding") f.index.DEEP_FAMILY.mockResolvedValue(INDEX);
+    if (attack === "reader family") f.reader.getLineageSources.mockResolvedValue({ family: INDEX, index: INDEX });
+    if (attack === "reader index") f.reader.getLineageSources.mockResolvedValue({ family: FAMILY, index: FAMILY });
     if (attack === "person hash") f.index.identityCommitmentOf.mockResolvedValue(777n);
     if (attack === "parents") f.index.parentsDigestOf.mockResolvedValue(8n);
+    await expect(f.load()).rejects.toMatchObject({ code: "snapshotMismatch" });
+  });
+  it("rejects a Reader from another chain or block", async () => {
+    const f = fixture();
+    f.reader.runner.provider = { ...f.provider, getNetwork: vi.fn(async () => ({ chainId: 1n })) };
+    await expect(f.load()).rejects.toMatchObject({ code: "snapshotMismatch" });
+    expect(f.reader.getVersionLinks).not.toHaveBeenCalled();
+    f.reader.runner.provider = { ...f.provider, getBlock: vi.fn(async () => ({ hash: ZERO, timestamp: 1000 })) };
     await expect(f.load()).rejects.toMatchObject({ code: "snapshotMismatch" });
   });
   it("rejects reorganized candidates and allows a fresh retry", async () => {
@@ -400,18 +452,18 @@ describe("targeted on-chain lineage paths", () => {
         parentIdentityCommitments: [ROOT_IC],
         limits: { records: 20 },
       };
-      if (limit === "versions") f.family.personVersionsCount.mockResolvedValue(1000n);
-      if (limit === "children") f.family.childrenCount.mockResolvedValue(1000n);
-      if (limit === "trusted") f.family.trustedEndorsersCount.mockResolvedValue(1000n);
+      if (limit === "versions") f.counts.versions.mockResolvedValue(1000n);
+      if (limit === "children") f.counts.children.mockResolvedValue(1000n);
+      if (limit === "trusted") f.counts.trusted.mockResolvedValue(1000n);
       await expect(f.load(request)).rejects.toMatchObject({ code: "lineageSnapshotLimit" });
     },
   );
-  it("fails incompatible for an old index without metadata instead of replaying history", async () => {
+  it("fails incompatible for an Reader without indexed metadata instead of replaying history", async () => {
     const f = fixture();
     await expect(
       loadTargetedLineageSnapshot(
-        { ...f.index, getEndorsementMetadata: undefined } as any,
-        f.family as any,
+        f.index as any,
+        { ...f.source, reader: { ...f.reader, getLineageEndorsement: undefined } as any },
         { eligibility: f.eligibility },
       ),
     ).rejects.toMatchObject({ code: "lineageIncompatible" });
@@ -422,14 +474,13 @@ describe("targeted on-chain lineage paths", () => {
     async (attack) => {
       const f = fixture();
       if (attack === "wrong version")
-        f.index.getEndorsementMetadata.mockResolvedValue({ versionIndex: 2n, writtenAt: 100n });
+        f.reader.getLineageEndorsement.mockResolvedValue({ familyVersion: 1n, indexedVersion: 2n, writtenAt: 100n });
       if (attack === "wrong timestamp")
-        f.index.getEndorsementMetadata.mockResolvedValue({ versionIndex: 1n, writtenAt: 101n });
+        f.reader.getLineageEndorsement.mockResolvedValue({ familyVersion: 1n, indexedVersion: 1n, writtenAt: 101n });
       if (attack === "future timestamp")
-        f.index.getEndorsementMetadata.mockResolvedValue({ versionIndex: 1n, writtenAt: 1001n });
+        f.reader.getLineageEndorsement.mockResolvedValue({ familyVersion: 1n, indexedVersion: 1n, writtenAt: 1001n });
       if (attack === "uncleared timestamp") {
-        f.family.endorsementOf.mockResolvedValue({ versionIndex: 0n, tokenId: 0n });
-        f.index.getEndorsementMetadata.mockResolvedValue({ versionIndex: 0n, writtenAt: 100n });
+        f.reader.getLineageEndorsement.mockResolvedValue({ familyVersion: 0n, indexedVersion: 0n, writtenAt: 100n });
       }
       await expect(f.load()).rejects.toMatchObject({ code: "snapshotMismatch" });
     },
@@ -438,13 +489,13 @@ describe("targeted on-chain lineage paths", () => {
     const f = fixture(),
       otherIdentity = 3000n,
       otherHash = wrapIdentityCommitmentAsPersonHash(otherIdentity).toLowerCase();
-    const originalRecord = f.family.versionBatch.getMockImplementation()!;
+    const originalRecord = f.reader.getVersionLinks.getMockImplementation()!;
     const originalParents = f.index.versionParents.getMockImplementation()!;
-    f.family.versionBatch.mockImplementation(async (...args) => {
-      const [stats, exists, rows] = await originalRecord(...args);
-      return [stats, exists, rows.map((row) => ({
+    f.reader.getVersionLinks.mockImplementation(async (...args) => {
+      const rows = await originalRecord(...args);
+      return rows.map((row) => ({
         ...row, motherHash: row.personHash === HEIR ? otherHash : ZERO,
-      }))] as const;
+      }));
     });
     f.index.versionParents.mockImplementation(async (...args) => ({
       ...(await originalParents(...args)),
@@ -488,11 +539,11 @@ describe("targeted on-chain lineage paths", () => {
   });
   it("includes the unspecified parent-version child bucket in funding choices", async () => {
     const f = fixture();
-    f.family.childrenCount.mockImplementation(async (_person, version) =>
+    f.counts.children.mockImplementation(async (_person, version) =>
       version === 0 ? 1n : 0n,
     );
     const snapshot = await f.load({ parentIdentityCommitments: [ROOT_IC] });
-    expect(f.family.childrenPage.mock.calls.map((args) => args[1])).toEqual([0]);
+    expect(f.reader.listChildren.mock.calls.map((args) => args[1])).toEqual([0, 1]);
     expect(
       listShieldedFundingChildren({
         snapshot,
@@ -504,11 +555,11 @@ describe("targeted on-chain lineage paths", () => {
   });
   it("does not restrict child qualification to the bucket's parent version", async () => {
     const f = fixture();
-    f.family.personVersionsCount.mockImplementation(async (person) => (person === ROOT ? 2n : 1n));
-    f.family.childrenCount.mockImplementation(async (_person, version) =>
+    f.counts.versions.mockImplementation(async (person) => (person === ROOT ? 2n : 1n));
+    f.counts.children.mockImplementation(async (_person, version) =>
       version === 1 ? 1n : 0n,
     );
-    f.family.trustedEndorsersCount.mockImplementation(async (_person, version) =>
+    f.counts.trusted.mockImplementation(async (_person, version) =>
       version === 2 ? 1n : 0n,
     );
     const trustedV2 = computeLineageTrustedLeaf({
@@ -567,7 +618,7 @@ describe("targeted on-chain lineage paths", () => {
     await expect(
       loadTargetedLineageSnapshot(
         { ...f.index, versionParents: undefined } as any,
-        f.family as any,
+        f.source,
         { eligibility: f.eligibility },
       ),
     ).rejects.toMatchObject({ code: "lineageIncompatible" });

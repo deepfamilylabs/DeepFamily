@@ -213,6 +213,7 @@ describe("DeepFamily relationship versions", function () {
         [hre.ethers.id("other.archive"), 1],
         [kind, 0],
         [kind, 2],
+        [kind, 3], // Base Archive only, missing bounded summaries.
       ]) {
         const candidate = await Mock.deploy(await proxy.getAddress(), candidateKind, capabilities);
         await expect(
@@ -333,13 +334,13 @@ describe("DeepFamily relationship versions", function () {
       );
       expect(await deepFamily.versionTokenSummary(personHash, 1)).to.deep.equal([0n, 0n]);
       expect(await deepFamily.tokenRecord(1)).to.deep.equal([hre.ethers.ZeroHash, 0n, 0n]);
-      const first = await reader.getVersionDetails(personHash, 1);
-      const second = await reader.getVersionDetails(personHash, 2);
+      const first = await reader.getVersionDetails(personHash, 1, hre.ethers.ZeroAddress);
+      const second = await reader.getVersionDetails(personHash, 2, hre.ethers.ZeroAddress);
       expect(first.version.versionIndex).to.equal(1n);
       expect(first.version.fatherHash).to.equal(hre.ethers.ZeroHash);
       expect(second.version.versionIndex).to.equal(2n);
       expect(second.version.fatherHash).to.equal(personHashOf(123n));
-      await expect(reader.getVersionDetails(personHash, 0)).to.be.revertedWithCustomError(
+      await expect(reader.getVersionDetails(personHash, 0, hre.ethers.ZeroAddress)).to.be.revertedWithCustomError(
         reader,
         "InvalidVersionIndex",
       );

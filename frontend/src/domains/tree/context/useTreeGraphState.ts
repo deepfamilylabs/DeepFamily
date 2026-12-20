@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { readBlob, writeBlob, isIndexedDBSupported } from "../../../shared/cache/persistence";
+import { InvalidatedSnapshot } from "../../../shared/clients/readSnapshot";
 import type { QueryCache } from "../../../shared/cache/QueryCache";
 import { isIndexedDbCacheEnabled } from "../../../shared/config/env";
 import { getRuntimeFamilyTreeConfig } from "../config/familyTreeConfig";
@@ -275,11 +276,11 @@ export function useTreeGraphState(options: UseTreeGraphStateOptions): TreeGraphS
       setSettled(false);
       setContractMessage("");
       setProgress(undefined);
-      const { result, anchor }: {
+      const load = (): Promise<{
         result: Awaited<ReturnType<typeof readTreeGraph>>;
         anchor?: TreeSnapshotApi["anchor"];
-      } = await options.api.withTreeSnapshot(
-        async (api: TreeSnapshotApi) => ({
+      }> =>
+        options.api.withTreeSnapshot(async (api: TreeSnapshotApi) => ({
           anchor: api.anchor,
           result: await readTreeGraph(api, {
             rootId,
@@ -295,8 +296,13 @@ export function useTreeGraphState(options: UseTreeGraphStateOptions): TreeGraphS
               if (!cancelled) setProgress(progress);
             },
           }),
-        }),
-      );
+        }));
+      const { result, anchor } = await load().catch((error: unknown) => {
+        // A pin or mint receipt may invalidate a graph while the viewer is switching.
+        // Only the active build may restart, once, with a fresh block and cache epoch.
+        if (cancelled || !(error instanceof InvalidatedSnapshot)) throw error;
+        return load();
+      });
       if (cancelled) return;
       if (result.status === "failed") {
         const { startup } = result;

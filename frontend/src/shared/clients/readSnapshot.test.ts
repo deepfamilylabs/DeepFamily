@@ -64,6 +64,27 @@ const profile = [
 ];
 
 describe("snapshot-bound Reader RPC", () => {
+  it("reads 100 distinct story previews with one eth_call and reuses the page at the same block", async () => {
+    const { rpc, reader, cache } = fixture();
+    const gateway = createPersonReadGateway(reader, cache, owner);
+    const ids = Array.from({ length: 100 }, (_, i) => String(i + 1));
+    rpc.call.mockImplementation(async (tx, block) => {
+      expect(block).toEqual({ blockHash: rpc.head.hash, requireCanonical: true });
+      expect(tx.to).toBe(target);
+      const [requested] = abi.decodeFunctionData("getStorySummaries", tx.data);
+      expect(Array.from(requested, String)).toEqual(ids);
+      const emptyRef = [[ZeroHash, ZeroAddress, 0, 0], ZeroHash, ZeroAddress, 0];
+      return abi.encodeFunctionResult("getStorySummaries", [
+        ids.map(() => [[ZeroHash, 0, 0, 0, false], emptyRef]),
+      ]);
+    });
+    const load = () => gateway.getStoryPreviews([...ids, ids[0]], new Set());
+    expect((await load()).size).toBe(100);
+    expect((await load()).get("100")?.storyMetadata.totalRecords).toBe(0);
+    expect(rpc.call).toHaveBeenCalledTimes(1);
+    expect(rpc.send.mock.calls.some(([method]) => method === "eth_getCode")).toBe(false);
+  });
+
   it("reads a cold wallet of 100 in exactly two eth_calls, with no hidden detail calls", async () => {
     const { rpc, gateway } = fixture();
     const result = await gateway.listNftsByOwner(owner, 0, 100);
@@ -164,14 +185,12 @@ describe("snapshot-bound Reader RPC", () => {
       if (name === "getNFTProfiles") return abi.encodeFunctionResult(name, [[profile]]);
       if (name === "listVersionTokens")
         return abi.encodeFunctionResult(name, [
-          [large],
-          [owner],
-          [(1n << 192n) - 1n],
+          [[large, owner, (1n << 192n) - 1n]],
           large,
           true,
           1,
         ]);
-      return abi.encodeFunctionResult(name, [[1], [large], [large], large, true, 1, [large], [0]]);
+      return abi.encodeFunctionResult(name, [[[1, large, large, large, 0]], large, true, 1]);
     });
     const gateway = createPersonReadGateway(reader, cache);
     expect(await gateway.listVersionTokens(hash, 1, 0, 1)).toMatchObject({
@@ -297,9 +316,10 @@ describe("snapshot-bound Reader RPC", () => {
       if (name === "listVersionEndorsements") {
         ++scans;
         expect(tx.from).toBe(owner);
+        expect(args.viewer).toBe(ZeroAddress);
         return args[1] === 0n
-          ? encode([[1, 2], [1, 0], [4, 0], 3, true, 2, [3, 0], [0, 0]])
-          : encode([[3], [0], [5], 3, false, 3, [2], [0]]);
+          ? encode([[[1, 1, 4, 3, 0], [2, 0, 0, 0, 0]], 3, true, 2])
+          : encode([[[3, 0, 5, 2, 0]], 3, false, 3]);
       }
       if (name === "listVersionTokens") {
         const [, v, start, size] = args;
@@ -307,9 +327,7 @@ describe("snapshot-bound Reader RPC", () => {
         const ids = v === 1n ? [1, 2, 4] : [3, 5];
         const page = ids.slice(Number(start), Number(start + size));
         return encode([
-          page,
-          page.map(() => owner),
-          page.map(() => large),
+          page.map((tokenId) => [tokenId, owner, large]),
           ids.length,
           start + size < ids.length,
           start + size,
@@ -444,7 +462,10 @@ describe("person queries at one verified block", () => {
       expect(tx.to).toBe(target);
       const { name, args } = abi.parseTransaction(tx)!;
       const encode = (values: unknown[]) => abi.encodeFunctionResult(name, values);
-      if (name === "getVersionDetails") return encode([version, 9, 3, pin]);
+      if (name === "getVersionDetails") {
+        expect(args.viewer).toBe(owner);
+        return encode([version, 9, 3, pin]);
+      }
       if (name === "DEEP_FAMILY") return encode([family]);
       if (name === "getNFTDetails") {
         expect(args[0]).toBe(BigInt(pin));
@@ -523,10 +544,10 @@ describe("person queries at one verified block", () => {
       const { name, args } = abi.parseTransaction(tx)!;
       const encode = (values: unknown[]) => abi.encodeFunctionResult(name, values);
       if (name === "listVersionEndorsements")
-        return encode([[1, 2, 3], [1, 1, 1], [1, 2, 3], 3, false, 3, [1, 1, 1], [0, 0, 0]]);
+        return encode([[1, 2, 3].map((i) => [i, 1, i, 1, 0]), 3, false, 3]);
       if (name === "listVersionTokens") {
         if (unavailable && args[1] === 2n) throw new Error("bad range");
-        return encode([[args[1]], [owner], [0], 1, false, 1]);
+        return encode([[[args[1], owner, 0]], 1, false, 1]);
       }
       if (name === "getNFTProfiles") return encode([args[0].map(() => profile)]);
       throw new Error(name);
@@ -555,14 +576,14 @@ describe("person queries at one verified block", () => {
       const encode = (values: unknown[]) => abi.encodeFunctionResult(name, values);
       if (name === "listVersionEndorsements") {
         scans++;
-        return encode([[1], [0], [scans], 1, false, 1, [1], [0]]);
+        return encode([[[1, 0, scans, 1, 0]], 1, false, 1]);
       }
       if (name === "listVersionTokens") {
         if (scans === 1) {
           rpc.head.hash = id("new");
           throw new Error("missing trie node");
         }
-        return encode([[2], [owner], [0], 1, false, 1]);
+        return encode([[[2, owner, 0]], 1, false, 1]);
       }
       return encode([[profile]]);
     });

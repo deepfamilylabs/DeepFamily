@@ -64,8 +64,8 @@ describe("version views", () => {
   });
 
   it("rejects a missing pin instead of treating it as an unpinned version", () => {
-    expect(() => versionStatsPage([[1], [1], [1], 1, false, 1, [1], []])).toThrow(
-      "Incomplete version stats",
-    );
+    const partial = { versionIndex: 1, endorsementCount: 1, latestTokenId: 1, tokenCount: 1 };
+    // @ts-expect-error Truncated RPC response is missing the pin.
+    expect(() => versionStatsPage({ items: [partial] })).toThrow("Incomplete version stats");
   });
 });

@@ -4,6 +4,7 @@ pragma solidity ^0.8.28;
 import {QueryPage} from "../libraries/QueryPage.sol";
 import {FamilyBound} from "./FamilyBound.sol";
 import {IDeepFamilyArchive} from "../interfaces/IDeepFamilyArchive.sol";
+import {IDeepFamilyArchiveSummaries} from "../interfaces/IDeepFamilyArchiveSummaries.sol";
 import {ERC165} from "@openzeppelin/contracts/utils/introspection/ERC165.sol";
 import {IERC165} from "@openzeppelin/contracts/utils/introspection/IERC165.sol";
 import {BlobArchive} from "./BlobArchive.sol";
@@ -13,7 +14,7 @@ interface IArchiveDeepFamily {
   function ownerOf(uint256 tokenId) external view returns (address);
 }
 
-contract DeepFamilyArchive is FamilyBound, IDeepFamilyArchive, ERC165, BlobArchive {
+contract DeepFamilyArchive is FamilyBound, IDeepFamilyArchiveSummaries, ERC165, BlobArchive {
   error UnauthorizedCaller();
   error ArchiveNotActive();
   error MustBeNFTHolder();
@@ -46,7 +47,9 @@ contract DeepFamilyArchive is FamilyBound, IDeepFamilyArchive, ERC165, BlobArchi
     bytes4 interfaceId
   ) public view override(ERC165, IERC165) returns (bool) {
     return
-      interfaceId == type(IDeepFamilyArchive).interfaceId || super.supportsInterface(interfaceId);
+      interfaceId == type(IDeepFamilyArchive).interfaceId ||
+      interfaceId == type(IDeepFamilyArchiveSummaries).interfaceId ||
+      super.supportsInterface(interfaceId);
   }
 
   /** @notice Seed a mint's immutable biography before its ERC721 receiver callback. */
@@ -169,6 +172,20 @@ contract DeepFamilyArchive is FamilyBound, IDeepFamilyArchive, ERC165, BlobArchi
 
   function storyState(uint256 tokenId) external view override returns (StoryState memory state) {
     return _storyStates[tokenId];
+  }
+
+  /// @dev The Reader validates NFT existence. Empty archives have an all-zero initial ref.
+  function storySummaries(
+    uint256[] calldata tokenIds
+  ) external view override returns (StorySummary[] memory rows) {
+    if (tokenIds.length > QueryPage.STORIES) revert InvalidStoryPage();
+    rows = new StorySummary[](tokenIds.length);
+    for (uint256 i; i < tokenIds.length; ++i) {
+      uint256 id = tokenIds[i];
+      StorySummary memory row = rows[i];
+      row.state = _storyStates[id];
+      if (row.state.totalRecords != 0) row.initial = _storyRecords[id][0];
+    }
   }
 
   function _recordHash(

@@ -136,6 +136,20 @@ describe("ConfigContext module address resolution", () => {
     expect(mocks.resolveModuleAddresses).not.toHaveBeenCalled();
   });
 
+  it("keeps a newer saved root when a pending Reader probe finishes", async () => {
+    let finish!: () => void;
+    mocks.resolveModuleAddresses.mockImplementationOnce(async () => {
+      await new Promise<void>((resolve) => { finish = resolve; });
+      return { readerAddress: mocks.env.readerAddress, contractAddress: mainAddress, tokenAddress };
+    });
+    const { result } = renderHook(() => useConfig(), { wrapper });
+    const saved = { rpcUrl: mocks.env.rpcUrl, chainId: 31337, rootHash: "0x" + "b".repeat(64), rootVersionIndex: 2 };
+    localStorage.setItem("ft:config", JSON.stringify(saved));
+    await act(async () => finish());
+    expect(result.current.contractAddress).toBe(mainAddress);
+    expect(readStoredConfig()).toEqual(saved);
+  });
+
   it("saves the choices and none of the addresses worked out from them", async () => {
     const { result } = renderHook(() => useConfig(), { wrapper });
     await waitFor(() => expect(result.current.contractAddress).toBe(mainAddress));

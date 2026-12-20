@@ -417,7 +417,13 @@ describe("personReadGateway", () => {
     const contract = {
       runner: { getNetwork: async () => ({ chainId: 31337n }), getCode: async () => "0x001234" },
       ARCHIVE: async () => "0x0000000000000000000000000000000000000022",
-      listVersionEndorsements: vi.fn(async () => [[1n, 2n], [3n, 5n], [10n, 11n], 7n, true, 2n, [2n, 1n], [9n, 0n]]),
+      listVersionEndorsements: vi.fn(async () => ({
+        items: [
+          { versionIndex: 1n, endorsementCount: 3n, latestTokenId: 10n, tokenCount: 2n, pinnedTokenId: 9n },
+          { versionIndex: 2n, endorsementCount: 5n, latestTokenId: 11n, tokenCount: 1n, pinnedTokenId: 0n },
+        ],
+        totalVersions: 7n, hasMore: true, nextOffset: 2n,
+      })),
       listStoryRecords: vi.fn(async () => ({
         records: [ref],
         totalRecords: 3n,

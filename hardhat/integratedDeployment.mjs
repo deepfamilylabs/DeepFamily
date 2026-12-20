@@ -404,8 +404,15 @@ const assertExistingIntegratedWiring = async ({
     );
   }
 
-  const emptyBatch = await deepFamilyReader.getVersionSummaries([], ethers.ZeroAddress);
-  if (emptyBatch.length !== 0) throw new Error("Deployment wiring mismatch: invalid batch Reader");
+  const [emptyBatch, emptyLinks, emptyStories, stats] = await Promise.all([
+    deepFamilyReader.getVersionSummaries([], ethers.ZeroAddress),
+    deepFamilyReader.getVersionLinks([]),
+    deepFamilyReader.getStorySummaries([]),
+    deepFamilyReader.listVersionEndorsements(ethers.id("Reader probe"), 0, 0, ethers.ZeroAddress),
+  ]);
+  if (emptyBatch.length || emptyLinks.length || emptyStories.length ||
+    stats.items.length || stats.hasMore || stats.nextOffset !== 0n)
+    throw new Error("Deployment wiring mismatch: invalid batch Reader");
 
   const [configuredArchive, archiveMain, readerArchive] = await Promise.all([
     deepFamily.archive(),

@@ -445,7 +445,7 @@ async function checkIdentitySuiteUpgrade({ env, baseline, address, reader, rootH
   assert.equal(mixed.identitySuiteId, 2n);
   assert.equal(mixed.fatherIdentityCommitment, registration.identityCommitment);
   assert.equal(wrapIdentityCommitmentAsPersonHash(mixed.motherIdentityCommitment), legacyHash);
-  const [version] = await deployed.deepFamily.personVersionsPage(newUserSuite2Hash, 0, 1);
+  const [version] = (await deployed.deepFamilyReader.listPersonVersions(newUserSuite2Hash, 0, 1)).versions;
   assert.equal(version.fatherVersionIndex, 1n);
   assert.equal(version.motherVersionIndex, 0n);
 
@@ -481,7 +481,7 @@ async function checkIdentitySuiteUpgrade({ env, baseline, address, reader, rootH
   assert.equal(await deployed.deepFamily.personVersionsCount(registration.personHash), 3n);
   assert.equal((await deployed.lineageIndex.versionParents(registration.personHash, 3)).identitySuiteId, 1n);
   assert.equal(await deployed.deepFamily.personVersionsCount(otherHash), 1n);
-  assert.equal((await deployed.deepFamily.personVersionsPage(newUserSuite2Hash, 0, 1))[0].fatherHash, registration.personHash);
+  assert.equal((await deployed.deepFamilyReader.listPersonVersions(newUserSuite2Hash, 0, 1)).versions[0].fatherHash, registration.personHash);
 
   // This parent previously appeared only inside someone else's suite-1 family record.
   const parentOnly = { ...child, fullName: "Browser Acceptance Parent With No Own Version" };
@@ -567,7 +567,7 @@ async function checkIdentitySuiteUpgrade({ env, baseline, address, reader, rootH
   await addVersion(ambiguous, "two-existing-identities-add-version-to-selected-person-hash", family);
   assert.equal(await deployed.deepFamily.personVersionsCount(newUserSuite2Hash), 2n);
   assert.equal(await deployed.deepFamily.personVersionsCount(newUserSuite1Hash), 0n);
-  const [originalVersion, withOfflineParent] = await deployed.deepFamily.personVersionsPage(newUserSuite2Hash, 0, 2);
+  const [originalVersion, withOfflineParent] = (await deployed.deepFamilyReader.listPersonVersions(newUserSuite2Hash, 0, 2)).versions;
   assert.equal(withOfflineParent.fatherHash, offlineHash);
   assert.equal(withOfflineParent.fatherVersionIndex, 0n);
   assert.equal(withOfflineParent.motherHash, currentMotherHash);
@@ -904,7 +904,7 @@ async function checkConcurrentVersionMints({ baseUrl, rpcUrl, reader, rootHash, 
     return JSON.parse(Buffer.from(uri.split(",")[1], "base64").toString()).image;
   };
   const olderImage = await readImage(older);
-  const details = await deployed.deepFamilyReader.getVersionDetails(personHash, versionIndex);
+  const details = await deployed.deepFamilyReader.getVersionDetails(personHash, versionIndex, connection.ethers.ZeroAddress);
   assert.equal(details.latestTokenId, latest);
   assert.equal(details.tokenCount, 3n);
   report.checks.push({ label: "same-block-mints-link-to-their-own-receipts", status: "passed" });
@@ -977,7 +977,8 @@ async function checkConcurrentVersionMints({ baseUrl, rpcUrl, reader, rootHash, 
   report.checks.push({ label: "search-includes-earlier-and-latest-mints", status: "passed" });
 
   // Pick a third NFT so the displayed, latest and endorsed IDs are all distinct.
-  const { tokenIds: [first] } = await deployed.deepFamilyReader.listVersionTokens(personHash, versionIndex, 0, 1);
+  const firstPage = await deployed.deepFamilyReader.listVersionTokens(personHash, versionIndex, 0, 1);
+  const first = firstPage.items[0].tokenId;
   const firstImage = await readImage(first);
   assert.ok(firstImage);
   const firstRow = page.getByRole("button", { name: `#${first}`, exact: true }).locator("..");

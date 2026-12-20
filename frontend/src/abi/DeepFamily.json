@@ -1810,6 +1810,42 @@
     {
       "inputs": [
         {
+          "components": [
+            {
+              "internalType": "bytes32",
+              "name": "personHash",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "uint256",
+              "name": "versionIndex",
+              "type": "uint256"
+            }
+          ],
+          "internalType": "struct FamilyReadCodec.VersionRef[]",
+          "name": "refs",
+          "type": "tuple[]"
+        }
+      ],
+      "name": "parentLinkRecords",
+      "outputs": [
+        {
+          "internalType": "bytes32[]",
+          "name": "hashes",
+          "type": "bytes32[]"
+        },
+        {
+          "internalType": "uint256",
+          "name": "exists",
+          "type": "uint256"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
           "internalType": "bytes32",
           "name": "personHash",
           "type": "bytes32"
@@ -2679,30 +2715,6 @@
       "inputs": [
         {
           "internalType": "bytes32",
-          "name": "personHash",
-          "type": "bytes32"
-        },
-        {
-          "internalType": "uint256",
-          "name": "arrayIndex",
-          "type": "uint256"
-        }
-      ],
-      "name": "versionEndorsementCount",
-      "outputs": [
-        {
-          "internalType": "uint256",
-          "name": "",
-          "type": "uint256"
-        }
-      ],
-      "stateMutability": "view",
-      "type": "function"
-    },
-    {
-      "inputs": [
-        {
-          "internalType": "bytes32",
           "name": "",
           "type": "bytes32"
         },
@@ -2734,19 +2746,41 @@
           "internalType": "uint256",
           "name": "versionIndex",
           "type": "uint256"
-        }
-      ],
-      "name": "versionTokenSummary",
-      "outputs": [
+        },
         {
           "internalType": "uint256",
-          "name": "latestTokenId",
+          "name": "start",
           "type": "uint256"
         },
         {
           "internalType": "uint256",
-          "name": "tokenCount",
+          "name": "count",
           "type": "uint256"
+        }
+      ],
+      "name": "versionTokenRecordsPage",
+      "outputs": [
+        {
+          "components": [
+            {
+              "internalType": "uint256",
+              "name": "tokenId",
+              "type": "uint256"
+            },
+            {
+              "internalType": "address",
+              "name": "owner",
+              "type": "address"
+            },
+            {
+              "internalType": "uint256",
+              "name": "cumulativeEndorsementCount",
+              "type": "uint256"
+            }
+          ],
+          "internalType": "struct DeepFamilyReads.VersionToken[]",
+          "name": "items",
+          "type": "tuple[]"
         }
       ],
       "stateMutability": "view",
@@ -2763,34 +2797,19 @@
           "internalType": "uint256",
           "name": "versionIndex",
           "type": "uint256"
-        },
-        {
-          "internalType": "uint256",
-          "name": "start",
-          "type": "uint256"
-        },
-        {
-          "internalType": "uint256",
-          "name": "count",
-          "type": "uint256"
         }
       ],
-      "name": "versionTokensPage",
+      "name": "versionTokenSummary",
       "outputs": [
         {
-          "internalType": "uint256[]",
-          "name": "ids",
-          "type": "uint256[]"
+          "internalType": "uint256",
+          "name": "latestTokenId",
+          "type": "uint256"
         },
         {
-          "internalType": "address[]",
-          "name": "owners",
-          "type": "address[]"
-        },
-        {
-          "internalType": "uint256[]",
-          "name": "endorsements",
-          "type": "uint256[]"
+          "internalType": "uint256",
+          "name": "tokenCount",
+          "type": "uint256"
         }
       ],
       "stateMutability": "view",

@@ -148,15 +148,18 @@ describe("SeedHelpers Library Tests", function () {
         nftOwner,
         personHash: ethers.id("resume"),
         deepFamily: {
-          personVersionsCount: async () => 1n,
-          versionEndorsementCount: async () => 2n,
-          versionTokenSummary: async () => ({ latestTokenId: 52n, tokenCount: 52n }),
           ownerOf: async () => nftOwner,
         },
         deepFamilyReader: {
+          listVersionEndorsements: async () => ({
+            totalVersions: 1n,
+            items: [{ versionIndex: 1n, endorsementCount: 2n, latestTokenId: 52n, tokenCount: 52n }],
+          }),
           listVersionTokens: async (_hash, _version, start, size) => ({
-            tokenIds: Array.from({ length: Number(size) }, (_, i) => start + BigInt(i + 1)),
-            owners: Array(Number(size)).fill("0xdef"),
+            totalCount: 52n,
+            items: Array.from({ length: Number(size) }, (_, i) => ({
+              tokenId: start + BigInt(i + 1), owner: "0xdef",
+            })),
           }),
           getStoryState: async () => ({ count: 3 }),
         },
@@ -168,7 +171,7 @@ describe("SeedHelpers Library Tests", function () {
       const read = args.deepFamilyReader.listVersionTokens;
       args.deepFamilyReader.listVersionTokens = async (...params) => {
         const page = await read(...params);
-        if (params[2] === 0n) page.owners.fill(args.nftOwner.toLowerCase());
+        if (params[2] === 0n) page.items.forEach((row) => { row.owner = args.nftOwner.toLowerCase(); });
         return page;
       };
       expect(await getPersonProgress(args)).to.deep.include({
@@ -178,6 +181,43 @@ describe("SeedHelpers Library Tests", function () {
 
     it("allows a mint only after scanning all pages without finding a match", async function () {
       expect(await getPersonProgress(fixture())).to.include({ exists: true, tokenId: 0 });
+    });
+
+    it("reads version one and the mint count in one public page", async function () {
+      const args = fixture();
+      const page = args.deepFamilyReader.listVersionEndorsements;
+      const calls = [];
+      args.deepFamilyReader.listVersionEndorsements = async (...params) => {
+        calls.push(params);
+        return page();
+      };
+      expect(await getPersonProgress(args)).to.include({ totalVersions: 1, endorsementCount: 2 });
+      expect(calls).to.deep.equal([[args.personHash, 0, 1, ethers.ZeroAddress]]);
+      args.deepFamilyReader.listVersionEndorsements = async () => ({ items: [], totalVersions: 0n });
+      expect(await getPersonProgress(args)).to.include({ exists: false, tokenId: 0 });
+    });
+
+    it("keeps standalone progress reads available without a Reader", async function () {
+      const { personHash, deepFamily } = fixture();
+      deepFamily.personVersionsCount = async () => 1n;
+      deepFamily.personVersionAt = async () => ({ endorsementCount: 2n });
+      deepFamily.versionTokenSummary = async () => ({ latestTokenId: 7n, tokenCount: 1n });
+      expect(await getPersonProgress({ deepFamily, personHash })).to.include({
+        exists: true, tokenId: 7, endorsementCount: 2,
+      });
+    });
+
+    it("stops resume when the mint count is missing or changes during the scan", async function () {
+      const args = fixture();
+      const tokens = args.deepFamilyReader.listVersionTokens;
+      args.deepFamilyReader.listVersionTokens = async (...params) => ({
+        ...(await tokens(...params)), totalCount: 53n,
+      });
+      await expect(getPersonProgress(args)).to.be.rejectedWith("Incomplete NFT page");
+      args.deepFamilyReader.listVersionEndorsements = async () => ({
+        items: [{ versionIndex: 1n, endorsementCount: 2n, latestTokenId: 52n }], totalVersions: 1n,
+      });
+      await expect(getPersonProgress(args)).to.be.rejectedWith("Incomplete mint summary");
     });
 
     for (const failedOffset of [2n, 0n]) {
@@ -194,9 +234,11 @@ describe("SeedHelpers Library Tests", function () {
 
     it("rejects a short page and failed existence checks", async function () {
       const args = fixture();
-      args.deepFamilyReader.listVersionTokens = async () => ({ tokenIds: [], owners: [] });
+      args.deepFamilyReader.listVersionTokens = async () => ({ items: [], totalCount: 52n });
       await expect(getPersonProgress(args)).to.be.rejectedWith("Incomplete NFT page");
-      args.deepFamily.personVersionsCount = async () => { throw new Error("RPC unavailable"); };
+      args.deepFamilyReader.listVersionEndorsements = async () => ({ items: [], totalVersions: 1n });
+      await expect(getPersonProgress(args)).to.be.rejectedWith("Incomplete version page");
+      args.deepFamilyReader.listVersionEndorsements = async () => { throw new Error("RPC unavailable"); };
       await expect(getPersonProgress(args)).to.be.rejectedWith("RPC unavailable");
     });
   });
@@ -246,7 +288,7 @@ describe("SeedHelpers Library Tests", function () {
       expect(result.tx).to.exist;
       expect(result.receipt).to.exist;
       expect(result.identitySuiteId).to.equal(1);
-      const versionDetails = await reader.getVersionDetails(result.personHash, 1);
+      const versionDetails = await reader.getVersionDetails(result.personHash, 1, hre.ethers.ZeroAddress);
       expect(versionDetails.version.personHash).to.equal(result.personHash);
       const index = await ethers.getContractAt("DeepFamilyLineageIndex", await deepFamily.lineageIndex());
       expect((await index.versionParents(result.personHash, 1)).identitySuiteId).to.equal(BigInt(result.identitySuiteId));
@@ -300,7 +342,7 @@ describe("SeedHelpers Library Tests", function () {
       expect(childResult.personHash).to.be.a("string");
       expect(childResult.personHash).to.match(/^0x[0-9a-f]{64}$/);
 
-      const versionDetails = await reader.getVersionDetails(childResult.personHash, 1);
+      const versionDetails = await reader.getVersionDetails(childResult.personHash, 1, hre.ethers.ZeroAddress);
       const version = versionDetails[0];
       expect(version.fatherHash.toLowerCase()).to.equal(fatherResult.personHash.toLowerCase());
       expect(Number(version.fatherVersionIndex)).to.equal(1);

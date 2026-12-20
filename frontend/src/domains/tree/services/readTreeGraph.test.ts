@@ -42,8 +42,8 @@ describe("tree read consistency", () => {
         }
         if (name === "listChildren")
           return args[0] === root
-            ? encode([[child], [1], 1, false, 1])
-            : encode([[], [], 0, false, 0]);
+            ? encode([[[child, 1]], 1, false, 1])
+            : encode([[], 0, false, 0]);
         if (name === "listPersonVersions") return encode([[], 1, false, 0]);
         if (name === "getVersionDetailsBatch") {
           expect(args[1]).toBe(owner);

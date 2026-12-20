@@ -11,6 +11,7 @@ import {FamilyBound} from "./FamilyBound.sol";
 import {IDeepFamilyLineageIndex} from "../interfaces/IDeepFamilyLineageIndex.sol";
 import {ArchiveData} from "./ArchiveData.sol";
 import {IDeepFamilyArchive} from "../interfaces/IDeepFamilyArchive.sol";
+import {IDeepFamilyArchiveSummaries} from "../interfaces/IDeepFamilyArchiveSummaries.sol";
 
 /// @dev Linked library. Storage and address(this) belong to the NFT proxy.
 library FamilyLogicLib {
@@ -65,6 +66,13 @@ library FamilyLogicLib {
 
   function validateArchive(address candidate) external view {
     if (!_isBoundModule(candidate, type(IDeepFamilyArchive).interfaceId)) revert InvalidArchive();
+    // This binding is permanent. Reject an older Archive before setting it.
+    if (
+      !ERC165Checker.supportsERC165InterfaceUnchecked(
+        candidate,
+        type(IDeepFamilyArchiveSummaries).interfaceId
+      )
+    ) revert InvalidArchive();
     IDeepFamilyArchive target = IDeepFamilyArchive(candidate);
     try target.archiveKind() returns (bytes32 kind) {
       if (kind != keccak256("deepfamily.archive.v1")) revert InvalidArchive();

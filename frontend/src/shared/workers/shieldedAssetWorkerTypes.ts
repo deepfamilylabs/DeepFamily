@@ -51,6 +51,7 @@ export type ShieldedWorkerContext = {
   factoryAddress: string;
   factoryDeploymentBlock: number;
   familyAddress: string;
+  readerAddress: string;
   lineageIndexAddress: string;
   poolAddress: string;
   poolDeploymentBlock: number;

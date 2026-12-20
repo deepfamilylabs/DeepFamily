@@ -14,6 +14,7 @@ import {
   biographyAt,
   parseStoryMetadata,
   storySummaryAt,
+  type VersionToken,
 } from "./familyBatches";
 import type { StoryPreview } from "./storyPreviews";
 import type { NodeEnrichmentApi } from "../model/nodeEnrichment";
@@ -158,7 +159,7 @@ export function createPersonReadGateway(
   const readNodes: NodeEnrichmentApi["readNodes"] = (targets, needsProfile, cursor) =>
     snapshots.run(async (snapshot) => {
       const pairs = targets.map(({ h, v }) => ({ personHash: h, versionIndex: v }));
-      const versions = await versionsAt(snapshot, pairs, viewer, true);
+      const versions = await versionsAt(snapshot, pairs, true);
       const selected = targets.map((target) => {
         const result = versions.get(pairKey(target.h, target.v))!;
         if ("error" in result) throw result.error;
@@ -223,24 +224,22 @@ export function createPersonReadGateway(
       `tokens:${personHash}:${versionIndex}`,
       offset,
       async (snapshot) => {
-        const [tokenIds, owners, counts, totalCount, hasMore, nextOffset] = await snapshot.call(
+        const { items, totalCount, hasMore, nextOffset } = await snapshot.call(
           "listVersionTokens",
           personHash,
           versionIndex,
           offset,
           limit,
         );
-        const ids = Array.from(tokenIds, String);
-        if (ids.length !== owners.length || ids.length !== counts.length)
-          throw new Error("Incomplete token page");
+        const ids = Array.from(items, (row: VersionToken) => String(row.tokenId));
         const profiles = await profilesAt(snapshot, ids);
         return {
           rows: ids.map((tokenId, index) => {
             const profile = profiles.get(tokenId)!;
             return {
               tokenId,
-              owner: String(owners[index]),
-              cumulativeEndorsementCount: BigInt(counts[index]),
+              owner: String(items[index].owner),
+              cumulativeEndorsementCount: BigInt(items[index].cumulativeEndorsementCount),
               ...("value" in profile
                 ? { hasAvatar: profile.value.hasAvatar === true }
                 : { profileUnavailable: true }),
@@ -281,7 +280,7 @@ export function createPersonReadGateway(
     options?: DetailQueryOptions,
   ) =>
     readDetail(snapshot, vdKey(hash, index, viewer), options, async () =>
-      parseVersionDetailsResult(await snapshot.call("getVersionDetails", hash, index)),
+      parseVersionDetailsResult(await snapshot.call("getVersionDetails", hash, index, snapshot.viewer)),
     );
 
   const getVersionDetails: PersonReadGateway["getVersionDetails"] = (hash, index, options) =>
@@ -404,14 +403,14 @@ export function createPersonReadGateway(
     const out = await snapshots.page(
       "stats:" + personHash,
       offset,
-      ({ call }) => call("listVersionEndorsements", personHash, offset, limit),
+      ({ call, viewer }) => call("listVersionEndorsements", personHash, offset, limit, viewer),
       cursor,
     );
     return {
       rows: versionStatsPage(out),
-      totalVersions: chainUint(out[3]),
-      hasMore: Boolean(out?.[4]),
-      nextOffset: safeIndex(out[5]),
+      totalVersions: chainUint(out.totalVersions),
+      hasMore: Boolean(out.hasMore),
+      nextOffset: safeIndex(out.nextOffset),
     };
   };
 

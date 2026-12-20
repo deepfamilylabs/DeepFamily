@@ -128,7 +128,7 @@ describe("Endorse Tests", function () {
   it("endorses version 1 at a zero fee and increments the count", async () => {
     const { deepFamily, signers, personHash } = await createBasicPerson();
     await deepFamily.connect(signers[0]).endorseVersion(personHash, 1, 0, 0);
-    const endorsementCount = await deepFamily.versionEndorsementCount(personHash, 0);
+    const endorsementCount = (await deepFamily.personVersionAt(personHash, 0)).endorsementCount;
     expect(endorsementCount).to.equal(1n);
   });
 
@@ -144,7 +144,7 @@ describe("Endorse Tests", function () {
     expect((await deepFamily.endorsementOf(personHash, signers[0].address)).versionIndex).to.equal(
       0n,
     );
-    expect(await deepFamily.versionEndorsementCount(personHash, 0)).to.equal(0n);
+    expect((await deepFamily.personVersionAt(personHash, 0)).endorsementCount).to.equal(0n);
     expect(await token.allowance(signers[0].address, deepFamily.target)).to.equal(fee);
   });
 
@@ -182,7 +182,7 @@ describe("Endorse Tests", function () {
     await expect(
       deepFamily.connect(signers[0]).endorseVersion(personHash, 1, 0, 0),
     ).to.be.revertedWithCustomError(deepFamily, "AlreadyEndorsed");
-    const endorsementCount = await deepFamily.versionEndorsementCount(personHash, 0);
+    const endorsementCount = (await deepFamily.personVersionAt(personHash, 0)).endorsementCount;
     expect(endorsementCount).to.equal(1n);
   });
 
@@ -364,15 +364,15 @@ describe("Endorse Tests", function () {
     expect(firstMint.tokenOwner).to.equal(newHolder.address);
     expect(firstMint.cumulativeEndorsementCount).to.equal(1n);
     const page = await reader.listUserEndorsements(endorser.address, 0, 10);
-    expect(page.latestTokenIds).to.deep.equal([latestTokenId]);
-    expect(page.endorsedTokenIds).to.deep.equal([selectedTokenId]);
+    expect(page.items.map((row) => row.latestTokenId)).to.deep.equal([latestTokenId]);
+    expect(page.items.map((row) => row.endorsedTokenId)).to.deep.equal([selectedTokenId]);
     expect((await reader.getNFTDetails(selectedTokenId)).cumulativeEndorsementCount).to.equal(1n);
     const submissions = await reader.listVersionTokens(personHash, 1, 0, 10);
-    expect(submissions.owners).to.deep.equal([newHolder.address, nftHolder.address]);
-    expect(submissions.cumulativeEndorsementCounts).to.deep.equal([1n, 0n]);
-    const stats = await reader.listVersionEndorsements(personHash, 0, 10);
-    expect(stats.latestTokenIds).to.deep.equal([latestTokenId]);
-    expect(stats.tokenCounts).to.deep.equal([2n]);
+    expect(submissions.items.map((row) => row.owner)).to.deep.equal([newHolder.address, nftHolder.address]);
+    expect(submissions.items.map((row) => row.cumulativeEndorsementCount)).to.deep.equal([1n, 0n]);
+    const stats = await reader.listVersionEndorsements(personHash, 0, 10, hre.ethers.ZeroAddress);
+    expect(stats.items.map((row) => row.latestTokenId)).to.deep.equal([latestTokenId]);
+    expect(stats.items.map((row) => row.tokenCount)).to.deep.equal([2n]);
   });
 
   it("validates token membership and counts successful zero-fee endorsements cumulatively", async () => {
@@ -415,7 +415,7 @@ describe("Endorse Tests", function () {
     expect((await deepFamily.tokenRecord(selected)).cumulativeEndorsementCount).to.equal(1n);
     await deepFamily.connect(endorser).endorseVersion(personHash, 1, selected, 0);
     expect((await deepFamily.tokenRecord(selected)).cumulativeEndorsementCount).to.equal(2n);
-    expect((await reader.getVersionDetails(personHash, 1)).version.endorsementCount).to.equal(2n);
+    expect((await reader.getVersionDetails(personHash, 1, hre.ethers.ZeroAddress)).version.endorsementCount).to.equal(2n);
   });
 
   it("reverts when allowance is insufficient", async () => {
@@ -439,8 +439,8 @@ describe("Endorse Tests", function () {
 
     const [endorser] = signers;
     await deepFamily.connect(endorser).endorseVersion(personHash, 1, 0, 0);
-    let firstVersionCount = await deepFamily.versionEndorsementCount(personHash, 0);
-    let secondVersionCount = await deepFamily.versionEndorsementCount(personHash, 1);
+    let firstVersionCount = (await deepFamily.personVersionAt(personHash, 0)).endorsementCount;
+    let secondVersionCount = (await deepFamily.personVersionAt(personHash, 1)).endorsementCount;
     expect(firstVersionCount).to.equal(1n);
     expect(secondVersionCount).to.equal(0n);
 
@@ -451,8 +451,8 @@ describe("Endorse Tests", function () {
     expect((await deepFamily.endorsementOf(personHash, endorser.address)).versionIndex).to.equal(
       2n,
     );
-    firstVersionCount = await deepFamily.versionEndorsementCount(personHash, 0);
-    secondVersionCount = await deepFamily.versionEndorsementCount(personHash, 1);
+    firstVersionCount = (await deepFamily.personVersionAt(personHash, 0)).endorsementCount;
+    secondVersionCount = (await deepFamily.personVersionAt(personHash, 1)).endorsementCount;
     expect(firstVersionCount).to.equal(0n);
     expect(secondVersionCount).to.equal(1n);
   });
@@ -461,7 +461,7 @@ describe("Endorse Tests", function () {
     it("returns empty list when user has no endorsements", async () => {
       const { reader, signers } = await deployContracts();
       const result = await reader.listUserEndorsements(signers[0].address, 0, 10);
-      expect(result.personHashes).to.have.lengthOf(0);
+      expect(result.items).to.have.lengthOf(0);
       expect(result.totalCount).to.equal(0n);
     });
 
@@ -471,9 +471,9 @@ describe("Endorse Tests", function () {
       await deepFamily.connect(endorser).endorseVersion(personHash, 1, 0, 0);
 
       const result = await reader.listUserEndorsements(endorser.address, 0, 10);
-      expect(result.personHashes).to.have.lengthOf(1);
-      expect(result.personHashes[0]).to.equal(personHash);
-      expect(result.versionIndices[0]).to.equal(1n);
+      expect(result.items).to.have.lengthOf(1);
+      expect(result.items[0].personHash).to.equal(personHash);
+      expect(result.items[0].versionIndex).to.equal(1n);
       expect(result.totalCount).to.equal(1n);
     });
 
@@ -488,7 +488,7 @@ describe("Endorse Tests", function () {
         await deepFamily.connect(endorser).endorseVersion(h, 1, 0, 0);
       }
       const result = await reader.listUserEndorsements(endorser.address, 0, 10);
-      expect(result.personHashes).to.have.lengthOf(3);
+      expect(result.items).to.have.lengthOf(3);
       expect(result.totalCount).to.equal(3n);
     });
 
@@ -504,12 +504,12 @@ describe("Endorse Tests", function () {
       }
 
       let result = await reader.listUserEndorsements(endorser.address, 0, 2);
-      expect(result.personHashes).to.have.lengthOf(2);
+      expect(result.items).to.have.lengthOf(2);
       expect(result.hasMore).to.be.true;
       expect(result.nextOffset).to.equal(2n);
 
       result = await reader.listUserEndorsements(endorser.address, 4, 2);
-      expect(result.personHashes).to.have.lengthOf(1);
+      expect(result.items).to.have.lengthOf(1);
       expect(result.hasMore).to.be.false;
     });
   });
@@ -533,7 +533,7 @@ describe("Endorse Tests", function () {
         "EndorsementCancelled",
       );
 
-      const count = await deepFamily.versionEndorsementCount(personHash, 0);
+      const count = (await deepFamily.personVersionAt(personHash, 0)).endorsementCount;
       expect(count).to.equal(0n);
       const endorsedVersion = (await deepFamily.endorsementOf(personHash, endorser.address))
         .versionIndex;
@@ -546,12 +546,12 @@ describe("Endorse Tests", function () {
       await deepFamily.connect(endorser).endorseVersion(personHash, 1, 0, 0);
 
       let result = await reader.listUserEndorsements(endorser.address, 0, 10);
-      expect(result.personHashes).to.have.lengthOf(1);
+      expect(result.items).to.have.lengthOf(1);
 
       await deepFamily.connect(endorser).cancelEndorsement(personHash, 1, 0);
 
       result = await reader.listUserEndorsements(endorser.address, 0, 10);
-      expect(result.personHashes).to.have.lengthOf(0);
+      expect(result.items).to.have.lengthOf(0);
     });
 
     it("allows re-endorsing after cancellation", async () => {
@@ -581,13 +581,13 @@ describe("Endorse Tests", function () {
       await deepFamily.connect(endorser).cancelEndorsement(hashes[1], 1, 0);
 
       const result = await reader.listUserEndorsements(endorser.address, 0, 10);
-      expect(result.personHashes).to.have.lengthOf(2);
-      expect(result.personHashes).to.include(hashes[0]);
-      expect(result.personHashes).to.include(hashes[2]);
-      expect(result.personHashes).to.not.include(hashes[1]);
+      expect(result.items).to.have.lengthOf(2);
+      expect(result.items.map((row) => row.personHash)).to.include(hashes[0]);
+      expect(result.items.map((row) => row.personHash)).to.include(hashes[2]);
+      expect(result.items.map((row) => row.personHash)).to.not.include(hashes[1]);
       await deepFamily.connect(endorser).cancelEndorsement(hashes[2], 1, 0);
       expect(
-        (await reader.listUserEndorsements(endorser.address, 0, 10)).personHashes,
+        (await reader.listUserEndorsements(endorser.address, 0, 10)).items.map((row) => row.personHash),
       ).to.deep.equal([hashes[0]]);
     });
   });

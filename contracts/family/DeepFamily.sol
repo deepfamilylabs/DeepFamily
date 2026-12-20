@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.28;
 
-import {FamilyReadCodec as Codec} from "../libraries/FamilyReadCodec.sol";
-import {QueryPage} from "../libraries/QueryPage.sol";
-import "@openzeppelin/contracts-upgradeable/token/ERC721/extensions/ERC721EnumerableUpgradeable.sol";
+import {DeepFamilyReads} from "./DeepFamilyReads.sol";
 import "@openzeppelin/contracts-upgradeable/access/OwnableUpgradeable.sol";
 import "@openzeppelin/contracts-upgradeable/proxy/utils/Initializable.sol";
 import "@openzeppelin/contracts-upgradeable/proxy/utils/UUPSUpgradeable.sol";
@@ -11,7 +9,6 @@ import {IDeepFamilyArchive} from "../interfaces/IDeepFamilyArchive.sol";
 import {IDeepFamilyLineageIndex} from "../interfaces/IDeepFamilyLineageIndex.sol";
 import {SafeCast} from "@openzeppelin/contracts/utils/math/SafeCast.sol";
 import {IProofVerifierAdapter} from "../interfaces/IProofVerifierAdapter.sol";
-import {DeepFamilyRecords} from "./DeepFamilyRecords.sol";
 import {NFTTypes} from "./NFTTypes.sol";
 import {FamilyLogicLib} from "./FamilyLogicLib.sol";
 import {ProofConstants} from "../libraries/ProofConstants.sol";
@@ -26,11 +23,10 @@ interface IDeepFamilyToken {
 
 contract DeepFamily is
   Initializable,
-  ERC721EnumerableUpgradeable,
   OwnableUpgradeable,
   ReentrancyGuardTransient,
   UUPSUpgradeable,
-  DeepFamilyRecords
+  DeepFamilyReads
 {
   using SafeCast for uint256;
 
@@ -673,200 +669,20 @@ contract DeepFamily is
     emit EndorsementFeeUpdated(previous, newBps);
   }
 
-  /// @notice Active endorsement target. Version zero means none, token zero selects the contributor.
-  function endorsementOf(
-    bytes32 personHash,
-    address endorser
-  ) external view returns (uint256 versionIndex, uint256 tokenId) {
-    Endorsement storage endorsement = _endorsements[personHash][endorser];
-    return (endorsement.versionIndex, endorsement.tokenId);
-  }
-
-  function versionEndorsementCount(
-    bytes32 personHash,
-    uint256 arrayIndex
-  ) external view returns (uint256) {
-    PersonVersion[] storage versions = personVersions[personHash];
-    return arrayIndex < versions.length ? versions[arrayIndex].endorsementCount : 0;
-  }
-
-  /// @notice Cumulative endorsements include repeat selections.
-  function tokenRecord(
-    uint256 tokenId
-  )
-    external
-    view
-    returns (bytes32 personHash, uint256 versionIndex, uint256 cumulativeEndorsementCount)
-  {
-    TokenRecord storage record = _tokens[tokenId];
-    return (record.personHash, record.versionIndex, record.cumulativeEndorsementCount);
-  }
-
-  function versionTokenSummary(
+  // The read base has no storage of its own. Keep later proxy slots in place.
+  function _trustedList(
     bytes32 personHash,
     uint256 versionIndex
-  ) public view returns (uint256 latestTokenId, uint256 tokenCount) {
-    uint256[] storage tokenIds = _versionTokens[personHash][versionIndex];
-    tokenCount = tokenIds.length;
-    if (tokenCount != 0) latestTokenId = tokenIds[tokenCount - 1];
+  ) internal view override returns (address[] storage) {
+    return trustedEndorsers[personHash][versionIndex];
   }
 
-  function personVersionsCount(bytes32 personHash) external view returns (uint256) {
-    return personVersions[personHash].length;
-  }
-
-  function personVersionAt(
-    bytes32 personHash,
-    uint256 arrayIndex
-  ) external view returns (PersonVersion memory) {
-    return personVersions[personHash][arrayIndex];
-  }
-
-  function childrenCount(
-    bytes32 parentHash,
-    uint256 parentVersionIndex
-  ) external view returns (uint256) {
-    return childrenOf[parentHash][parentVersionIndex].length;
-  }
-
-  function userEndorsedPersonsCount(address user) external view returns (uint256) {
-    return userEndorsedPersons[user].length;
-  }
-
-  function trustedEndorsersCount(
-    bytes32 personHash,
-    uint256 versionIndex
-  ) external view returns (uint256) {
-    return trustedEndorsers[personHash][versionIndex].length;
-  }
-
-  function trustedEndorsersPage(
-    bytes32 personHash,
-    uint256 versionIndex,
-    uint256 start,
-    uint256 count
-  ) external view boundedPage(count) returns (address[] memory accounts) {
-    accounts = new address[](count);
-    for (uint256 i; i < count; ++i)
-      accounts[i] = trustedEndorsers[personHash][versionIndex][start + i];
-  }
-
-  /// @dev Version numbers are one-based. All IDs and counts are range checked at encoding.
-  function _stats(
+  function _viewerPin(
     bytes32 personHash,
     uint256 versionIndex,
     address viewer
-  ) private view returns (uint256) {
-    (uint256 latest, uint256 count) = versionTokenSummary(personHash, versionIndex);
-    return
-      Codec.pack(
-        personVersions[personHash][versionIndex - 1].endorsementCount,
-        latest,
-        count,
-        viewer == address(0) ? 0 : pinnedTokenIdOf[personHash][versionIndex][viewer]
-      );
-  }
-
-  function packedStatsPage(
-    bytes32 personHash,
-    address viewer,
-    uint256 start,
-    uint256 count
-  ) external view boundedPage(count) returns (uint256[] memory rows) {
-    rows = new uint256[](count);
-    for (uint256 i; i < count; ++i) rows[i] = _stats(personHash, start + i + 1, viewer);
-  }
-
-  /// @dev A bit in exists distinguishes missing versions from existing, empty versions.
-  /// QueryPage.ACCOUNTS fits in a word. Request full records only for relationship queries.
-  function versionBatch(
-    Codec.VersionRef[] calldata refs,
-    address viewer,
-    bool details
-  )
-    external
-    view
-    boundedPage(refs.length)
-    returns (uint256[] memory stats, uint256 exists, PersonVersion[] memory versions)
-  {
-    stats = new uint256[](refs.length);
-    versions = new PersonVersion[](details ? refs.length : 0);
-    for (uint256 i; i < refs.length; ++i) {
-      bytes32 personHash = refs[i].personHash;
-      uint256 versionIndex = refs[i].versionIndex;
-      if (versionIndex != 0 && versionIndex <= personVersions[personHash].length) {
-        exists |= uint256(1) << i;
-        stats[i] = _stats(personHash, versionIndex, viewer);
-        if (details) versions[i] = personVersions[personHash][versionIndex - 1];
-      }
-    }
-  }
-
-  function packedEndorsementsPage(
-    address user,
-    uint256 start,
-    uint256 count
-  ) external view boundedPage(count) returns (bytes32[] memory hashes, uint256[] memory words) {
-    hashes = new bytes32[](count);
-    words = new uint256[](count);
-    for (uint256 i; i < count; ++i) {
-      bytes32 personHash = userEndorsedPersons[user][start + i];
-      Endorsement storage target = _endorsements[personHash][user];
-      uint256 versionIndex = target.versionIndex;
-      (uint256 latest, ) = versionTokenSummary(personHash, versionIndex);
-      hashes[i] = personHash;
-      words[i] = Codec.pack(
-        versionIndex,
-        personVersions[personHash][versionIndex - 1].endorsementCount,
-        latest,
-        target.tokenId
-      );
-    }
-  }
-
-  function versionTokensPage(
-    bytes32 personHash,
-    uint256 versionIndex,
-    uint256 start,
-    uint256 count
-  )
-    external
-    view
-    boundedPage(count)
-    returns (uint256[] memory ids, address[] memory owners, uint256[] memory endorsements)
-  {
-    ids = new uint256[](count);
-    owners = new address[](count);
-    endorsements = new uint256[](count);
-    for (uint256 i; i < count; ++i) {
-      uint256 id = _versionTokens[personHash][versionIndex][start + i];
-      ids[i] = id;
-      owners[i] = ownerOf(id);
-      endorsements[i] = _tokens[id].cumulativeEndorsementCount;
-    }
-  }
-
-  function ownedTokensPage(
-    address account,
-    uint256 start,
-    uint256 count
-  ) external view returns (bytes32[] memory hashes, uint256[] memory words) {
-    if (count > QueryPage.PROFILES) revert InvalidBatchSize();
-    hashes = new bytes32[](count);
-    words = new uint256[](count);
-    for (uint256 i; i < count; ++i) {
-      uint256 id = tokenOfOwnerByIndex(account, start + i);
-      TokenRecord storage record = _tokens[id];
-      hashes[i] = record.personHash;
-      words[i] = Codec.pack(id, record.versionIndex, 0, 0);
-    }
-  }
-
-  /// @dev The statically linked library encodes either Presentation[] or NFTProfile[].
-  /// Only the Reader needs the dynamic tuple decoder.
-  function nftProfiles(uint256[] calldata ids, bool compact) external view returns (bytes memory) {
-    if (ids.length > QueryPage.PROFILES) revert InvalidBatchSize();
-    return FamilyLogicLib.readProfiles(_nftProfiles, ids, compact);
+  ) internal view override returns (uint256) {
+    return pinnedTokenIdOf[personHash][versionIndex][viewer];
   }
 
   receive() external payable {

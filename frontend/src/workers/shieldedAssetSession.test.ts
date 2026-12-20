@@ -78,6 +78,7 @@ vi.mock("@deepfamily/protocol-core", async (importOriginal) => ({
   deriveShieldedIndependentKeyMaterial: mocks.independentKeyMaterial,
 }));
 vi.mock("../shared/clients/contractFactory", () => ({
+  createDeepFamilyReaderContract: (target: string) => ({ target }),
   createDeepFamilyContract: () => ({ lineageIndex: async () => mocks.lineage }),
   createLineageIndexContract: () => ({}),
   createShieldedPoolFactoryContract: () => ({
@@ -137,6 +138,7 @@ const context: ShieldedWorkerContext = {
   factoryAddress: mocks.factory,
   factoryDeploymentBlock: 3,
   familyAddress: "0x5555555555555555555555555555555555555555",
+  readerAddress: "0x9999999999999999999999999999999999999999",
   lineageIndexAddress: mocks.lineage,
   poolAddress: mocks.pool,
   poolDeploymentBlock: 2,
@@ -1537,7 +1539,10 @@ describe("ephemeral asset Worker independent key lifecycle", () => {
       await session.recover({ context: { ...context, stateReadMode } });
       if (stateReadMode === "chain") {
         expect(mocks.loadLineage).not.toHaveBeenCalled();
-        expect(mocks.loadTargetedLineage).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.objectContaining({
+        expect(mocks.loadTargetedLineage).toHaveBeenCalledWith(expect.anything(), {
+          reader: { target: context.readerAddress },
+          familyAddress: context.familyAddress,
+        }, expect.objectContaining({
           blockNumber: 12,
           parentIdentityCommitments: [31n],
         }));

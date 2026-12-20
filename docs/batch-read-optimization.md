@@ -1,6 +1,6 @@
 # Batch read measurements
 
-On 2026-12-19, the account gateway read 100 NFTs from offset zero in **2 cold
+On 2026-12-20, the account gateway read 100 NFTs from offset zero in **2 cold
 `eth_call` requests**, down from 301 on `ccdaefb1`. This is a 150.5× reduction
 in calls. The measurements below separate that ratio from elapsed time, bytes
 and node execution cost.
@@ -9,16 +9,21 @@ and node execution cost.
 
 | Runtime | Reference bytes | Current bytes | Headroom under 24,576 B |
 | --- | ---: | ---: | ---: |
-| DeepFamily | 24,345 | 23,209 | 1,367 |
-| DeepFamilyReader | 9,576 | 14,953 | 9,623 |
-| NFTProfileLib → FamilyLogicLib | 13,595 | 15,952 | 8,624 |
+| DeepFamily | 24,345 | 23,508 | 1,068 |
+| DeepFamilyReader | 9,576 | 17,928 | 6,648 |
+| DeepFamilyArchive | — | 7,368 | 17,208 |
+| NFTProfileLib → FamilyLogicLib | 13,595 | 16,013 | 8,563 |
 
 The implementation has a 23,552 B budget in [the size check](../scripts/check-contract-size.mjs).
 The proxy layout has no new fields. The statically linked library handles profile reads,
 mint verification, rendering and module validation. The Reader binds its sources at
 construction and performs read-only calls to them. Use a fresh deployment with the
-matching Reader, library, ABIs and frontend. The Reader size above includes the
-subsequent addition of `getStorySummaries`. The frontend uses `getNFTProfiles`,
+matching Archive, Reader, library, ABIs and frontend. A proxy can bind its Archive
+only once. An older Archive lacks the new summary interface. The implementation
+has 44 B left under the project budget.
+[DeepFamilyReads](../contracts/family/DeepFamilyReads.sol) compiles
+into the implementation and introduces no storage slots or extra deployed contract.
+The frontend uses `getNFTProfiles`,
 `listVersionTokens`, `getStorySummaries` and paginated user and trusted endorsements.
 The wallet measurement below excludes the one-time deployment checks at startup.
 See the [contract API](contracts.md#deepfamilyreadersol---aggregated-read-contract).
@@ -44,13 +49,14 @@ after reading the balance. The current side invokes the TypeScript account gatew
 
 | Path | eth_call | Other RPC | HTTP | Request B | Response B | ABI B | P50 ms | P95 ms | Failed runs |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Reference | 301 | 0 | 301 | 82,252 | 273,902 | 131,232 | 208.19 | 266.81 | 0/20 |
-| Cold | 2 | 4 | 6 | 1,236 | 138,838 | 67,520 | 59.05 | 70.50 | 0/20 |
-| Warm | 0 | 4 | 4 | 280 | 3,722 | 0 | 2.71 | 3.21 | 0/20 |
-| Height fallback | 3 | 4 | 7 | 1,426 | 138,941 | 67,520 | 58.76 | 66.66 | 0/20 |
+| Reference | 301 | 0 | 301 | 82,252 | 273,902 | 131,232 | 105.63 | 159.96 | 0/20 |
+| Cold | 2 | 4 | 6 | 1,236 | 138,838 | 67,520 | 24.55 | 79.80 | 0/20 |
+| Warm | 0 | 4 | 4 | 280 | 3,722 | 0 | 0.98 | 1.38 | 0/20 |
+| Height fallback | 3 | 4 | 7 | 1,426 | 138,941 | 67,520 | 27.44 | 43.51 | 0/20 |
 
 Each row summarizes 20 successful runs on one local Hardhat EDR chain, with no
-transactions between samples. The transport uses a cached network descriptor and
+transactions between samples. Other local test processes ran during sampling,
+so the timing values include scheduling noise. The transport uses a cached network descriptor and
 one HTTP POST per JSON-RPC message on loopback. Request and response sizes count
 JSON bodies in bytes, including errors and block headers. ABI sizes count successful
 `eth_call` return data before hex encoding. HTTP batching, network latency and
@@ -61,31 +67,37 @@ to fail and then reads both pages at the verified height. All paths returned the
 same rows. The fallback had one expected rejected RPC per run.
 
 Summing the gas estimates for the 301 reference calls gives 14,331,740. The
-two cold pages estimate 2,578,130 and 2,578,096 gas (5,156,226 total).
+two cold pages estimate 2,548,108 and 2,548,074 gas (5,096,182 total).
 This measures node work. Off-chain calls incur no transaction fees. These timings
 are a local baseline. The automated checks enforce call counts and result
 equality without a wall-clock cutoff.
 
 ## Reader pages of 100 rows
 
-| Query | Direct STATICCALLs | SLOADs | Reference gas | Current gas | ABI bytes |
+| Query | Direct STATICCALLs | SLOADs | Reference gas | Current gas | ABI bytes before → after |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| `listVersionEndorsements` | 2 | 405 | 995,931 | 961,856 | 16,416 |
-| `listUserEndorsements` | 2 | 803 | 1,643,034 | 1,631,144 | 16,416 |
-| `listVersionTokens` | 3 | 407 | 865,144 | 865,555 | 9,888 |
-| `listTrustedEndorsers` | 3 | 205 | 343,286 | 343,314 | 3,360 |
-| `listPersonVersions` | 2 | 603 | 1,433,637 | 1,433,004 | 28,960 |
-| `listVersionOptions` | 3 | 906 | — | 1,893,360 | 16,160 |
+| `listVersionEndorsements` | 2 | 405 | 995,931 | 929,599 | 16,416 → 16,160 |
+| `listUserEndorsements` | 2 | 803 | 1,643,034 | 1,620,273 | 16,416 → 16,160 |
+| `listVersionTokens` | 3 | 407 | 865,144 | 843,233 | 9,888 → 9,760 |
+| `listChildren` | 3 → 2 | 305 → 303 | 653,800 | 594,240 | 6,624 → 6,560 |
+| `listTrustedEndorsers` | 3 | 205 | 343,286 | 332,443 | 3,360 → 3,360 |
+| `listPersonVersions` | 2 | 603 | 1,433,637 | 1,426,664 | 28,960 → 28,960 |
+| `listVersionOptions` | 3 | 906 | — | 1,852,530 | — → 16,160 |
 
-The estimates for version NFTs and trusted endorsers increased by 411 and 28 gas
-respectively. Both changes are below 0.05% of the reference estimates.
-The version NFT path checks all three array lengths. The five existing queries
-preserve their direct call and storage read counts.
+Each query takes one client `eth_call`. The benchmark counts direct calls at
+Reader depth and storage reads across all depths. For the unspecified parent
+version (zero), `listChildren` skips a version-count lookup. The other five
+existing pages preserve their call and storage read counts.
 
-Each query consumes one client `eth_call`. The five existing page queries produced
-byte-for-byte identical results. Direct calls are counted at the Reader depth,
-storage reads across all depths. Version options previously needed both the
-statistics and complete version pages. The projection returns only the version,
+All Reader pages return one array followed by the total, `hasMore` and
+`nextOffset`. The first four queries changed from parallel arrays to records.
+The test encodes those records in the reference column order before comparing all
+fields and cursors byte for byte. It checks actual response sizes separately
+and rejects a gas increase on any of the six existing pages. The new Reader
+receives the reference caller as the explicit `viewer` for pin-aware queries.
+
+Version options previously needed both the statistics and complete version
+pages. The projection returns only the version,
 contributor, timestamp, active count and latest mint. The first fixture has
 100 versions, 100 mints on the first version, 100 recommended accounts and a
 viewer pin. A second wallet endorses 100 different people with one mint each.
@@ -98,11 +110,77 @@ the hash separately and pack version, active count, latest ID and endorsed ID,
 reducing fixed fields from 16,000 to 6,400 B. Ownership uses the hash and a word
 for token ID and version. These formats apply only between contracts.
 
-For 100 version NFTs, packing the ID with the 192-bit lifetime count cost
-950,367 gas as tuples and 890,179 as parallel columns. The reference cost
-865,144. The final design keeps separate IDs, owners and lifetime counts.
-Packing user endorsements as tuples also raised gas to 1,689,913. Parallel
-columns avoided that regression. These prototypes were measured during selection.
+Assembling 100 NFT records from three arrays in the Reader cost 907,216 gas
+in a prototype. Returning complete records from `versionTokenRecordsPage` in
+DeepFamily reduced that to 843,233 gas. For user endorsements, the proxy still
+returns two compact arrays. The Reader decodes them into one record per row.
+
+## Archive summaries
+
+The previous Reader (17,202 B) and the current Reader queried the same proxy
+and Archive. At 1, 2, 5, 10, 25, 50 and 100 distinct NFTs, both used one
+client `eth_call` and returned identical bytes. The current gas estimate was
+lower at every sample size.
+
+| NFTs | Records per NFT | Direct STATICCALLs before → after | Gas before → after | ABI bytes |
+| ---: | --- | ---: | ---: | ---: |
+| 1 | None | 2 → 2 | 44,028 → 43,768 | 448 |
+| 1 | One ordinary record | 3 → 2 | 55,346 → 44,077 | 448 |
+| 100 | None | 200 → 2 | 1,266,589 → 974,351 | 38,464 |
+| 100 | One ordinary record | 300 → 2 | 2,425,376 → 1,886,836 | 38,464 |
+
+For one NFT the Reader reads the Archive state, then either checks ownership
+for an empty state or fetches the first reference for a populated state. Only
+minting or an NFT holder can create a record. For multiple NFTs the Reader
+checks the mint counter once and requests all summaries from the Archive.
+These checks rely on contiguous IDs starting at one and the absence of burns.
+
+The Archive reads record zero only when the total is positive. Its schema
+distinguishes a mint biography from an ordinary first record. The total includes
+both kinds of record. The Archive preserves input order and duplicate IDs.
+
+The [regression test](../test/contract-batch-reads.test.mjs) checks two direct
+calls for both one and 100 NFTs, with no payload reads via `EXTCODECOPY`. The
+gas limits for empty and populated archives are 44,100 and 55,000 for one NFT,
+and 1,050,000 and 2,000,000 for 100 NFTs.
+
+## Targeted lineage reads
+
+The following comparison uses the working build immediately before the Reader
+refactor (23,209 B implementation and 14,953 B Reader). The same local proxy state
+was used for both implementations, with 100 versions, 50 mints on the first version
+and a viewer pin. Gas estimates include every client call in each row. Index paths
+and block verification are separate. ABI bytes measure successful return values.
+
+| Requested data | Client calls before → after | Gas before → after | ABI bytes before → after |
+| --- | ---: | ---: | ---: |
+| 100 explicit version links | 1 → 1 | 1,760,562 → 787,901 | 32,160 → 12,864 |
+| Selected parent's 100 versions | 2 → 1 | 1,790,428 → 746,704 | 32,192 → 12,960 |
+| One trusted account and list total | 2 → 1 | 63,398 → 44,055 | 128 → 192 |
+| One endorsement and its index metadata | 2 → 1 | 56,777 → 45,618 | 128 → 96 |
+| Single version detail with a pin | 1 → 1 | 58,548 → 56,164 | 384 → 384 |
+
+The new link path reads only parent hashes and an existence bitmap in the proxy.
+The Reader returns typed rows and preserves duplicates. The 100-row page includes
+the total, cursor and continuation flag. With one trusted account, these fields
+also explain the extra 64 B relative to the two low-level responses. For callers
+already using `listTrustedEndorsers` directly, the one-account estimate decreased
+from 44,135 to 44,055 gas.
+
+The single-detail query uses the bounds check in `personVersionAt` and maps an
+out-of-range index to
+`InvalidVersionIndex`. It makes three calls to the proxy for a viewer and two
+for the zero address.
+
+The [contract tests](../test/contract-batch-reads.test.mjs) compare
+`getVersionLinks` and `listVersionLinks` with the current proxy's full
+`versionBatch` on the same data. Both must use less than half the gas and half
+the return bytes for 100 versions.
+The [Worker tests](../frontend/src/domains/inheritance/services/targetedInheritanceChain.test.ts)
+check 201-row scans, empty buckets, duplicate references, missing records,
+source mismatches and page consistency. A nonempty list of N rows needs
+`ceil(N / 200)` Reader requests. An empty list takes one request. Indexed
+paths are still fetched and verified for the selected records.
 
 ## Consistency checks
 
@@ -119,6 +197,10 @@ The [tree reorganization test](../frontend/src/domains/tree/services/readTreeGra
 changes the block hash after the last batch. The retry repeats the recommended
 source filter, traversal and node enrichment. Only the validated branch is shown.
 This delays display of new nodes until validation while progress remains visible.
+A [separate regression test](../frontend/src/domains/tree/context/useTreeGraphState.scope.test.tsx)
+clears the cache during enrichment, as a pin receipt can do during account changes.
+Only an active tree build restarts once. Repeated invalidation surfaces a retry,
+and callers using fixed cursors still discard their in-flight results.
 
 Version views share one derivation in
 [`versionView.ts`](../frontend/src/shared/model/versionView.ts). The SDK keeps the
@@ -135,12 +217,12 @@ failure.
 
 | Operation | Reference gas | Current gas |
 | --- | ---: | ---: |
-| Add version | 1,037,991 | 1,037,969 |
-| Mint | 879,074 | 878,901 |
-| Transfer | 85,755 | 85,755 |
-| Endorse | 695,499 | 695,499 |
+| Add version | 1,037,991 | 1,037,925 |
+| Mint | 879,096 | 878,901 |
+| Transfer | 85,755 | 85,733 |
+| Endorse | 695,499 | 695,455 |
 | Cancel | 199,680 | 199,680 |
-| Pin | 58,904 | 58,904 |
+| Pin | 58,904 | 58,860 |
 
 The fixture replays the same operations, senders and timestamps from an EVM
 snapshot. It compares logs and final state and fails on any write gas increase.
@@ -151,7 +233,7 @@ exercise real proofs separately. Development keys are recorded in the
 [artifact manifest](../circuits/zk-artifacts-manifest.json). A release requires
 its own verified setup.
 
-## Verification on Linux
+## Earlier verification on Linux
 
 - The production build passed the size and storage layout checks. Solhint reported
   zero errors and warnings. Slither reported zero blocking high, medium or low
@@ -177,7 +259,7 @@ its own verified setup.
 
 ## Reproduce
 
-Use the repository dependencies, Node 22 (measured on 22.24.0), Git and tar.
+Use the repository dependencies, Node 22 (latest measurements on 22.17.0), Git and tar.
 Run the following from the repository root.
 
 ```bash

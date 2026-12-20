@@ -78,6 +78,7 @@ vi.mock("@deepfamily/protocol-core", async (original) => ({
   }),
 }));
 vi.mock("../shared/clients/contractFactory", () => ({
+  createDeepFamilyReaderContract: (target: string) => ({ target }),
   createDeepFamilyContract: () => ({ lineageIndex: async () => mocks.lineage }),
   createLineageIndexContract: () => ({ root: mocks.lineageRoot, isKnownCheckpoint: mocks.knownCheckpoint, identityCommitmentOf: mocks.targetIdentity }),
   createShieldedPoolFactoryContract: () => ({
@@ -146,6 +147,7 @@ const context: ShieldedWorkerContext = {
   factoryAddress: "0x4444444444444444444444444444444444444444",
   factoryDeploymentBlock: 3,
   familyAddress: "0x5555555555555555555555555555555555555555",
+  readerAddress: "0x9999999999999999999999999999999999999999",
   lineageIndexAddress: mocks.lineage,
   poolAddress: mocks.pool,
   poolDeploymentBlock: 2,

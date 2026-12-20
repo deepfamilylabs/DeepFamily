@@ -10,7 +10,12 @@ import { join } from "node:path";
 import { once } from "node:events";
 import { tsImport } from "tsx/esm/api";
 import { normalizePortableCommand } from "../../scripts/lib/portableCommand.mjs";
-import { makeStubProof, makeAddPersonPublicSignals, computePersonHash } from "./testHelper.mjs";
+import {
+  makeStubProof,
+  makeAddPersonPublicSignals,
+  computePersonHash,
+  computeProfileIdentityCommitment,
+} from "./testHelper.mjs";
 
 const implementationSlot = "0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc";
 const samples = 20;
@@ -111,7 +116,7 @@ async function transport(provider) {
 
 export async function measureBatchReads(fixture, directory) {
   const artifacts = referenceArtifacts(directory);
-  const { family, reader, hash, alice, bob, args, ethers, addVersion } = fixture;
+  const { family, reader, hash, alice, bob, args, ethers, addVersion, person } = fixture;
   const { provider, ContractFactory, Contract } = ethers;
   const deploy = async (name, params = [], library) => {
     const { abi, bytecode } = artifacts[name];
@@ -166,7 +171,10 @@ export async function measureBatchReads(fixture, directory) {
   assert.deepEqual(after.state, before.state);
   assert.deepEqual(after.events, before.events);
   for (const [operation, gas] of Object.entries(after.gas)) {
-    assert.ok(gas <= before.gas[operation], operation + " gas regression");
+    assert.ok(
+      gas <= before.gas[operation],
+      `${operation} gas regression (${before.gas[operation]} -> ${gas})`,
+    );
   }
   console.log("writes", JSON.stringify([before.gas, after.gas]));
   assert.equal(await provider.send("evm_revert", [id]), true);
@@ -174,11 +182,45 @@ export async function measureBatchReads(fixture, directory) {
   for (let i = 1; i < 100; i++) await addVersion(1000 + i);
   await family.setPinnedTokenId(hash, 1, 7);
   const from = alice.address;
-  const data = (contract, method, params) => ({
-    from,
-    to: contract.target,
-    data: contract.interface.encodeFunctionData(method, params),
-  });
+  const data = (contract, method, params) => {
+    // The reference derives the pin from msg.sender. Request the same viewer explicitly.
+    const needsViewer =
+      contract === reader &&
+      (method === "getVersionDetails" || method === "listVersionEndorsements");
+    return {
+      from,
+      to: contract.target,
+      data: contract.interface.encodeFunctionData(method, needsViewer ? [...params, from] : params),
+    };
+  };
+  // Transpose each migrated row page into the exact reference wire order.
+  const columns = {
+    listVersionEndorsements: [
+      "versionIndex",
+      "endorsementCount",
+      "latestTokenId",
+      "tokenCount",
+      "pinnedTokenId",
+    ],
+    listUserEndorsements: [
+      "personHash",
+      "versionIndex",
+      "endorsementCount",
+      "latestTokenId",
+      "endorsedTokenId",
+    ],
+    listChildren: ["childHash", "childVersionIndex"],
+    listVersionTokens: ["tokenId", "owner", "cumulativeEndorsementCount"],
+  };
+  const referenceEncoding = (source, method, result) => {
+    if (source !== reader || !columns[method]) return result;
+    const page = reader.interface.decodeFunctionResult(method, result);
+    const fields = columns[method].map((name) => page.items.map((row) => row[name]));
+    const cursor = page.slice(1);
+    if (method === "listVersionEndorsements") fields.splice(3, 0, ...cursor);
+    else fields.push(...cursor);
+    return oldReader.interface.encodeFunctionResult(method, fields);
+  };
   const calls = [
     ["listVersionEndorsements", [hash, 0, 100]],
     ["listUserEndorsements", [from, 0, 200]],
@@ -190,7 +232,11 @@ export async function measureBatchReads(fixture, directory) {
     ["listPersonVersions", [hash, 100, 0]],
   ];
   const compare = async (source) =>
-    Promise.all(calls.map(([method, params]) => provider.call(data(source, method, params))));
+    Promise.all(
+      calls.map(async ([method, params]) =>
+        referenceEncoding(source, method, await provider.call(data(source, method, params))),
+      ),
+    );
   const revertData = async (source, method, params) => {
     try {
       await provider.call(data(source, method, params));
@@ -288,12 +334,11 @@ export async function measureBatchReads(fixture, directory) {
     };
     for (const offset of [0, 50]) {
       const input = data(reader, "listOwnedNFTs", [from, offset, 50]);
-      console.log(
-        "page estimate",
-        offset,
-        String(await provider.estimateGas(input)),
-        ethers.dataLength(await provider.call(input)),
-      );
+      const gas = Number(await provider.estimateGas(input));
+      const bytes = ethers.dataLength(await provider.call(input));
+      console.log("page estimate", offset, gas, bytes);
+      assert.equal(bytes, 33_760);
+      assert.ok(gas <= 2_577_978, `Wallet page gas regression at offset ${offset}: ${gas}`);
     }
     // Send the canonical selector to the local node. Only the degraded case injects a rejection.
     const cold = await measure("cold", () => makeList(rpc)(), 2);
@@ -318,7 +363,8 @@ export async function measureBatchReads(fixture, directory) {
   }
 
   // The owner sample stays at 100. A second wallet endorses and mints once for
-  // each of 100 other people. The contributor is already a trusted endorser.
+  // each of 100 children. The contributor is already a trusted endorser.
+  const fatherIdentityCommitment = computeProfileIdentityCommitment(ethers, person);
   for (let i = 0; i < 100; ++i) {
     if (i) await family.addTrustedEndorser(hash, 1, ethers.toBeHex(2000 + i, 20));
     const identityCommitment = BigInt(10000 + i);
@@ -326,7 +372,7 @@ export async function measureBatchReads(fixture, directory) {
     const member = family.connect(bob);
     await member.addPersonVersion(
       makeStubProof(),
-      makeAddPersonPublicSignals(identityCommitment, bob.address),
+      makeAddPersonPublicSignals(identityCommitment, bob.address, { fatherIdentityCommitment }),
       0,
       0,
     );
@@ -361,15 +407,24 @@ export async function measureBatchReads(fixture, directory) {
   for (const [method, params] of [
     ["listVersionEndorsements", [hash, 0, 100]],
     ["listUserEndorsements", [bob.address, 0, 100]],
+    ["listChildren", [hash, 0, 0, 100]],
     ["listVersionTokens", [hash, 1, 0, 100]],
     ["listTrustedEndorsers", [hash, 1, 0, 100]],
     ["listPersonVersions", [hash, 0, 100]],
   ]) {
     const prior = await reference(() => pageMetrics(oldReader, method, params));
     const current = await pageMetrics(reader, method, params);
-    assert.equal(current.result, prior.result);
-    assert.equal(current.metrics.calls, prior.metrics.calls);
-    assert.equal(current.metrics.loads, prior.metrics.loads);
+    assert.equal(referenceEncoding(reader, method, current.result), prior.result);
+    const savedBytes = columns[method] ? 64 * (columns[method].length - 1) : 0;
+    assert.equal(current.metrics.bytes, prior.metrics.bytes - savedBytes);
+    // The unspecified parent bucket (v0) skips the reference's version-count lookup.
+    const skippedCount = method === "listChildren" ? 1 : 0;
+    assert.equal(current.metrics.calls, prior.metrics.calls - skippedCount);
+    assert.equal(current.metrics.loads, prior.metrics.loads - 2 * skippedCount);
+    assert.ok(
+      current.metrics.gas <= prior.metrics.gas,
+      `${method} gas regression (${prior.metrics.gas} -> ${current.metrics.gas})`,
+    );
   }
   await pageMetrics(reader, "listVersionOptions", [hash, 0, 100]);
 }

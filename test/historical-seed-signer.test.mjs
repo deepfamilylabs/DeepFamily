@@ -120,7 +120,7 @@ describe("Historical seed signer", function () {
       signer,
       personData,
     });
-    const [version] = await deepFamilyReader.getVersionDetails(added.personHash, 1);
+    const [version] = await deepFamilyReader.getVersionDetails(added.personHash, 1, hre.ethers.ZeroAddress);
     expect(version.addedBy).to.equal(TEST_ADDRESS);
     expect(readHistoricalVersionReceipt(deepFamily, added, signer, version).version).to.equal(1);
     expect(requireHistoricalVersion(await deepFamily.personVersionAt(added.personHash, 0), version)).to.equal(1);

@@ -22,6 +22,7 @@ vi.mock("../services/privateLetterChain", async original => ({ ...await original
 const context: ShieldedWorkerContext = {
   rpcUrl: "http://localhost:8545", chainId: "31337", factoryAddress: "0x1111111111111111111111111111111111111111",
   factoryDeploymentBlock: 1, familyAddress: "0x2222222222222222222222222222222222222222",
+  readerAddress: "0x9999999999999999999999999999999999999999",
   lineageIndexAddress: "0x3333333333333333333333333333333333333333", poolAddress: "0x4444444444444444444444444444444444444444",
   poolDeploymentBlock: 1, assetKind: "native", lettersAddress: "0x5555555555555555555555555555555555555555",
 };

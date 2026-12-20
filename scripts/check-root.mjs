@@ -1,5 +1,5 @@
 import hre from "hardhat";
-import { ZeroHash } from "ethers";
+import { ZeroAddress, ZeroHash } from "ethers";
 import seedHelpers from "../lib/seedHelpers.js";
 import { ensureIntegratedSystem } from "../hardhat/integratedDeployment.mjs";
 
@@ -29,7 +29,7 @@ async function checkPerson(deepFamily, reader, personData, versionIndex = 1) {
   // Get version details
   let latestTokenId;
   try {
-    const details = await reader.getVersionDetails(personHash, versionIndex);
+    const details = await reader.getVersionDetails(personHash, versionIndex, ZeroAddress);
     const { version: versionDetails, tokenCount } = details;
     latestTokenId = details.latestTokenId;
     console.log(`\nVersion ${versionIndex} details:`);
@@ -52,20 +52,14 @@ async function checkPerson(deepFamily, reader, personData, versionIndex = 1) {
 
   // Check children
   try {
-    const res = await reader.listChildren(personHash, versionIndex, 0, 0);
-    const total = Number(res[2]);
-    console.log(`\nTotal children: ${total}`);
-
-    if (total > 0) {
-      const showCount = Math.min(5, total);
-      const childrenRes = await reader.listChildren(personHash, versionIndex, 0, showCount);
-      console.log(`First ${showCount} children:`);
-      for (let i = 0; i < childrenRes[0].length; i++) {
-        console.log(`  ${i + 1}. ${childrenRes[0][i]} (v${childrenRes[1][i]})`);
+    const { items, totalCount, hasMore } = await reader.listChildren(personHash, versionIndex, 0, 5);
+    console.log(`\nTotal children: ${totalCount}`);
+    if (items.length) {
+      console.log(`First ${items.length} children:`);
+      for (const [i, { childHash, childVersionIndex }] of items.entries()) {
+        console.log(`  ${i + 1}. ${childHash} (v${childVersionIndex})`);
       }
-      if (total > showCount) {
-        console.log(`  ... ${total - showCount} more children`);
-      }
+      if (hasMore) console.log(`  ... ${totalCount - BigInt(items.length)} more children`);
     }
   } catch (e) {
     console.warn(`  Failed to get children list: ${e.message}`);
@@ -279,6 +273,7 @@ async function main() {
         const [versionDetails] = await deepFamilyReader.getVersionDetails(
           customHash,
           version,
+          ZeroAddress,
         );
         console.log(`\nVersion ${version} details:`);
         console.log(

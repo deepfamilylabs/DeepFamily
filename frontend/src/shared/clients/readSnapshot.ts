@@ -8,6 +8,8 @@ const erc721 = new Interface(["function ownerOf(uint256) view returns (address)"
 type Block = { number: string; hash: string };
 export type ReadCursor = { block?: Block; epoch?: object; scope?: string; fixed?: boolean };
 export type Snapshot = {
+  /** Viewer for Reader pin queries, also part of the snapshot's cache scope. */
+  viewer: string;
   call: (method: string, ...args: unknown[]) => Promise<any>;
   /** Read a related contract using this same RPC, block, caller and request budget. */
   callContract: (target: Contract, method: string, ...args: unknown[]) => Promise<any>;
@@ -24,8 +26,10 @@ export { chainUint, safeIndex } from "../model/chainUint";
 
 class LostSnapshot extends Error {}
 
+/** A confirmed write or cache reset superseded this read, even if its block is canonical. */
+export class InvalidatedSnapshot extends LostSnapshot {}
+
 const numberOnly = new WeakSet<object>();
-const viewingMethods = new Set(["listVersionEndorsements", "getVersionDetails"]);
 const MAX_ACTIVE = 4;
 const MAX_FAILURES = 12;
 
@@ -122,12 +126,8 @@ export function createSnapshotReader(
     if (!provider?.send) {
       if (reader?.target) throw new Error("Reader requires a snapshot-capable RPC provider");
       return read({
-        call: (method, ...args) =>
-          schedule(() =>
-            viewingMethods.has(method)
-              ? reader[method](...args, { from })
-              : reader[method](...args),
-          ),
+        viewer: from,
+        call: (method, ...args) => schedule(() => reader[method](...args)),
         callContract: (target, method, ...args) => schedule(() => target[method](...args)),
         memo: (_, load) => load(),
         getCode: (address, blockTag) => schedule(() => provider.getCode(address, blockTag)),
@@ -162,7 +162,7 @@ export function createSnapshotReader(
     let codeReads = 0;
     const degraded = new Set<string>();
     const assertCurrent = () => {
-      if (cache.get("batch:epoch", 0) !== epoch) throw new LostSnapshot("Read invalidated");
+      if (cache.get("batch:epoch", 0) !== epoch) throw new InvalidatedSnapshot("Read invalidated");
     };
     const blockAt = async (height: string): Promise<Block> => {
       const block = await rpc("eth_getBlockByNumber", [height, false]);
@@ -247,6 +247,7 @@ export function createSnapshotReader(
             );
           const anchor = { block, scope, epoch, fixed: true };
           const value = await read({
+            viewer: from,
             call,
             callContract,
             memo,

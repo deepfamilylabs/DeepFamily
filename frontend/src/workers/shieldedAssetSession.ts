@@ -36,6 +36,7 @@ import { normalizeShieldedStateReadMode, type ShieldedStateReadMode } from "../s
 import { JsonRpcProvider, getAddress, getBigInt, getBytes, hexlify, randomBytes, type BigNumberish } from "ethers";
 import {
   createDeepFamilyContract,
+  createDeepFamilyReaderContract,
   createLineageIndexContract,
   createShieldedPoolFactoryContract,
   createShieldedErc20PoolContract,
@@ -210,7 +211,7 @@ export class ShieldedAssetSession {
   private createdHere = false;
   private knownPendingRoot = false;
   private sequence = 0;
-  // Chain, factory, family, lineage and RPC are fixed for a session; the pool may change.
+  // Chain, factory, family, reader, lineage and RPC are fixed for a session; the pool may change.
   private baseScope = "";
   private poolScope = "";
   private stateReadMode: ShieldedStateReadMode | null = null;
@@ -403,6 +404,7 @@ export class ShieldedAssetSession {
       ctx.chainId,
       ctx.factoryAddress.toLowerCase(),
       ctx.familyAddress.toLowerCase(),
+      ctx.readerAddress.toLowerCase(),
       ctx.lineageIndexAddress.toLowerCase(),
       ctx.rpcUrl,
     ].join(":");
@@ -475,6 +477,10 @@ export class ShieldedAssetSession {
         verifierAddress: getAddress(verifierAddress).toLowerCase(),
         lineageIndex: createLineageIndexContract(ctx.lineageIndexAddress, provider),
         family,
+        lineageSource: () => ({
+          reader: createDeepFamilyReaderContract(ctx.readerAddress, provider),
+          familyAddress: ctx.familyAddress,
+        }),
       };
     } catch (cause) {
       if (createdProvider) {
@@ -835,7 +841,7 @@ export class ShieldedAssetSession {
       "Unlock identity credentials or restore the original independent key root first.",
     );
     const ctx = params.context;
-    const { provider, pool, lineageIndex, family } = await this.context(ctx);
+    const { provider, pool, lineageIndex, family, lineageSource } = await this.context(ctx);
     const toBlock = await provider.getBlockNumber();
     const block = await provider.getBlock(toBlock);
     requireValue(block?.hash, "Recovery block is unavailable.");
@@ -945,7 +951,7 @@ export class ShieldedAssetSession {
     summary.policies = [...policies.values()];
     const lineage = this.identity
       ? await (normalizeShieldedStateReadMode(ctx.stateReadMode) === "chain"
-          ? loadTargetedLineageSnapshot(lineageIndex, family, {
+          ? loadTargetedLineageSnapshot(lineageIndex, lineageSource(), {
               blockNumber: toBlock,
               parentIdentityCommitments: [this.identity.identityCommitment],
               eligibility: recoveredSlots.flatMap(({ notes }) => notes.flatMap(({ note }) =>
@@ -1073,7 +1079,7 @@ export class ShieldedAssetSession {
       FUNDING_PARENT_NOT_FOUND,
     );
     const lineage = chain
-      ? await loadTargetedLineageSnapshot(env.lineageIndex, env.family, {
+      ? await loadTargetedLineageSnapshot(env.lineageIndex, env.lineageSource(), {
           ...(anchor ? { blockNumber: anchor.blockNumber } : {}),
           parentIdentityCommitments: [identityCommitment],
         })
@@ -1310,7 +1316,7 @@ export class ShieldedAssetSession {
         (template ? getBigInt(template.note.heirIdentityCommitment) : undefined);
       const chain = normalizeShieldedStateReadMode(ctx.stateReadMode) === "chain";
       const lineage = chain
-        ? await loadTargetedLineageSnapshot(env.lineageIndex, env.family, {
+        ? await loadTargetedLineageSnapshot(env.lineageIndex, env.lineageSource(), {
             eligibility: [{
               ...root,
               heirIdentityCommitment: knownHeir ?? await env.lineageIndex.identityCommitmentOf(personHash),
@@ -1382,7 +1388,7 @@ export class ShieldedAssetSession {
       requireValue(budget?.kind === "budget", "The selected budget is unavailable.");
       requireValue(budget.rootVersionIndex <= BigInt(Number.MAX_SAFE_INTEGER), "The budget root version is unsupported.");
       const lineage = normalizeShieldedStateReadMode(ctx.stateReadMode) === "chain"
-        ? await loadTargetedLineageSnapshot(env.lineageIndex, env.family, {
+        ? await loadTargetedLineageSnapshot(env.lineageIndex, env.lineageSource(), {
             eligibility: [{ heirIdentityCommitment: this.identity.identityCommitment,
               rootIdentityCommitment: budget.rootIdentityCommitment,
               rootVersionIndex: Number(budget.rootVersionIndex) }],

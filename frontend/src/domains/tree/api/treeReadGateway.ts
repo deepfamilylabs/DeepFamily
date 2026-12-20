@@ -208,16 +208,14 @@ export function createTreeReadGateway(
           offset,
           options.pageLimit,
         );
-        const hashes = resp[0] as string[];
-        const versions = resp[1] as Array<number | bigint>;
-        for (let i = 0; i < hashes.length; i++) {
-          const id = makeNodeId(hashes[i], safeIndex(versions[i]));
+        for (const child of resp.items) {
+          const id = makeNodeId(child.childHash, safeIndex(child.childVersionIndex));
           if (seen.has(id)) continue;
           seen.add(id);
           childIds.push(id);
         }
-        const hasMore = Boolean(resp[3]);
-        const nextOffset = safeIndex(resp[4]);
+        const hasMore = Boolean(resp.hasMore);
+        const nextOffset = safeIndex(resp.nextOffset);
         if (!hasMore) break;
         if (!Number.isSafeInteger(nextOffset) || nextOffset <= offset)
           throw new Error("Invalid next offset");
@@ -258,16 +256,14 @@ export function createTreeReadGateway(
         while (true) {
           options.checkAbort?.();
           const resp = await call("listChildren", parentHash, parentVer, offset, options.pageLimit);
-          const hashes = resp[0] as string[];
-          const versions = resp[1] as Array<number | bigint>;
-          for (let i = 0; i < hashes.length; i++) {
-            const id = makeNodeId(hashes[i], safeIndex(versions[i]));
+          for (const child of resp.items) {
+            const id = makeNodeId(child.childHash, safeIndex(child.childVersionIndex));
             if (seen.has(id)) continue;
             seen.add(id);
             childIds.push(id);
           }
-          const hasMore = Boolean(resp[3]);
-          const nextOffset = safeIndex(resp[4]);
+          const hasMore = Boolean(resp.hasMore);
+          const nextOffset = safeIndex(resp.nextOffset);
           if (!hasMore) break;
           if (!Number.isSafeInteger(nextOffset) || nextOffset <= offset)
             throw new Error("Invalid next offset");
@@ -296,7 +292,7 @@ export function createTreeReadGateway(
     snapshots.page(
       "versions:" + personHash,
       offset,
-      async ({ call, anchor }) => {
+      async ({ call, anchor, viewer }) => {
         const [records, total, hasMore, nextOffset] = await call(
           "listPersonVersions",
           personHash,
@@ -312,11 +308,12 @@ export function createTreeReadGateway(
               personHash,
               offset,
               records.length,
+              viewer,
             );
             const window = versionStatsPage(response);
             if (
               window.length !== records.length ||
-              BigInt(response[3]) !== BigInt(total) ||
+              BigInt(response.totalVersions) !== BigInt(total) ||
               window.some((row, i) => row.versionIndex !== safeIndex(parsed[i].versionIndex))
             )
               throw new Error("Version window mismatch");
@@ -354,17 +351,17 @@ export function createTreeReadGateway(
     const inflight = queryCache.getInflight<VersionEndorsement[]>(inflightKey);
     if (inflight) return inflight;
 
-    const p = snapshots.run(async ({ call }) => {
+    const p = snapshots.run(async ({ call, viewer }) => {
       const out: VersionEndorsement[] = [];
       let offset = 0;
       while (true) {
         options.checkAbort?.();
-        const resp = await call("listVersionEndorsements", personHash, offset, options.pageLimit);
+        const resp = await call("listVersionEndorsements", personHash, offset, options.pageLimit, viewer);
         for (const { versionIndex, endorsementCount, displayTokenId } of versionStatsPage(resp)) {
           out.push({ versionIndex, endorsementCount, tokenId: displayTokenId });
         }
-        const hasMore = Boolean(resp?.[4]);
-        const nextOffset = Number(resp?.[5] || 0);
+        const hasMore = Boolean(resp.hasMore);
+        const nextOffset = safeIndex(resp.nextOffset);
         if (!hasMore) break;
         if (!Number.isSafeInteger(nextOffset) || nextOffset <= offset)
           throw new Error("Invalid next offset");
@@ -399,11 +396,11 @@ export function createTreeReadGateway(
     );
     return {
       anchor,
-      childHashes: Array.from(out?.[0] || []).map(String),
-      childVersions: Array.from(out?.[1] || []).map(safeIndex),
-      totalChildren: chainUint(out?.[2] || 0),
-      hasMore: Boolean(out?.[3]),
-      nextOffset: safeIndex(out?.[4] || 0),
+      childHashes: Array.from(out.items, (row: { childHash: string }) => row.childHash),
+      childVersions: Array.from(out.items, (row: { childVersionIndex: bigint }) => safeIndex(row.childVersionIndex)),
+      totalChildren: chainUint(out.totalCount),
+      hasMore: Boolean(out.hasMore),
+      nextOffset: safeIndex(out.nextOffset),
     };
   };
 

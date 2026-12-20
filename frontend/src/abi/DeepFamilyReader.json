@@ -70,7 +70,7 @@
       "name": "ARCHIVE",
       "outputs": [
         {
-          "internalType": "contract IDeepFamilyArchive",
+          "internalType": "contract IDeepFamilyArchiveSummaries",
           "name": "",
           "type": "address"
         }
@@ -125,6 +125,58 @@
           "internalType": "uint256",
           "name": "",
           "type": "uint256"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "bytes32",
+          "name": "personHash",
+          "type": "bytes32"
+        },
+        {
+          "internalType": "address",
+          "name": "account",
+          "type": "address"
+        }
+      ],
+      "name": "getLineageEndorsement",
+      "outputs": [
+        {
+          "internalType": "uint256",
+          "name": "familyVersion",
+          "type": "uint256"
+        },
+        {
+          "internalType": "uint256",
+          "name": "indexedVersion",
+          "type": "uint256"
+        },
+        {
+          "internalType": "uint64",
+          "name": "writtenAt",
+          "type": "uint64"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "getLineageSources",
+      "outputs": [
+        {
+          "internalType": "address",
+          "name": "family",
+          "type": "address"
+        },
+        {
+          "internalType": "address",
+          "name": "index",
+          "type": "address"
         }
       ],
       "stateMutability": "view",
@@ -791,7 +843,7 @@
               "type": "tuple"
             }
           ],
-          "internalType": "struct DeepFamilyReader.StorySummary[]",
+          "internalType": "struct IDeepFamilyArchiveSummaries.StorySummary[]",
           "name": "rows",
           "type": "tuple[]"
         }
@@ -810,6 +862,11 @@
           "internalType": "uint256",
           "name": "versionIndex",
           "type": "uint256"
+        },
+        {
+          "internalType": "address",
+          "name": "viewer",
+          "type": "address"
         }
       ],
       "name": "getVersionDetails",
@@ -1016,6 +1073,59 @@
             }
           ],
           "internalType": "struct FamilyReadCodec.VersionRef[]",
+          "name": "refs",
+          "type": "tuple[]"
+        }
+      ],
+      "name": "getVersionLinks",
+      "outputs": [
+        {
+          "components": [
+            {
+              "internalType": "bytes32",
+              "name": "personHash",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "uint256",
+              "name": "versionIndex",
+              "type": "uint256"
+            },
+            {
+              "internalType": "bytes32",
+              "name": "fatherHash",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "bytes32",
+              "name": "motherHash",
+              "type": "bytes32"
+            }
+          ],
+          "internalType": "struct DeepFamilyReader.VersionLink[]",
+          "name": "links",
+          "type": "tuple[]"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "components": [
+            {
+              "internalType": "bytes32",
+              "name": "personHash",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "uint256",
+              "name": "versionIndex",
+              "type": "uint256"
+            }
+          ],
+          "internalType": "struct FamilyReadCodec.VersionRef[]",
           "name": "versions",
           "type": "tuple[]"
         },
@@ -1118,14 +1228,21 @@
       "name": "listChildren",
       "outputs": [
         {
-          "internalType": "bytes32[]",
-          "name": "childHashes",
-          "type": "bytes32[]"
-        },
-        {
-          "internalType": "uint256[]",
-          "name": "childVersionIndices",
-          "type": "uint256[]"
+          "components": [
+            {
+              "internalType": "bytes32",
+              "name": "childHash",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "uint256",
+              "name": "childVersionIndex",
+              "type": "uint256"
+            }
+          ],
+          "internalType": "struct DeepFamilyRecords.ChildRef[]",
+          "name": "items",
+          "type": "tuple[]"
         },
         {
           "internalType": "uint256",
@@ -1547,29 +1664,36 @@
       "name": "listUserEndorsements",
       "outputs": [
         {
-          "internalType": "bytes32[]",
-          "name": "personHashes",
-          "type": "bytes32[]"
-        },
-        {
-          "internalType": "uint256[]",
-          "name": "versionIndices",
-          "type": "uint256[]"
-        },
-        {
-          "internalType": "uint256[]",
-          "name": "endorsementCounts",
-          "type": "uint256[]"
-        },
-        {
-          "internalType": "uint256[]",
-          "name": "latestTokenIds",
-          "type": "uint256[]"
-        },
-        {
-          "internalType": "uint256[]",
-          "name": "endorsedTokenIds",
-          "type": "uint256[]"
+          "components": [
+            {
+              "internalType": "bytes32",
+              "name": "personHash",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "uint256",
+              "name": "versionIndex",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "endorsementCount",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "latestTokenId",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "endorsedTokenId",
+              "type": "uint256"
+            }
+          ],
+          "internalType": "struct DeepFamilyReader.UserEndorsement[]",
+          "name": "items",
+          "type": "tuple[]"
         },
         {
           "internalType": "uint256",
@@ -1606,24 +1730,46 @@
           "internalType": "uint256",
           "name": "limit",
           "type": "uint256"
+        },
+        {
+          "internalType": "address",
+          "name": "viewer",
+          "type": "address"
         }
       ],
       "name": "listVersionEndorsements",
       "outputs": [
         {
-          "internalType": "uint256[]",
-          "name": "versionIndices",
-          "type": "uint256[]"
-        },
-        {
-          "internalType": "uint256[]",
-          "name": "endorsementCounts",
-          "type": "uint256[]"
-        },
-        {
-          "internalType": "uint256[]",
-          "name": "latestTokenIds",
-          "type": "uint256[]"
+          "components": [
+            {
+              "internalType": "uint256",
+              "name": "versionIndex",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "endorsementCount",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "latestTokenId",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "tokenCount",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "pinnedTokenId",
+              "type": "uint256"
+            }
+          ],
+          "internalType": "struct DeepFamilyReader.VersionStats[]",
+          "name": "items",
+          "type": "tuple[]"
         },
         {
           "internalType": "uint256",
@@ -1639,16 +1785,72 @@
           "internalType": "uint256",
           "name": "nextOffset",
           "type": "uint256"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "bytes32",
+          "name": "personHash",
+          "type": "bytes32"
         },
         {
-          "internalType": "uint256[]",
-          "name": "tokenCounts",
-          "type": "uint256[]"
+          "internalType": "uint256",
+          "name": "offset",
+          "type": "uint256"
         },
         {
-          "internalType": "uint256[]",
-          "name": "pinnedTokenIds",
-          "type": "uint256[]"
+          "internalType": "uint256",
+          "name": "limit",
+          "type": "uint256"
+        }
+      ],
+      "name": "listVersionLinks",
+      "outputs": [
+        {
+          "components": [
+            {
+              "internalType": "bytes32",
+              "name": "personHash",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "uint256",
+              "name": "versionIndex",
+              "type": "uint256"
+            },
+            {
+              "internalType": "bytes32",
+              "name": "fatherHash",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "bytes32",
+              "name": "motherHash",
+              "type": "bytes32"
+            }
+          ],
+          "internalType": "struct DeepFamilyReader.VersionLink[]",
+          "name": "links",
+          "type": "tuple[]"
+        },
+        {
+          "internalType": "uint256",
+          "name": "totalVersions",
+          "type": "uint256"
+        },
+        {
+          "internalType": "bool",
+          "name": "hasMore",
+          "type": "bool"
+        },
+        {
+          "internalType": "uint256",
+          "name": "nextOffset",
+          "type": "uint256"
         }
       ],
       "stateMutability": "view",
@@ -1751,19 +1953,26 @@
       "name": "listVersionTokens",
       "outputs": [
         {
-          "internalType": "uint256[]",
-          "name": "tokenIds",
-          "type": "uint256[]"
-        },
-        {
-          "internalType": "address[]",
-          "name": "owners",
-          "type": "address[]"
-        },
-        {
-          "internalType": "uint256[]",
-          "name": "cumulativeEndorsementCounts",
-          "type": "uint256[]"
+          "components": [
+            {
+              "internalType": "uint256",
+              "name": "tokenId",
+              "type": "uint256"
+            },
+            {
+              "internalType": "address",
+              "name": "owner",
+              "type": "address"
+            },
+            {
+              "internalType": "uint256",
+              "name": "cumulativeEndorsementCount",
+              "type": "uint256"
+            }
+          ],
+          "internalType": "struct DeepFamilyReads.VersionToken[]",
+          "name": "items",
+          "type": "tuple[]"
         },
         {
           "internalType": "uint256",

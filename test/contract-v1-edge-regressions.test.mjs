@@ -83,6 +83,18 @@ describe("fresh-v1 contract edge regressions", function () {
   this.timeout(180_000);
 
   describe("DeepFamilyReader constructor bindings", () => {
+    it("rejects an already-bound Archive without the summary interface", async () => {
+      const source = await hre.ethers.deployContract("MutableArchiveSourceMock");
+      const legacy = await hre.ethers.deployContract("ArchiveBindingMock", [
+        source.target, hre.ethers.id("deepfamily.archive.v1"), 3,
+      ]);
+      await source.setArchive(legacy.target);
+      const Reader = await hre.ethers.getContractFactory("DeepFamilyReader");
+      await expect(Reader.deploy(source.target)).to.be.revertedWithCustomError(
+        Reader, "InvalidArchiveAddress",
+      );
+    });
+
     it("rejects a codeless Archive returned by an otherwise callable source", async () => {
       const [, eoa] = await hre.ethers.getSigners();
       const Source = await hre.ethers.getContractFactory("MutableArchiveSourceMock");
@@ -121,8 +133,14 @@ describe("fresh-v1 contract edge regressions", function () {
       await source.setArchive(archive.target);
       const Reader = await hre.ethers.getContractFactory("DeepFamilyReader");
       const reader = await Reader.deploy(source.target);
-      await expect(reader.listVersionEndorsements(hre.ethers.id("x"), 0, 1))
+      await expect(reader.listVersionEndorsements(hre.ethers.id("x"), 0, 1, hre.ethers.ZeroAddress))
         .to.be.revertedWithCustomError(reader, "InvalidBatchResult");
+      await expect(reader.getVersionLinks([[hre.ethers.id("x"), 1]]))
+        .to.be.revertedWithCustomError(reader, "InvalidBatchResult");
+      await source.disableLinks();
+      await expect(Reader.deploy(source.target)).to.be.revertedWithCustomError(
+        Reader, "InvalidDeepFamilyAddress",
+      );
       await source.markOutdated();
       await expect(Reader.deploy(source.target)).to.be.revertedWithCustomError(
         Reader, "InvalidDeepFamilyAddress",
@@ -135,6 +153,7 @@ describe("fresh-v1 contract edge regressions", function () {
       await source.setArchive(archive.target);
       const reader = await hre.ethers.deployContract("DeepFamilyReader", [source.target]);
       for (const read of [
+        () => reader.getStorySummaries([1n]),
         () => reader.getStoryState(1n),
         () => reader.getStoryRecordRef(1n, 0n),
         () => reader.listStoryRecords(1n, 0n, 1n),
@@ -307,13 +326,30 @@ describe("fresh-v1 contract edge regressions", function () {
       ]);
     });
 
+    it("keeps page metadata last and takes an explicit viewer for every pin query", async () => {
+      const { abi } = await hre.artifacts.readArtifact("DeepFamilyReader");
+      for (const { name, outputs } of abi.filter((item) => item.type === "function" && item.name.startsWith("list"))) {
+        expect(outputs, name).to.have.length(4);
+        expect(outputs[0].type, name).to.match(/\[\]$/);
+        const [total, more, next] = outputs.slice(-3).map(parameterSnapshot);
+        expect(total.name, name).to.be.oneOf(["totalCount", "totalVersions", "totalRecords"]);
+        expect(total.type, name).to.equal("uint256");
+        expect(more, name).to.deep.equal(scalar("hasMore", "bool"));
+        expect(next, name).to.deep.equal(scalar("nextOffset", "uint256"));
+      }
+      for (const name of ["getVersionDetails", "listVersionEndorsements", "getVersionSummaries", "getVersionDetailsBatch"]) {
+        const { inputs } = abiEntry(abi, "function", name);
+        expect(parameterSnapshot(inputs.at(-1)), name).to.deep.equal(scalar("viewer", "address"));
+      }
+    });
+
     it("exposes one getter per record and leaves pagination to the Reader", async () => {
       const { abi } = await hre.artifacts.readArtifact("DeepFamily");
       const names = new Set(abi.map(({ name }) => name));
       for (const name of [
         "personVersions", "endorsedVersionIndex", "endorsedTokenId", "tokenIdToPerson",
         "tokenIdToVersionIndex", "tokenCumulativeEndorsementCount", "versionToTokenId",
-        "versionTokenCount", "MAX_QUERY_PAGE_SIZE", "PageSizeExceedsLimit",
+        "versionTokenCount", "versionEndorsementCount", "versionTokensPage", "MAX_QUERY_PAGE_SIZE", "PageSizeExceedsLimit",
       ]) expect(names.has(name), name).to.equal(false);
       expect(abiEntry(abi, "function", "endorsementOf").outputs.map(parameterSnapshot)).to.deep.equal([
         scalar("versionIndex", "uint256"),
@@ -384,6 +420,7 @@ describe("fresh-v1 contract edge regressions", function () {
       expect(details.inputs.map(parameterSnapshot)).to.deep.equal([
         scalar("personHash", "bytes32"),
         scalar("versionIndex", "uint256"),
+        scalar("viewer", "address"),
       ]);
       expect(details.outputs.map(parameterSnapshot)).to.deep.equal([
         tuple("version", "struct DeepFamilyRecords.PersonVersion", [

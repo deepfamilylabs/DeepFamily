@@ -111,6 +111,7 @@ const context: ShieldedWorkerContext = {
   factoryAddress: mocks.factory,
   factoryDeploymentBlock: 3,
   familyAddress: "0x5555555555555555555555555555555555555555",
+  readerAddress: "0x9999999999999999999999999999999999999999",
   lineageIndexAddress: mocks.lineage,
   poolAddress: mocks.pool,
   poolDeploymentBlock: 2,

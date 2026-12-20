@@ -1,13 +1,37 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.28;
 
+import {DeepFamilyReads} from "../family/DeepFamilyReads.sol";
+import {FamilyReadCodec as Codec} from "../libraries/FamilyReadCodec.sol";
+
 contract MutableArchiveSourceMock {
   error InvalidBatchSize();
   address public archive;
   bool public outdated;
+  bool public missingLinks;
 
   function markOutdated() external {
     outdated = true;
+  }
+
+  function disableLinks() external {
+    missingLinks = true;
+  }
+
+  function parentLinkRecords(
+    Codec.VersionRef[] calldata
+  ) external view returns (bytes32[] memory, uint256) {
+    if (missingLinks) revert InvalidBatchSize();
+    return (new bytes32[](0), 0);
+  }
+
+  function versionTokenRecordsPage(
+    bytes32,
+    uint256,
+    uint256,
+    uint256
+  ) external pure returns (DeepFamilyReads.VersionToken[] memory) {
+    return new DeepFamilyReads.VersionToken[](0);
   }
 
   function packedStatsPage(
@@ -23,6 +47,10 @@ contract MutableArchiveSourceMock {
   // The empty stats response is intentionally too short for this record.
   function personVersionsCount(bytes32) external pure returns (uint256) {
     return 1;
+  }
+
+  function tokenCounter() external pure returns (uint256) {
+    return 0;
   }
 
   // Simulate a source that returns no owner instead of reverting for a missing token.

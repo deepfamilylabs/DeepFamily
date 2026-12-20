@@ -203,7 +203,8 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
           ) {
             return prev;
           }
-          persistConfig(next);
+          // A late probe only resolves derived addresses. Persisting this render's
+          // preferences could overwrite a newer root selected in another tab.
           return next;
         });
       })
@@ -218,13 +219,7 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
           if (!prev.contractAddress && !prev.tokenAddress) {
             return prev;
           }
-          const next = {
-            ...prev,
-            contractAddress: "",
-            tokenAddress: "",
-          };
-          persistConfig(next);
-          return next;
+          return { ...prev, contractAddress: "", tokenAddress: "" };
         });
       });
 

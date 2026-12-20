@@ -41,17 +41,23 @@ export async function resolveModuleAddresses({
   return createSnapshotReader(reader, new QueryCache()).run(async ({ call, callContract }) => {
     const contractAddress = normalizeAddress(await call("DEEP_FAMILY"), "DeepFamily");
     const family = createDeepFamilyContract(contractAddress, provider);
-    const [token, archive, readerArchive, versions, stories] = await Promise.all([
+    const [token, archive, readerArchive, versions, stories, links, stats] = await Promise.all([
       callContract(family, "deepFamilyToken"),
       callContract(family, "archive"),
       call("ARCHIVE"),
       call("getVersionSummaries", [], ethers.ZeroAddress),
       call("getStorySummaries", []),
+      call("getVersionLinks", []),
+      call("listVersionEndorsements", ethers.id("Reader probe"), 0, 0, ethers.ZeroAddress),
     ]);
     if (
       normalizeAddress(archive, "archive") !== normalizeAddress(readerArchive, "reader archive") ||
       versions.length !== 0 ||
-      stories.length !== 0
+      stories.length !== 0 ||
+      links.length !== 0 ||
+      stats.items.length !== 0 ||
+      stats.hasMore ||
+      stats.nextOffset !== 0n
     )
       throw new Error("Incompatible Reader deployment");
     return {

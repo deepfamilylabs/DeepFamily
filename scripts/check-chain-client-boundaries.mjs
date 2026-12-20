@@ -8,8 +8,11 @@ const roots = ["frontend/src", "frontend/scripts", "lib", "tasks", "scripts", "h
 // Runtime lists use bounded selectors even for a one-row page. Receipt checks on
 // the Archive itself are separate from the Reader's browsing API.
 const replacedFamilyReads = new Set([
-  "tokenOfOwnerByIndex", "personVersionAt", "versionTokenAt", "childrenOf",
-  "trustedEndorserAt", "getNFTProfile", "getStoryState", "getStoryRecordRef",
+  "personVersionsPage", "childrenPage", "trustedEndorsersPage", "versionBatch", "parentLinkRecords",
+  "packedStatsPage", "packedEndorsementsPage", "versionTokensPage", "versionTokenRecordsPage",
+  "versionEndorsementCount", "ownedTokensPage", "nftProfiles",
+  "hasEndorser", "tokenOfOwnerByIndex", "personVersionAt", "versionTokenAt", "childrenOf",
+  "trustedEndorserAt", "getNFTProfile", "getStoryState", "getStoryRecordRef", "storySummaries",
 ]);
 
 function familyReadName(call) {

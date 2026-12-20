@@ -427,6 +427,7 @@ export function ShieldedInheritancePanel({
     factoryAddress: String(modules.factory.target),
     factoryDeploymentBlock: getShieldedPoolFactoryDeploymentBlock(Number(modules.chainId)),
     familyAddress: String(modules.deepFamily.target),
+    readerAddress: config.readerAddress,
     lineageIndexAddress: String(modules.lineageIndex.target),
     poolAddress: modules.poolAddress,
     poolDeploymentBlock: modules.poolDeploymentBlock,

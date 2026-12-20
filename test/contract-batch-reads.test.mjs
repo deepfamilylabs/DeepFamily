@@ -91,6 +91,11 @@ describe("Bounded family batch reads", function () {
       const summaries = await reader.getVersionSummaries(refs, viewer);
       const full = await reader.getVersionDetailsBatch(refs, viewer);
       expect(full.summaries).to.deep.equal(summaries);
+      const details = await reader.getVersionDetails(hash, 1, viewer);
+      const page = await reader.listVersionEndorsements(hash, 0, 1, viewer);
+      expect(details.pinnedTokenId).to.equal(summaries[0].pinnedTokenId);
+      expect(page.items[0].pinnedTokenId).to.equal(details.pinnedTokenId);
+      expect(page.slice(-3)).to.deep.equal([2n, true, 1n]);
       for (const [i, [h, v]] of refs.entries()) {
         if (h !== hash || ![1, 2].includes(v)) {
           expect(summaries[i]).to.deep.equal([false, 0n, 0n, 0n, 0n]);
@@ -104,30 +109,121 @@ describe("Bounded family batch reads", function () {
         expect(full.records[i]).to.deep.equal(record);
       }
     }
-    expect((await reader.listVersionEndorsements(hash, 0, 2)).pinnedTokenIds).to.deep.equal([
-      1n,
-      0n,
-    ]);
     expect(
-      (await reader.connect(bob).listVersionEndorsements(hash, 0, 2)).pinnedTokenIds,
+      (await reader.listVersionEndorsements(hash, 0, 2, alice.address)).items.map(
+        (row) => row.pinnedTokenId,
+      ),
+    ).to.deep.equal([1n, 0n]);
+    expect(
+      (await reader.listVersionEndorsements(hash, 0, 2, bob.address)).items.map(
+        (row) => row.pinnedTokenId,
+      ),
     ).to.deep.equal([0n, 0n]);
     for (const user of [alice, bob]) {
       const page = await reader.listUserEndorsements(user.address, 0, 200);
       const [version, target] = await family.endorsementOf(hash, user.address);
-      expect(page.personHashes).to.deep.equal([hash]);
-      expect(page.versionIndices[0]).to.equal(version);
-      expect(page.endorsedTokenIds[0]).to.equal(target);
-      expect(page.latestTokenIds[0]).to.equal(2n);
+      expect(page.items).to.have.length(1);
+      expect(page.items[0].personHash).to.equal(hash);
+      expect(page.items[0].versionIndex).to.equal(version);
+      expect(page.items[0].endorsedTokenId).to.equal(target);
+      expect(page.items[0].latestTokenId).to.equal(2n);
     }
     expect(
-      (await reader.listVersionTokens(hash, 1, 0, 200)).cumulativeEndorsementCounts,
+      (await reader.listVersionTokens(hash, 1, 0, 200)).items.map(
+        (row) => row.cumulativeEndorsementCount,
+      ),
     ).to.deep.equal([0n, 2n]);
     await family.setPinnedTokenId(hash, 1, 0);
     expect((await reader.getVersionSummaries(refs, alice.address))[0].pinnedTokenId).to.equal(0n);
-    await expect(reader.getVersionDetails(hash, 3)).to.be.revertedWithCustomError(
+    await expect(
+      reader.getVersionDetails(ethers.ZeroHash, 1, alice.address),
+    ).to.be.revertedWithCustomError(reader, "InvalidPersonHash");
+    await expect(
+      reader.getVersionDetails(hash, ethers.MaxUint256, alice.address),
+    ).to.be.revertedWithCustomError(reader, "InvalidVersionIndex");
+    await expect(reader.getVersionDetails(hash, 3, alice.address)).to.be.revertedWithCustomError(
       reader,
       "InvalidVersionIndex",
     );
+  });
+
+  it("distinguishes missing versions from missing mint indices without exposing panics", async () => {
+    const { ethers, family, reader, hash, args } = await createFamily();
+    await expect(reader.versionTokenAt(ethers.ZeroHash, 1, 0)).to.be.revertedWithCustomError(
+      reader,
+      "InvalidPersonHash",
+    );
+    for (const index of [0, 2, ethers.MaxUint256]) {
+      await expect(reader.versionTokenAt(hash, index, 0)).to.be.revertedWithCustomError(
+        reader,
+        "InvalidVersionIndex",
+      );
+    }
+    await expect(reader.versionTokenAt(hash, 1, 0)).to.be.revertedWithCustomError(
+      reader,
+      "RecordIndexOutOfRange",
+    );
+    await family.mintPersonVersionNFT(...args);
+    expect((await reader.versionTokenAt(hash, 1, 0)).tokenId).to.equal(1n);
+    for (const index of [1, ethers.MaxUint256]) {
+      await expect(reader.versionTokenAt(hash, 1, index)).to.be.revertedWithCustomError(
+        reader,
+        "RecordIndexOutOfRange",
+      );
+    }
+  });
+
+  it("returns only requested parent links and verifies the sources for a lineage snapshot", async () => {
+    const { ethers, family, reader, hash, alice, bob, addVersion } = await createFamily();
+    await addVersion(101);
+    expect(await reader.getLineageSources()).to.deep.equal([
+      family.target,
+      await family.lineageIndex(),
+    ]);
+    const index = await ethers.getContractAt("DeepFamilyLineageIndex", await family.lineageIndex());
+    for (const user of [alice, bob]) {
+      const metadata = await index.getEndorsementMetadata(hash, user.address);
+      const active = await family.endorsementOf(hash, user.address);
+      expect(await reader.getLineageEndorsement(hash, user.address)).to.deep.equal([
+        active.versionIndex,
+        metadata.versionIndex,
+        metadata.writtenAt,
+      ]);
+    }
+    const refs = [
+      [hash, 2],
+      [hash, 1],
+      [hash, 3],
+      [hash, 0],
+      [ethers.ZeroHash, 1],
+      [hash, ethers.MaxUint256],
+      [hash, 2],
+    ];
+    const links = await reader.getVersionLinks(refs);
+    const empty = [ethers.ZeroHash, 0n, ethers.ZeroHash, ethers.ZeroHash];
+    for (const [i, [personHash, version]] of refs.entries()) {
+      if (personHash !== hash || ![1, 2].includes(version)) {
+        expect(links[i]).to.deep.equal(empty);
+      } else {
+        const row = await family.personVersionAt(hash, version - 1);
+        expect(links[i]).to.deep.equal([hash, BigInt(version), row.fatherHash, row.motherHash]);
+      }
+    }
+    expect(await reader.listVersionLinks(hash, 0, 1)).to.deep.equal([[links[1]], 2n, true, 1n]);
+    expect(await reader.listVersionLinks(hash, 1, 200)).to.deep.equal([[links[0]], 2n, false, 2n]);
+    expect(await reader.listVersionLinks(hash, 1, 0)).to.deep.equal([[], 2n, false, 1n]);
+    expect(await reader.listVersionLinks(hash, ethers.MaxUint256, 1)).to.deep.equal([
+      [],
+      2n,
+      false,
+      2n,
+    ]);
+    await expect(reader.listVersionLinks(hash, 0, 201)).to.be.revertedWithCustomError(
+      reader,
+      "PageSizeExceedsLimit",
+    );
+    const full = await reader.getVersionLinks(Array(200).fill([hash, 2]));
+    expect(full[199]).to.deep.equal(links[0]);
   });
 
   it("preserves ERC721 enumeration, masked fields, avatar presence and empty-page behavior", async () => {
@@ -171,7 +267,7 @@ describe("Bounded family batch reads", function () {
     }
     expect(await reader.listOwnedNFTs(alice.address, 1, 0)).to.deep.equal([[], 2n, false, 1n]);
     await expect(family.packedStatsPage(hash, alice.address, 1, 1)).to.be.revertedWithPanic(0x32);
-    await expect(family.versionTokensPage(hash, 1, 3, 1)).to.be.revertedWithPanic(0x32);
+    await expect(family.versionTokenRecordsPage(hash, 1, 3, 1)).to.be.revertedWithPanic(0x32);
     await expect(reader.getNFTProfiles([0])).to.be.revertedWithCustomError(
       reader,
       "ERC721NonexistentToken",
@@ -238,6 +334,12 @@ describe("Bounded family batch reads", function () {
       );
     }
     const rows = await reader.getStorySummaries([3, 1, 2, 3]);
+    expect(await archive.storySummaries([3, 1, 2, 3])).to.deep.equal(rows);
+    expect(await archive.storySummaries([])).to.deep.equal([]);
+    await expect(archive.storySummaries(Array(101).fill(1))).to.be.revertedWithCustomError(
+      archive,
+      "InvalidStoryPage",
+    );
     expect(rows.map((row) => row.state.totalRecords)).to.deep.equal([2n, 0n, 1n, 2n]);
     expect(rows[0].initial.schemaId).to.equal(STORY_BIOGRAPHY_SCHEMA_ID);
     expect(rows[0].initial).to.deep.equal(await reader.getStoryRecordRef(3, 0));
@@ -245,16 +347,78 @@ describe("Bounded family batch reads", function () {
     expect(rows[2].initial.schemaId).to.equal(STORY_ENVELOPE_SCHEMA_ID);
     expect(rows[2].state).to.deep.equal(await reader.getStoryState(2));
     expect(rows[3]).to.deep.equal(rows[0]);
+    for (const [i, tokenId] of [3, 1, 2].entries()) {
+      expect(await reader.getStorySummaries([tokenId])).to.deep.equal([rows[i]]);
+    }
     expect(await reader.getStorySummaries([])).to.have.length(0);
     expect(await reader.getStorySummaries(Array(100).fill(2))).to.have.length(100);
     await expect(reader.getStorySummaries(Array(101).fill(0))).to.be.revertedWithCustomError(
       reader,
       "PageSizeExceedsLimit",
     );
-    await expect(reader.getStorySummaries([4])).to.be.revertedWithCustomError(
-      family,
-      "ERC721NonexistentToken",
-    );
+    for (const id of [0, 4, ethers.MaxUint256]) {
+      await expect(reader.getStorySummaries([id]))
+        .to.be.revertedWithCustomError(reader, "ERC721NonexistentToken")
+        .withArgs(id);
+      await expect(reader.getStorySummaries([1, id, 3]))
+        .to.be.revertedWithCustomError(reader, "ERC721NonexistentToken")
+        .withArgs(id);
+    }
+  });
+
+  it("reads 1 or 100 distinct Archive summaries in two calls without loading payloads", async () => {
+    const { ethers, family, reader, alice, args } = await createFamily();
+    const archive = await ethers.getContractAt("DeepFamilyArchive", await reader.ARCHIVE());
+    const ids = Array.from({ length: 100 }, (_, i) => i + 1);
+    for (const id of ids) await family.mintPersonVersionNFT(...args);
+    const measure = async (count, records) => {
+      const tx = {
+        from: alice.address,
+        to: reader.target,
+        data: reader.interface.encodeFunctionData("getStorySummaries", [ids.slice(0, count)]),
+      };
+      const result = await ethers.provider.call(tx);
+      const bytes = ethers.dataLength(result);
+      expect(bytes).to.equal(64 + count * 12 * 32);
+      const [rows] = reader.interface.decodeFunctionResult("getStorySummaries", result);
+      for (const row of rows) expect(row.state.totalRecords).to.equal(BigInt(records));
+      const { structLogs, failed } = await ethers.provider.send("debug_traceCall", [
+        tx,
+        "latest",
+        { disableMemory: true, disableStack: true, disableStorage: true },
+      ]);
+      expect(failed).to.equal(false);
+      const calls = structLogs.filter(({ op }) => op === "STATICCALL").length;
+      expect(calls).to.equal(2);
+      expect(
+        structLogs.some(({ op }) => ["SSTORE", "TSTORE", "EXTCODECOPY"].includes(op)),
+      ).to.equal(false);
+      const gas = Number(await ethers.provider.estimateGas(tx));
+      if (count === 1) expect(gas).to.be.lessThan(records ? 55_000 : 44_100);
+      if (count === 100) expect(gas).to.be.lessThan(records ? 2_000_000 : 1_050_000);
+      if (process.env.BATCH_COMPARE)
+        console.log("story summaries", JSON.stringify({ count, records, calls, gas, bytes }));
+    };
+    await measure(1, 0);
+    await measure(100, 0);
+    const payload = encodeStoryRecord({
+      title: "",
+      content: "Memoir",
+      recordType: 1,
+      attachmentURI: "",
+    });
+    for (const id of ids) {
+      await archive.appendStoryRecord(
+        id,
+        0,
+        ethers.ZeroHash,
+        STORY_ENVELOPE_SCHEMA_ID,
+        payload,
+        ethers.keccak256(payload),
+      );
+    }
+    await measure(1, 1);
+    await measure(100, 1);
   });
 
   it("enforces the batch limits before reading or allocating", async () => {
@@ -264,11 +428,20 @@ describe("Bounded family batch reads", function () {
       const refs = Array(n).fill([hash, 1]);
       if (n <= 200) {
         expect(await reader.getVersionSummaries(refs, alice.address)).to.have.length(n);
+        expect(await reader.getVersionLinks(refs)).to.have.length(n);
         expect((await reader.listVersionOptions(hash, 0, n)).items).to.have.length(Math.min(n, 1));
       } else {
         await expect(reader.getVersionSummaries(refs, alice.address)).to.be.revertedWithCustomError(
           reader,
           "PageSizeExceedsLimit",
+        );
+        await expect(reader.getVersionLinks(refs)).to.be.revertedWithCustomError(
+          reader,
+          "PageSizeExceedsLimit",
+        );
+        await expect(family.parentLinkRecords(refs)).to.be.revertedWithCustomError(
+          family,
+          "InvalidBatchSize",
         );
         await expect(family.versionBatch(refs, alice.address, false)).to.be.revertedWithCustomError(
           family,
@@ -309,17 +482,39 @@ describe("Bounded family batch reads", function () {
     expect(ethers.dataLength(payload)).to.equal(64 + 100 * 32);
     const options = await reader.listVersionOptions(hash, 0, 100);
     const versions = await reader.listPersonVersions(hash, 0, 100);
-    const stats = await reader.listVersionEndorsements(hash, 0, 100);
+    const stats = await reader.listVersionEndorsements(hash, 0, 100, alice.address);
     for (const [i, row] of options.items.entries()) {
       const version = versions[0][i];
       expect(row).to.deep.equal([
         version.versionIndex,
         version.addedBy,
         version.timestamp,
-        stats.endorsementCounts[i],
-        stats.latestTokenIds[i],
+        stats.items[i].endorsementCount,
+        stats.items[i].latestTokenId,
       ]);
     }
+    const refs = Array.from({ length: 100 }, (_, i) => [hash, i + 1]);
+    const measure = async (target, method, args) => {
+      const data = target.interface.encodeFunctionData(method, args);
+      const tx = { to: target.target, from: alice.address, data };
+      return {
+        gas: Number(await ethers.provider.estimateGas(tx)),
+        bytes: ethers.dataLength(await ethers.provider.call(tx)),
+      };
+    };
+    // Guard against fetching token state, full records or making one call per link.
+    const before = await measure(family, "versionBatch", [refs, ethers.ZeroAddress, true]);
+    const links = await measure(reader, "getVersionLinks", [refs]);
+    expect(links.gas).to.be.lessThan(before.gas / 2);
+    expect(links.bytes).to.equal(64 + 100 * 4 * 32);
+    expect(links.bytes).to.be.lessThan(before.bytes / 2);
+    const page = await measure(reader, "listVersionLinks", [hash, 0, 100]);
+    expect(page.gas).to.be.lessThan(before.gas / 2);
+    expect(page.gas).to.be.at.most(793_566);
+    expect(page.bytes).to.be.lessThan(before.bytes / 2);
+    if (process.env.BATCH_COMPARE)
+      console.log("lineage (100)", JSON.stringify({ before, links, page }));
+
     const trace = async (method, args, withStack) => {
       const data = reader.interface.encodeFunctionData(method, args);
       const { structLogs, failed } = await ethers.provider.send("debug_traceCall", [
@@ -340,9 +535,17 @@ describe("Bounded family batch reads", function () {
       }
       return calls.length;
     };
+    expect(await trace("getVersionDetails", [hash, 1, alice.address], true)).to.equal(3);
+    expect(await trace("getVersionDetails", [hash, 1, ethers.ZeroAddress], true)).to.equal(2);
+    expect(await trace("versionTokenAt", [hash, 1, 0], true)).to.equal(1);
+    expect(await trace("listChildren", [hash, 0, 0, 200], true)).to.equal(1);
+    expect(await trace("listTrustedEndorsers", [hash, 1, 200, 200], true)).to.equal(2);
     for (const [method, params, count] of [
+      ["getVersionLinks", (n) => [refs.slice(0, n)], 1],
+      ["listVersionLinks", (n) => [hash, 0, n], 2],
+      ["listPersonVersions", (n) => [hash, 0, n], 2],
       ["listOwnedNFTs", (n) => [alice.address, 0, n], 3],
-      ["listVersionEndorsements", (n) => [hash, 0, n], 2],
+      ["listVersionEndorsements", (n) => [hash, 0, n, alice.address], 2],
       ["getVersionSummaries", (n) => [Array(n).fill([hash, 1]), alice.address], 1],
     ]) {
       expect(await trace(method, params(1), true)).to.equal(count);

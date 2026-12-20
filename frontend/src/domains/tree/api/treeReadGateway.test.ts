@@ -5,6 +5,10 @@ import { QueryCache } from "../../../shared/cache/QueryCache";
 import { makeNodeId } from "../../../shared/model";
 import { createTreeReadGateway } from "./treeReadGateway";
 
+function childPage(rows: [string, number][], hasMore: boolean, nextOffset: number) {
+  return { items: rows.map(([childHash, childVersionIndex]) => ({ childHash, childVersionIndex })), hasMore, nextOffset };
+}
+
 describe("treeReadGateway listChildrenStrictAll", () => {
   it("paginates, deduplicates, and sorts child ids", async () => {
     const parentHash = "0xparent";
@@ -14,8 +18,8 @@ describe("treeReadGateway listChildrenStrictAll", () => {
       listChildren: vi.fn(),
     };
     const responses: any[] = [
-      [[childB, childA], [2, 1], null, true, 2],
-      [[childA], [1], null, false, 2],
+      childPage([[childB, 2], [childA, 1]], true, 2),
+      childPage([[childA, 1]], false, 2),
     ];
     contract.listChildren.mockImplementation(async () => responses.shift());
 
@@ -36,9 +40,17 @@ describe("treeReadGateway listVersionEndorsementsAll", () => {
       listVersionEndorsements: vi.fn(),
     };
     const responses: any[] = [
-      // indices, counts, latest IDs, total, hasMore, nextOffset, token counts, viewer pins
-      [[1, 2], [5, 3], ["10", "0"], 3, true, 2, [2, 0], ["8", "0"]],
-      [[3], [9], ["12"], 3, false, 2, [1], ["0"]],
+      {
+        items: [
+          { versionIndex: 1, endorsementCount: 5, latestTokenId: "10", tokenCount: 2, pinnedTokenId: "8" },
+          { versionIndex: 2, endorsementCount: 3, latestTokenId: "0", tokenCount: 0, pinnedTokenId: "0" },
+        ],
+        totalVersions: 3, hasMore: true, nextOffset: 2,
+      },
+      {
+        items: [{ versionIndex: 3, endorsementCount: 9, latestTokenId: "12", tokenCount: 1, pinnedTokenId: "0" }],
+        totalVersions: 3, hasMore: false, nextOffset: 3,
+      },
     ];
     contract.listVersionEndorsements.mockImplementation(async () => responses.shift());
 
@@ -51,12 +63,8 @@ describe("treeReadGateway listVersionEndorsementsAll", () => {
       { versionIndex: 3, endorsementCount: 9, tokenId: "12" },
     ]);
     expect(contract.listVersionEndorsements).toHaveBeenCalledTimes(2);
-    expect(contract.listVersionEndorsements).toHaveBeenNthCalledWith(1, personHash, 0, 2, {
-      from: "0xviewer",
-    });
-    expect(contract.listVersionEndorsements).toHaveBeenNthCalledWith(2, personHash, 2, 2, {
-      from: "0xviewer",
-    });
+    expect(contract.listVersionEndorsements).toHaveBeenNthCalledWith(1, personHash, 0, 2, "0xviewer");
+    expect(contract.listVersionEndorsements).toHaveBeenNthCalledWith(2, personHash, 2, 2, "0xviewer");
   });
 });
 
@@ -68,10 +76,10 @@ describe("treeReadGateway listChildrenUnionAll", () => {
     const contract = {
       listPersonVersions: vi.fn(async () => ({ totalVersions: 1 })),
       listChildren: vi.fn(async (_hash: string, parentVer: number, offset: number) => {
-        if (parentVer === 0 && offset === 0) return [[childB], [1], null, true, 1];
-        if (parentVer === 0 && offset === 1) return [[childA, childB], [1, 1], null, false, 1];
-        if (parentVer === 1 && offset === 0) return [[childA], [1], null, false, 1];
-        return [[], [], null, false, offset];
+        if (parentVer === 0 && offset === 0) return childPage([[childB, 1]], true, 1);
+        if (parentVer === 0 && offset === 1) return childPage([[childA, 1], [childB, 1]], false, 3);
+        if (parentVer === 1 && offset === 0) return childPage([[childA, 1]], false, 1);
+        return childPage([], false, offset);
       }),
     };
 
@@ -196,12 +204,12 @@ describe("version search window", () => {
           const row = [hash, ZeroHash, ZeroHash, 201, 0, 0, head, ZeroAddress, 123];
           return abi.encodeFunctionResult(name, [[row], 201, false, 201]);
         }
-        expect(args.slice(1)).toEqual([200n, 1n]);
+        expect(args.slice(1)).toEqual([200n, 1n, ZeroAddress]);
         if (head === 1) {
           ++head;
           throw new Error("missing trie node");
         }
-        return abi.encodeFunctionResult(name, [[201], [head], [9], 201, false, 201, [2], [7]]);
+        return abi.encodeFunctionResult(name, [[[201, head, 9, 2, 7]], 201, false, 201]);
       },
     };
     const api = createTreeReadGateway(

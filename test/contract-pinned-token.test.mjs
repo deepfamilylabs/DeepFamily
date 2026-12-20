@@ -25,7 +25,7 @@ describe("Per-wallet NFT display preferences", function () {
   it("keeps a viewer's pin across mints, transfers and endorsements, then resumes following the latest", async () => {
     const { family, reader, author, viewer, other, person, hash, first } = await fixture();
     const mine = family.connect(viewer);
-    const details = () => reader.connect(viewer).getVersionDetails(hash, 1);
+    const details = () => reader.connect(other).getVersionDetails(hash, 1, viewer.address);
     expect((await details()).pinnedTokenId).to.equal(0n);
     await expect(mine.setPinnedTokenId(hash, 1, first))
       .to.emit(family, "PinnedTokenChanged")
@@ -42,10 +42,10 @@ describe("Per-wallet NFT display preferences", function () {
     expect(second).to.be.gt(first);
     expect((await details()).latestTokenId).to.equal(second);
     expect((await details()).pinnedTokenId).to.equal(first);
-    expect((await reader.connect(other).getVersionDetails(hash, 1)).pinnedTokenId).to.equal(0n);
-    const page = await reader.connect(viewer).listVersionEndorsements(hash, 0, 10);
-    expect(page.pinnedTokenIds).to.deep.equal([first]);
-    expect(page.latestTokenIds).to.deep.equal([second]);
+    expect((await reader.connect(viewer).getVersionDetails(hash, 1, other.address)).pinnedTokenId).to.equal(0n);
+    const page = await reader.connect(other).listVersionEndorsements(hash, 0, 10, viewer.address);
+    expect(page.items.map((row) => row.pinnedTokenId)).to.deep.equal([first]);
+    expect(page.items.map((row) => row.latestTokenId)).to.deep.equal([second]);
 
     await family.connect(other).setPinnedTokenId(hash, 1, second);
     await mine.endorseVersion(hash, 1, second, 0);
@@ -101,7 +101,7 @@ describe("Per-wallet NFT display preferences", function () {
       "InvalidPinnedToken",
     );
     expect(
-      (await reader.connect(viewer).listVersionEndorsements(hash, 0, 2)).pinnedTokenIds,
+      (await reader.listVersionEndorsements(hash, 0, 2, viewer.address)).items.map((row) => row.pinnedTokenId),
     ).to.deep.equal([first, 0n]);
   });
 });

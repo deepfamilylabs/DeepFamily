@@ -7,6 +7,8 @@ const mocks = vi.hoisted(() => ({
     ARCHIVE: vi.fn(),
     getVersionSummaries: vi.fn(),
     getStorySummaries: vi.fn(),
+    getVersionLinks: vi.fn(),
+    listVersionEndorsements: vi.fn(),
   },
   deepFamily: {
     deepFamilyToken: vi.fn(),
@@ -44,6 +46,10 @@ describe("resolveModuleAddresses", () => {
     mocks.deepFamily.archive.mockResolvedValue(archive);
     mocks.reader.getVersionSummaries.mockResolvedValue([]);
     mocks.reader.getStorySummaries.mockResolvedValue([]);
+    mocks.reader.getVersionLinks.mockResolvedValue([]);
+    mocks.reader.listVersionEndorsements.mockResolvedValue({
+      items: [], hasMore: false, nextOffset: 0n,
+    });
     mocks.deepFamily.deepFamilyToken.mockResolvedValue(tokenAddress);
   });
 
@@ -73,6 +79,10 @@ describe("resolveModuleAddresses", () => {
     await expect(resolveModuleAddresses(options)).rejects.toThrow(/unknown selector/);
     mocks.reader.getStorySummaries.mockRejectedValueOnce(new Error("unknown story selector"));
     await expect(resolveModuleAddresses(options)).rejects.toThrow(/unknown story selector/);
+    mocks.reader.getVersionLinks.mockRejectedValueOnce(new Error("unknown links selector"));
+    await expect(resolveModuleAddresses(options)).rejects.toThrow(/unknown links selector/);
+    mocks.reader.listVersionEndorsements.mockRejectedValueOnce(new Error("missing viewer selector"));
+    await expect(resolveModuleAddresses(options)).rejects.toThrow(/missing viewer selector/);
     mocks.reader.ARCHIVE.mockResolvedValueOnce(tokenAddress);
     await expect(resolveModuleAddresses(options)).rejects.toThrow(/Incompatible/);
   });

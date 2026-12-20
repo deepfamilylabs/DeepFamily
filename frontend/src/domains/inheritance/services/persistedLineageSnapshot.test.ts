@@ -124,6 +124,9 @@ function fixture(size = 3) {
   const family = {
     runner: { provider }, getAddress: async () => FAMILY,
     lineageIndex: vi.fn(async (_at: At) => INDEX),
+    getVersionLinks: forbidden("getVersionLinks"), listVersionLinks: forbidden("listVersionLinks"),
+    listTrustedEndorsers: forbidden("listTrustedEndorsers"), listChildren: forbidden("listChildren"),
+    getLineageEndorsement: forbidden("getLineageEndorsement"),
     personVersionsCount: forbidden("personVersionsCount"), personVersionAt: forbidden("personVersionAt"), versionBatch: forbidden("versionBatch"),
     trustedEndorsersCount: forbidden("trustedEndorsersCount"), trustedEndorsersPage: forbidden("trustedEndorsersPage"),
     childrenCount: forbidden("childrenCount"), childrenOf: forbidden("childrenOf"), childrenPage: forbidden("childrenPage"), endorsementOf: forbidden("endorsementOf"),
@@ -157,7 +160,7 @@ async function load(f: ReturnType<typeof fixture>, options: LocalLineageRequest 
 }
 function assertNoTargetCalls(f: ReturnType<typeof fixture>) {
   for (const [name, method] of Object.entries({ ...f.family, ...f.index })) {
-    if (/^(getMerkleProof|identityCommitmentOf|versionParents|parentsDigestOf|getEndorsementMetadata|endorsementLeafIndex|trustedLeafIndex|personVersionsCount|personVersionAt|versionBatch|trustedEndorsersCount|trustedEndorsersPage|childrenCount|childrenOf|childrenPage|endorsementOf)$/.test(name))
+    if (/^(getMerkleProof|identityCommitmentOf|versionParents|parentsDigestOf|getEndorsementMetadata|endorsementLeafIndex|trustedLeafIndex|getVersionLinks|listVersionLinks|listTrustedEndorsers|listChildren|getLineageEndorsement|personVersionsCount|personVersionAt|versionBatch|trustedEndorsersCount|trustedEndorsersPage|childrenCount|childrenOf|childrenPage|endorsementOf)$/.test(name))
       expect(method, name).not.toHaveBeenCalled();
   }
 }

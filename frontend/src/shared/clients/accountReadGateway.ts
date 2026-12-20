@@ -18,6 +18,14 @@ export type AccountVersionRow = {
   timestamp: number;
 };
 
+type UserEndorsement = {
+  personHash: string;
+  versionIndex: bigint;
+  endorsementCount: bigint;
+  latestTokenId: bigint;
+  endorsedTokenId: bigint;
+};
+
 export type AccountEndorsementRow = {
   personHash: string;
   versionIndex: number;
@@ -261,12 +269,12 @@ export function createAccountReadGateway(
         const out = await call("listUserEndorsements", account, offset, limit);
         return {
           anchor,
-          rows: Array.from(out.personHashes, (hash, i) => ({
-            personHash: String(hash),
-            versionIndex: safeIndex(out.versionIndices[i]),
-            endorsementCount: chainUint(out.endorsementCounts[i]),
-            ...mintState(out.latestTokenIds[i]),
-            target: endorsementTarget(out.endorsedTokenIds[i]),
+          rows: Array.from(out.items, (item: UserEndorsement) => ({
+            personHash: item.personHash,
+            versionIndex: safeIndex(item.versionIndex),
+            endorsementCount: chainUint(item.endorsementCount),
+            ...mintState(item.latestTokenId),
+            target: endorsementTarget(item.endorsedTokenId),
           })),
           totalCount: chainUint(out.totalCount),
           hasMore: out.hasMore,
@@ -288,7 +296,7 @@ export function createAccountReadGateway(
   const resolveMintedIdentities: AccountReadGateway["resolveMintedIdentities"] = (pairs, cursor) =>
     snapshots.run(async (snapshot) => {
       const resolved: Record<string, MintedIdentity> = {};
-      const versions = await versionsAt(snapshot, pairs, viewer, false);
+      const versions = await versionsAt(snapshot, pairs, false);
       const selected = new Map<string, string>();
       for (const [key, version] of versions) {
         if ("error" in version) resolved[key] = { profileUnavailable: true };

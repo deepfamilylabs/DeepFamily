@@ -317,7 +317,6 @@ New accounts start with zero pins.
 | --- | --- |
 | `deepFamilyToken()` | The token contract used for rewards and endorsement fees. |
 | `personVersionAt(personHash, arrayIndex)` | The full `PersonVersion` at a zero-based array index. Its `versionIndex` is one-based. |
-| `versionEndorsementCount(personHash, arrayIndex)` | Active endorsements at a zero-based array index. Returns zero for an out-of-range index. |
 | `endorsementOf(personHash, endorser)` | The active `(versionIndex, tokenId)`. A zero version means no endorsement. A nonzero version with token ID zero selects the contributor. |
 | `cumulativeDisclosureMaskByPerson(personHash)` | Previously disclosed registration fields, bits 0 through 4. |
 | `tokenRecord(tokenId)` | The NFT's `(personHash, versionIndex, cumulativeEndorsementCount)`. An unknown ID returns zero for all three fields. |
@@ -411,16 +410,25 @@ stores both as immutables. Write calls continue to target `DeepFamily`.
 
 Both detail queries return the relationship in `version`. Read `version.personHash`,
 `version.versionIndex` and `version.endorsementCount` from that struct. Deploy a Reader that
-matches the proxy implementation and update both client ABIs together. The detail queries keep
-their input signatures but the return tuple positions have changed. The Reader probes
-`packedStatsPage` during deployment. The deployment tools and frontend check that the
-Reader exposes the matching batch interface and points to the expected modules.
-Both `getVersionDetails` and `listVersionEndorsements` read the pin for the caller.
-For a wallet-specific view, set `from` to that wallet in `eth_call`. A zero sender returns zero
-pins. The display ID is the pinned ID when nonzero and the latest ID otherwise. Clients can
-sum `tokenCounts` and fetch the relevant slices with `listVersionTokens`.
-`listUserEndorsements` returns parallel `latestTokenIds` and `endorsedTokenIds` arrays for the
-latest submission and the user's active endorsement. A zero endorsed ID selects the contributor.
+matches the proxy implementation and update the Family, Archive and Reader ABIs together.
+The Reader probes `packedStatsPage`, `parentLinkRecords` and `versionTokenRecordsPage` during
+deployment. The last function replaces `versionTokensPage` and returns one array of
+`VersionToken` records. The deployment tools and frontend also probe the explicit-viewer interface.
+
+This release changes the Reader ABI. Supply `viewer` as the final argument to
+`getVersionDetails`, `listVersionEndorsements`, `getVersionSummaries` and
+`getVersionDetailsBatch`. The zero address skips the pin lookup. The caller can request
+any public preference. The display ID is the pinned ID when nonzero and the latest ID
+otherwise. Clients can sum each row's `tokenCount` and request the matching NFT slices.
+
+`listVersionEndorsements`, `listUserEndorsements`, `listVersionTokens` and `listChildren`
+now return an array of records followed by the page metadata. Update decoders even for
+functions that kept their input selectors. A user endorsement stores `personHash`,
+`versionIndex`, `endorsementCount`, `latestTokenId` and `endorsedTokenId`. A zero endorsed
+ID selects the contributor. The historical importer reads version one with
+`listVersionEndorsements(hash, 0, 1, address(0))`. This replaces separate calls for the
+version count, the removed `versionEndorsementCount` getter and the mint summary.
+
 Story queries return
 hash-bound BlobRef and StoryRecordRef tuples. The shared archive reader fetches and verifies
 those payloads through `eth_getCode`.
@@ -429,13 +437,18 @@ those payloads through `eth_getCode`.
 
 Offsets are zero-based and version numbers are one-based. The Reader limits owner
 and profile batches to 50 entries, story pages to 100 records and all other pages to 200.
+Every `list*` response contains a single array, the total, `hasMore` and `nextOffset`.
 `nextOffset` is the end
 of the returned window. Keep the current request offset to navigate back from a short final page.
 
-Use the Reader for pagination. It computes the available window before requesting an exact
-range from the source contract. DeepFamily reads versions, children, endorsement details,
-trusted accounts and NFT ownership in bounded batches. The Archive provides
-`storyRecordsPage(tokenId, start, count)` for the corresponding story references.
+Use the Reader for pagination. It validates the request, computes the available window,
+and assembles the public result. [DeepFamilyReads](../contracts/family/DeepFamilyReads.sol)
+is an abstract base inherited by the proxy implementation. It reads exact ranges of versions,
+children, endorsement details, trusted accounts and NFT ownership in bounded batches. Its
+functions remain in the DeepFamily ABI. Running each loop next to storage keeps the number
+of calls through the proxy constant per page. The Archive provides
+`storyRecordsPage(tokenId, start, count)` for one NFT's references and
+`storySummaries(tokenIds)` for the state and initial reference of up to 100 NFTs.
 Every nonempty range must fit the stored list. `isVersionEndorsedByAny` accepts up to 200
 accounts per call. For larger lists, query groups of 200 until one matches.
 
@@ -446,13 +459,17 @@ separately from the current ERC-165 interface IDs and module kinds.
 #### Version Queries
 
 ```solidity
-function getVersionDetails(bytes32 personHash, uint256 versionIndex)
+function getVersionDetails(bytes32 personHash, uint256 versionIndex, address viewer)
   external view returns (PersonVersion memory version, uint256 latestTokenId, uint256 tokenCount, uint256 pinnedTokenId)
 function listPersonVersions(bytes32 personHash, uint256 offset, uint256 limit) external view returns (PersonVersion[] memory, uint256, bool, uint256)
-function listVersionEndorsements(bytes32 personHash, uint256 offset, uint256 limit)
-  external view returns (uint256[] memory versionIndices, uint256[] memory endorsementCounts, uint256[] memory latestTokenIds, uint256 totalVersions, bool hasMore, uint256 nextOffset, uint256[] memory tokenCounts, uint256[] memory pinnedTokenIds)
+function listVersionEndorsements(bytes32 personHash, uint256 offset, uint256 limit, address viewer)
+  external view returns (VersionStats[] memory items, uint256 totalVersions, bool hasMore, uint256 nextOffset)
+function listUserEndorsements(address user, uint256 offset, uint256 limit)
+  external view returns (UserEndorsement[] memory items, uint256 totalCount, bool hasMore, uint256 nextOffset)
 ```
 
+Each `VersionStats` row contains `versionIndex`, `endorsementCount`, `latestTokenId`,
+`tokenCount` and `pinnedTokenId` in that order.
 `listVersionOptions(personHash, offset, limit)` returns the version number, contributor,
 timestamp, active endorsement count and latest token ID for each option, together with
 the total version count and pagination fields.
@@ -464,10 +481,25 @@ order and duplicates. `getVersionDetailsBatch(versions, viewer)` adds a parallel
 `PersonVersion[]` with the complete relationships. An explicit viewer selects a public
 preference and grants no permissions. The zero address always gets a zero pin.
 
+`getVersionLinks(refs)` returns only the person hash, version number and two parent hashes
+for up to 200 version references, preserving order and duplicates. Missing references yield
+an all-zero row. Existing versions without parents keep their nonzero version number.
+For a continuous window, `listVersionLinks(personHash, offset, limit)` returns the same
+rows together with `totalVersions`, `hasMore` and `nextOffset`.
+The proxy returns two hashes per reference and an existence bitmap. The Reader checks
+the response and assembles the rows without loading any NFT fields.
+
+For a targeted inheritance scan, compare `getLineageSources()` with the expected family
+and index addresses and the index's reverse binding. `getLineageEndorsement(hash, account)`
+returns the active family version alongside the index's version and timestamp. A client
+must reject conflicting versions before checking the indexed path. Use the same block
+for the entire scan.
+
 #### Family Tree Queries
 
 ```solidity
-function listChildren(bytes32 parentHash, uint256 parentVersionIndex, uint256 offset, uint256 limit) external view returns (bytes32[] memory, uint256[] memory, uint256, bool, uint256)
+function listChildren(bytes32 parentHash, uint256 parentVersionIndex, uint256 offset, uint256 limit)
+  external view returns (ChildRef[] memory items, uint256 totalCount, bool hasMore, uint256 nextOffset)
 ```
 
 #### NFT Queries
@@ -476,7 +508,7 @@ function listChildren(bytes32 parentHash, uint256 parentVersionIndex, uint256 of
 function getNFTDetails(uint256 tokenId)
   external view returns (PersonVersion memory version, NFTTypes.NFTProfile memory profile, uint256 cumulativeEndorsementCount)
 function listVersionTokens(bytes32 personHash, uint256 versionIndex, uint256 offset, uint256 limit)
-  external view returns (uint256[] memory tokenIds, address[] memory owners, uint256[] memory cumulativeEndorsementCounts, uint256 totalCount, bool hasMore, uint256 nextOffset)
+  external view returns (VersionToken[] memory items, uint256 totalCount, bool hasMore, uint256 nextOffset)
 ```
 
 | Reader call | Result |
@@ -487,6 +519,9 @@ function listVersionTokens(bytes32 personHash, uint256 versionIndex, uint256 off
 | `listOwnedNFTs(owner, offset, limit)` | Token ID, person hash, version, disclosed name, nickname and avatar presence in ERC-721 enumeration order. |
 | `listOwnedRecords(owner, offset, limit)` | The same ownership window with empty presentation fields for independent profile recovery. |
 
+Each `VersionToken` contains `tokenId`, `owner` and `cumulativeEndorsementCount`.
+`versionTokenAt` raises `InvalidPersonHash` for a zero hash, `InvalidVersionIndex` for a
+missing version and `RecordIndexOutOfRange` for a missing mint on an existing version.
 Both owner queries return `items`, `totalCount`, `hasMore` and `nextOffset`.
 The Reader returns the profile and avatar reference without rendering a data URI.
 When `profile.avatar.payloadLength` is positive, call `DeepFamily.tokenURI(tokenId)`
@@ -517,9 +552,21 @@ Ignore `initial` when `state.totalRecords` is zero. A first record with
 `STORY_BIOGRAPHY_SCHEMA_ID` is the mint biography and counts toward the Archive
 total. A first record with any other schema is an ordinary record. The Reader
 returns only references, so clients can fetch and verify selected payloads separately.
-The frontend probes this selector with an empty array at startup. A deployment
-that predates this selector needs an updated Reader bound to the same Family
-and Archive. Existing story records and NFT data require no migration.
+For multiple IDs the Reader checks the mint counter once. For one ID it reads the
+Archive state first. Only a mint or the NFT holder can create a record, so a positive
+count lets the Reader fetch the initial reference immediately. For an empty state
+the Reader checks `ownerOf` to distinguish a valid empty Archive from a missing NFT.
+Both profile and summary queries reject the first invalid ID with
+`ERC721NonexistentToken`. These optimizations rely on contiguous IDs starting at one
+and the absence of burns. Adding a burn path would require checking every ID,
+including a single NFT that already has records.
+
+The Archive retains its original ERC-165 interface ID and advertises the
+[summary extension](../contracts/interfaces/IDeepFamilyArchiveSummaries.sol) at
+`0x4043a59b`. Both Family and Reader require the extension. An existing proxy with a
+permanently bound older Archive cannot switch Archive addresses. Use a matching fresh
+deployment for this release. Upgrading only the Reader cannot add the extension to
+an existing Archive or transfer its stored records.
 
 ### Events System
 

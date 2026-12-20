@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, renderHook } from "@testing-library/react";
+import { ZeroAddress } from "ethers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { queryClient } from "../../../shared/cache/queryClient";
 import { tvKey } from "../../../shared/cache/queryKeys";
@@ -79,8 +80,8 @@ describe("tree runtime cache binding", () => {
   it("isolates pins by viewer in both the version cache and the persisted tree", async () => {
     const alice = `0x${"ab".repeat(20)}`;
     const bob = `0x${"cd".repeat(20)}`;
-    mocks.details.mockImplementation(async (_hash, _version, overrides) =>
-      [{ personHash, versionIndex: 1n }, 9n, 4n, overrides?.from === alice ? 6n : 0n]);
+    mocks.details.mockImplementation(async (_hash, _version, viewer) =>
+      [{ personHash, versionIndex: 1n }, 9n, 4n, viewer === alice ? 6n : 0n]);
     const { result, rerender } = renderHook(() => useTreeRuntime());
     const read = () => result.current.api!.getVersionDetails(personHash, 1, options);
     const guest = result.current.storageNS;
@@ -98,7 +99,11 @@ describe("tree runtime cache binding", () => {
     act(() => rerender());
     expect(result.current.storageNS).toBe(guest);
     expect((await read()).displayTokenId).toBe("9");
-    expect(mocks.details).toHaveBeenCalledTimes(3);
+    expect(mocks.details.mock.calls).toEqual([
+      [personHash, 1, ZeroAddress],
+      [personHash, 1, alice],
+      [personHash, 1, bob],
+    ]);
   });
 
   it("keeps late reads and captured cache actions in their original scope", async () => {

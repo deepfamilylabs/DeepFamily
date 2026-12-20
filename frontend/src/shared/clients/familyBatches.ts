@@ -33,7 +33,6 @@ export async function profilesAt(snapshot: Snapshot, ids: string[]) {
 export async function versionsAt(
   snapshot: Snapshot,
   pairs: Pair[],
-  viewer: string | null | undefined,
   full: boolean,
 ) {
   const distinct = new Map(
@@ -47,7 +46,7 @@ export async function versionsAt(
       const result = await snapshot.call(
         full ? "getVersionDetailsBatch" : "getVersionSummaries",
         batch,
-        viewer || ZeroAddress,
+        snapshot.viewer,
       );
       const summaries = full ? result.summaries : result;
       if (full && result.records.length !== batch.length) throw new Error("Incomplete versions");
@@ -99,6 +98,8 @@ export async function storySummaryAt(snapshot: Snapshot, tokenId: string): Promi
   return rows[0];
 }
 
+export type VersionToken = { tokenId: bigint; owner: string; cumulativeEndorsementCount: bigint };
+
 type TokenRow = {
   tokenId: string;
   versionIndex: number;
@@ -125,16 +126,17 @@ export async function personNftsAt(
     let totalCount = 0n;
     let start = 0;
     for (;;) {
-      const page = await snapshot.call("listVersionEndorsements", hash, start, 200);
-      if (page.tokenCounts.length !== page.versionIndices.length)
+      // The prefix sums are public. Avoid touching the viewer's pin slots.
+      const page = await snapshot.call("listVersionEndorsements", hash, start, 200, ZeroAddress);
+      if (safeIndex(page.nextOffset) !== start + page.items.length)
         throw new Error("Incomplete counts");
-      page.versionIndices.forEach((index: bigint, i: number) => {
-        const size = BigInt(page.tokenCounts[i]);
-        if (!size) return;
+      for (const row of page.items) {
+        const size = BigInt(row.tokenCount);
+        if (!size) continue;
         const end = totalCount + size;
-        ranges.push({ versionIndex: safeIndex(index), start: totalCount, end });
+        ranges.push({ versionIndex: safeIndex(row.versionIndex), start: totalCount, end });
         totalCount = end;
-      });
+      }
       if (!page.hasMore) break;
       if (safeIndex(page.nextOffset) <= start) throw new Error("Non-advancing version page");
       start = safeIndex(page.nextOffset);
@@ -162,16 +164,12 @@ export async function personNftsAt(
           safeIndex(first - range.start),
           size,
         );
-        if (
-          page.tokenIds.length !== size ||
-          page.cumulativeEndorsementCounts.length !== size ||
-          BigInt(page.totalCount) !== range.end - range.start
-        )
+        if (page.items.length !== size || BigInt(page.totalCount) !== range.end - range.start)
           throw new Error("Incomplete token range");
-        return Array.from(page.tokenIds, (tokenId, i) => ({
-          tokenId: String(tokenId),
+        return Array.from(page.items, (row: VersionToken) => ({
+          tokenId: String(row.tokenId),
           versionIndex,
-          cumulativeEndorsementCount: BigInt(page.cumulativeEndorsementCounts[i]),
+          cumulativeEndorsementCount: BigInt(row.cumulativeEndorsementCount),
         }));
       } catch (error) {
         if (!canSplit(error)) throw error;

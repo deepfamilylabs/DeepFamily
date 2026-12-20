@@ -2,7 +2,8 @@
 
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ZeroHash } from "ethers";
+import { Interface, ZeroHash, id } from "ethers";
+import Reader from "../../../abi/DeepFamilyReader.json";
 import { createTreeSnapshotReader } from "../api/treeReadGateway";
 import { QueryCache } from "../../../shared/cache/QueryCache";
 import type { NodeData } from "../../../shared/model";
@@ -61,8 +62,7 @@ describe("tree plaintext IndexedDB scope", () => {
     cleanup();
   });
 
-  function mountTree(reader: any) {
-    const cache = new QueryCache();
+  function mountTree(reader: any, cache = new QueryCache()) {
     const options = {
       rootId: nodeId,
       rootHash: personHash,
@@ -101,6 +101,48 @@ describe("tree plaintext IndexedDB scope", () => {
     expect(result.current.contractMessage).toBe("familyTree.status." + status);
   });
 
+  it.each([1, 2])(
+    "restarts at most once when a receipt invalidates a pending tree (%i clears)",
+    async (clears) => {
+      const cache = new QueryCache();
+      const abi = new Interface(Reader.abi);
+      let attempts = 0;
+      const runner = {
+        getNetwork: async () => ({ chainId: 1n }),
+        send: async (method: string, params: any[]) => {
+          if (method === "eth_chainId") return "0x1";
+          if (method === "eth_getBlockByNumber") {
+            if (params[0] === "latest") attempts++;
+            return { number: "0x" + attempts, hash: id(String(attempts)) };
+          }
+          const { name } = abi.parseTransaction(params[0])!;
+          const encode = (values: unknown[]) => abi.encodeFunctionResult(name, values);
+          const row = [personHash, ZeroHash, ZeroHash, 1, 0, 0, attempts, proxyA, 123];
+          if (name === "getVersionDetails") return encode([row, 0, 0, 0]);
+          if (name === "listChildren") return encode([[], 0, false, 0]);
+          if (name === "listPersonVersions") return encode([[], 1, false, 0]);
+          if (name === "getVersionDetailsBatch") {
+            // A pin receipt clears the shared epoch while this account's graph is loading.
+            if (attempts <= clears) cache.clear("batch:");
+            return encode([[[true, attempts, 0, 0, 0]], [row]]);
+          }
+          throw new Error(name);
+        },
+      };
+      const { result } = mountTree({ runner, interface: abi, target: proxyB }, cache);
+      await waitFor(() => expect(result.current.settled).toBe(true));
+      expect(attempts).toBe(2);
+      if (clears === 1) {
+        expect(result.current.graphAnchor?.block?.number).toBe("0x2");
+        expect(result.current.contractMessage).toBe("");
+        expect(result.current.rootExists).toBe(true);
+      } else {
+        expect(result.current.graphAnchor).toBeUndefined();
+        expect(result.current.contractMessage).toBe("familyTree.status.readFailed");
+      }
+    },
+  );
+
   it("retains the validated graph on a failed version batch and updates on retry", async () => {
     const version = {
       personHash,
@@ -117,7 +159,7 @@ describe("tree plaintext IndexedDB scope", () => {
         records: [version],
       })),
       getNFTProfiles: async () => [{ disclosureMask: 1n, identity: { fullName: "Ada" } }],
-      listChildren: async () => [[], [], 0n, false, 0n],
+      listChildren: async () => ({ items: [], totalCount: 0n, hasMore: false, nextOffset: 0n }),
       listPersonVersions: async () => [[], 1n, false, 0n],
     };
     const { result, rerender } = mountTree(reader);

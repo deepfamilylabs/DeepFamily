@@ -2384,7 +2384,7 @@ export const main = async (chainProfile) => {
       (await deepFamily.personVersionsCount(personHash)) === 1n,
       "Person version missing",
     );
-    const versionDetails = await deepFamilyReader.getVersionDetails(personHash, 1);
+    const versionDetails = await deepFamilyReader.getVersionDetails(personHash, 1, ethers.ZeroAddress);
     const storedVersion = versionDetails.version ?? versionDetails[0];
     const expectedFatherHash = await seedHelpers.computePersonHash({ personData: father });
     const expectedMotherHash = await seedHelpers.computePersonHash({ personData: mother });
@@ -2507,7 +2507,7 @@ export const main = async (chainProfile) => {
       latestTokenId > tokenId &&
         (await deepFamily.versionTokenSummary(personHash, 1)).latestTokenId === latestTokenId &&
         versionTokens.totalCount === 2n &&
-        versionTokens.tokenIds[0] === tokenId && versionTokens.tokenIds[1] === latestTokenId &&
+        versionTokens.items[0].tokenId === tokenId && versionTokens.items[1].tokenId === latestTokenId &&
         (await archive.storyState(latestTokenId)).totalRecords === 0n,
       "Repeated mint did not preserve independent version NFTs and Stories",
     );
