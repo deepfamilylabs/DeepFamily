@@ -1,6 +1,9 @@
 #!/usr/bin/env sh
 set -eu
 
+# Cloud workspaces fetch explicitly when a test needs proving files.
+if [ "${DEEPFAMILY_CLOUD_DEV:-0}" = 1 ] || [ -n "${CI:-}" ]; then exit 0; fi
+
 # File-only checkout leaves the active revision unchanged.
 if [ "$3" = 1 ] && [ -d node_modules ]; then
   npm run zk:assets:fetch -- --after-git

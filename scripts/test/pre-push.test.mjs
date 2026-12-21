@@ -14,6 +14,8 @@ function fixture(t) {
   fs.mkdirSync(cwd);
   // check:fast can itself run inside a Git hook with an inherited index.
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^GIT_/i.test(k)));
+  delete env.CI;
+  delete env.DEEPFAMILY_CLOUD_DEV;
   Object.assign(env, {
     GIT_ALLOW_PROTOCOL: "file",
     GIT_CONFIG_NOSYSTEM: "1",
@@ -169,4 +171,29 @@ test("checkout, merge and rebase refresh the checkout without publishing", (t) =
   run("switch", "next");
   commit("frontend/page.ts", "export const page = 1;");
   fetched(run("rebase", "main"));
+});
+
+
+test("cloud checkout, merge and rebase skip only automatic refresh; manifest pushes remain guarded", (t) => {
+  const { run, commit, push, env } = fixture(t);
+  env.DEEPFAMILY_CLOUD_DEV = "1";
+  run("switch", "-c", "next");
+  commit("circuits/shielded-development-manifest.json", "{}");
+  for (const args of [["switch", "main"], ["merge", "--ff-only", "next"]]) {
+    assert.doesNotMatch(run(...args), /fixture asset/);
+  }
+  commit("README.md", "main");
+  run("switch", "next");
+  commit("frontend/page.ts", "export const page = 1;");
+  assert.doesNotMatch(run("rebase", "main"), /fixture asset/);
+
+  env.SCAN_EXIT = "1";
+  assert.doesNotMatch(push(["HEAD:refs/heads/cloud"], 1, /fixture analyzer/), /fixture asset/);
+  env.SCAN_EXIT = "0";
+  env.FAIL_ASSET = "publish";
+  push(["HEAD:refs/heads/cloud"], 1, /fixture asset publish --check-public/);
+  delete env.FAIL_ASSET;
+  const output = push(["HEAD:refs/heads/cloud"], 1);
+  assert.match(output, /fixture analyzer ran.*fixture asset fetch.*fixture asset publish --check-public/s);
+  assert.doesNotMatch(output, /--if-missing/);
 });

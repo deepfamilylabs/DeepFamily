@@ -64,7 +64,8 @@ jobs:
     needs: fast-checks
     # Preserve the existing required check as a failure when its prerequisite fails.
     if: always()
-    runs-on: ubuntu-latest
+    # GitHub provides the pinned Python 3.14.4 x64 build on 24.04.
+    runs-on: ubuntu-24.04
 
     steps:
       - name: Require successful fast checks
@@ -107,6 +108,9 @@ jobs:
 
       - name: Fetch pinned browser proving files
         run: npm run zk:assets:fetch
+
+      - name: Verify public proving files without publishing
+        run: npm run zk:assets:publish -- --check-public
 
       - name: Integration checks, real proofs and browser acceptance
         run: npm run check:integration

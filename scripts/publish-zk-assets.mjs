@@ -158,12 +158,16 @@ export async function publishZkAssets({
 export async function ensurePublishedZkAssets({
   root = ROOT,
   baseUrl = configuredZkAssetBaseUrl(root, { optional: true }),
+  checkOnly = false,
   env = process.env,
   fetchImpl = globalThis.fetch,
   log = console.log,
 } = {}) {
   const publish = () => publishZkAssets({ root, env, fetchImpl, log });
-  if (!baseUrl) return publish();
+  if (!baseUrl) {
+    if (checkOnly) throw new Error("VITE_ZK_ASSET_BASE_URL is required to check public proving files");
+    return publish();
+  }
   const assets = listZkPublicAssets(root);
   const exists = async ({ key }) => {
     const response = await fetchWithRetry(
@@ -188,7 +192,9 @@ export async function ensurePublishedZkAssets({
     log(`[zk] All ${assets.length} proving files are already public.`);
     return { assetCount: assets.length, uploaded: 0 };
   }
-  log(`[zk] Missing public assets: ${missing.map(({ file }) => file).join(", ")}`);
+  const missingFiles = missing.map(({ file }) => file).join(", ");
+  if (checkOnly) throw new Error(`Missing public proving files: ${missingFiles}`);
+  log(`[zk] Missing public assets: ${missingFiles}`);
   const result = await publish();
   for (const asset of missing) {
     if (!(await exists(asset))) throw new Error(`Published ZK asset is unavailable: ${asset.key}`);
@@ -197,6 +203,9 @@ export async function ensurePublishedZkAssets({
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  if (process.argv[2] === "--if-missing") await ensurePublishedZkAssets();
-  else await publishZkAssets();
+  const mode = process.argv[2];
+  if (mode === "--check-public") await ensurePublishedZkAssets({ checkOnly: true });
+  else if (mode === "--if-missing") await ensurePublishedZkAssets();
+  else if (mode === undefined) await publishZkAssets();
+  else throw new Error(`Unknown asset publication option: ${mode}`);
 }

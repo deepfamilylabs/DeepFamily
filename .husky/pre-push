@@ -74,6 +74,10 @@ check_scan_inputs "$@"
 if [ -n "$sync_assets" ]; then
   npm run zk:assets:fetch
   check_scan_inputs "$@"
-  npm run zk:assets:publish -- --if-missing
+  if [ "${DEEPFAMILY_CLOUD_DEV:-0}" = 1 ]; then
+    npm run zk:assets:publish -- --check-public
+  else
+    npm run zk:assets:publish -- --if-missing
+  fi
   check_scan_inputs "$@"
 fi

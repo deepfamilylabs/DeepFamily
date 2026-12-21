@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { expect } from "chai";
 import { createHash } from "node:crypto";
 import { createServer } from "node:http";
@@ -337,6 +338,24 @@ describe("ZK public proving assets", function () {
         "error",
       ]),
     );
+  });
+
+  it("never attempts publication in check-only mode even with write credentials", async function () {
+    const methods = [];
+    const fetchImpl = async (_url, init) => {
+      methods.push(init.method);
+      return new Response(null, { status: 404 });
+    };
+    for (const [baseUrl, error] of [
+      ["", /VITE_ZK_ASSET_BASE_URL is required/],
+      ["https://assets.example", /Missing public proving files/],
+    ]) {
+      await assert.rejects(
+        ensurePublishedZkAssets({ root, baseUrl, checkOnly: true, env: CREDENTIALS, fetchImpl }),
+        error,
+      );
+    }
+    expect(methods).to.deep.equal(["HEAD", "HEAD", "HEAD", "HEAD"]);
   });
 
   it("publishes a missing pin once and checks that it becomes public", async function () {

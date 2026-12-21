@@ -442,6 +442,11 @@ If a manifest has local edits, automatic fetch leaves the files alone.
 Run `npm run zk:assets:fetch` to retry after configuring the host or resolving
 local changes. A failed post-merge fetch leaves the Git merge in place.
 
+Set `DEEPFAMILY_CLOUD_DEV=1` in an ephemeral cloud workspace to skip automatic
+fetch on install, branch checkout, merge and rebase. This does not change
+`npm run zk:assets:fetch`: run it with the configured public URL before tests
+that need proving files. Hosted CI still fetches and checks the pinned files.
+
 Fetch checks each raw file's SHA-256 and downloads only what it cannot restore
 locally. Before replacing a raw file it keeps the previous bytes by digest in
 `zk-artifacts/asset-cache/`. This lets a branch switch restore an unpublished
@@ -456,6 +461,18 @@ publisher, which uploads only missing Brotli copies, then the hook checks the
 missing URLs again. If the host is unset, the hook uses the authenticated R2
 publisher directly. A failed check, download or publication stops the push.
 Uploaded objects remain available if the Git server later rejects the push.
+
+With `DEEPFAMILY_CLOUD_DEV=1`, a manifest push still runs Slither and verifies
+the asset digests, but then uses `npm run zk:assets:publish -- --check-public`.
+This is a read-only check: a missing endpoint or object stops the push instead
+of using R2 credentials. The GitHub integration job runs the same public
+check and does not publish.
+
+For server-side enforcement on `dev`, configure the repository Actions variable
+`VITE_ZK_ASSET_BASE_URL` and require pull requests with the `slither` and
+`build-test` checks passing before merging. Require these checks from GitHub
+Actions and apply the rules without bypass. Verify them on a real pull request
+before relying on server-side enforcement to replace any local scan.
 
 An operator can still run `npm run zk:assets:publish` before committing a
 reviewed setup. The hooks never generate or rotate keys. Follow the
