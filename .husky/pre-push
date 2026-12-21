@@ -2,36 +2,46 @@
 set -eu
 
 remote=$1
+asset_manifests='circuits/zk-artifacts-manifest.json circuits/shielded-development-manifest.json circuits/shielded-production-manifest.json'
 # Keep the same pathspecs for detecting changes and checking the build inputs.
 set -- ':(glob)contracts/**/*.sol' hardhat.config.mjs scripts/lib/hardhatConfig.mjs \
   package.json package-lock.json 'security/slither-*' lib/contractSources.js \
-  circuits/zk-artifacts-manifest.json 'circuits/shielded-*-manifest.json' \
+  $asset_manifests \
   scripts/check.mjs scripts/check-solidity-security.mjs scripts/setup-slither.mjs \
   scripts/lib/runSlither.py scripts/lib/slitherEnvironment.mjs \
   scripts/lib/generatedVerifierDigests.mjs scripts/lib/shieldedArtifacts.mjs \
   scripts/lib/shieldedProductionSetup.mjs scripts/lib/zkCircuitSelection.mjs
 
+outgoing_changes() {
+  case "$remote_oid" in
+    *[!0]*)
+      # A forced update can refer to an old tip we have never fetched.
+      if git cat-file -e "$remote_oid^{tree}" 2>/dev/null; then
+        git diff --no-renames --name-only "$remote_oid" "$local_oid" -- "$@"
+      else
+        echo unknown
+      fi
+      ;;
+    *)
+      # New ref. Check the commits absent from this remote's tracking refs.
+      git rev-list -1 --full-history "$local_oid" --not "--remotes=$remote" -- "$@"
+      ;;
+  esac
+}
+
 scan_commit=
+sync_assets=
 while read -r local_ref local_oid remote_ref remote_oid; do
   case "$local_oid" in
     *[!0]*) ;;
     *) continue ;; # Deleting a ref sends no source tree.
   esac
 
-  case "$remote_oid" in
-    *[!0]*)
-      # A forced update can refer to an old tip we have never fetched.
-      if git cat-file -e "$remote_oid^{tree}" 2>/dev/null; then
-        changed=$(git diff --no-renames --name-only "$remote_oid" "$local_oid" -- "$@")
-        [ -n "$changed" ] || continue
-      fi
-      ;;
-    *)
-      # New ref. Check the commits absent from this remote's tracking refs.
-      changed=$(git rev-list -1 --full-history "$local_oid" --not "--remotes=$remote" -- "$@")
-      [ -n "$changed" ] || continue
-      ;;
-  esac
+  changed=$(outgoing_changes "$@")
+  [ -n "$changed" ] || continue
+  if [ -z "$sync_assets" ]; then
+    sync_assets=$(outgoing_changes $asset_manifests)
+  fi
 
   if [ -n "$scan_commit" ] && ! git diff --quiet "$scan_commit" "$local_oid" -- "$@"; then
     echo "Slither needs a separate push for each distinct set of contract inputs." >&2
@@ -41,6 +51,10 @@ while read -r local_ref local_oid remote_ref remote_oid; do
 done
 
 [ -n "$scan_commit" ] || exit 0
+if [ -n "$sync_assets" ]; then
+  set -- "$@" lib/zkPublicAssets.js scripts/fetch-zk-assets.mjs \
+    scripts/compress-zk-assets.mjs scripts/publish-zk-assets.mjs
+fi
 
 # Hardhat builds the working tree. Never approve a different revision or an
 # uncommitted contract fix in place of the code Git is about to send.
@@ -56,3 +70,10 @@ check_scan_inputs "$@"
 echo "Running Slither for outgoing contract changes ($scan_commit)"
 npm run contracts:security
 check_scan_inputs "$@"
+
+if [ -n "$sync_assets" ]; then
+  npm run zk:assets:fetch
+  check_scan_inputs "$@"
+  npm run zk:assets:publish -- --if-missing
+  check_scan_inputs "$@"
+fi

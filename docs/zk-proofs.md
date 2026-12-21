@@ -432,6 +432,37 @@ rest from R2. The Vite dev server serves the original local files.
 Compression changes transfer size, while proving-key contents, prover memory, constraints and
 submitted proofs remain unchanged. Business metadata keeps its existing gzip format.
 
+### Automatic asset sync
+
+Local `npm install` and `npm ci` install the Git hooks and fetch proving files
+when `VITE_ZK_ASSET_BASE_URL` is already configured. CI keeps its explicit fetch
+steps. After a branch checkout, merge or rebase, the hooks check the active
+manifests and run `zk:assets:fetch`. A file-only checkout skips this step.
+If a manifest has local edits, automatic fetch leaves the files alone.
+Run `npm run zk:assets:fetch` to retry after configuring the host or resolving
+local changes. A failed post-merge fetch leaves the Git merge in place.
+
+Fetch checks each raw file's SHA-256 and downloads only what it cannot restore
+locally. Before replacing a raw file it keeps the previous bytes by digest in
+`zk-artifacts/asset-cache/`. This lets a branch switch restore an unpublished
+key. The cache is ignored by Git. Back up any unpublished keys before clearing it.
+
+When a push changes the identity or shielded manifests, the pre-push hook runs
+the full Solidity scan, fetches the pinned files and runs
+`npm run zk:assets:publish -- --if-missing`. With a configured public host, the
+hook checks each object using an unsigned HEAD request. A complete public set
+needs no R2 credentials. A missing object triggers the usual authenticated R2
+publisher, which uploads only missing Brotli copies, then the hook checks the
+missing URLs again. If the host is unset, the hook uses the authenticated R2
+publisher directly. A failed check, download or publication stops the push.
+Uploaded objects remain available if the Git server later rejects the push.
+
+An operator can still run `npm run zk:assets:publish` before committing a
+reviewed setup. The hooks never generate or rotate keys. Follow the
+[ceremony procedure](zk-ceremony.md) for release artifacts.
+
+### Development key sizes
+
 The current development keys measure as follows at Brotli quality 5 (decimal MB; future setup
 outputs may have different sizes):
 

@@ -241,11 +241,14 @@ encoded or stale fall back to R2. Objects carry `Content-Encoding: br`
 and the original file's content type, so native browser and Node fetch decode them before the
 unchanged manifest digest is checked. The repository names no host: set the variable
 in `frontend/.env.local`, in the GitHub repository variables for CI, and in Cloudflare Pages.
-`npm run zk:assets:fetch` installs the decoded files in a fresh checkout, decoding any valid local
-copies first and downloading the rest (`dev:all` and CI do this automatically).
-After any setup that changes a key, keep R2 complete with `npm run zk:assets:publish` (with `R2_ACCOUNT_ID`,
-`R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` and `R2_BUCKET` in `.env`), which also compresses
-and reports sizes before uploading, before deploying a build that uses the new URLs. Compression reduces
+`npm run zk:assets:fetch` installs the decoded files, reusing verified local copies first.
+Local dependency installation fetches the files when the host is configured. Husky
+refreshes them on branch checkout, merge and rebase. When pushing updated manifests,
+Husky runs Slither, fetches the pinned files and checks their public URLs. Existing
+objects need no write credentials. To upload missing objects, configure `R2_ACCOUNT_ID`,
+`R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` and `R2_BUCKET` in `.env`. See
+[automatic asset sync](docs/zk-proofs.md#automatic-asset-sync) for recovery steps.
+Compression reduces
 download size; decoded proving-key size, prover memory, circuit constraints and proof bytes
 remain unchanged. Local development serves the original files. Daily build, fetch and check commands reuse
 the pinned keys. `dev:all` stops if a circuit change makes them stale or a required pinned file

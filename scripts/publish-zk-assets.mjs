@@ -9,6 +9,7 @@ import { promisify } from "node:util";
 import { brotliDecompress } from "node:zlib";
 import { fetchWithRetry, listZkPublicAssets } from "../lib/zkPublicAssets.js";
 import { compressZkAssets } from "./compress-zk-assets.mjs";
+import { configuredZkAssetBaseUrl } from "./fetch-zk-assets.mjs";
 
 const ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 const EMPTY_SHA256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
@@ -152,6 +153,50 @@ export async function publishZkAssets({
   return { assetCount: assets.length, uploaded };
 }
 
+// Anyone can push a manifest whose objects are already public. Only a confirmed
+// missing object warrants using R2 write credentials or compressing local files.
+export async function ensurePublishedZkAssets({
+  root = ROOT,
+  baseUrl = configuredZkAssetBaseUrl(root, { optional: true }),
+  env = process.env,
+  fetchImpl = globalThis.fetch,
+  log = console.log,
+} = {}) {
+  const publish = () => publishZkAssets({ root, env, fetchImpl, log });
+  if (!baseUrl) return publish();
+  const assets = listZkPublicAssets(root);
+  const exists = async ({ key }) => {
+    const response = await fetchWithRetry(
+      fetchImpl,
+      `${baseUrl.replace(/\/+$/, "")}/${key}`,
+      { method: "HEAD", headers: { "accept-encoding": "br" }, redirect: "error" },
+      { attempts: 3, timeoutMs: 15_000 },
+    );
+    if (response.status === 404) return false;
+    if (!response.ok) throw new Error(`ZK asset HEAD ${key} failed: HTTP ${response.status}`);
+    if (response.headers.get("content-encoding") !== "br")
+      throw new Error(`Public ZK asset ${key} is missing Content-Encoding: br`);
+    return true;
+  };
+  const missing = [];
+  for (let i = 0; i < assets.length; i += 4) {
+    const batch = assets.slice(i, i + 4);
+    const available = await Promise.all(batch.map(exists));
+    missing.push(...batch.filter((_, index) => !available[index]));
+  }
+  if (!missing.length) {
+    log(`[zk] All ${assets.length} proving files are already public.`);
+    return { assetCount: assets.length, uploaded: 0 };
+  }
+  log(`[zk] Missing public assets: ${missing.map(({ file }) => file).join(", ")}`);
+  const result = await publish();
+  for (const asset of missing) {
+    if (!(await exists(asset))) throw new Error(`Published ZK asset is unavailable: ${asset.key}`);
+  }
+  return result;
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  await publishZkAssets();
+  if (process.argv[2] === "--if-missing") await ensurePublishedZkAssets();
+  else await publishZkAssets();
 }

@@ -12,7 +12,7 @@ import {
   listZkPublicAssets,
 } from "../lib/zkPublicAssets.js";
 import { configuredZkAssetBaseUrl, fetchZkAssets } from "../scripts/fetch-zk-assets.mjs";
-import { publishZkAssets } from "../scripts/publish-zk-assets.mjs";
+import { ensurePublishedZkAssets, publishZkAssets } from "../scripts/publish-zk-assets.mjs";
 import { compressZkAssets } from "../scripts/compress-zk-assets.mjs";
 
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
@@ -157,6 +157,28 @@ describe("ZK public proving assets", function () {
     }
   });
 
+  it("keeps displaced files by digest and restores them when switching back offline", async function () {
+    for (const file of Object.keys(BYTES)) writeLocal(file);
+    const file = "frontend/public/zk/identity/person_commitment_final.zkey";
+    const unpublished = Buffer.from("a locally generated key");
+    writeLocal(file, unpublished);
+    const requests = [];
+    const options = {
+      root,
+      baseUrl: "https://assets.example",
+      fetchImpl: serve(requests),
+      log: () => {},
+    };
+    expect((await fetchZkAssets(options)).downloaded).to.equal(1);
+    const manifest = path.join(root, "circuits/zk-artifacts-manifest.json");
+    const data = JSON.parse(fs.readFileSync(manifest));
+    data.circuits.person_commitment.zkeySha256 = sha256(unpublished);
+    fs.writeFileSync(manifest, JSON.stringify(data));
+    expect((await fetchZkAssets(options)).restored).to.equal(1);
+    expect(requests).to.have.length(1);
+    expect(fs.readFileSync(path.join(root, file))).to.deep.equal(unpublished);
+  });
+
   it("restores files from local Brotli copies and downloads only the rest", async function () {
     writeLocal(
       "frontend/public/zk/identity/person_commitment.wasm.br",
@@ -292,6 +314,89 @@ describe("ZK public proving assets", function () {
     expect(error?.message).to.contain("HTTP 404");
     expect(error?.message).to.contain("npm run zk:assets:publish");
     expect(requests).to.equal(1);
+  });
+
+  it("accepts public pins without write credentials and never signs public requests", async function () {
+    const requests = [];
+    const result = await ensurePublishedZkAssets({
+      root,
+      env: {},
+      baseUrl: "https://assets.example/",
+      fetchImpl: async (url, init) => {
+        requests.push([url, init.method, init.headers.authorization, init.redirect]);
+        return new Response(null, { headers: { "content-encoding": "br" } });
+      },
+      log: () => {},
+    });
+    expect(result).to.deep.equal({ assetCount: 4, uploaded: 0 });
+    expect(requests).to.deep.equal(
+      listZkPublicAssets(root).map(({ key }) => [
+        `https://assets.example/${key}`,
+        "HEAD",
+        undefined,
+        "error",
+      ]),
+    );
+  });
+
+  it("publishes a missing pin once and checks that it becomes public", async function () {
+    for (const file of Object.keys(BYTES)) writeLocal(file);
+    const asset = listZkPublicAssets(root)[0];
+    const baseUrl = "https://assets.example";
+    const puts = [];
+    let checks = 0;
+    const result = await ensurePublishedZkAssets({
+      root,
+      env: CREDENTIALS,
+      baseUrl,
+      fetchImpl: async (url, init) => {
+        if (init.method === "PUT") {
+          puts.push([url, brotliDecompressSync(init.body)]);
+          return new Response(null);
+        }
+        if (url === `${baseUrl}/${asset.key}`) checks++;
+        const missing = url.endsWith(asset.key) && !puts.length;
+        return new Response(null, {
+          status: missing ? 404 : 200,
+          headers: { "content-encoding": "br" },
+        });
+      },
+      log: () => {},
+    });
+    expect(result).to.deep.equal({ assetCount: 4, uploaded: 1 });
+    expect(puts).to.deep.equal([
+      [`https://account.r2.cloudflarestorage.com/bucket/${asset.key}`, BYTES[asset.file]],
+    ]);
+    expect(checks).to.equal(2);
+  });
+
+  it("blocks an unreachable or incomplete public set without blindly writing", async function () {
+    for (const file of Object.keys(BYTES)) writeLocal(file);
+    for (const [status, message] of [
+      [403, /HTTP 403/],
+      [200, /Content-Encoding/],
+      [404, /Published ZK asset is unavailable/],
+    ]) {
+      const writes = [];
+      let failure;
+      try {
+        await ensurePublishedZkAssets({
+          root,
+          env: CREDENTIALS,
+          baseUrl: "https://assets.example",
+          fetchImpl: async (url, init) => {
+            if (init.method !== "HEAD") writes.push(url);
+            if (url.startsWith("https://assets.example/")) return new Response(null, { status });
+            return new Response(null, { headers: { "content-encoding": "br" } });
+          },
+          log: () => {},
+        });
+      } catch (error) {
+        failure = error;
+      }
+      expect(failure?.message).to.match(message);
+      expect(writes).to.be.empty;
+    }
   });
 
   it("uploads only objects the bucket lacks, signing each payload digest", async function () {
