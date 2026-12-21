@@ -1,0 +1,58 @@
+#!/usr/bin/env sh
+set -eu
+
+remote=$1
+# Keep the same pathspecs for detecting changes and checking the build inputs.
+set -- ':(glob)contracts/**/*.sol' hardhat.config.mjs scripts/lib/hardhatConfig.mjs \
+  package.json package-lock.json 'security/slither-*' lib/contractSources.js \
+  circuits/zk-artifacts-manifest.json 'circuits/shielded-*-manifest.json' \
+  scripts/check.mjs scripts/check-solidity-security.mjs scripts/setup-slither.mjs \
+  scripts/lib/runSlither.py scripts/lib/slitherEnvironment.mjs \
+  scripts/lib/generatedVerifierDigests.mjs scripts/lib/shieldedArtifacts.mjs \
+  scripts/lib/shieldedProductionSetup.mjs scripts/lib/zkCircuitSelection.mjs
+
+scan_commit=
+while read -r local_ref local_oid remote_ref remote_oid; do
+  case "$local_oid" in
+    *[!0]*) ;;
+    *) continue ;; # Deleting a ref sends no source tree.
+  esac
+
+  case "$remote_oid" in
+    *[!0]*)
+      # A forced update can refer to an old tip we have never fetched.
+      if git cat-file -e "$remote_oid^{tree}" 2>/dev/null; then
+        changed=$(git diff --no-renames --name-only "$remote_oid" "$local_oid" -- "$@")
+        [ -n "$changed" ] || continue
+      fi
+      ;;
+    *)
+      # New ref. Check the commits absent from this remote's tracking refs.
+      changed=$(git rev-list -1 --full-history "$local_oid" --not "--remotes=$remote" -- "$@")
+      [ -n "$changed" ] || continue
+      ;;
+  esac
+
+  if [ -n "$scan_commit" ] && ! git diff --quiet "$scan_commit" "$local_oid" -- "$@"; then
+    echo "Slither needs a separate push for each distinct set of contract inputs." >&2
+    exit 1
+  fi
+  scan_commit=$local_oid
+done
+
+[ -n "$scan_commit" ] || exit 0
+
+# Hardhat builds the working tree. Never approve a different revision or an
+# uncommitted contract fix in place of the code Git is about to send.
+check_scan_inputs() {
+  untracked=$(git ls-files --others -- "$@")
+  if [ -n "$untracked" ] || ! git diff --quiet "$scan_commit" -- "$@"; then
+    echo "Slither inputs differ from outgoing commit $scan_commit. Push from a matching checkout." >&2
+    exit 1
+  fi
+}
+
+check_scan_inputs "$@"
+echo "Running Slither for outgoing contract changes ($scan_commit)"
+npm run contracts:security
+check_scan_inputs "$@"

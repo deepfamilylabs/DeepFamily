@@ -74,6 +74,27 @@ records these settings and the check validates them.
 The full report is written to `test-results/security/slither.json`. It excludes dependencies
 and test contracts. Informational and Optimization entries remain visible and do not block tests.
 
+### Automatic checks before push
+
+The [Husky pre-push hook](../.husky/pre-push) runs `npm run contracts:security`
+when a push changes Solidity sources, compiler settings, root dependencies,
+verifier manifests or Slither checks. A failed build, missing analyzer or
+unreviewed High, Medium or Low finding stops the push. The independent GitHub
+Actions scan still runs for pushes and pull requests targeting `main`, `master` or `dev`.
+
+The hook compares each outgoing tip with the remote tip supplied by Git. For a
+new ref it checks commits outside the remote's locally tracked history. If the
+old tip is unavailable locally, the hook runs the scan. Deleting a ref or
+pushing only frontend source changes skips the scan.
+
+Hardhat compiles the working tree. The hook checks that the relevant files match
+the outgoing commit before and after analysis, so an uncommitted fix cannot
+mask a finding. Unrelated local edits can stay in place. Refs with identical
+inputs share a scan. Push different contract revisions separately from their
+matching checkouts.
+
+### Reviewing findings
+
 When reviewing these entries, keep the release checks in mind.
 
 - The pinned Solhint rules require uppercase immutable names. Slither reports these names

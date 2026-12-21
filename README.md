@@ -745,7 +745,10 @@ governance task rejects upgrade and ownership-transfer functions. See
 
 ### Standards
 
-- Husky runs `npm run check:fast` before commit; formatting remains available through Prettier
+- Husky runs `npm run check:fast` before commit and automatically runs
+  [the full Slither scan](docs/contract-security-checks.md#automatic-checks-before-push)
+  before pushing changes to Solidity, its build inputs or its security checks.
+- Formatting remains available through Prettier
 - Conventional Commits
 - Tests required for new features
 - Prefer `npm run check` before opening a PR
