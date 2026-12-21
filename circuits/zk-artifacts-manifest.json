@@ -5,7 +5,7 @@
   "toolchain": {
     "circomBinarySha256": "85342c7ff332d948df7c0c50ecf201e6129349aef550ce873f3c811b79fe53a3",
     "snarkjsCliSha256": "092c70dbf8bef02b666456db7429127aa51c5dbfce91cef038638d7da3bfdcea",
-    "snarkjsRuntimeSha256": "763fbc758285e50bc5e4c462631715c29784b0a097f4d89571a50377c6057420"
+    "snarkjsRuntimeSha256": "df89471ec6fd43bca1423ad3d1bea01269332d05295d64988ff2ba6f422d9ed2"
   },
   "trustedSetup": {
     "status": "development",
