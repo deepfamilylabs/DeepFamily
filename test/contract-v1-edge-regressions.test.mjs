@@ -147,6 +147,21 @@ describe("fresh-v1 contract edge regressions", function () {
       );
     });
 
+    it("rejects inconsistent mint and endorsement summaries before reading more data", async () => {
+      const source = await hre.ethers.deployContract("MutableArchiveSourceMock");
+      const archive = await hre.ethers.deployContract("DeepFamilyArchive", [source.target]);
+      await source.setArchive(archive.target);
+      const reader = await hre.ethers.deployContract("DeepFamilyReader", [source.target]);
+      const hash = hre.ethers.id("inconsistent");
+      await expect(reader.getLineageEndorsement(hash, source.target))
+        .to.be.revertedWithCustomError(reader, "InvalidBatchResult");
+      await expect(reader.listVersionTokens(hash, 1, 0, 0))
+        .to.be.revertedWithCustomError(reader, "InvalidBatchResult");
+      await source.markOutdated();
+      await expect(reader.listVersionTokens(hash, 1, 0, 0))
+        .to.be.revertedWithCustomError(reader, "InvalidBatchResult");
+    });
+
     it("rejects an archive read if the source reports a zero token owner", async () => {
       const source = await hre.ethers.deployContract("MutableArchiveSourceMock");
       const archive = await hre.ethers.deployContract("DeepFamilyArchive", [source.target]);

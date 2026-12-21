@@ -182,9 +182,19 @@ contract DeepFamilyArchive is FamilyBound, IDeepFamilyArchiveSummaries, ERC165, 
     rows = new StorySummary[](tokenIds.length);
     for (uint256 i; i < tokenIds.length; ++i) {
       uint256 id = tokenIds[i];
-      StorySummary memory row = rows[i];
-      row.state = _storyStates[id];
-      if (row.state.totalRecords != 0) row.initial = _storyRecords[id][0];
+      StoryState storage state = _storyStates[id];
+      // Empty archives cannot be sealed. Their entire summary is already zero.
+      if (state.totalRecords != 0) {
+        StorySummary memory row = rows[i];
+        // Fill the preallocated state in place, reusing the packed count slot.
+        StoryState memory summary = row.state;
+        summary.recordsHead = state.recordsHead;
+        summary.totalRecords = state.totalRecords;
+        summary.totalPayloadLength = state.totalPayloadLength;
+        summary.lastUpdateTime = state.lastUpdateTime;
+        summary.isSealed = state.isSealed;
+        row.initial = _storyRecords[id][0];
+      }
     }
   }
 

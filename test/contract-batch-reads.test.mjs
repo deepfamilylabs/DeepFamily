@@ -79,6 +79,14 @@ describe("Bounded family batch reads", function () {
     await family.connect(bob).endorseVersion(hash, 2, 0, 0);
     await family.connect(bob).cancelEndorsement(hash, 2, 0);
     await family.connect(bob).endorseVersion(hash, 1, 2, 0);
+    const endorsement = await reader.getLineageEndorsement(hash, bob.address);
+    expect(endorsement.familyVersion).to.equal(1n);
+    expect(endorsement.indexedVersion).to.equal(1n);
+    expect(await reader.listVersionTokens(hash, 2, 0, 1)).to.deep.equal([[], 0n, false, 0n]);
+    await expect(reader.listVersionTokens(hash, 3, 0, 1)).to.be.revertedWithCustomError(
+      reader,
+      "InvalidVersionIndex",
+    );
     const refs = [
       [hash, 1],
       [hash, 0],
@@ -333,6 +341,8 @@ describe("Bounded family batch reads", function () {
         ethers.keccak256(payload),
       );
     }
+    const populated = await archive.storyState(3);
+    await archive.sealStory(3, populated.totalRecords, populated.recordsHead);
     const rows = await reader.getStorySummaries([3, 1, 2, 3]);
     expect(await archive.storySummaries([3, 1, 2, 3])).to.deep.equal(rows);
     expect(await archive.storySummaries([])).to.deep.equal([]);
@@ -342,6 +352,9 @@ describe("Bounded family batch reads", function () {
     );
     expect(rows.map((row) => row.state.totalRecords)).to.deep.equal([2n, 0n, 1n, 2n]);
     expect(rows[0].initial.schemaId).to.equal(STORY_BIOGRAPHY_SCHEMA_ID);
+    expect(rows[0].state.isSealed).to.equal(true);
+    expect(rows[0].state).to.deep.equal(await archive.storyState(3));
+    expect(rows[1].state).to.deep.equal(await archive.storyState(1));
     expect(rows[0].initial).to.deep.equal(await reader.getStoryRecordRef(3, 0));
     expect(rows[1].initial.blob.pointer).to.equal(ethers.ZeroAddress);
     expect(rows[2].initial.schemaId).to.equal(STORY_ENVELOPE_SCHEMA_ID);
@@ -395,7 +408,7 @@ describe("Bounded family batch reads", function () {
       ).to.equal(false);
       const gas = Number(await ethers.provider.estimateGas(tx));
       if (count === 1) expect(gas).to.be.lessThan(records ? 55_000 : 44_100);
-      if (count === 100) expect(gas).to.be.lessThan(records ? 2_000_000 : 1_050_000);
+      if (count === 100) expect(gas).to.be.lessThan(records ? 1_880_000 : 750_000);
       if (process.env.BATCH_COMPARE)
         console.log("story summaries", JSON.stringify({ count, records, calls, gas, bytes }));
     };
@@ -538,11 +551,15 @@ describe("Bounded family batch reads", function () {
     expect(await trace("getVersionDetails", [hash, 1, alice.address], true)).to.equal(3);
     expect(await trace("getVersionDetails", [hash, 1, ethers.ZeroAddress], true)).to.equal(2);
     expect(await trace("versionTokenAt", [hash, 1, 0], true)).to.equal(1);
+    expect(await trace("listVersionTokens", [hash, 1, 200, 1], true)).to.equal(1);
+    expect(await trace("listVersionTokens", [hash, 2, 0, 1], true)).to.equal(2);
+    expect(await trace("listVersionLinks", [hash, 0, 0], true)).to.equal(1);
     expect(await trace("listChildren", [hash, 0, 0, 200], true)).to.equal(1);
     expect(await trace("listTrustedEndorsers", [hash, 1, 200, 200], true)).to.equal(2);
     for (const [method, params, count] of [
       ["getVersionLinks", (n) => [refs.slice(0, n)], 1],
       ["listVersionLinks", (n) => [hash, 0, n], 2],
+      ["listVersionTokens", (n) => [hash, 1, 0, n], 2],
       ["listPersonVersions", (n) => [hash, 0, n], 2],
       ["listOwnedNFTs", (n) => [alice.address, 0, n], 3],
       ["listVersionEndorsements", (n) => [hash, 0, n, alice.address], 2],

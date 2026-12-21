@@ -49,6 +49,17 @@ contract MutableArchiveSourceMock {
     return 1;
   }
 
+  // Inconsistent summaries in both directions, even for an empty page.
+  function versionTokenSummary(bytes32, uint256) external view returns (uint256, uint256) {
+    if (outdated) return (0, 1);
+    return (1, 0);
+  }
+
+  // A token without an active endorsement version is invalid.
+  function endorsementOf(bytes32, address) external pure returns (uint256, uint256) {
+    return (0, 1);
+  }
+
   function tokenCounter() external pure returns (uint256) {
     return 0;
   }

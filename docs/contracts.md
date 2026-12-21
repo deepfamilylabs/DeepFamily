@@ -491,8 +491,10 @@ the response and assembles the rows without loading any NFT fields.
 
 For a targeted inheritance scan, compare `getLineageSources()` with the expected family
 and index addresses and the index's reverse binding. `getLineageEndorsement(hash, account)`
-returns the active family version alongside the index's version and timestamp. A client
-must reject conflicting versions before checking the indexed path. Use the same block
+returns the active family version alongside the index's version and timestamp.
+The Reader raises `InvalidBatchResult` for an endorsed NFT without an active version.
+A contributor endorsement has an active version and a zero token ID. Clients must
+reject conflicting versions before checking the indexed path. Use the same block
 for the entire scan.
 
 #### Family Tree Queries
@@ -520,6 +522,9 @@ function listVersionTokens(bytes32 personHash, uint256 versionIndex, uint256 off
 | `listOwnedRecords(owner, offset, limit)` | The same ownership window with empty presentation fields for independent profile recovery. |
 
 Each `VersionToken` contains `tokenId`, `owner` and `cumulativeEndorsementCount`.
+`listVersionTokens` returns an empty page for an existing version with no mints and
+raises `InvalidVersionIndex` for a missing version. It raises `InvalidBatchResult`
+if the mint count and latest token ID disagree about whether any mints exist.
 `versionTokenAt` raises `InvalidPersonHash` for a zero hash, `InvalidVersionIndex` for a
 missing version and `RecordIndexOutOfRange` for a missing mint on an existing version.
 Both owner queries return `items`, `totalCount`, `hasMore` and `nextOffset`.

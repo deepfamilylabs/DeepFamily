@@ -166,8 +166,7 @@ contract DeepFamilyReader {
       uint256 pinnedTokenId
     )
   {
-    if (personHash == bytes32(0)) revert InvalidPersonHash();
-    if (versionIndex == 0) revert InvalidVersionIndex();
+    _validateVersionRef(personHash, versionIndex);
     // The array access already checks the upper bound. Preserve the Reader error
     // without a separate count call on every successful request.
     try DEEP_FAMILY.personVersionAt(personHash, versionIndex - 1) returns (
@@ -198,16 +197,25 @@ contract DeepFamilyReader {
       uint256 nextOffset
     )
   {
-    _validateVersion(personHash, versionIndex);
-    (, totalCount) = DEEP_FAMILY.versionTokenSummary(personHash, versionIndex);
+    _validateVersionRef(personHash, versionIndex);
+    uint256 latestTokenId;
+    (latestTokenId, totalCount) = DEEP_FAMILY.versionTokenSummary(personHash, versionIndex);
+    // Token IDs start at one. Only an empty mint history has no latest ID.
+    if ((totalCount > 0) != (latestTokenId > 0)) revert InvalidBatchResult();
+    // Minting requires an existing version. Only an empty history is ambiguous.
+    if (totalCount == 0 && versionIndex > DEEP_FAMILY.personVersionsCount(personHash)) {
+      revert InvalidVersionIndex();
+    }
     PaginationResult memory page = _getPaginationParams(totalCount, offset, limit);
-    items = DEEP_FAMILY.versionTokenRecordsPage(
-      personHash,
-      versionIndex,
-      page.startIndex,
-      page.resultLength
-    );
-    _checkLength(items.length, page.resultLength);
+    if (page.resultLength != 0) {
+      items = DEEP_FAMILY.versionTokenRecordsPage(
+        personHash,
+        versionIndex,
+        page.startIndex,
+        page.resultLength
+      );
+      _checkLength(items.length, page.resultLength);
+    }
     return (items, totalCount, page.hasMore, page.nextOffset);
   }
 
@@ -224,8 +232,7 @@ contract DeepFamilyReader {
     view
     returns (uint256 tokenId, address tokenOwner, uint256 cumulativeEndorsementCount)
   {
-    if (personHash == bytes32(0)) revert InvalidPersonHash();
-    if (versionIndex == 0) revert InvalidVersionIndex();
+    _validateVersionRef(personHash, versionIndex);
     try DEEP_FAMILY.versionTokenRecordsPage(personHash, versionIndex, index, 1) returns (
       DeepFamilyReads.VersionToken[] memory items
     ) {
@@ -497,7 +504,10 @@ contract DeepFamilyReader {
     bytes32 personHash,
     address account
   ) external view returns (uint256 familyVersion, uint256 indexedVersion, uint64 writtenAt) {
-    (familyVersion, ) = DEEP_FAMILY.endorsementOf(personHash, account);
+    uint256 endorsedTokenId;
+    (familyVersion, endorsedTokenId) = DEEP_FAMILY.endorsementOf(personHash, account);
+    // Contributor endorsements have no token. A token always requires a version.
+    if (endorsedTokenId != 0 && familyVersion == 0) revert InvalidBatchResult();
     (indexedVersion, writtenAt) = IDeepFamilyLineageIndex(DEEP_FAMILY.lineageIndex())
       .getEndorsementMetadata(personHash, account);
   }
@@ -523,14 +533,16 @@ contract DeepFamilyReader {
     if (personHash == bytes32(0)) revert InvalidPersonHash();
     totalVersions = DEEP_FAMILY.personVersionsCount(personHash);
     PaginationResult memory page = _getPaginationParams(totalVersions, offset, limit);
-    if (page.resultLength == 0) return (links, totalVersions, false, page.nextOffset);
-    Codec.VersionRef[] memory refs = new Codec.VersionRef[](page.resultLength);
-    for (uint256 i; i < refs.length; ++i) {
-      Codec.VersionRef memory ref = refs[i];
-      ref.personHash = personHash;
-      ref.versionIndex = page.startIndex + i + 1;
+    if (page.resultLength != 0) {
+      Codec.VersionRef[] memory refs = new Codec.VersionRef[](page.resultLength);
+      for (uint256 i; i < refs.length; ++i) {
+        Codec.VersionRef memory ref = refs[i];
+        ref.personHash = personHash;
+        ref.versionIndex = page.startIndex + i + 1;
+      }
+      links = _versionLinks(refs);
     }
-    return (_versionLinks(refs), totalVersions, page.hasMore, page.nextOffset);
+    return (links, totalVersions, page.hasMore, page.nextOffset);
   }
 
   function _versionLinks(
@@ -541,13 +553,15 @@ contract DeepFamilyReader {
     if (exists >> refs.length != 0) revert InvalidBatchResult();
     links = new VersionLink[](refs.length);
     for (uint256 i; i < refs.length; ++i) {
-      if ((exists >> i) & 1 == 0) continue;
-      VersionLink memory link = links[i];
-      Codec.VersionRef memory ref = refs[i];
-      link.personHash = ref.personHash;
-      link.versionIndex = ref.versionIndex;
-      link.fatherHash = hashes[2 * i];
-      link.motherHash = hashes[2 * i + 1];
+      if (((exists >> i) & 1) != 0) {
+        VersionLink memory link = links[i];
+        Codec.VersionRef memory ref = refs[i];
+        link.personHash = ref.personHash;
+        link.versionIndex = ref.versionIndex;
+        uint256 offset = i << 1;
+        link.fatherHash = hashes[offset];
+        link.motherHash = hashes[offset | 1];
+      }
     }
   }
 
@@ -756,11 +770,14 @@ contract DeepFamilyReader {
       });
   }
 
-  function _validateVersion(bytes32 personHash, uint256 versionIndex) internal view {
+  function _validateVersionRef(bytes32 personHash, uint256 versionIndex) private pure {
     if (personHash == bytes32(0)) revert InvalidPersonHash();
-    if (versionIndex == 0 || versionIndex > DEEP_FAMILY.personVersionsCount(personHash)) {
-      revert InvalidVersionIndex();
-    }
+    if (versionIndex == 0) revert InvalidVersionIndex();
+  }
+
+  function _validateVersion(bytes32 personHash, uint256 versionIndex) internal view {
+    _validateVersionRef(personHash, versionIndex);
+    if (versionIndex > DEEP_FAMILY.personVersionsCount(personHash)) revert InvalidVersionIndex();
   }
 
   function _requireOwned(uint256 tokenId) internal view {

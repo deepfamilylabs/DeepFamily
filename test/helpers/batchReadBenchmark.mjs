@@ -417,8 +417,9 @@ export async function measureBatchReads(fixture, directory) {
     assert.equal(referenceEncoding(reader, method, current.result), prior.result);
     const savedBytes = columns[method] ? 64 * (columns[method].length - 1) : 0;
     assert.equal(current.metrics.bytes, prior.metrics.bytes - savedBytes);
-    // The unspecified parent bucket (v0) skips the reference's version-count lookup.
-    const skippedCount = method === "listChildren" ? 1 : 0;
+    // Both the unspecified parent bucket and a nonempty mint history avoid
+    // the reference's version-count lookup (one proxy call, two SLOADs).
+    const skippedCount = ["listChildren", "listVersionTokens"].includes(method) ? 1 : 0;
     assert.equal(current.metrics.calls, prior.metrics.calls - skippedCount);
     assert.equal(current.metrics.loads, prior.metrics.loads - 2 * skippedCount);
     assert.ok(
