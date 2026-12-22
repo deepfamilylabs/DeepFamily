@@ -2,6 +2,7 @@
 pragma solidity ^0.8.28;
 
 import {DeepFamilyReads} from "../family/DeepFamilyReads.sol";
+import {DeepFamilyRecords} from "../family/DeepFamilyRecords.sol";
 import {FamilyReadCodec as Codec} from "../libraries/FamilyReadCodec.sol";
 
 contract MutableArchiveSourceMock {
@@ -9,6 +10,7 @@ contract MutableArchiveSourceMock {
   address public archive;
   bool public outdated;
   bool public missingLinks;
+  uint256 public existing;
 
   function markOutdated() external {
     outdated = true;
@@ -18,11 +20,24 @@ contract MutableArchiveSourceMock {
     missingLinks = true;
   }
 
+  // An existence bitmap that is independent of the requested versions.
+  function setExisting(uint256 bitmap) external {
+    existing = bitmap;
+  }
+
   function parentLinkRecords(
     Codec.VersionRef[] calldata
   ) external view returns (bytes32[] memory, uint256) {
     if (missingLinks) revert InvalidBatchSize();
-    return (new bytes32[](0), 0);
+    return (new bytes32[](0), existing);
+  }
+
+  function versionBatch(
+    Codec.VersionRef[] calldata,
+    address,
+    bool
+  ) external view returns (uint256[] memory, uint256, DeepFamilyRecords.PersonVersion[] memory) {
+    return (new uint256[](0), existing, new DeepFamilyRecords.PersonVersion[](0));
   }
 
   function versionTokenRecordsPage(

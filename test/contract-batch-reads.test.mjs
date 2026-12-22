@@ -556,6 +556,13 @@ describe("Bounded family batch reads", function () {
     expect(await trace("listVersionLinks", [hash, 0, 0], true)).to.equal(1);
     expect(await trace("listChildren", [hash, 0, 0, 200], true)).to.equal(1);
     expect(await trace("listTrustedEndorsers", [hash, 1, 200, 200], true)).to.equal(2);
+    expect(await trace("listVersionOptions", [hash, 100, 1], true)).to.equal(1);
+    expect(await trace("listUserEndorsements", [alice.address, 0, 0], true)).to.equal(1);
+    expect(await trace("listOwnedNFTs", [alice.address, 50, 1], true)).to.equal(1);
+    expect(await trace("listOwnedRecords", [alice.address, 0, 0], true)).to.equal(1);
+    expect(await trace("listStoryRecords", [1, 0, 1], false)).to.equal(2);
+    // Deployment checks rely on this empty page reaching packedStatsPage.
+    expect(await trace("listVersionEndorsements", [hash, 0, 0, alice.address], true)).to.equal(2);
     for (const [method, params, count] of [
       ["getVersionLinks", (n) => [refs.slice(0, n)], 1],
       ["listVersionLinks", (n) => [hash, 0, n], 2],

@@ -147,6 +147,23 @@ describe("fresh-v1 contract edge regressions", function () {
       );
     });
 
+    it("rejects existence bits for versions that were not requested", async () => {
+      const source = await hre.ethers.deployContract("MutableArchiveSourceMock");
+      const archive = await hre.ethers.deployContract("DeepFamilyArchive", [source.target]);
+      await source.setArchive(archive.target);
+      const reader = await hre.ethers.deployContract("DeepFamilyReader", [source.target]);
+      const viewer = hre.ethers.ZeroAddress;
+      const reads = [
+        () => reader.getVersionSummaries([], viewer),
+        () => reader.getVersionDetailsBatch([], viewer),
+        () => reader.getVersionLinks([]),
+      ];
+      for (const read of reads) await read();
+      await source.setExisting(1);
+      for (const read of reads)
+        await expect(read()).to.be.revertedWithCustomError(reader, "InvalidBatchResult");
+    });
+
     it("rejects inconsistent mint and endorsement summaries before reading more data", async () => {
       const source = await hre.ethers.deployContract("MutableArchiveSourceMock");
       const archive = await hre.ethers.deployContract("DeepFamilyArchive", [source.target]);

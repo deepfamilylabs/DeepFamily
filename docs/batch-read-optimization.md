@@ -10,7 +10,7 @@ and node execution cost.
 | Runtime | Reference bytes | Current bytes | Headroom under 24,576 B |
 | --- | ---: | ---: | ---: |
 | DeepFamily | 24,345 | 23,508 | 1,068 |
-| DeepFamilyReader | 9,576 | 18,009 | 6,567 |
+| DeepFamilyReader | 9,576 | 18,213 | 6,363 |
 | DeepFamilyArchive | — | 7,421 | 17,155 |
 | NFTProfileLib → FamilyLogicLib | 13,595 | 16,013 | 8,563 |
 
@@ -67,7 +67,7 @@ to fail and then reads both pages at the verified height. All paths returned the
 same rows. The fallback had one expected rejected RPC per run.
 
 Summing the gas estimates for the 301 reference calls gives 14,331,740. The
-two cold pages estimate 2,548,108 and 2,548,074 gas (5,096,182 total).
+two cold pages estimate 2,548,316 and 2,548,282 gas (5,096,598 total).
 This measures node work. Off-chain calls incur no transaction fees. These timings
 are a local baseline. The automated checks enforce call counts and result
 equality without a wall-clock cutoff.
@@ -77,19 +77,23 @@ equality without a wall-clock cutoff.
 | Query | Direct STATICCALLs | SLOADs | Reference gas | Current gas | ABI bytes before → after |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | `listVersionEndorsements` | 2 | 405 | 995,931 | 929,599 | 16,416 → 16,160 |
-| `listUserEndorsements` | 2 | 803 | 1,643,034 | 1,620,273 | 16,416 → 16,160 |
+| `listUserEndorsements` | 2 | 803 | 1,643,034 | 1,620,381 | 16,416 → 16,160 |
 | `listVersionTokens` | 3 → 2 | 407 → 405 | 865,144 | 839,240 | 9,888 → 9,760 |
 | `listChildren` | 3 → 2 | 305 → 303 | 653,800 | 594,240 | 6,624 → 6,560 |
 | `listTrustedEndorsers` | 3 | 205 | 343,286 | 332,431 | 3,360 → 3,360 |
 | `listPersonVersions` | 2 | 603 | 1,433,637 | 1,426,664 | 28,960 → 28,960 |
-| `listVersionOptions` | 3 | 906 | — | 1,852,530 | — → 16,160 |
+| `listVersionOptions` | 3 | 906 | — | 1,852,633 | — → 16,160 |
 
 Each query takes one client `eth_call`. The benchmark counts direct calls at
 Reader depth and storage reads across all depths. For the unspecified parent
 version (zero), `listChildren` skips a version-count lookup. A nonempty mint
 history proves the version exists, so `listVersionTokens` only checks the
-version count when the history is empty. It skips the records call for an empty
-page. The other four existing pages keep their call and storage read counts.
+version count when the history is empty. The other four existing pages keep their
+call and storage read counts.
+
+Every list query skips its records call for an empty page, except
+`listVersionEndorsements`. The deployment tools and the frontend request an empty
+page from it to confirm that the proxy supports `packedStatsPage`.
 
 All Reader pages return one array followed by the total, `hasMore` and
 `nextOffset`. The first four queries changed from parallel arrays to records.
@@ -187,6 +191,13 @@ source mismatches and page consistency. A nonempty list of N rows needs
 paths are still fetched and verified for the selected records.
 
 ## Consistency checks
+
+The [stateful test](../test/contract-family-reads-stateful.test.mjs) applies random
+writes and compares every Reader query with rows from an independent model. The
+[differential test](#reproduce) uses `ccdaefb1` as its reference, so it cannot detect
+a mistake made in that commit. See
+[family record sequences](contract-security-checks.md#family-record-sequences) for the
+seeds and coverage of the stateful test.
 
 The [transfer test](../test/contract-batch-reads.test.mjs) mines a transfer between
 wallet pages. The original cursor retains the earlier enumeration. A fresh query

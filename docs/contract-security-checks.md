@@ -40,6 +40,24 @@ in addition to the initial five-action sequence. Failures identify their seed an
 `SHIELDED_STATEFUL_STEPS` accepts 16–256 steps. The existing Hardhat test command can select
 this file when reproducing a failure.
 
+## Family record sequences
+
+`npm test` also includes `test/contract-family-reads-stateful.test.mjs`. Each sequence adds
+versions, endorses, cancels, mints, transfers, pins, changes trusted accounts and appends or
+seals story records in random order. A plain JavaScript model applies the same writes. Every
+Reader query must return the rows derived from that model, including empty and oversized
+windows, missing versions, unminted IDs and duplicate batch entries.
+
+Expected rows come from the inputs and events of each write, never from another contract getter.
+An error shared by a page and its single-record getter still fails. No event names a portrait's
+pointer, so the test reads it once after the mint and checks the bytes stored there. Proofs use
+the stub verifiers.
+
+The default seeds are `1` and `2`. Each sequence opens with 29 writes that fill every kind of
+list, followed by 60 random writes. All queries are compared after the opening and after every
+20 writes. Failures identify their seed and step. `FAMILY_STATEFUL_SEEDS` accepts nonzero uint32
+seeds, separated by commas; `FAMILY_STATEFUL_STEPS` sets the number of random writes.
+
 ## Solidity static analysis
 
 **Handwritten production contracts must have zero High, Medium or Low Slither findings.**

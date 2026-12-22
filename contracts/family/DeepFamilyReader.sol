@@ -279,6 +279,7 @@ contract DeepFamilyReader {
     (words, exists, records) = DEEP_FAMILY.versionBatch(versions, viewer, details);
     _checkLength(words.length, versions.length);
     _checkLength(records.length, details ? versions.length : 0);
+    if (exists >> versions.length != 0) revert InvalidBatchResult();
     summaries = new VersionSummary[](versions.length);
     for (uint256 i; i < versions.length; ++i) {
       VersionSummary memory row = summaries[i];
@@ -302,28 +303,30 @@ contract DeepFamilyReader {
     if (personHash == bytes32(0)) revert InvalidPersonHash();
     totalVersions = DEEP_FAMILY.personVersionsCount(personHash);
     PaginationResult memory page = _getPaginationParams(totalVersions, offset, limit);
-    DeepFamilyRecords.PersonVersion[] memory records = DEEP_FAMILY.personVersionsPage(
-      personHash,
-      offset,
-      page.resultLength
-    );
-    uint256[] memory words = DEEP_FAMILY.packedStatsPage(
-      personHash,
-      address(0),
-      offset,
-      page.resultLength
-    );
-    _checkLength(words.length, page.resultLength);
-    _checkLength(records.length, page.resultLength);
-    items = new VersionOption[](words.length);
-    for (uint256 i; i < words.length; ++i) {
-      DeepFamilyRecords.PersonVersion memory version = records[i];
-      VersionOption memory item = items[i];
-      item.versionIndex = version.versionIndex;
-      item.addedBy = version.addedBy;
-      item.timestamp = version.timestamp;
-      item.endorsementCount = version.endorsementCount;
-      item.latestTokenId = Codec.second(words[i]);
+    if (page.resultLength != 0) {
+      DeepFamilyRecords.PersonVersion[] memory records = DEEP_FAMILY.personVersionsPage(
+        personHash,
+        page.startIndex,
+        page.resultLength
+      );
+      uint256[] memory words = DEEP_FAMILY.packedStatsPage(
+        personHash,
+        address(0),
+        page.startIndex,
+        page.resultLength
+      );
+      _checkLength(words.length, page.resultLength);
+      _checkLength(records.length, page.resultLength);
+      items = new VersionOption[](words.length);
+      for (uint256 i; i < words.length; ++i) {
+        DeepFamilyRecords.PersonVersion memory version = records[i];
+        VersionOption memory item = items[i];
+        item.versionIndex = version.versionIndex;
+        item.addedBy = version.addedBy;
+        item.timestamp = version.timestamp;
+        item.endorsementCount = version.endorsementCount;
+        item.latestTokenId = Codec.second(words[i]);
+      }
     }
     return (items, totalVersions, page.hasMore, page.nextOffset);
   }
@@ -372,17 +375,19 @@ contract DeepFamilyReader {
   {
     uint256[] memory ids;
     (items, ids, totalCount, hasMore, nextOffset) = _owned(owner, offset, limit);
-    NFTTypes.Presentation[] memory profiles = abi.decode(
-      DEEP_FAMILY.nftProfiles(ids, true),
-      (NFTTypes.Presentation[])
-    );
-    _checkLength(profiles.length, ids.length);
-    for (uint256 i; i < ids.length; ++i) {
-      OwnedNFT memory item = items[i];
-      NFTTypes.Presentation memory profile = profiles[i];
-      item.fullName = profile.fullName;
-      item.nickname = profile.nickname;
-      item.hasAvatar = profile.hasAvatar;
+    if (ids.length != 0) {
+      NFTTypes.Presentation[] memory profiles = abi.decode(
+        DEEP_FAMILY.nftProfiles(ids, true),
+        (NFTTypes.Presentation[])
+      );
+      _checkLength(profiles.length, ids.length);
+      for (uint256 i; i < ids.length; ++i) {
+        OwnedNFT memory item = items[i];
+        NFTTypes.Presentation memory profile = profiles[i];
+        item.fullName = profile.fullName;
+        item.nickname = profile.nickname;
+        item.hasAvatar = profile.hasAvatar;
+      }
     }
   }
 
@@ -417,22 +422,24 @@ contract DeepFamilyReader {
     if (limit > MAX_PROFILE_PAGE_SIZE) revert PageSizeExceedsLimit();
     totalCount = DEEP_FAMILY.balanceOf(owner);
     PaginationResult memory page = _getPaginationParams(totalCount, offset, limit);
-    (bytes32[] memory hashes, uint256[] memory words) = DEEP_FAMILY.ownedTokensPage(
-      owner,
-      offset,
-      page.resultLength
-    );
-    _checkLength(words.length, page.resultLength);
-    _checkLength(hashes.length, page.resultLength);
-    items = new OwnedNFT[](words.length);
-    ids = new uint256[](words.length);
-    for (uint256 i; i < words.length; ++i) {
-      OwnedNFT memory item = items[i];
-      uint256 word = words[i];
-      item.versionIndex = Codec.second(word);
-      item.tokenId = Codec.first(word);
-      item.personHash = hashes[i];
-      ids[i] = item.tokenId;
+    if (page.resultLength != 0) {
+      (bytes32[] memory hashes, uint256[] memory words) = DEEP_FAMILY.ownedTokensPage(
+        owner,
+        page.startIndex,
+        page.resultLength
+      );
+      _checkLength(words.length, page.resultLength);
+      _checkLength(hashes.length, page.resultLength);
+      items = new OwnedNFT[](words.length);
+      ids = new uint256[](words.length);
+      for (uint256 i; i < words.length; ++i) {
+        OwnedNFT memory item = items[i];
+        uint256 word = words[i];
+        item.versionIndex = Codec.second(word);
+        item.tokenId = Codec.first(word);
+        item.personHash = hashes[i];
+        ids[i] = item.tokenId;
+      }
     }
     return (items, ids, totalCount, page.hasMore, page.nextOffset);
   }
@@ -640,6 +647,7 @@ contract DeepFamilyReader {
     if (personHash == bytes32(0)) revert InvalidPersonHash();
     totalVersions = DEEP_FAMILY.personVersionsCount(personHash);
     PaginationResult memory page = _getPaginationParams(totalVersions, offset, limit);
+    // Deployment checks request an empty page to confirm that the family supports this call.
     uint256[] memory rows = DEEP_FAMILY.packedStatsPage(
       personHash,
       viewer,
@@ -668,19 +676,21 @@ contract DeepFamilyReader {
   {
     totalCount = DEEP_FAMILY.userEndorsedPersonsCount(user);
     PaginationResult memory page = _getPaginationParams(totalCount, offset, limit);
-    (bytes32[] memory hashes, uint256[] memory words) = DEEP_FAMILY.packedEndorsementsPage(
-      user,
-      page.startIndex,
-      page.resultLength
-    );
-    _checkLength(hashes.length, page.resultLength);
-    _checkLength(words.length, page.resultLength);
-    items = new UserEndorsement[](page.resultLength);
-    for (uint256 i; i < hashes.length; ++i) {
-      UserEndorsement memory item = items[i];
-      item.personHash = hashes[i];
-      (item.versionIndex, item.endorsementCount, item.latestTokenId, item.endorsedTokenId) = Codec
-        .unpack(words[i]);
+    if (page.resultLength != 0) {
+      (bytes32[] memory hashes, uint256[] memory words) = DEEP_FAMILY.packedEndorsementsPage(
+        user,
+        page.startIndex,
+        page.resultLength
+      );
+      _checkLength(hashes.length, page.resultLength);
+      _checkLength(words.length, page.resultLength);
+      items = new UserEndorsement[](page.resultLength);
+      for (uint256 i; i < hashes.length; ++i) {
+        UserEndorsement memory item = items[i];
+        item.personHash = hashes[i];
+        (item.versionIndex, item.endorsementCount, item.latestTokenId, item.endorsedTokenId) = Codec
+          .unpack(words[i]);
+      }
     }
     return (items, totalCount, page.hasMore, page.nextOffset);
   }
@@ -739,8 +749,10 @@ contract DeepFamilyReader {
     if (limit > MAX_STORY_PAGE_SIZE) revert PageSizeExceedsLimit();
     totalRecords = ARCHIVE.storyState(tokenId).totalRecords;
     PaginationResult memory page = _getPaginationParams(totalRecords, offset, limit);
-    records = ARCHIVE.storyRecordsPage(tokenId, uint64(page.startIndex), page.resultLength);
-    _checkLength(records.length, page.resultLength);
+    if (page.resultLength != 0) {
+      records = ARCHIVE.storyRecordsPage(tokenId, uint64(page.startIndex), page.resultLength);
+      _checkLength(records.length, page.resultLength);
+    }
     return (records, totalRecords, page.hasMore, page.nextOffset);
   }
 
