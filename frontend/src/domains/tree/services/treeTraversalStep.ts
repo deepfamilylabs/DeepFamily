@@ -8,27 +8,18 @@ import type {
 import { unionParentKey } from "../model/treeStore";
 import { mergeChildNodeIds } from "./treeTraversalState";
 
-function isEntryStale(fetchedAt: number | undefined, ttlMs: number): boolean {
-  if (!Number.isFinite(fetchedAt)) return true;
-  if (ttlMs <= 0) return false;
-  return Date.now() - Number(fetchedAt) > ttlMs;
-}
-
 export async function resolveTreeTraversalChildIds(options: {
   nodeId: NodeId;
   childrenMode: "strict" | "union";
   strictIncludeUnversionedChildren: boolean;
-  edgeTtlMs: number;
   edgesStrict: EdgeStoreStrict;
   edgesUnion: EdgeStoreUnion;
-  loadChildrenStrict: (nodeId: NodeId, forceRefresh?: boolean) => Promise<EdgeStrictEntry>;
-  loadChildrenUnion: (personHash: string, forceRefresh?: boolean) => Promise<EdgeUnionEntry>;
+  loadChildrenStrict: (nodeId: NodeId) => Promise<EdgeStrictEntry>;
+  loadChildrenUnion: (personHash: string) => Promise<EdgeUnionEntry>;
   onStrictCacheHit?: () => void;
   onStrictCacheMiss?: () => void;
   onUnionCacheHit?: () => void;
   onUnionCacheMiss?: () => void;
-  onStrictStale?: (nodeId: NodeId) => void;
-  onUnionStale?: (personHash: string) => void;
 }): Promise<{
   childIds: NodeId[];
   strictUpserts: EdgeStoreStrict;
@@ -42,13 +33,10 @@ export async function resolveTreeTraversalChildIds(options: {
     const cached = options.edgesStrict[options.nodeId];
     if (cached) {
       options.onStrictCacheHit?.();
-      if (isEntryStale(cached.fetchedAt, options.edgeTtlMs)) {
-        options.onStrictStale?.(options.nodeId);
-      }
       entry = cached;
     } else {
       options.onStrictCacheMiss?.();
-      entry = await options.loadChildrenStrict(options.nodeId, true);
+      entry = await options.loadChildrenStrict(options.nodeId);
       strictUpserts[options.nodeId] = entry;
     }
 
@@ -60,13 +48,10 @@ export async function resolveTreeTraversalChildIds(options: {
       const cachedZero = options.edgesStrict[zeroKey];
       if (cachedZero) {
         options.onStrictCacheHit?.();
-        if (isEntryStale(cachedZero.fetchedAt, options.edgeTtlMs)) {
-          options.onStrictStale?.(zeroKey);
-        }
         zeroEntry = cachedZero;
       } else {
         options.onStrictCacheMiss?.();
-        zeroEntry = await options.loadChildrenStrict(zeroKey, true);
+        zeroEntry = await options.loadChildrenStrict(zeroKey);
         strictUpserts[zeroKey] = zeroEntry;
       }
       if (zeroEntry.childIds.length) {
@@ -83,13 +68,10 @@ export async function resolveTreeTraversalChildIds(options: {
   const cached = options.edgesUnion[parentKey];
   if (cached) {
     options.onUnionCacheHit?.();
-    if (isEntryStale(cached.fetchedAt, options.edgeTtlMs)) {
-      options.onUnionStale?.(personHash);
-    }
     entry = cached;
   } else {
     options.onUnionCacheMiss?.();
-    entry = await options.loadChildrenUnion(personHash, true);
+    entry = await options.loadChildrenUnion(personHash);
     unionUpserts[parentKey] = entry;
   }
 

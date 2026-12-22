@@ -1,25 +1,6 @@
 import { parseVdKey } from "../../../shared/cache/queryKeys";
-import { makeNodeId, parseNodeId, type NodeData, type NodeId } from "../../../shared/model";
+import { makeNodeId, type NodeData, type NodeId } from "../../../shared/model";
 import type { EdgeStoreStrict, EdgeStoreUnion } from "../model/treeStore";
-
-export function collectReachableHashes(reachableNodeIds: NodeId[]): Set<string> {
-  return new Set(reachableNodeIds.map((id) => parseNodeId(id).personHash.toLowerCase()));
-}
-
-export function collectStrictParentIds(options: {
-  strictKeys: string[];
-  strictPrefixes: string[];
-  edgesStrict: EdgeStoreStrict;
-}): Set<NodeId> {
-  const strictIds = new Set<NodeId>(options.strictKeys as NodeId[]);
-  for (const prefix of options.strictPrefixes) {
-    const prefixLower = prefix.toLowerCase();
-    for (const key of Object.keys(options.edgesStrict)) {
-      if (key.toLowerCase().startsWith(prefixLower)) strictIds.add(key as NodeId);
-    }
-  }
-  return strictIds;
-}
 
 export function removeUnionEdges(edgesUnion: EdgeStoreUnion, unionKeys: string[]): EdgeStoreUnion {
   if (unionKeys.length === 0) return edgesUnion;
@@ -60,36 +41,6 @@ export function removeStrictEdges(options: {
     }
   }
   return changed ? next : options.edgesStrict;
-}
-
-export function addPlaceholderNodes(
-  nodesData: Record<string, NodeData>,
-  nodeIds: Iterable<NodeId>,
-): Record<string, NodeData> {
-  const next = { ...nodesData };
-  let changed = false;
-  for (const id of nodeIds) {
-    if (next[id]) continue;
-    const parsed = parseNodeId(id);
-    next[id] = {
-      personHash: parsed.personHash,
-      versionIndex: Number(parsed.versionIndex),
-      id,
-    };
-    changed = true;
-  }
-  return changed ? next : nodesData;
-}
-
-export function mergeReachableNodeIds(prev: NodeId[], nextIds: Iterable<NodeId>): NodeId[] {
-  const next = new Set(prev);
-  let changed = false;
-  for (const id of nextIds) {
-    if (next.has(id)) continue;
-    next.add(id);
-    changed = true;
-  }
-  return changed ? Array.from(next) : prev;
 }
 
 export function zeroVersionDetailFetchTimes(

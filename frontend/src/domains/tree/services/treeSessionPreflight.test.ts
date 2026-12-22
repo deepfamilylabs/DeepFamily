@@ -24,9 +24,8 @@ describe("treeSessionPreflight", () => {
       api: api as any,
       rootHash: "0xabc",
       rootVersionIndex: 2,
-      versionDetailsTtlMs: 123,
     });
 
-    expect(api.getVersionDetails).toHaveBeenCalledWith("0xabc", 2, { ttlMs: 123 });
+    expect(api.getVersionDetails).toHaveBeenCalledWith("0xabc", 2);
   });
 });

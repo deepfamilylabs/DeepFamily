@@ -2,29 +2,26 @@ import { describe, expect, it, vi } from "vitest";
 import { resolveTreeTraversalChildIds } from "./treeTraversalStep";
 
 describe("treeTraversalStep", () => {
-  it("uses cached strict entries and triggers stale revalidation hooks", async () => {
+  it("reuses strict entries read earlier in the same build", async () => {
     const onStrictCacheHit = vi.fn();
-    const onStrictStale = vi.fn();
+    const loadChildrenStrict = vi.fn();
     const result = await resolveTreeTraversalChildIds({
       nodeId: "0xaaa-v-1",
       childrenMode: "strict",
       strictIncludeUnversionedChildren: true,
-      edgeTtlMs: 1,
       edgesStrict: {
         "0xaaa-v-1": { childIds: ["0xbbb-v-1"], fetchedAt: 0 },
         "0xaaa-v-0": { childIds: ["0xccc-v-1"], fetchedAt: 0 },
       },
       edgesUnion: {},
-      loadChildrenStrict: vi.fn(),
+      loadChildrenStrict,
       loadChildrenUnion: vi.fn(),
       onStrictCacheHit,
-      onStrictStale,
     });
 
     expect(result.childIds).toEqual(["0xbbb-v-1", "0xccc-v-1"]);
     expect(onStrictCacheHit).toHaveBeenCalledTimes(2);
-    expect(onStrictStale).toHaveBeenNthCalledWith(1, "0xaaa-v-1");
-    expect(onStrictStale).toHaveBeenNthCalledWith(2, "0xaaa-v-0");
+    expect(loadChildrenStrict).not.toHaveBeenCalled();
   });
 
   it("loads and records union misses", async () => {
@@ -38,7 +35,6 @@ describe("treeTraversalStep", () => {
       nodeId: "0xaaa-v-1",
       childrenMode: "union",
       strictIncludeUnversionedChildren: false,
-      edgeTtlMs: 60_000,
       edgesStrict: {},
       edgesUnion: {},
       loadChildrenStrict: vi.fn(),
@@ -46,7 +42,7 @@ describe("treeTraversalStep", () => {
       onUnionCacheMiss: vi.fn(),
     });
 
-    expect(loadChildrenUnion).toHaveBeenCalledWith("0xaaa", true);
+    expect(loadChildrenUnion).toHaveBeenCalledWith("0xaaa");
     expect(result.childIds).toEqual(["0xbbb-v-1"]);
     expect(result.unionUpserts["0xaaa"]?.totalVersions).toBe(2);
   });

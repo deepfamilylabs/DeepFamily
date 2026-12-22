@@ -46,11 +46,6 @@ export interface NodeEnrichmentBatchResult {
   nftErrors: Array<{ id: string; error: unknown }>;
 }
 
-export interface NodeEnrichmentSlicePlan {
-  targets: NodePair[];
-  backfills: Record<string, NodeData>;
-}
-
 export interface NodeEnrichmentApi {
   readNodes: (
     targets: NodePair[],
@@ -97,68 +92,6 @@ export async function fetchNodeEnrichmentBatch(options: {
     }
   });
   return { patches, nftErrors };
-}
-
-export function hasVersionDetailFields(node?: NodeData): boolean {
-  return !!node && node.endorsementCount !== undefined && node.tokenId !== undefined;
-}
-
-export function isVersionDetailsFresh(node: NodeData | undefined, ttlMs: number): boolean {
-  if (node?.profileUnavailable || !hasVersionDetailFields(node)) return false;
-  // Older persisted profiles did not record whether the token has a portrait.
-  if (node?.disclosureMask !== undefined && node.hasAvatar === undefined) return false;
-  if (!node?.versionDetailsFetchedAt || !Number.isFinite(node.versionDetailsFetchedAt)) return false;
-  if (ttlMs <= 0) return true;
-  return Date.now() - Number(node?.versionDetailsFetchedAt) <= ttlMs;
-}
-
-export function planNodeEnrichmentSlice(options: {
-  slice: NodePair[];
-  snapshot: Record<string, NodeData> | null;
-  currentNodes: Record<string, NodeData>;
-  versionDetailsTtlMs: number;
-}): NodeEnrichmentSlicePlan {
-  const backfills: Record<string, NodeData> = {};
-  const targets = options.slice.filter((pair) => {
-    const id = makeNodeId(pair.h, pair.v);
-    const fromMem = options.currentNodes[id];
-    // A receipt explicitly invalidated this version after the persisted snapshot was taken.
-    if (fromMem?.profileUnavailable || fromMem?.versionDetailsFetchedAt === 0) return true;
-    const fromSnap = options.snapshot ? options.snapshot[id] : undefined;
-    if (hasVersionDetailFields(fromMem) || hasVersionDetailFields(fromSnap)) {
-      if (!hasVersionDetailFields(fromMem) && fromSnap) {
-        backfills[id] = fromSnap;
-      }
-    }
-    return (
-      !isVersionDetailsFresh(fromMem, options.versionDetailsTtlMs) &&
-      !isVersionDetailsFresh(fromSnap, options.versionDetailsTtlMs)
-    );
-  });
-
-  return { targets, backfills };
-}
-
-export function applyNodeDataBackfills(
-  nodesData: Record<string, NodeData>,
-  backfills: Record<string, NodeData>,
-): Record<string, NodeData> {
-  if (Object.keys(backfills).length === 0) return nodesData;
-  let changed = false;
-  const next = { ...nodesData };
-  for (const [id, node] of Object.entries(backfills)) {
-    const current = next[id];
-    if (!hasVersionDetailFields(current)) {
-      // JSON snapshots omit undefined fields. A hidden field on the new token
-      // must not inherit a value from a previously displayed token.
-      const tokenChanged = node.tokenId !== undefined && current?.tokenId !== node.tokenId;
-      next[id] = current
-        ? { ...current, ...(tokenChanged ? clearedNftDetails : {}), ...node, id: current.id }
-        : node;
-      changed = true;
-    }
-  }
-  return changed ? next : nodesData;
 }
 
 export function applyNodeEnrichmentPatches(

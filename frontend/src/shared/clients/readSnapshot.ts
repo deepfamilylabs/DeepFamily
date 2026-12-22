@@ -26,8 +26,11 @@ export { chainUint, safeIndex } from "../model/chainUint";
 
 class LostSnapshot extends Error {}
 
+/** One read stopped. Its block may be fine, so reads sharing its requests can continue. */
+class StoppedRead extends LostSnapshot {}
+
 /** A confirmed write or cache reset superseded this read, even if its block is canonical. */
-export class InvalidatedSnapshot extends LostSnapshot {}
+export class InvalidatedSnapshot extends StoppedRead {}
 
 const numberOnly = new WeakSet<object>();
 const MAX_ACTIVE = 4;
@@ -48,21 +51,25 @@ function unsupportedHash(error: any) {
   );
 }
 
-export function lostBlock(error: unknown) {
+function hasCause(error: unknown, matches: (error: unknown) => boolean) {
   // Archive reads wrap provider errors in ProtocolError with the original cause.
   for (let depth = 0; depth < 8 && error != null; depth++) {
-    if (
-      error instanceof LostSnapshot ||
-      /not canonical|non.canonical|missing trie node|historical state|state (is )?unavailable|pruned|unknown block|block not found|header not found/i.test(
-        errorText(error),
-      )
-    ) {
-      return true;
-    }
+    if (matches(error)) return true;
     if (typeof error !== "object" || !("cause" in error)) break;
     error = error.cause;
   }
   return false;
+}
+
+export function lostBlock(error: unknown) {
+  return hasCause(
+    error,
+    (cause) =>
+      cause instanceof LostSnapshot ||
+      /not canonical|non.canonical|missing trie node|historical state|state (is )?unavailable|pruned|unknown block|block not found|header not found/i.test(
+        errorText(cause),
+      ),
+  );
 }
 
 export function isRpcRateLimit(error: any) {
@@ -182,10 +189,20 @@ export function createSnapshotReader(
           if (previous && (block.number !== previous.number || block.hash !== previous.hash))
             throw new LostSnapshot("Reorganization");
           prefix = `batch:data:${scope}:${block.hash}:`;
-          const memo = <R>(key: string, load: () => Promise<R>) =>
-            cache.fetchQuery(prefix! + key, load, 60_000, {
-              isStale: () => cancelled || cache.get("batch:epoch", 0) !== epoch,
-            });
+          const memo = async <R>(key: string, load: () => Promise<R>): Promise<R> => {
+            for (;;) {
+              try {
+                return await cache.fetchQuery(prefix! + key, load, 60_000, {
+                  isStale: () => cancelled || cache.get("batch:epoch", 0) !== epoch,
+                });
+              } catch (error) {
+                // Another read may have queued this request and stopped before sending it.
+                if (cancelled || !hasCause(error, (cause) => cause instanceof StoppedRead))
+                  throw error;
+                assertCurrent();
+              }
+            }
+          };
           const atBlock = async (
             rpcMethod: "eth_call" | "eth_getCode",
             input: unknown,
@@ -196,7 +213,7 @@ export function createSnapshotReader(
               try {
                 return await schedule(async () => {
                   assertCurrent();
-                  if (cancelled) throw new LostSnapshot("Read discarded");
+                  if (cancelled) throw new StoppedRead("Read discarded");
                   if (rpcMethod === "eth_call") calls++;
                   else codeReads++;
                   return provider.send(rpcMethod, [

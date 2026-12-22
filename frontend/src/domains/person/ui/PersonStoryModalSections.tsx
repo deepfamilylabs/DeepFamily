@@ -18,7 +18,6 @@ export interface StoryData {
     computedHash?: string;
   };
   loading: boolean;
-  integrityChecking: boolean;
   error?: string;
 }
 
@@ -343,7 +342,6 @@ function StoryIntegrityAlert({
   const integrity = storyData.integrity;
   const hasIssues =
     !storyData.loading &&
-    !storyData.integrityChecking &&
     Number(person.storyMetadata?.totalRecords ?? 0) > 0 &&
     Boolean(integrity) &&
     (integrity.missing.length > 0 || !integrity.lengthMatch || integrity.hashMatch === false);

@@ -1,4 +1,4 @@
-import { makeNodeId, type NodeData } from "../../../shared/model";
+import type { NodeData } from "../../../shared/model";
 import type { VersionEndorsement } from "../api/treeReadGateway";
 import { isMeaningfulHash, pickBestVersionIndex, type SpouseIdentity } from "../selectors";
 
@@ -108,83 +108,4 @@ export async function planSpouseEnrichment(params: {
   }
 
   return { targets, newResolutions, newUnresolvable };
-}
-
-// Stages reported back to the host so it can dedupe/log each failure mode once.
-export type SpouseEnrichmentStage = "spouse_resolution" | "spouse_enrichment_batch";
-
-// Orchestrate one spouse-enrichment pass: build the fetch plan (resolving v0 refs), fold new
-// resolutions/unresolvable marks back into the caller's caches, then fetch the concrete targets in
-// batches. Kept out of the React effect (deps injected) so it stays unit-testable and so both
-// failure paths — the planning RPC and the batch fetch — report through `reportError` instead of
-// surfacing as unhandled promise rejections. `unresolvable` and `inflight` are mutated in place to
-// mirror the long-lived refs the host keeps across re-runs.
-export async function runSpouseEnrichment<TPatch>(params: {
-  parentRefs: SpouseIdentity[];
-  isFetched: (personHash: string, versionIndex: number) => boolean;
-  resolution: ReadonlyMap<string, number>;
-  unresolvable: Set<string>;
-  inflight: Set<string>;
-  resolveBestVersion: (personHash: string) => Promise<ResolvedSpouseVersion | null>;
-  fetchBatch: (targets: SpouseIdentity[]) => Promise<TPatch[]>;
-  applyResolutions: (newResolutions: Array<[string, number]>) => void;
-  applyPatches: (patches: TPatch[]) => void;
-  reportError: (error: unknown, stage: SpouseEnrichmentStage) => void;
-  isCancelled?: () => boolean;
-  batchSize?: number;
-}): Promise<void> {
-  const {
-    parentRefs,
-    isFetched,
-    resolution,
-    unresolvable,
-    inflight,
-    resolveBestVersion,
-    fetchBatch,
-    applyResolutions,
-    applyPatches,
-    reportError,
-    isCancelled = () => false,
-    batchSize = 40,
-  } = params;
-
-  if (parentRefs.length === 0) return;
-
-  let plan: SpouseEnrichmentPlan;
-  try {
-    plan = await planSpouseEnrichment({
-      parentRefs,
-      isFetched,
-      resolution,
-      unresolvable,
-      resolveBestVersion,
-    });
-  } catch (error) {
-    // A version-resolution RPC rejected; report it instead of leaking an unhandled rejection.
-    reportError(error, "spouse_resolution");
-    return;
-  }
-  if (isCancelled()) return;
-
-  for (const hashLower of plan.newUnresolvable) unresolvable.add(hashLower);
-  if (plan.newResolutions.length > 0) applyResolutions(plan.newResolutions);
-
-  const targets = plan.targets.filter(
-    (ref) => !inflight.has(makeNodeId(ref.personHash, ref.versionIndex)),
-  );
-  if (targets.length === 0) return;
-
-  for (let i = 0; i < targets.length && !isCancelled(); i += batchSize) {
-    const slice = targets.slice(i, i + batchSize);
-    const sliceIds = slice.map((ref) => makeNodeId(ref.personHash, ref.versionIndex));
-    sliceIds.forEach((id) => inflight.add(id));
-    try {
-      const patches = await fetchBatch(slice);
-      if (!isCancelled() && patches.length > 0) applyPatches(patches);
-    } catch (error) {
-      reportError(error, "spouse_enrichment_batch");
-    } finally {
-      sliceIds.forEach((id) => inflight.delete(id));
-    }
-  }
 }

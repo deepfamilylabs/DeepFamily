@@ -15,7 +15,6 @@ const mocks = vi.hoisted(() => ({
   tokenContract: {} as any,
   getVersionDetails: vi.fn(),
   getNFTDetails: vi.fn(),
-  getOwnerOf: vi.fn(),
   bumpEndorsementCount: vi.fn(),
   invalidateByTx: vi.fn(),
   endorseRun: vi.fn(),
@@ -88,9 +87,6 @@ vi.mock("../../tree", () => ({
   useTreeMutations: () => ({
     bumpEndorsementCount: mocks.bumpEndorsementCount,
     invalidateByTx: mocks.invalidateByTx,
-  }),
-  useTreeNodeAccess: () => ({
-    getOwnerOf: mocks.getOwnerOf,
   }),
 }));
 
@@ -195,7 +191,6 @@ describe("EndorseModal", () => {
     });
     mocks.getVersionDetails.mockReset();
     mocks.getNFTDetails.mockReset();
-    mocks.getOwnerOf.mockReset();
     mocks.bumpEndorsementCount.mockReset();
     mocks.invalidateByTx.mockReset();
     mocks.endorseRun.mockReset();
@@ -242,7 +237,6 @@ describe("EndorseModal", () => {
         fullName: "Ada Lovelace",
       },
     });
-    mocks.getOwnerOf.mockResolvedValue(null);
     mocks.personGateway.listVersionOptions.mockReset();
     mocks.personGateway.listVersionOptions.mockResolvedValue({
       versions: [],

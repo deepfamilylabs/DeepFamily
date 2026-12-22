@@ -65,16 +65,12 @@ describe("PeopleListRow actions", () => {
 
   it("opens the encyclopedia in a new tab without also opening the row", () => {
     const onOpen = vi.fn();
-    const preload = vi.fn();
     const open = vi.spyOn(window, "open").mockImplementation(() => null);
-    render(
-      <PeopleListRow t={t} person={person()} isFirst onOpen={onOpen} preloadStoryData={preload} />,
-    );
+    render(<PeopleListRow t={t} person={person()} isFirst onOpen={onOpen} />);
 
     fireEvent.click(screen.getByRole("button", { name: "View Encyclopedia" }));
 
     expect(open).toHaveBeenCalledWith("/person/21", "_blank", "noopener,noreferrer");
-    expect(preload).toHaveBeenCalledWith("21");
     expect(onOpen).not.toHaveBeenCalled();
   });
 

@@ -1,5 +1,4 @@
 import { parseNodeId, type NodeData, type NodeId } from "../../../shared/model";
-import type { EdgeStoreStrict, EdgeStoreUnion } from "../model/treeStore";
 
 export function buildTreeFetchRunKey(options: {
   rootId: string;
@@ -10,30 +9,6 @@ export function buildTreeFetchRunKey(options: {
   refreshTick: number;
 }): string {
   return `build-${options.rootId}-${options.childrenMode}-${options.strictIncludeUnversionedChildren ? "v0" : "no0"}-${options.trustedSourceFilterEnabled ? "trusted" : "all"}-${options.traversal}-${options.refreshTick}`;
-}
-
-export function isParentReachable(
-  reachableNodeIds: NodeId[],
-  parentId: NodeId | null,
-  parentHash: string | null,
-): boolean {
-  if (reachableNodeIds.length === 0) return false;
-  if (parentId) return reachableNodeIds.includes(parentId);
-  if (!parentHash) return false;
-  const key = parentHash.toLowerCase();
-  return reachableNodeIds.some((id) => parseNodeId(id).personHash.toLowerCase() === key);
-}
-
-export function applyNodeUpserts(
-  nodesData: Record<string, NodeData>,
-  nodeUpserts: Record<string, NodeData>,
-): Record<string, NodeData> {
-  if (Object.keys(nodeUpserts).length === 0) return nodesData;
-  const next = { ...nodesData };
-  for (const [id, node] of Object.entries(nodeUpserts)) {
-    next[id] = next[id] ? { ...node, ...next[id], id } : node;
-  }
-  return next;
 }
 
 export function mergeChildNodeIds(baseChildIds: NodeId[], extraChildIds: NodeId[]): NodeId[] {
@@ -90,18 +65,4 @@ export function snapshotAndClearUpserts<T extends Record<string, any>>(upserts: 
 
 export function mergeEdgeUpserts<T extends Record<string, any>>(target: T, source: T): void {
   Object.assign(target, source);
-}
-
-export function applyEdgeUnionUpserts(
-  current: EdgeStoreUnion,
-  upserts: EdgeStoreUnion | null,
-): EdgeStoreUnion {
-  return upserts ? { ...current, ...upserts } : current;
-}
-
-export function applyEdgeStrictUpserts(
-  current: EdgeStoreStrict,
-  upserts: EdgeStoreStrict | null,
-): EdgeStoreStrict {
-  return upserts ? { ...current, ...upserts } : current;
 }

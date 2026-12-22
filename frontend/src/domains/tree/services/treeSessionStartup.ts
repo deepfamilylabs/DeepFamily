@@ -20,7 +20,6 @@ export async function verifyTreeSessionStartup(options: {
   api: any;
   rootHash: string;
   rootVersionIndex: number;
-  versionDetailsTtlMs: number;
 }): Promise<TreeSessionStartupResult> {
   try {
     await ensureTreeProviderReady(options.provider);
@@ -40,7 +39,6 @@ export async function verifyTreeSessionStartup(options: {
       api: options.api,
       rootHash: options.rootHash,
       rootVersionIndex: options.rootVersionIndex,
-      versionDetailsTtlMs: options.versionDetailsTtlMs,
     });
     return { ok: true };
   } catch (error) {

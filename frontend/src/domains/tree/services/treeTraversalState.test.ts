@@ -1,12 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
-  applyEdgeStrictUpserts,
-  applyEdgeUnionUpserts,
-  applyNodeUpserts,
   bufferMissingNode,
   buildTreeFetchRunKey,
   createTreeProgress,
-  isParentReachable,
   mergeChildNodeIds,
   mergeEdgeUpserts,
   pushTraversalChildren,
@@ -26,40 +22,6 @@ describe("treeSessionState", () => {
         refreshTick: 2,
       }),
     ).toBe("build-0xabc-v-1-strict-v0-trusted-bfs-2");
-  });
-
-  it("checks parent reachability by id or hash", () => {
-    expect(isParentReachable(["0xaaa-v-1", "0xbbb-v-2"], "0xaaa-v-1", null)).toBe(true);
-    expect(isParentReachable(["0xaaa-v-1", "0xbbb-v-2"], null, "0xbbb")).toBe(true);
-    expect(isParentReachable(["0xaaa-v-1"], null, "0xccc")).toBe(false);
-  });
-
-  it("applies node upserts without clobbering existing fields", () => {
-    const out = applyNodeUpserts(
-      {
-        "0xaaa-v-1": {
-          personHash: "0xaaa",
-          versionIndex: 1,
-          id: "0xaaa-v-1",
-          fullName: "Alice",
-        },
-      },
-      {
-        "0xaaa-v-1": {
-          personHash: "0xaaa",
-          versionIndex: 1,
-          id: "0xaaa-v-1",
-        },
-        "0xbbb-v-2": {
-          personHash: "0xbbb",
-          versionIndex: 2,
-          id: "0xbbb-v-2",
-        },
-      },
-    );
-
-    expect(out["0xaaa-v-1"]?.fullName).toBe("Alice");
-    expect(out["0xbbb-v-2"]).toMatchObject({ personHash: "0xbbb", versionIndex: 2 });
   });
 
   it("merges child ids with dedupe and sort", () => {
@@ -104,12 +66,5 @@ describe("treeSessionState", () => {
     const strictTarget: Record<string, any> = {};
     mergeEdgeUpserts(strictTarget, { "0xaaa-v-1": { childIds: [], fetchedAt: 1 } });
     expect(strictTarget["0xaaa-v-1"]).toBeTruthy();
-
-    expect(applyEdgeUnionUpserts({}, { "0xaaa": { childIds: [], fetchedAt: 1 } })).toEqual({
-      "0xaaa": { childIds: [], fetchedAt: 1 },
-    });
-    expect(applyEdgeStrictUpserts({}, { "0xaaa-v-1": { childIds: [], fetchedAt: 1 } })).toEqual({
-      "0xaaa-v-1": { childIds: [], fetchedAt: 1 },
-    });
   });
 });

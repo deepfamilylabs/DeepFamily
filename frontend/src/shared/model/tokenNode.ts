@@ -1,6 +1,5 @@
 import { makeNodeId, type NodeData } from "./graph";
 import type { ParsedNftDetails } from "./personDetailParsers";
-import { findNodeEntryByTokenId, findNodeIdByTokenId } from "./nodeLookup";
 import { buildNftDetailsPatch } from "./nodeEnrichment";
 
 const EMPTY_STORY_METADATA = {
@@ -24,23 +23,4 @@ export function buildNodeFromNftDetails(tokenId: string, nftRet: ParsedNftDetail
       storyMetadata: EMPTY_STORY_METADATA,
     }),
   };
-}
-
-export function applyOwnerToTokenNode(
-  nodesData: Record<string, NodeData>,
-  tokenId: string,
-  owner: string,
-): Record<string, NodeData> {
-  const foundId = findNodeIdByTokenId(nodesData, tokenId);
-  if (!foundId) return nodesData;
-  const current = nodesData[foundId];
-  if (!current || current.owner === owner) return nodesData;
-  return { ...nodesData, [foundId]: { ...current, owner } };
-}
-
-export function getOwnerFromTokenNode(
-  nodesData: Record<string, NodeData>,
-  tokenId: string,
-): string | null {
-  return findNodeEntryByTokenId(nodesData, tokenId)?.[1].owner ?? null;
 }

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
 import type { NodeId } from "../../../shared/model";
-import { TTL } from "../../../shared/cache/ttl";
 import { defaultErrorTranslator, getFriendlyErrorMessage } from "../../../shared/lib/errors";
 import { useTreeGateway } from "./useTreeGateway";
 
@@ -35,10 +34,7 @@ export function useChildrenUnion(
     setError(null);
 
     gateway
-      .listChildrenUnionAll(parentHash, {
-        pageLimit,
-        totalVersionsOptions: { ttlMs: TTL.totalVersions },
-      })
+      .listChildrenUnionAll(parentHash, { pageLimit })
       .then((result) => {
         if (!cancelled) {
           setChildIds(result.childIds);

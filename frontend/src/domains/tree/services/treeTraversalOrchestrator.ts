@@ -6,9 +6,6 @@ import type {
   EdgeUnionEntry,
 } from "../model/treeStore";
 import {
-  applyEdgeStrictUpserts,
-  applyEdgeUnionUpserts,
-  applyNodeUpserts,
   bufferMissingNode,
   createTreeProgress,
   mergeEdgeUpserts,
@@ -17,6 +14,8 @@ import {
   snapshotAndClearUpserts,
 } from "./treeTraversalState";
 import { resolveTreeTraversalChildIds } from "./treeTraversalStep";
+
+const FLUSH_INTERVAL_MS = 60;
 
 export interface TreeBuildSessionProgress {
   created: number;
@@ -30,28 +29,21 @@ export interface TreeBuildSessionOptions {
   childrenMode: "strict" | "union";
   strictIncludeUnversionedChildren: boolean;
   hardNodeLimit: number;
-  edgeTtlMs: number;
   getCurrentNodes: () => Record<string, NodeData>;
   getCurrentEdgesStrict: () => EdgeStoreStrict;
   getCurrentEdgesUnion: () => EdgeStoreUnion;
-  loadChildrenStrict: (nodeId: NodeId, forceRefresh?: boolean) => Promise<EdgeStrictEntry>;
-  loadChildrenUnion: (personHash: string, forceRefresh?: boolean) => Promise<EdgeUnionEntry>;
+  loadChildrenStrict: (nodeId: NodeId) => Promise<EdgeStrictEntry>;
+  loadChildrenUnion: (personHash: string) => Promise<EdgeUnionEntry>;
   isNodeVisible?: (nodeId: NodeId) => Promise<boolean>;
   checkAbort: () => void;
   onStrictCacheHit?: () => void;
   onStrictCacheMiss?: () => void;
   onUnionCacheHit?: () => void;
   onUnionCacheMiss?: () => void;
-  onStrictStale?: (nodeId: NodeId) => void;
-  onUnionStale?: (personHash: string) => void;
   onProgress?: (progress: TreeBuildSessionProgress) => void;
   onCommitNodes?: (nodes: Record<string, NodeData>) => void;
   onCommitEdgesUnion?: (edges: EdgeStoreUnion) => void;
   onCommitEdgesStrict?: (edges: EdgeStoreStrict) => void;
-  /** Streams the visited (visible) node ids on each flush so a trusted-source filter can
-   * project incrementally instead of only after the whole build completes. */
-  onCommitReachable?: (visitedIds: NodeId[]) => void;
-  flushIntervalMs?: number;
   flushBatchSize?: number;
   now?: () => number;
 }
@@ -70,7 +62,6 @@ export async function runTreeBuildSession(
   const now = options.now ?? (() => performance.now());
   let lastEmit = now();
   let lastCommit = lastEmit;
-  const flushIntervalMs = options.flushIntervalMs ?? 60;
   const flushBatchSize = options.flushBatchSize ?? 50;
 
   const nodeUpserts: Record<string, NodeData> = {};
@@ -85,9 +76,6 @@ export async function runTreeBuildSession(
     if (nodeSnapshot) options.onCommitNodes?.(nodeSnapshot);
     if (unionSnapshot) options.onCommitEdgesUnion?.(unionSnapshot);
     if (strictSnapshot) options.onCommitEdgesStrict?.(strictSnapshot);
-    if (nodeSnapshot || unionSnapshot || strictSnapshot) {
-      options.onCommitReachable?.(Array.from(visited));
-    }
   };
 
   while (frontier.length && visited.size < options.hardNodeLimit) {
@@ -110,7 +98,6 @@ export async function runTreeBuildSession(
       nodeId: id,
       childrenMode: options.childrenMode,
       strictIncludeUnversionedChildren: options.strictIncludeUnversionedChildren,
-      edgeTtlMs: options.edgeTtlMs,
       edgesStrict: options.getCurrentEdgesStrict(),
       edgesUnion: options.getCurrentEdgesUnion(),
       loadChildrenStrict: options.loadChildrenStrict,
@@ -119,8 +106,6 @@ export async function runTreeBuildSession(
       onStrictCacheMiss: options.onStrictCacheMiss,
       onUnionCacheHit: options.onUnionCacheHit,
       onUnionCacheMiss: options.onUnionCacheMiss,
-      onStrictStale: options.onStrictStale,
-      onUnionStale: options.onUnionStale,
     });
 
     mergeEdgeUpserts(strictUpserts, nextStrict);
@@ -137,7 +122,7 @@ export async function runTreeBuildSession(
     const currentTime = now();
     if (
       shouldFlushTraversalWork(currentTime, lastEmit, visited.size, {
-        intervalMs: flushIntervalMs,
+        intervalMs: FLUSH_INTERVAL_MS,
         batchSize: flushBatchSize,
       })
     ) {
@@ -146,7 +131,7 @@ export async function runTreeBuildSession(
     }
     if (
       shouldFlushTraversalWork(currentTime, lastCommit, visited.size, {
-        intervalMs: flushIntervalMs,
+        intervalMs: FLUSH_INTERVAL_MS,
         batchSize: flushBatchSize,
       })
     ) {
@@ -160,25 +145,4 @@ export async function runTreeBuildSession(
     visitedIds: Array.from(visited),
     progress: createTreeProgress(visited.size, maxDepthSeen),
   };
-}
-
-export function applyTreeBuildNodeSnapshots(
-  nodesData: Record<string, NodeData>,
-  nodeUpserts: Record<string, NodeData>,
-): Record<string, NodeData> {
-  return applyNodeUpserts(nodesData, nodeUpserts);
-}
-
-export function applyTreeBuildUnionSnapshots(
-  edgesUnion: EdgeStoreUnion,
-  unionUpserts: EdgeStoreUnion,
-): EdgeStoreUnion {
-  return applyEdgeUnionUpserts(edgesUnion, unionUpserts);
-}
-
-export function applyTreeBuildStrictSnapshots(
-  edgesStrict: EdgeStoreStrict,
-  strictUpserts: EdgeStoreStrict,
-): EdgeStoreStrict {
-  return applyEdgeStrictUpserts(edgesStrict, strictUpserts);
 }

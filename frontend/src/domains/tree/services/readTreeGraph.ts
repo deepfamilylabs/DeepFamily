@@ -42,7 +42,6 @@ export async function readTreeGraph(api: TreeSnapshotApi, query: GraphQuery) {
     api,
     rootHash: root,
     rootVersionIndex: version,
-    versionDetailsTtlMs: 0,
   });
   if (!startup.ok) {
     if (lostBlock(startup.error)) throw startup.error;
@@ -66,8 +65,6 @@ export async function readTreeGraph(api: TreeSnapshotApi, query: GraphQuery) {
   const union: EdgeStoreUnion = {};
   const totals = new Map<string, number>();
   const nodes: Record<string, NodeData> = {};
-  const getEdgesStrict = () => strict;
-  const getEdgesUnion = () => union;
   const stats: Omit<TreeDebugStats, "inflightCount"> = {
     edgeCacheHits: { strict: 0, union: 0 },
     edgeCacheMisses: { strict: 0, union: 0 },
@@ -77,35 +74,21 @@ export async function readTreeGraph(api: TreeSnapshotApi, query: GraphQuery) {
   };
   const { loadChildrenStrict, loadChildrenUnion } = createTreeSessionEdgeLoaders({
     api,
-    getEdgesStrict,
-    getEdgesUnion,
     childrenPageLimit: pageLimit,
     checkAbort,
-    edgeTtlMs: 0,
-    totalVersionsTtlMs: 0,
     onStrictFetched: (at) => {
       stats.lastEdgeFetchAt.strict = at;
     },
     onUnionFetched: (at) => {
       stats.lastEdgeFetchAt.union = at;
     },
-    onTotalVersionsCacheHit: () => {
-      stats.totalVersionsCacheHits++;
-    },
-    onTotalVersionsCacheMiss: () => {
-      stats.totalVersionsCacheMisses++;
-    },
-    onTotalVersionsFetched: (at) => {
-      stats.lastTotalVersionsFetchAt = at;
-    },
     onTotalVersions: (hash, count) => totals.set(hash.toLowerCase(), count),
   });
   const { visitedIds, progress } = await runTreeBuildSession({
     ...query,
-    edgeTtlMs: 0,
     getCurrentNodes: () => nodes,
-    getCurrentEdgesStrict: getEdgesStrict,
-    getCurrentEdgesUnion: getEdgesUnion,
+    getCurrentEdgesStrict: () => strict,
+    getCurrentEdgesUnion: () => union,
     loadChildrenStrict,
     loadChildrenUnion,
     isNodeVisible,

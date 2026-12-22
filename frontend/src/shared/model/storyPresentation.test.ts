@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { STORY_BIOGRAPHY_SCHEMA_ID, STORY_ENVELOPE_SCHEMA_ID } from "@deepfamily/protocol-core";
 import { getStoryPresentation } from "./storyPresentation";
 import { hasDetailedStory, type StoryRecord, type StoryMetadata } from "./graph";
-import { buildStorySnapshot, buildStoryDataResult, applyStoryDataToNode } from "./storyData";
+import { buildStorySnapshot } from "./storyData";
 import { computeStoryRecordsHead } from "./story";
 
 const record = (index: number, biography = false): StoryRecord => ({
@@ -48,9 +48,6 @@ describe("public biography and ordinary story presentation", () => {
     expect(snapshot.records).toEqual(records);
     expect(snapshot.fullStory).toBe("");
     expect(snapshot.integrity).toMatchObject({ missing: [], lengthMatch: true, hashMatch: true });
-    const node = { id: "n", personHash: "0xp", versionIndex: 1 };
-    const updated = applyStoryDataToNode({ n: node }, "n", buildStoryDataResult(records, meta, 1));
-    expect(updated.n.nftPublicStory).toBe(biography.content);
   });
 
   it("numbers only ordinary records while the Archive head still commits to biography and records", () => {

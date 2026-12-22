@@ -22,7 +22,6 @@ vi.mock("../../../shared/clients/providerRegistry", () => ({
   getReadonlyProvider: (rpc: string) => ({ rpc }),
 }));
 vi.mock("../../../shared/clients/contractFactory", () => ({
-  createDeepFamilyContract: () => ({}),
   createDeepFamilyInterface: () => ({}),
   createDeepFamilyReaderContract: (address: string) => ({
     getVersionDetails: mocks.details,

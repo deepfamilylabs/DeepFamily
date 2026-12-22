@@ -59,7 +59,6 @@ export default function PersonStoryModal({
     fullStory: detail?.story?.fullStory ?? "",
     integrity: detail?.story?.integrity ?? { missing: [], lengthMatch: true, hashMatch: null, computedLength: 0 },
     loading,
-    integrityChecking: false,
     error: error || (detail && !detail.story)
       ? t("storyRecordsModal.fetchError", "Failed to load story data")
       : undefined,

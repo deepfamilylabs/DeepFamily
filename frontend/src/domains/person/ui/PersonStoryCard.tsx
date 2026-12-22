@@ -21,7 +21,6 @@ interface PersonStoryCardProps {
   /** Generation number in the current projection; shown so a filtered list says what it is filtered to. */
   generation?: number;
   onOpen: (person: NodeData) => void;
-  preloadStoryData?: (tokenId: string) => void;
   onEndorseSuccess?: EndorseSuccessHandler;
 }
 
@@ -33,7 +32,6 @@ function PersonStoryCard({
   person,
   generation,
   onOpen,
-  preloadStoryData,
   onEndorseSuccess,
 }: PersonStoryCardProps) {
   const { t } = useTranslation();
@@ -45,13 +43,6 @@ function PersonStoryCard({
   useEffect(() => {
     setEndorsementCount(person.endorsementCount ?? 0);
   }, [person.endorsementCount, person.personHash, person.versionIndex]);
-
-  // Preload story data on hover
-  const handleMouseEnter = useCallback(() => {
-    if (person.tokenId && hasDetailedStory) {
-      preloadStoryData?.(person.tokenId);
-    }
-  }, [person.tokenId, hasDetailedStory, preloadStoryData]);
 
   // Gender display
   const genderText = useMemo(() => genderTextFn(person.gender, t as any), [person.gender, t]);
@@ -73,17 +64,15 @@ function PersonStoryCard({
     (e: MouseEvent<HTMLButtonElement>) => {
       e.stopPropagation();
       if (!person.tokenId) return;
-      preloadStoryData?.(person.tokenId);
 
       // Open person encyclopedia page in new tab
       window.open(`/person/${person.tokenId}`, "_blank", "noopener,noreferrer");
     },
-    [person.tokenId, preloadStoryData],
+    [person.tokenId],
   );
 
   return (
     <div
-      onMouseEnter={handleMouseEnter}
       className="group relative flex flex-col h-full p-[18px] bg-surface rounded-3xl border border-hairline shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_20px_-14px_rgba(15,23,42,0.16)] hover:shadow-[0_18px_34px_-18px_rgba(15,23,42,0.28)] dark:shadow-none hover:border-primary/45 hover:-translate-y-[3px] transition-all duration-300 overflow-hidden"
     >
       {/* Top accent light - subtle gradient line */}

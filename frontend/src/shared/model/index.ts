@@ -2,7 +2,6 @@ export * from "./graph";
 export * from "./versionView";
 export * from "./nodeDetailSync";
 export * from "./nodeEnrichment";
-export * from "./nodeLookup";
 export * from "./nodeState";
 export * from "./personDetailParsers";
 export * from "./story";

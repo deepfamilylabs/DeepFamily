@@ -1,14 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ParsedVersionDetails } from "./personDetailParsers";
 import {
-  applyNodeDataBackfills,
   applyNodeEnrichmentPatches,
   buildNftDetailsPatch,
   buildVersionDetailsPatch,
   fetchNodeEnrichmentBatch,
-  hasVersionDetailFields,
-  isVersionDetailsFresh,
-  planNodeEnrichmentSlice,
 } from "./nodeEnrichment";
 
 describe("nodeEnrichment patch builders", () => {
@@ -152,80 +148,7 @@ describe("nodeEnrichment fetchNodeEnrichmentBatch", () => {
   });
 });
 
-describe("nodeEnrichment planning helpers", () => {
-  it("checks version detail presence and freshness", () => {
-    expect(hasVersionDetailFields(undefined)).toBe(false);
-    expect(
-      hasVersionDetailFields({
-        personHash: "0xabc",
-        versionIndex: 1,
-        id: "0xabc-v-1",
-        endorsementCount: 1,
-        tokenId: "9",
-      }),
-    ).toBe(true);
-    expect(
-      isVersionDetailsFresh(
-        {
-          personHash: "0xabc",
-          versionIndex: 1,
-          id: "0xabc-v-1",
-          endorsementCount: 1,
-          tokenId: "9",
-          versionDetailsFetchedAt: Date.now(),
-        },
-        60_000,
-      ),
-    ).toBe(true);
-  });
-
-  it("refreshes old cached profiles once to learn whether they have portraits", () => {
-    const node = {
-      id: "0xabc-v-1", personHash: "0xabc", versionIndex: 1,
-      endorsementCount: 1, tokenId: "9", disclosureMask: 0, versionDetailsFetchedAt: Date.now(),
-    };
-    expect(isVersionDetailsFresh(node, 60_000)).toBe(false);
-    expect(isVersionDetailsFresh({ ...node, hasAvatar: false }, 60_000)).toBe(true);
-  });
-
-  it("refetches explicitly invalidated details despite a recent persisted copy", () => {
-    const node = {
-      id: "0xabc-v-1" as const, personHash: "0xabc", versionIndex: 1,
-      endorsementCount: 1, tokenId: "4", versionDetailsFetchedAt: 0,
-    };
-    expect(isVersionDetailsFresh(node, 0)).toBe(false);
-    const slice = [{ h: "0xabc", v: 1 }];
-    expect(planNodeEnrichmentSlice({
-      slice,
-      snapshot: { [node.id]: { ...node, versionDetailsFetchedAt: Date.now() } },
-      currentNodes: { [node.id]: node },
-      versionDetailsTtlMs: 60_000,
-    })).toEqual({ targets: slice, backfills: {} });
-  });
-
-  it("plans targets and backfills from a persisted snapshot", () => {
-    const plan = planNodeEnrichmentSlice({
-      slice: [
-        { h: "0xaaa", v: 1 },
-        { h: "0xbbb", v: 2 },
-      ],
-      snapshot: {
-        "0xaaa-v-1": {
-          personHash: "0xaaa",
-          versionIndex: 1,
-          id: "0xaaa-v-1",
-          endorsementCount: 1,
-          tokenId: "11",
-          versionDetailsFetchedAt: Date.now(),
-        },
-      },
-      currentNodes: {},
-      versionDetailsTtlMs: 60_000,
-    });
-
-    expect(plan.targets).toEqual([{ h: "0xbbb", v: 2 }]);
-    expect(plan.backfills["0xaaa-v-1"]?.tokenId).toBe("11");
-  });
+describe("nodeEnrichment applyNodeEnrichmentPatches", () => {
 
   it("clears previous public details when a hidden NFT replaces a token", () => {
     const id = "0xaaa-v-1";
@@ -236,53 +159,19 @@ describe("nodeEnrichment planning helpers", () => {
     };
     const hidden = { ...key, endorsementCount: 2, tokenId: "12", disclosureMask: 0 };
     const initial = { [id]: old };
-    for (const next of [
-      applyNodeDataBackfills(initial, { [id]: hidden }),
-      applyNodeEnrichmentPatches(initial, [{ id, patch: hidden }]),
-    ]) {
-      expect(next[id]).toMatchObject({
-        tokenId: "12", disclosureMask: 0, fullName: undefined, nickname: undefined,
-        hasAvatar: undefined, nftPublicStory: undefined,
-      });
-      expect(applyNodeEnrichmentPatches(next, [{ id, patch: old, forTokenId: "11" }])).toBe(next);
-    }
+    const next = applyNodeEnrichmentPatches(initial, [{ id, patch: hidden }]);
+    expect(next[id]).toMatchObject({
+      tokenId: "12", disclosureMask: 0, fullName: undefined, nickname: undefined,
+      hasAvatar: undefined, nftPublicStory: undefined,
+    });
+    expect(applyNodeEnrichmentPatches(next, [{ id, patch: old, forTokenId: "11" }])).toBe(next);
   });
 
-  it("applies backfills and enrichment patches without clobbering ids", () => {
-    const withBackfill = applyNodeDataBackfills(
-      {
-        "0xaaa-v-1": {
-          personHash: "0xaaa",
-          versionIndex: 1,
-          id: "0xaaa-v-1",
-        },
-      },
-      {
-        "0xaaa-v-1": {
-          personHash: "0xaaa",
-          versionIndex: 1,
-          id: "0xaaa-v-1",
-          endorsementCount: 2,
-          tokenId: "10",
-        },
-      },
-    );
-
-    expect(withBackfill["0xaaa-v-1"]).toMatchObject({
-      id: "0xaaa-v-1",
-      endorsementCount: 2,
-      tokenId: "10",
-    });
-
-    const withPatches = applyNodeEnrichmentPatches(withBackfill, [
-      {
-        id: "0xaaa-v-1",
-        patch: { fullName: "Alice" },
-      },
+  it("applies patches without clobbering other fields", () => {
+    const node = { id: "0xaaa-v-1", personHash: "0xaaa", versionIndex: 1, tokenId: "10" };
+    const next = applyNodeEnrichmentPatches({ [node.id]: node }, [
+      { id: node.id, patch: { fullName: "Alice" } },
     ]);
-    expect(withPatches["0xaaa-v-1"]).toMatchObject({
-      fullName: "Alice",
-      id: "0xaaa-v-1",
-    });
+    expect(next[node.id]).toEqual({ ...node, fullName: "Alice" });
   });
 });

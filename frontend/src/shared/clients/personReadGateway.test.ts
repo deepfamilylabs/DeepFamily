@@ -279,7 +279,7 @@ describe("personReadGateway", () => {
       });
       expect(partial.core.nftPublicStory).toBeUndefined();
     }
-    await expect(gateway.getStoryRecords("42", 0, 1)).rejects.toThrow();
+    await expect(gateway.listStoryRecordsPage("42", 0, 1)).rejects.toThrow();
     contract.runner.getCode.mockResolvedValue(ethers.concat(["0x00", bytes]));
     const recovered = await read();
     expect(recovered.core).toMatchObject({ fullName: "Alice", nftPublicStory: "Verified", nftPublicStoryTitle: "Life" });
@@ -355,7 +355,7 @@ describe("personReadGateway", () => {
     expect(contract.getStorySummaries).toHaveBeenCalledTimes(1);
     expect(contract.getStorySummaries).toHaveBeenCalledWith(["42"]);
     expect(one.biographyPayloadLength).toBeUndefined();
-    const records = await gateway.getStoryRecords("42", 0, 10);
+    const { records } = await gateway.listStoryRecordsPage("42", 0, 10);
     expect(records).toHaveLength(1);
     expect(records[0]).toMatchObject({
       title: "First journey 😀",

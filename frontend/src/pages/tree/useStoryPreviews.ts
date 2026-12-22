@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTreeGraphData, useTreeNodeAccess } from "../../domains/tree";
+import { InvalidatedSnapshot } from "../../shared/clients/readSnapshot";
 import { isMinted, type NodeData } from "../../shared/model";
 
 function tokenKey(nodes: NodeData[]) {
@@ -20,8 +21,10 @@ export function useStoryPreviews(nodes: NodeData[], biographyNodes: NodeData[]) 
     () => (!ids || biographyNodes === nodes ? ids : tokenKey(biographyNodes)),
     [ids, nodes, biographyNodes],
   );
+  // Start at the graph's block. Stories belong to tokens and only grow, so the reads may move
+  // to the latest block after a mint, pin or story receipt, or when the RPC pruned this one.
   const scope = useMemo(
-    () => ({ getStoryPreviews, reachableNodeIds, graphAnchor }),
+    () => ({ getStoryPreviews, reachableNodeIds, cursor: { ...graphAnchor, fixed: false } }),
     [getStoryPreviews, reachableNodeIds, graphAnchor],
   );
   const request = useMemo(() => ({ scope, ids, wanted }), [scope, ids, wanted]);
@@ -48,12 +51,12 @@ export function useStoryPreviews(nodes: NodeData[], biographyNodes: NodeData[]) 
       let failed = false;
       try {
         if (missing.length) {
-          const previews = await getStoryPreviews(
-            missing,
-            biographies,
-            () => cancelled,
-            scope.graphAnchor,
-          );
+          const read = () => getStoryPreviews(missing, biographies, () => cancelled, scope.cursor);
+          const previews = await read().catch((error: unknown) => {
+            // A receipt may arrive during the read. Restart once, as the graph does.
+            if (cancelled || !(error instanceof InvalidatedSnapshot)) throw error;
+            return read();
+          });
           for (const [id, preview] of previews) next.set(id, preview);
         }
       } catch {

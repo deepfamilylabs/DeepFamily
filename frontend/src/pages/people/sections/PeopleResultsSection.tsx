@@ -15,7 +15,6 @@ interface PeopleResultsSectionProps {
   view: PeoplePageController["view"];
   results: PeoplePageController["results"];
   modal: PeoplePageController["modal"];
-  preloadStoryData?: (tokenId: string) => void;
   onEndorseSuccess?: EndorseSuccessHandler;
 }
 
@@ -29,7 +28,6 @@ export function PeopleResultsSection({
   view,
   results,
   modal,
-  preloadStoryData,
   onEndorseSuccess,
 }: PeopleResultsSectionProps) {
   const isLoading = !projectionEnabled || loading;
@@ -54,7 +52,6 @@ export function PeopleResultsSection({
                   person={person}
                   generation={results.generationOf(person)}
                   onOpen={modal.openPerson}
-                  preloadStoryData={preloadStoryData}
                   onEndorseSuccess={onEndorseSuccess}
                 />
               ))}
@@ -70,7 +67,6 @@ export function PeopleResultsSection({
                   generation={results.generationOf(person)}
                   isFirst={index === 0}
                   onOpen={modal.openPerson}
-                  preloadStoryData={preloadStoryData}
                   onEndorseSuccess={onEndorseSuccess}
                 />
               ))}

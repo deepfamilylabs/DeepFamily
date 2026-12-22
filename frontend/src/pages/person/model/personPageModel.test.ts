@@ -1,15 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { STORY_BIOGRAPHY_SCHEMA_ID } from "@deepfamily/protocol-core";
-import {
-  makeNodeId,
-  type NodeData,
-  type StoryRecord,
-  type StoryMetadata,
-} from "../../../shared/model";
+import type { StoryRecord, StoryMetadata } from "../../../shared/model";
 import {
   buildPrefetchedStoryDetailData,
   getRecordParagraphs,
-  getFreshCachedStoryDetail,
   getFullStoryParagraphs,
   groupStoryRecords,
   hasStoryIntegrityIssues,
@@ -41,19 +35,6 @@ function makeMetadata(overrides: Partial<StoryMetadata> = {}): StoryMetadata {
     lastUpdateTime: 1,
     isSealed: false,
     totalPayloadLength: 10,
-    ...overrides,
-  };
-}
-
-function makeNode(overrides: Partial<NodeData>): NodeData {
-  const personHash = overrides.personHash ?? "0xperson";
-  const versionIndex = overrides.versionIndex ?? 1;
-  return {
-    personHash,
-    versionIndex,
-    id: makeNodeId(personHash, versionIndex),
-    tokenId: "42",
-    fullName: "Ada Lovelace",
     ...overrides,
   };
 }
@@ -128,27 +109,6 @@ describe("personPageModel", () => {
     const groups = groupStoryRecords(data?.storyRecords);
     expect(groups.map((group) => group.type)).toEqual([1]);
     expect(groups[0].records[0]).toMatchObject({ recordIndex: 1, displayIndex: 1 });
-  });
-
-  it("uses fresh cached story data only inside the expected ttl", () => {
-    const records = [
-      makeRecord({ title: "", recordIndex: 0, content: "hello " }),
-      makeRecord({ title: "", recordIndex: 1, content: "world" }),
-    ];
-    const node = makeNode({
-      storyMetadata: makeMetadata({ totalPayloadLength: 11 }),
-      storyRecords: records,
-      storyFetchedAt: 1000,
-    });
-
-    expect(getFreshCachedStoryDetail(node, 1000 + 30_000)?.fullStory).toBe("hello world");
-    expect(getFreshCachedStoryDetail(node, 1000 + 3 * 60 * 1000)).toBeNull();
-    expect(
-      getFreshCachedStoryDetail(
-        { ...node, storyMetadata: makeMetadata({ isSealed: true }), storyFetchedAt: 1000 },
-        1000 + 3 * 60 * 1000,
-      )?.fullStory,
-    ).toBe("hello world");
   });
 
   it("detects integrity issues and maps common fetch errors", () => {

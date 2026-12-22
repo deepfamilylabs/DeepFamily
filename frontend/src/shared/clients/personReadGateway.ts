@@ -105,13 +105,7 @@ export interface PersonReadGateway extends NodeEnrichmentApi {
     ) => Promise<T>,
     cursor?: ReadCursor,
   ) => Promise<T>;
-  getCompleteStory: (
-    tokenId: string,
-    pageSize: number,
-    cancelled?: () => boolean,
-  ) => Promise<StoryDataResult>;
   getStoryMetadata: (tokenId: string, options?: DetailQueryOptions) => Promise<StoryMetadata>;
-  getStoryRecords: (tokenId: string, offset: number, limit: number) => Promise<StoryRecord[]>;
   listVersionEndorsements: (
     personHash: string,
     offset: number,
@@ -386,14 +380,6 @@ export function createPersonReadGateway(
     );
   };
 
-  const getStoryRecords = async (
-    tokenId: string,
-    offset: number,
-    limit: number,
-  ): Promise<StoryRecord[]> => {
-    return (await listStoryRecordsPage(tokenId, offset, limit)).records;
-  };
-
   const listVersionEndorsements = async (
     personHash: string,
     offset: number,
@@ -481,9 +467,6 @@ export function createPersonReadGateway(
     return buildStoryDataResult(records, metadata, Date.now());
   };
 
-  const getCompleteStory: PersonReadGateway["getCompleteStory"] = (tokenId, pageSize, cancelled) =>
-    snapshots.run((snapshot) => completeStoryAt(snapshot, tokenId, pageSize, cancelled));
-
   // Optional fields can fail independently. A lost block invalidates the entire detail.
   async function optional<T>(read: Promise<T>) {
     try {
@@ -564,11 +547,9 @@ export function createPersonReadGateway(
     getNodeDetail,
     getVersionDetails,
     withStorySnapshot,
-    getCompleteStory,
     getNFTDetails,
     listVersionTokens,
     getStoryMetadata,
-    getStoryRecords,
     listVersionEndorsements,
     listVersionOptions,
     listPersonNfts,

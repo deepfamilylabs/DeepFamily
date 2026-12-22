@@ -40,10 +40,6 @@ export interface TreeStatusValue {
 
 export interface TreeNodeAccessValue {
   getStoryPreviews?: PersonReadGateway["getStoryPreviews"];
-  getStoryData: (tokenId: string, opts?: { nodeIdHint?: string }) => Promise<any>;
-  preloadStoryData: (tokenId: string) => void;
-  getNodeByTokenId: (tokenId: string) => Promise<NodeData | null>;
-  getOwnerOf: (tokenId: string) => Promise<string | null>;
 }
 
 export interface TreeMutationsValue {

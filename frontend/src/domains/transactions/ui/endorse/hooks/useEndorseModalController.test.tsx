@@ -29,7 +29,7 @@ const mocks = vi.hoisted(() => ({
   onSuccess: vi.fn(),
   reader: { getVersionDetails: vi.fn() },
   gateway: { listVersionOptions: vi.fn() },
-  tree: { bumpEndorsementCount: vi.fn(), invalidateByTx: vi.fn(), getOwnerOf: vi.fn() },
+  tree: { bumpEndorsementCount: vi.fn(), invalidateByTx: vi.fn() },
 }));
 vi.mock("../../../../wallet", () => ({ useWallet: () => mocks.wallet, getWalletConnectionGeneration: () => 0 }));
 vi.mock("../../../../config", () => ({ useConfig: () => mocks.config }));
@@ -41,7 +41,6 @@ vi.mock("../../../../person", () => ({
 }));
 vi.mock("../../../../tree", () => ({
   useTreeMutations: () => mocks.tree,
-  useTreeNodeAccess: () => mocks.tree,
 }));
 vi.mock("../../../../../shared/clients/contractFactory", async () => ({
   ...(await vi.importActual<any>("../../../../../shared/clients/contractFactory")),

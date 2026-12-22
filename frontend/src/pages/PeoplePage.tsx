@@ -1,12 +1,7 @@
 import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { PersonStoryModal, type EndorseSuccessHandler } from "../domains/person";
-import {
-  useTreeGraphData,
-  useTreeMutations,
-  useTreeNodeAccess,
-  useTreeStatus,
-} from "../domains/tree";
+import { useTreeGraphData, useTreeMutations, useTreeStatus } from "../domains/tree";
 import { useConfig } from "../domains/config";
 import { treeRootLabel } from "../shared/model";
 import { usePeoplePageController } from "./people/hooks/usePeoplePageController";
@@ -23,7 +18,6 @@ export default function PeoplePage() {
   const { rootId, rootExists, nodesData } = useTreeGraphData();
   const { loading, progress, refresh, clearAllCaches } = useTreeStatus();
   const { rootHash, rootVersionIndex } = useConfig();
-  const { preloadStoryData } = useTreeNodeAccess();
   const { bumpEndorsementCount, invalidateByTx } = useTreeMutations();
 
   const handleEndorseSuccess = useCallback<EndorseSuccessHandler>(
@@ -83,7 +77,6 @@ export default function PeoplePage() {
             view={peoplePage.view}
             results={peoplePage.results}
             modal={peoplePage.modal}
-            preloadStoryData={preloadStoryData}
             onEndorseSuccess={handleEndorseSuccess}
           />
 

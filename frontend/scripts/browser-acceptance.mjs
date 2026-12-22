@@ -122,7 +122,7 @@ async function refresh(page) {
   await idle(page);
 }
 
-async function openPage(label, url, address, rpcUrl, reader, rootHash, language = "en") {
+async function openPage(label, url, address, rpcUrl, reader, rootHash, language = "en", rootVersionIndex = 1) {
   const context = await browser.newContext({
     viewport: { width: 1440, height: 1080 },
     locale: language === "en" ? "en-US" : language,
@@ -202,7 +202,7 @@ async function openPage(label, url, address, rpcUrl, reader, rootHash, language 
     },
   );
   await page.addInitScript(
-    ({ rpcUrl, reader, rootHash, language }) => {
+    ({ rpcUrl, reader, rootHash, rootVersionIndex, language }) => {
       localStorage.setItem("i18nextLng", language);
       if (!localStorage.getItem("ft:config"))
         localStorage.setItem(
@@ -212,7 +212,7 @@ async function openPage(label, url, address, rpcUrl, reader, rootHash, language 
             chainId: 31337,
             readerAddress: reader,
             rootHash,
-            rootVersionIndex: 1,
+            rootVersionIndex,
           }),
         );
       const listeners = new Map();
@@ -239,7 +239,7 @@ async function openPage(label, url, address, rpcUrl, reader, rootHash, language 
         if (chainId) for (const fn of listeners.get("chainChanged") ?? []) fn(chainId);
       };
     },
-    { rpcUrl, reader, rootHash, language },
+    { rpcUrl, reader, rootHash, rootVersionIndex, language },
   );
   await page.goto(url, { waitUntil: "domcontentloaded" });
   const connect = page.getByRole("button", { name: language === "zh-CN" ? "连接钱包" : "Connect Wallet", exact: true }).first();
@@ -846,7 +846,7 @@ async function checkConcurrentVersionMints({ baseUrl, rpcUrl, reader, rootHash, 
   const wallets = await Promise.all([signer, other].map(async (minter, index) => {
     const label = `same-block-mint-${index + 1}`;
     const address = await minter.getAddress();
-    const { page } = await openPage(label, mintUrl, address, rpcUrl, reader, rootHash);
+    const { page } = await openPage(label, mintUrl, address, rpcUrl, reader, personHash, "en", versionIndex);
     const dialog = page.getByRole("dialog", { name: "Mint NFT" });
     await fillIdentity(dialog, child);
     await dialog.getByText("This record uses identity protocol 1.", { exact: false }).waitFor();
@@ -908,6 +908,18 @@ async function checkConcurrentVersionMints({ baseUrl, rpcUrl, reader, rootHash, 
   assert.equal(details.latestTokenId, latest);
   assert.equal(details.tokenCount, 3n);
   report.checks.push({ label: "same-block-mints-link-to-their-own-receipts", status: "passed" });
+
+  // This tab loaded its tree before the mint. The receipt reset the shared reads without
+  // rebuilding that tree. Follow links, because opening the URL would load a new one.
+  const [{ page: minter, dialog: success }] = wallets;
+  await click(success.getByRole("button", { name: "Close", exact: true }).first());
+  await click(minter.getByRole("link", { name: "Family", exact: true }));
+  await click(minter.getByRole("link", { name: "People", exact: true }));
+  // The count is 0 until the page lists its people, then a dash until their stories load.
+  await minter.getByRole("heading", { name: child.fullName, exact: true }).waitFor();
+  const storyCount = minter.getByText("Encyclopedia", { exact: true }).locator("xpath=../following-sibling::div");
+  await until(() => storyCount.innerText(), (text) => /^\d+$/.test(text), "story count after minting", 20_000);
+  report.checks.push({ label: "people-stories-load-after-minting-in-the-same-tab", status: "passed" });
 
   const label = "choose-older-nft-after-cancelling-endorsement";
   await fundOtherEndorser();

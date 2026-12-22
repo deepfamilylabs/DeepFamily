@@ -58,7 +58,6 @@ interface PeopleListRowProps {
   generation?: number;
   isFirst: boolean;
   onOpen: (person: NodeData) => void;
-  preloadStoryData?: (tokenId: string) => void;
   onEndorseSuccess?: EndorseSuccessHandler;
 }
 
@@ -74,7 +73,6 @@ export function PeopleListRow({
   generation,
   isFirst,
   onOpen,
-  preloadStoryData,
   onEndorseSuccess,
 }: PeopleListRowProps) {
   const lifespan = lifeSpanYears(person);
@@ -91,14 +89,9 @@ export function PeopleListRow({
     setEndorsementCount(person.endorsementCount ?? 0);
   }, [person.endorsementCount, person.personHash, person.versionIndex]);
 
-  const handleMouseEnter = () => {
-    if (person.tokenId && hasDetailedStory(person)) preloadStoryData?.(person.tokenId);
-  };
-
   return (
     <>
       <div
-        onMouseEnter={handleMouseEnter}
         onClick={() => onOpen(person)}
         className={`flex items-center gap-2 sm:gap-3 h-13 px-3 sm:px-5 cursor-pointer hover:bg-surface-alt/60 transition-colors ${
           isFirst ? "" : "border-t border-hairline"
@@ -130,7 +123,6 @@ export function PeopleListRow({
               type="button"
               onClick={(event) => {
                 event.stopPropagation();
-                preloadStoryData?.(person.tokenId!);
                 window.open(`/person/${person.tokenId}`, "_blank", "noopener,noreferrer");
               }}
               title={encyclopediaLabel}

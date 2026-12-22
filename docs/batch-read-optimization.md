@@ -214,8 +214,19 @@ source filter, traversal and node enrichment. Only the validated branch is shown
 This delays display of new nodes until validation while progress remains visible.
 A [separate regression test](../frontend/src/domains/tree/context/useTreeGraphState.scope.test.tsx)
 clears the cache during enrichment, as a pin receipt can do during account changes.
-Only an active tree build restarts once. Repeated invalidation surfaces a retry,
-and callers using fixed cursors still discard their in-flight results.
+An active tree build or story preview restarts once. Repeated invalidation surfaces a
+retry, and callers using fixed cursors still discard their in-flight results.
+
+The People and Genealogy pages first read stories at the block of the displayed tree.
+A mint, pin or story receipt ends that cursor, and a node may prune the block. The
+pages then continue at the latest block without rebuilding the tree. Each story belongs
+to its token ID and the Archive only appends records, so the two blocks can differ. The
+[preview tests](../frontend/src/pages/tree/useStoryPreviews.test.tsx) cover these cases
+and a receipt that arrives during the read.
+
+Reads at the same block share requests. When a read stops before its queued request is
+sent, any other read waiting for that request queues it again. The gateway tests cover
+a failed read and a cache reset.
 
 Version views share one derivation in
 [`versionView.ts`](../frontend/src/shared/model/versionView.ts). The SDK keeps the

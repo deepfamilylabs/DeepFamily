@@ -18,7 +18,6 @@ describe("treeSessionStartup", () => {
         api: {},
         rootHash: "0xabc",
         rootVersionIndex: 1,
-        versionDetailsTtlMs: 1000,
       }),
     ).resolves.toEqual({ ok: true });
 
@@ -37,7 +36,6 @@ describe("treeSessionStartup", () => {
         api: {},
         rootHash: "0xabc",
         rootVersionIndex: 1,
-        versionDetailsTtlMs: 1000,
       }),
     ).resolves.toMatchObject({
       ok: false,
@@ -63,7 +61,6 @@ describe("treeSessionStartup", () => {
         api: {},
         rootHash: "0xabc",
         rootVersionIndex: 1,
-        versionDetailsTtlMs: 1000,
       }),
     ).resolves.toMatchObject({
       ok: false,

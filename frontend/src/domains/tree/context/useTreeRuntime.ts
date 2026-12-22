@@ -3,7 +3,6 @@ import { useConfig } from "../../config";
 import { useWallet } from "../../wallet";
 import { makeNodeId, type NodeId } from "../../../shared/model";
 import {
-  createDeepFamilyContract,
   createDeepFamilyInterface,
   createDeepFamilyReaderContract,
 } from "../../../shared/clients/contractFactory";
@@ -43,15 +42,6 @@ export function useTreeRuntime() {
       return null;
     }
   }, [provider, contractAddress, readerAddress]);
-
-  const nftContract = useMemo(() => {
-    if (!provider || !contractAddress) return null;
-    try {
-      return createDeepFamilyContract(contractAddress, provider);
-    } catch {
-      return null;
-    }
-  }, [provider, contractAddress]);
 
   const scopedQueryCache = useMemo(
     () => getScopedQueryClient({ rpcUrl, contractAddress, readerAddress, chainId }),
@@ -109,7 +99,6 @@ export function useTreeRuntime() {
     refresh,
     provider,
     contract,
-    nftContract,
     queryCacheRef,
     eventInterfaceRef,
     api,

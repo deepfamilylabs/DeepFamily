@@ -1,5 +1,4 @@
 import {
-  buildStorySnapshot,
   getStoryPresentation,
   type NodeData,
   type StoryRecord,
@@ -218,26 +217,6 @@ export function hasStoryIntegrityIssues(data: StoryDetailData | null | undefined
     !data.integrity.lengthMatch ||
     data.integrity.hashMatch === false
   );
-}
-
-export function getFreshCachedStoryDetail(
-  node: NodeData | null | undefined,
-  now = Date.now(),
-): CachedStoryDetail | null {
-  if (!node?.storyMetadata || !Array.isArray(node.storyRecords)) return null;
-  const fetchedAt = Number(node.storyFetchedAt || 0);
-  const isSealed = Boolean(node.storyMetadata?.isSealed);
-  const ttl = isSealed ? 7 * 24 * 60 * 60 * 1000 : 2 * 60 * 1000;
-  const expired = !fetchedAt || now - fetchedAt > ttl;
-  if (expired) return null;
-
-  const { fullStory, integrity } = buildStorySnapshot(node.storyRecords, node.storyMetadata);
-  return {
-    metadata: node.storyMetadata,
-    records: node.storyRecords,
-    fullStory,
-    integrity,
-  };
 }
 
 export function buildNftCoreInfo(

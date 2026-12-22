@@ -45,7 +45,6 @@ export interface ListChildrenOptions {
 }
 
 export interface ListUnionOptions extends ListChildrenOptions {
-  totalVersionsOptions: TotalVersionsOptions;
   onTotalVersions?: (totalVersions: number) => void;
 }
 

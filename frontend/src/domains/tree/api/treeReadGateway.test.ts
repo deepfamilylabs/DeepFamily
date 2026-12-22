@@ -86,7 +86,6 @@ describe("treeReadGateway listChildrenUnionAll", () => {
     const gateway = createTreeReadGateway(contract, new QueryCache());
     const result = await gateway.listChildrenUnionAll(parentHash, {
       pageLimit: 2,
-      totalVersionsOptions: { ttlMs: 1000 },
     });
 
     expect(result.totalVersions).toBe(1);

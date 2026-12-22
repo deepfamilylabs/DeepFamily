@@ -6,12 +6,6 @@ export { usePersonGateway } from "./queries/usePersonGateway";
 export { useVersionTokens } from "./queries/useVersionTokens";
 export { VersionTokenPagination } from "./ui/VersionTokenPagination";
 export { useAccountGateway } from "./queries/useAccountGateway";
-export { usePersonDetails } from "./queries/usePersonDetails";
-export type { UsePersonDetailsResult } from "./queries/usePersonDetails";
-export { useNFTDetails } from "./queries/useNFTDetails";
-export type { UseNFTDetailsResult } from "./queries/useNFTDetails";
-export { useStoryData } from "./queries/useStoryData";
-export type { UseStoryDataResult } from "./queries/useStoryData";
 export {
   EndorseModalProvider,
   useEndorseModal,

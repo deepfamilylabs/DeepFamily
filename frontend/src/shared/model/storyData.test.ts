@@ -1,12 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ethers } from "ethers";
-import {
-  applyStoryDataToNode,
-  buildStoryDataResult,
-  buildStorySnapshot,
-  getMissingStoryOffset,
-  mergeStoryRecords,
-} from "./storyData";
+import { buildStoryDataResult, buildStorySnapshot } from "./storyData";
 import { computeStoryRecordsHead } from "./story";
 
 describe("storyData buildStorySnapshot", () => {
@@ -78,53 +72,7 @@ describe("storyData buildStorySnapshot", () => {
     expect(snapshot.integrity.hashMatch).toBeNull();
   });
 
-  it("merges records and computes the first missing offset", () => {
-    const merged = mergeStoryRecords(
-      [
-        {
-          title: "",
-          recordIndex: 0,
-          recordHash: ethers.id("verified record"),
-          payloadHash: "0x1",
-          content: "A",
-          timestamp: 1,
-          author: ethers.ZeroAddress,
-          recordType: 0,
-          attachmentURI: "",
-        },
-      ],
-      [
-        {
-          title: "",
-          recordIndex: 2,
-          recordHash: ethers.id("verified record"),
-          payloadHash: "0x3",
-          content: "C",
-          timestamp: 3,
-          author: ethers.ZeroAddress,
-          recordType: 0,
-          attachmentURI: "",
-        },
-        {
-          title: "",
-          recordIndex: 1,
-          recordHash: ethers.id("verified record"),
-          payloadHash: "0x2",
-          content: "B",
-          timestamp: 2,
-          author: ethers.ZeroAddress,
-          recordType: 0,
-          attachmentURI: "",
-        },
-      ],
-      3,
-    );
-
-    expect(merged.map((record) => record.recordIndex).sort((a, b) => a - b)).toEqual([0, 1, 2]);
-    expect(getMissingStoryOffset(merged)).toBe(3);
-  });
-
-  it("builds a story data result and applies it to a node", () => {
+  it("builds a story data result", () => {
     const storyData = buildStoryDataResult(
       [
         {
@@ -149,63 +97,9 @@ describe("storyData buildStorySnapshot", () => {
       123,
     );
 
-    const next = applyStoryDataToNode(
-      {
-        "0xabc-v-1": {
-          personHash: "0xabc",
-          versionIndex: 1,
-          id: "0xabc-v-1",
-        },
-      },
-      "0xabc-v-1",
-      storyData,
-    );
-
-    expect(next["0xabc-v-1"]?.storyMetadata?.totalRecords).toBe(1);
-    expect(next["0xabc-v-1"]?.nftPublicStory).toBeUndefined();
-    expect(next["0xabc-v-1"]?.storyFetchedAt).toBe(123);
-    expect(next["0xabc-v-1"]?.storyRecords?.[0]?.content).toBe("Hello");
-  });
-
-  it("does not replace the node story with incomplete records", () => {
-    const storyData = buildStoryDataResult(
-      [
-        {
-          title: "",
-          recordIndex: 1,
-          recordHash: ethers.id("verified record"),
-          payloadHash: "0x1",
-          content: "tail",
-          timestamp: 1,
-          author: ethers.ZeroAddress,
-          recordType: 0,
-          attachmentURI: "",
-        },
-      ],
-      {
-        totalRecords: 2,
-        totalPayloadLength: 8,
-        isSealed: false,
-        lastUpdateTime: 1,
-        recordsHead: "",
-      },
-      123,
-    );
-
-    const next = applyStoryDataToNode(
-      {
-        "0xabc-v-1": {
-          personHash: "0xabc",
-          versionIndex: 1,
-          id: "0xabc-v-1",
-          nftPublicStory: "preview",
-        },
-      },
-      "0xabc-v-1",
-      storyData,
-    );
-
-    expect(next["0xabc-v-1"]?.nftPublicStory).toBe("preview");
-    expect(next["0xabc-v-1"]?.storyRecords?.[0]?.content).toBe("tail");
+    expect(storyData.metadata.totalRecords).toBe(1);
+    expect(storyData.fetchedAt).toBe(123);
+    expect(storyData.records[0].content).toBe("Hello");
+    expect(storyData.fullStory).toBe("Hello");
   });
 });

@@ -77,9 +77,6 @@ vi.mock("../domains/tree", () => ({
   }),
   useTreeNodeAccess: () => ({
     getStoryPreviews: mocks.getStoryPreviews,
-    getOwnerOf: vi.fn(),
-    getStoryData: vi.fn(),
-    preloadStoryData: vi.fn(),
   }),
   useTreeMutations: () => ({
     bumpEndorsementCount: vi.fn(),
@@ -248,15 +245,15 @@ describe("PeoplePage", () => {
       screen.getByText("Encyclopedia").parentElement?.nextElementSibling?.textContent;
     await waitFor(() => expect(count()).toBe("1"));
     expect(mocks.getStoryPreviews).toHaveBeenCalledOnce();
-    const [ids, wanted, , anchor] = mocks.getStoryPreviews.mock.calls[0];
-    expect(anchor).toBe(mocks.graphAnchor);
+    const [ids, wanted, , cursor] = mocks.getStoryPreviews.mock.calls[0];
+    expect(cursor).toEqual({ ...mocks.graphAnchor, fixed: false });
     expect(ids).toHaveLength(13);
     expect(wanted.size).toBe(12);
     expect(wanted.has("13")).toBe(false);
     fireEvent.change(screen.getByPlaceholderText(/Search by name/), { target: { value: "Cedar" } });
     await waitFor(() => expect(screen.getByTestId("person-card-13")).toBeTruthy());
     expect(mocks.getStoryPreviews.mock.calls[1][0]).toEqual(["13"]);
-    expect(mocks.getStoryPreviews.mock.calls[1][3]).toBe(anchor);
+    expect(mocks.getStoryPreviews.mock.calls[1][3]).toBe(cursor);
     expect(count()).toBe("1");
   });
 

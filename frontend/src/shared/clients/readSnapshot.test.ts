@@ -5,7 +5,12 @@ import Reader from "../../abi/DeepFamilyReader.json";
 import { QueryCache } from "../cache/QueryCache";
 import { createAccountReadGateway } from "./accountReadGateway";
 import { createPersonReadGateway } from "./personReadGateway";
-import { createSnapshotReader, type ReadCursor } from "./readSnapshot";
+import {
+  createSnapshotReader,
+  InvalidatedSnapshot,
+  type ReadCursor,
+  type Snapshot,
+} from "./readSnapshot";
 
 const abi = new Interface(Reader.abi);
 const owner = "0x0000000000000000000000000000000000000001";
@@ -62,6 +67,9 @@ const profile = [
   ["", false, 0, 0, 0, ""],
   [ZeroHash, ZeroAddress, 0, 0],
 ];
+const version = [hash, ZeroHash, ZeroHash, 1, 0, 0, 5, owner, 123];
+const family = "0x0000000000000000000000000000000000000003";
+const erc721 = new Interface(["function ownerOf(uint256) view returns (address)"]);
 
 describe("snapshot-bound Reader RPC", () => {
   it("reads 100 distinct story previews with one eth_call and reuses the page at the same block", async () => {
@@ -306,6 +314,96 @@ describe("snapshot-bound Reader RPC", () => {
     expect(rpc.call).toHaveBeenCalledTimes(10);
   });
 
+  describe("a request shared by two reads", () => {
+    const gate = () => {
+      let open!: () => void;
+      const opened = new Promise<void>((resolve) => (open = resolve));
+      return { open, opened };
+    };
+    const offset = (tx: any) => Number(abi.decodeFunctionData("listOwnedNFTs", tx.data)[1]);
+    const row = ({ call }: Snapshot, start: number) => call("listOwnedNFTs", owner, start, 1);
+
+    it.each([
+      ["fails", false],
+      ["fails inside a wrapped error", true],
+    ])("is sent for the other read when the one that queued it %s", async (_, wrapped) => {
+      const { rpc, reader, cache } = fixture();
+      const normal = rpc.call.getMockImplementation()!;
+      const [failure, slow, pinned, queued] = [gate(), gate(), gate(), gate()];
+      rpc.call.mockImplementation(async (tx, tag) => {
+        if (offset(tx) === 0) await failure.opened.then(() => Promise.reject(new Error("reverted")));
+        if (offset(tx) < 5) await slow.opened;
+        return normal(tx, tag);
+      });
+      const { run } = createSnapshotReader(reader, cache, owner);
+      const anchor = await run(async (snapshot) => snapshot.anchor);
+      const shared = (snapshot: Snapshot) =>
+        snapshot.memo("shared", () =>
+          row(snapshot, 5).catch((cause) => {
+            throw wrapped ? Object.assign(new Error("Archive read failed"), { cause }) : cause;
+          }),
+        );
+      const failing = run(async (snapshot) => {
+        await pinned.opened;
+        // Four requests are active at once. The others wait for a slot.
+        const rows = [0, 1, 2, 3, 4].map((start) => row(snapshot, start));
+        rows.push(shared(snapshot), row(snapshot, 6));
+        queued.open();
+        return Promise.all(rows);
+      });
+      // An anchored read cannot hide a lost request by starting over.
+      const healthy = run(async (snapshot) => {
+        pinned.open();
+        await queued.opened;
+        const result = shared(snapshot);
+        failure.open();
+        return result;
+      }, anchor);
+      const outcome = healthy.then(
+        (page) => page.items[0].tokenId,
+        (error) => error,
+      );
+      await expect(failing).rejects.toThrow("reverted");
+      slow.open();
+      expect(await outcome).toBe(large + 5n);
+      // Only the failed read wanted the last request, so it is still dropped.
+      expect(rpc.call.mock.calls.map(([tx]) => offset(tx))).toEqual([0, 1, 2, 3, 4, 5]);
+    });
+
+    it("is sent for the newer read when a cache reset ended the one that queued it", async () => {
+      const { rpc, reader, cache } = fixture();
+      const normal = rpc.call.getMockImplementation()!;
+      const [slow, reset, full, queued] = [gate(), gate(), gate(), gate()];
+      rpc.call.mockImplementation(async (tx, tag) => {
+        if (offset(tx)) await slow.opened;
+        return normal(tx, tag);
+      });
+      const { run } = createSnapshotReader(reader, cache, owner);
+      const superseded = run(async (snapshot) => {
+        cache.clear("batch:");
+        reset.open();
+        await full.opened;
+        const result = row(snapshot, 0);
+        queued.open();
+        return result;
+      }).catch((error) => error);
+      await reset.opened;
+      let attempts = 0;
+      const rows = await run(async (snapshot) => {
+        attempts++;
+        const results = [1, 2, 3, 4].map((start) => row(snapshot, start));
+        full.open();
+        await queued.opened;
+        results.push(row(snapshot, 0));
+        slow.open();
+        return Promise.all(results);
+      });
+      expect(rows[4].items[0].tokenId).toBe(large);
+      expect(attempts).toBe(1);
+      expect(await superseded).toBeInstanceOf(InvalidatedSnapshot);
+    });
+  });
+
   it("uses the same prefix sums on next and previous pages and reads only intersecting ranges", async () => {
     const { rpc, reader, cache } = fixture();
     const ranges: bigint[][] = [];
@@ -399,6 +497,7 @@ describe("snapshot-bound Reader RPC", () => {
     });
     rpc.call.mockImplementation(async (tx, block) => {
       expect(block.blockHash).toBe(head.hash);
+      if (tx.to === family) return erc721.encodeFunctionResult("ownerOf", [owner]);
       const { name, args } = abi.parseTransaction(tx)!;
       const encode = (values: unknown[]) => abi.encodeFunctionResult(name, values);
       if (name === "getStorySummaries") {
@@ -406,6 +505,8 @@ describe("snapshot-bound Reader RPC", () => {
         return encode([[[[ZeroHash, 6, 123, 42, head.hash === replacement], ref(0)]]]);
       }
       if (name === "ARCHIVE") return encode([target]);
+      if (name === "DEEP_FAMILY") return encode([family]);
+      if (name === "getNFTDetails") return encode([version, profile, 0]);
       if (name !== "listStoryRecords") throw new Error(name);
       const start = Number(args[1]);
       reads.push("page" + start);
@@ -420,9 +521,9 @@ describe("snapshot-bound Reader RPC", () => {
         start === 1 ? 5 : 6,
       ]);
     });
-    const story = await gateway.getCompleteStory("1", 4);
-    expect(story.metadata.isSealed).toBe(true);
-    expect(story.records.map((row) => row.content)).toEqual([
+    const { story } = await gateway.getTokenDetail("1");
+    expect(story!.metadata.isSealed).toBe(true);
+    expect(story!.records.map((row) => row.content)).toEqual([
       "new0",
       "new1",
       "new2",
@@ -443,10 +544,6 @@ describe("snapshot-bound Reader RPC", () => {
 });
 
 describe("person queries at one verified block", () => {
-  const version = [hash, ZeroHash, ZeroHash, 1, 0, 0, 5, owner, 123];
-  const family = "0x0000000000000000000000000000000000000003";
-  const erc721 = new Interface(["function ownerOf(uint256) view returns (address)"]);
-
   it("does not let a TTL hit replace a newer pin, owner or archive state", async () => {
     const { rpc, reader, cache } = fixture();
     const gateway = createPersonReadGateway(reader, cache, owner);

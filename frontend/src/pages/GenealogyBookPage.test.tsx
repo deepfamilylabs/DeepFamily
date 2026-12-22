@@ -22,7 +22,6 @@ const mocks = vi.hoisted(() => ({
     refresh: vi.fn(),
     clearAllCaches: vi.fn(),
   },
-  getStoryData: vi.fn().mockResolvedValue(null),
   getStoryPreviews: vi.fn(),
   exportPdf: vi.fn().mockResolvedValue(undefined),
   chromeCollapsed: false,
@@ -196,7 +195,6 @@ vi.mock("../domains/tree", () => ({
   useFamilyTreeProjection: () => mocks.projection,
   usePaperPdfExport: () => ({ exporting: false, exportPdf: mocks.exportPdf }),
   useTreeNodeAccess: () => ({
-    getStoryData: mocks.getStoryData,
     getStoryPreviews: mocks.getStoryPreviews,
   }),
   useTreeGraphData: () => ({
@@ -228,8 +226,6 @@ describe("GenealogyBookPage", () => {
     mocks.status.contractMessage = "";
     mocks.status.refresh.mockReset();
     mocks.status.clearAllCaches.mockReset();
-    mocks.getStoryData.mockReset();
-    mocks.getStoryData.mockResolvedValue(null);
     mocks.getStoryPreviews.mockReset().mockResolvedValue(new Map());
     Object.values(mocks.readingView).forEach((spy) => spy.mockReset());
     mocks.chromeCollapsed = false;
@@ -818,7 +814,6 @@ describe("GenealogyBookPage", () => {
     expect(cancelled()).toBe(true);
     await act(async () => finish(previews("Outdated")));
     expect(screen.getByTestId("paper-view").dataset.biography).toBe("Current");
-    expect(mocks.getStoryData).not.toHaveBeenCalled();
   });
 
   it("fills a partial story with the biography preview without fetching the entire archive", async () => {
@@ -856,7 +851,6 @@ describe("GenealogyBookPage", () => {
     }]]));
     render(<GenealogyBookPage />);
     await waitFor(() => expect(screen.getByTestId("paper-view").dataset.biography).toBe("Biography only"));
-    expect(mocks.getStoryPreviews).toHaveBeenCalledWith(["7"], new Set(["7"]), expect.any(Function), undefined);
-    expect(mocks.getStoryData).not.toHaveBeenCalled();
+    expect(mocks.getStoryPreviews).toHaveBeenCalledWith(["7"], new Set(["7"]), expect.any(Function), { fixed: false });
   });
 });
