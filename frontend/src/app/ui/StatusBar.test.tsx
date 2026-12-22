@@ -8,6 +8,7 @@ import type { ChainStatus } from "./useChainStatus";
 
 const mocks = vi.hoisted(() => ({
   rootExists: false,
+  graphAnchor: undefined as object | undefined,
   status: {
     liveness: "live",
     blockNumber: 1234,
@@ -49,7 +50,7 @@ vi.mock("./useChainStatus", () => ({
 }));
 
 vi.mock("../../domains/tree", () => ({
-  useTreeGraphData: () => ({ rootExists: mocks.rootExists }),
+  useTreeGraphData: () => ({ rootExists: mocks.rootExists, graphAnchor: mocks.graphAnchor }),
 }));
 
 vi.mock("../../domains/config", () => ({
@@ -83,6 +84,7 @@ function renderBar() {
 describe("StatusBar", () => {
   beforeEach(() => {
     mocks.rootExists = false;
+    mocks.graphAnchor = undefined;
     mocks.status = {
       liveness: "live",
       blockNumber: 1234,
@@ -159,16 +161,17 @@ describe("StatusBar", () => {
     expect(container.querySelector(".bg-success")).toBeNull();
   });
 
-  it("clears a failed root probe when the tree retry validates the root", () => {
+  it("clears a failed root probe when the tree is read, not when a saved tree is shown", () => {
     mocks.health = {
       reader: "ok",
       root: "unreachable",
       problem: "rootUnreachable",
       isChecking: false,
     };
+    mocks.rootExists = true;
     const bar = renderBar();
     expect(screen.getByText("Root check failed")).toBeTruthy();
-    mocks.rootExists = true;
+    mocks.graphAnchor = {};
     bar.rerender(
       <MemoryRouter>
         <StatusBar />

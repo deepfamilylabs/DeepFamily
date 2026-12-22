@@ -20,7 +20,6 @@ export type TreeWalkParams = {
   childrenMode: "union" | "strict";
   strictIncludeUnversionedChildren?: boolean;
   deduplicateChildren: boolean;
-  endorsementsReady: boolean;
   nodesData: Record<string, NodeData>;
   edgesUnion: EdgeStoreUnion;
   edgesStrict: EdgeStoreStrict;
@@ -33,14 +32,10 @@ export type TreeWalkParams = {
   visibleNodeIds?: ReadonlySet<NodeId> | null;
 };
 
-function chooseBestVersion(
-  ids: NodeId[],
-  nodesData: Record<string, NodeData>,
-  endorsementsReady: boolean,
-): NodeId {
+function chooseBestVersion(ids: NodeId[], nodesData: Record<string, NodeData>): NodeId {
   const candidates = ids.map((id) => ({
     versionIndex: parseNodeId(id).versionIndex,
-    endorsementCount: endorsementsReady ? (nodesData[id]?.endorsementCount ?? 0) : 0,
+    endorsementCount: nodesData[id]?.endorsementCount ?? 0,
   }));
   const best = pickBestVersionIndex(candidates);
   return ids[candidates.findIndex((candidate) => candidate.versionIndex === best)];
@@ -49,7 +44,6 @@ function chooseBestVersion(
 function projectDeduplicatedChildIds(
   raw: NodeId[],
   nodesData: Record<string, NodeData>,
-  endorsementsReady: boolean,
 ): NodeId[] {
   if (raw.length <= 1) return raw;
 
@@ -65,10 +59,7 @@ function projectDeduplicatedChildIds(
 
   const bestByHash = new Map<string, NodeId>();
   for (const [key, ids] of byHash.entries()) {
-    bestByHash.set(
-      key,
-      ids.length === 1 ? ids[0] : chooseBestVersion(ids, nodesData, endorsementsReady),
-    );
+    bestByHash.set(key, ids.length === 1 ? ids[0] : chooseBestVersion(ids, nodesData));
   }
 
   const out: NodeId[] = [];
@@ -89,7 +80,6 @@ export function getProjectedChildIds(params: {
   childrenMode: "union" | "strict";
   strictIncludeUnversionedChildren?: boolean;
   deduplicateChildren: boolean;
-  endorsementsReady: boolean;
   nodesData: Record<string, NodeData>;
   edgesUnion: EdgeStoreUnion;
   edgesStrict: EdgeStoreStrict;
@@ -99,7 +89,6 @@ export function getProjectedChildIds(params: {
     childrenMode,
     strictIncludeUnversionedChildren,
     deduplicateChildren,
-    endorsementsReady,
     nodesData,
     edgesUnion,
     edgesStrict,
@@ -121,7 +110,7 @@ export function getProjectedChildIds(params: {
 
   const filtered = raw.filter((id) => id !== parentId);
   const projected = deduplicateChildren
-    ? projectDeduplicatedChildIds(filtered, nodesData, endorsementsReady)
+    ? projectDeduplicatedChildIds(filtered, nodesData)
     : filtered;
   // Unified sibling ordering: every view consumes children through this function, so
   // sorting eldest-first here means the paper book and the graph views share one source.
@@ -134,7 +123,6 @@ function walkTree(params: TreeWalkParams): TreeGraphData {
     childrenMode,
     strictIncludeUnversionedChildren,
     deduplicateChildren,
-    endorsementsReady,
     nodesData,
     edgesUnion,
     edgesStrict,
@@ -174,7 +162,6 @@ function walkTree(params: TreeWalkParams): TreeGraphData {
       childrenMode,
       strictIncludeUnversionedChildren,
       deduplicateChildren,
-      endorsementsReady,
       nodesData,
       edgesUnion,
       edgesStrict,

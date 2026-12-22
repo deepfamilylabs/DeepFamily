@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   bufferMissingNode,
-  buildTreeFetchRunKey,
+  buildTreeKey,
   createTreeProgress,
   mergeChildNodeIds,
   mergeEdgeUpserts,
@@ -11,17 +11,16 @@ import {
 } from "./treeTraversalState";
 
 describe("treeSessionState", () => {
-  it("builds a stable fetch run key", () => {
+  it("names the root and every option that decides what a tree contains", () => {
     expect(
-      buildTreeFetchRunKey({
+      buildTreeKey({
         rootId: "0xabc-v-1",
         childrenMode: "strict",
         strictIncludeUnversionedChildren: true,
         trustedSourceFilterEnabled: true,
         traversal: "bfs",
-        refreshTick: 2,
       }),
-    ).toBe("build-0xabc-v-1-strict-v0-trusted-bfs-2");
+    ).toBe("0xabc-v-1-strict-v0-trusted-bfs");
   });
 
   it("merges child ids with dedupe and sort", () => {

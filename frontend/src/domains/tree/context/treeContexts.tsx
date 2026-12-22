@@ -10,8 +10,8 @@ export interface TreeGraphDataValue {
   rootId: NodeId | null;
   rootExists: boolean;
   reachableNodeIds: NodeId[];
+  /** The block the tree was read at. A tree saved on an earlier visit has none. */
   graphAnchor?: ReadCursor;
-  endorsementsReady: boolean;
   /** When true, a trusted-source filter is active and `reachableNodeIds` is the visible set. */
   trustedFilterActive: boolean;
   /** hashLower → resolved version for unversioned (v0) co-parent refs; lets views map v0 → version. */
@@ -30,10 +30,10 @@ export interface TreeStatusValue {
    * settled: nothing is loading then, and the emptied store is the real result.
    */
   settled: boolean;
+  /** Counts the shown tree, or the people found so far when there is none. */
   progress?: TreeProgress;
   contractMessage: string;
   refresh: () => void;
-  invalidateTreeRootCache: () => void;
   errors: Array<unknown>;
   clearAllCaches: () => void;
 }

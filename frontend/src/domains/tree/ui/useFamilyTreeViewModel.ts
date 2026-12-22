@@ -13,7 +13,6 @@ export type FamilyTreeViewModel = {
   nodesData: ReturnType<typeof useTreeGraphData>["nodesData"];
   edgesUnion: ReturnType<typeof useTreeGraphData>["edgesUnion"];
   edgesStrict: ReturnType<typeof useTreeGraphData>["edgesStrict"];
-  endorsementsReady: ReturnType<typeof useTreeGraphData>["endorsementsReady"];
   deduplicateChildren: ReturnType<typeof useVizOptions>["deduplicateChildren"];
   childrenMode: ReturnType<typeof useVizOptions>["childrenMode"];
   strictIncludeUnversionedChildren: ReturnType<
@@ -38,7 +37,6 @@ export function useFamilyTreeViewModel(): FamilyTreeViewModel {
   const {
     rootId,
     reachableNodeIds,
-    endorsementsReady,
     trustedFilterActive,
     nodesData,
     edgesUnion,
@@ -71,7 +69,6 @@ export function useFamilyTreeViewModel(): FamilyTreeViewModel {
       childrenMode,
       strictIncludeUnversionedChildren,
       deduplicateChildren,
-      endorsementsReady,
       nodesData,
       edgesUnion,
       edgesStrict,
@@ -82,7 +79,6 @@ export function useFamilyTreeViewModel(): FamilyTreeViewModel {
     childrenMode,
     strictIncludeUnversionedChildren,
     deduplicateChildren,
-    endorsementsReady,
     nodesData,
     edgesUnion,
     edgesStrict,
@@ -128,7 +124,6 @@ export function useFamilyTreeViewModel(): FamilyTreeViewModel {
     nodesData,
     edgesUnion,
     edgesStrict,
-    endorsementsReady,
     deduplicateChildren,
     childrenMode,
     strictIncludeUnversionedChildren,

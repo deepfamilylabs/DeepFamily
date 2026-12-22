@@ -12,6 +12,12 @@ import {
 } from "../../../shared/cache/queryKeys";
 import { makeNodeId, type NodeData, type NodeId } from "../../../shared/model";
 import type { EdgeStoreStrict, EdgeStoreUnion } from "../model/treeStore";
+import {
+  readSavedTree,
+  savedTreeRevision,
+  writeSavedTree,
+  type SavedTree,
+} from "../services/savedTree";
 import { useTreeCacheActions } from "./useTreeCacheActions";
 
 const persistenceMocks = vi.hoisted(() => ({
@@ -83,8 +89,6 @@ function createTreeCacheActionsHarness(
       setProgress: vi.fn(),
       refresh,
       storageNS,
-      edgesUnionKey: "test-tree::edges.union.v1",
-      edgesStrictKey: "test-tree::edges.strict.v1",
       useIndexedDbCache: options.useIndexedDbCache ?? false,
     }),
     { initialProps: { cache: queryCache, storageNS: options.storageNS ?? "test-tree" } },
@@ -286,6 +290,17 @@ describe("useTreeCacheActions", () => {
     expect(
       harness.queryCache.get(trustedEndorsementVisibilityKey(personHash, 1, ["0xsource"]), 0),
     ).toBeUndefined();
+  });
+
+  it("clearAllCaches deletes the tree saved for this scope, even if a write is waiting", async () => {
+    const tree = { key: "root", reachableNodeIds: ["0xabc-v-1"] } as unknown as SavedTree;
+    for (const scope of ["test-tree", "other-tree"]) await writeSavedTree(scope, tree);
+    const waiting = savedTreeRevision("test-tree");
+    const { hook } = createTreeCacheActionsHarness({}, { useIndexedDbCache: true });
+    act(() => hook.result.current.clearAllCaches());
+    await writeSavedTree("test-tree", tree, waiting);
+    expect(await readSavedTree("test-tree")).toBeNull();
+    expect(await readSavedTree("other-tree")).toEqual(tree);
   });
 
   it("invalidateByTx clears trusted visibility cache for an endorsed version", () => {

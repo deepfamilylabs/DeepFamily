@@ -23,7 +23,6 @@ export function useFamilyTreeProjection(options?: FamilyTreeProjectionOptions) {
   const {
     rootId,
     reachableNodeIds,
-    endorsementsReady,
     trustedFilterActive,
     nodesData,
     edgesUnion,
@@ -49,7 +48,6 @@ export function useFamilyTreeProjection(options?: FamilyTreeProjectionOptions) {
       childrenMode,
       strictIncludeUnversionedChildren,
       deduplicateChildren,
-      endorsementsReady,
       nodesData,
       edgesUnion,
       edgesStrict,
@@ -62,7 +60,6 @@ export function useFamilyTreeProjection(options?: FamilyTreeProjectionOptions) {
     childrenMode,
     strictIncludeUnversionedChildren,
     deduplicateChildren,
-    endorsementsReady,
     nodesData,
     edgesUnion,
     edgesStrict,
@@ -87,7 +84,6 @@ export function useFamilyTreeProjection(options?: FamilyTreeProjectionOptions) {
   return {
     rootId,
     reachableNodeIds,
-    endorsementsReady,
     nodesData,
     edgesUnion,
     edgesStrict,

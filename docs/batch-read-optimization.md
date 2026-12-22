@@ -211,7 +211,10 @@ to the first page and replacement of a page whose label snapshot was lost.
 The [tree reorganization test](../frontend/src/domains/tree/services/readTreeGraph.test.ts)
 changes the block hash after the last batch. The retry repeats the recommended
 source filter, traversal and node enrichment. Only the validated branch is shown.
-This delays display of new nodes until validation while progress remains visible.
+This delays display of new nodes until validation. Until then the page shows the tree saved
+on an earlier visit, or the progress if there is none. The
+[saved tree tests](../frontend/src/domains/tree/context/useTreeGraphState.saved.test.tsx)
+cover its replacement as a whole, other roots and options, failed reads and deletion.
 A [separate regression test](../frontend/src/domains/tree/context/useTreeGraphState.scope.test.tsx)
 clears the cache during enrichment, as a pin receipt can do during account changes.
 An active tree build or story preview restarts once. Repeated invalidation surfaces a
@@ -220,7 +223,9 @@ retry, and callers using fixed cursors still discard their in-flight results.
 The People and Genealogy pages first read stories at the block of the displayed tree.
 A mint, pin or story receipt ends that cursor, and a node may prune the block. The
 pages then continue at the latest block without rebuilding the tree. Each story belongs
-to its token ID and the Archive only appends records, so the two blocks can differ. The
+to its token ID and the Archive only appends records, so the two blocks can differ. A saved
+tree has no block, so its stories start at the latest one and stay when the validated tree
+replaces it. The
 [preview tests](../frontend/src/pages/tree/useStoryPreviews.test.tsx) cover these cases
 and a receipt that arrives during the read.
 

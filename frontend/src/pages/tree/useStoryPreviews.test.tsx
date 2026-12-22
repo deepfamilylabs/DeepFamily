@@ -50,8 +50,11 @@ async function setup({ keptBlocks = Infinity } = {}) {
   };
   const reader = { interface: abi, target: ZeroAddress, runner };
   const cache = new QueryCache();
-  const graphAnchor = await createSnapshotReader(reader, cache).run(async ({ anchor }) => anchor);
-  tree.graph = { rootExists: true, reachableNodeIds: [], graphAnchor };
+  const readGraph = async () => {
+    const graphAnchor = await createSnapshotReader(reader, cache).run(async ({ anchor }) => anchor);
+    tree.graph = { rootExists: true, reachableNodeIds: [], graphAnchor };
+  };
+  await readGraph();
   tree.access = { getStoryPreviews: createPersonReadGateway(reader, cache).getStoryPreviews };
   const mount = async (nodes: NodeData[]) => {
     const { result, rerender } = renderHook((nodes) => useStoryPreviews(nodes, nodes), {
@@ -70,9 +73,11 @@ async function setup({ keptBlocks = Infinity } = {}) {
         rerender(next);
         return settled(next);
       },
+      result,
+      rerender,
     };
   };
-  return { cache, chain, mount };
+  return { cache, chain, mount, readGraph };
 }
 
 describe("useStoryPreviews", () => {
@@ -104,6 +109,27 @@ describe("useStoryPreviews", () => {
     expect(await show(people(2))).toEqual({ counts: [20, 26], incomplete: false });
     expect(await show(people(3))).toEqual({ counts: [20, 26, 26], incomplete: false });
     expect(chain.reads).toEqual([20, 20, 26, 26]);
+  });
+
+  it("keeps the stories read for a saved tree when the current tree replaces it", async () => {
+    const { chain, mount, readGraph } = await setup();
+    tree.graph = { rootExists: true, reachableNodeIds: [] };
+    const { first, show, result, rerender } = await mount(people(2));
+    expect(first).toEqual({ counts: [20, 20], incomplete: false });
+    chain.height = 21;
+    await readGraph();
+    chain.reads = [];
+    const next = people(3);
+    rerender(next);
+    // The cards already on the page keep their stories while the new person is read.
+    expect(result.current.pending).toBe(true);
+    expect(result.current.attach(next[1]).storyMetadata?.totalRecords).toBe(20);
+    expect(await show(next)).toEqual({ counts: [20, 20, 21], incomplete: false });
+    expect(chain.reads).toEqual([21]);
+    // A refresh is asked for new stories, so nothing is kept from the tree before it.
+    chain.height = 22;
+    await readGraph();
+    expect(await show(people(3))).toEqual({ counts: [22, 22, 22], incomplete: false });
   });
 
   it.each([

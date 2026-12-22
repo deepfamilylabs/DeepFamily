@@ -18,7 +18,6 @@ export function buildTreeRows(params: {
   childrenMode: "union" | "strict";
   strictIncludeUnversionedChildren?: boolean;
   deduplicateChildren: boolean;
-  endorsementsReady: boolean;
   nodesData: Record<string, NodeData>;
   edgesUnion: EdgeStoreUnion;
   edgesStrict: EdgeStoreStrict;
@@ -29,7 +28,6 @@ export function buildTreeRows(params: {
     childrenMode,
     strictIncludeUnversionedChildren,
     deduplicateChildren,
-    endorsementsReady,
     nodesData,
     edgesUnion,
     edgesStrict,
@@ -47,7 +45,6 @@ export function buildTreeRows(params: {
       childrenMode,
       strictIncludeUnversionedChildren,
       deduplicateChildren,
-      endorsementsReady,
       nodesData,
       edgesUnion,
       edgesStrict,

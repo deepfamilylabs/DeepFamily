@@ -274,6 +274,7 @@ A batch reduces the number of calls. Pinning a block keeps their results consist
 For example, a transfer between two ownership pages can move the final NFT into an
 already visited slot. Both pages must see the same ownership order. Each independent
 query checks the chain and block before and after reading, including on a cache hit.
+The checks on either side of the read are sent together, so each side takes one round trip.
 A refresh selects a new head. A lost snapshot restarts the operation once. A fixed
 supplementary read fails with its source instead of switching blocks independently.
 
@@ -287,8 +288,16 @@ the contents, share one snapshot. A lost block restarts the complete story read.
 If a transaction receipt clears the cache during a tree read, the active build
 restarts once on a fresh block. A cancelled build cannot restart or replace the graph.
 If a required version batch fails or the final snapshot check fails, the page
-keeps the last validated tree and offers a retry. An initial failure shows the
-error and retry action in place of the loading indicator.
+keeps the last validated tree and offers a retry. An initial failure without a saved
+tree shows the error and retry action in place of the loading indicator.
+
+[The last complete tree](../frontend/src/domains/tree/services/savedTree.ts) of each
+RPC endpoint, contract set and wallet is saved in IndexedDB with its root and options. The next
+visit shows it as soon as the contract addresses are verified, then replaces it as a whole
+with the tree read from the chain. It is not shown for another root or other options, and it
+is deleted when the root no longer exists or the recommended sources hide it. Trees that a
+receipt or a cache clear left incomplete are not saved. A person opened in the meantime keeps
+the details already read when the tree is replaced.
 
 [Story previews](../frontend/src/shared/clients/storyPreviews.ts) read Archive
 summaries for the NFTs displayed in the current projection. The Encyclopedia
@@ -955,7 +964,7 @@ VITE_ROOT_VERSION_INDEX=...
 | `VITE_ROOT_PERSON_HASH_<LANG>`, `VITE_ROOT_VERSION_INDEX_<LANG>`                     | Per-language root overrides (e.g. `_EN`, `_ZH`)                            |
 | `VITE_DF_HARD_NODE_LIMIT`                                                            | Cap tree node count for public/low-budget RPCs                             |
 | `VITE_DF_*_TTL_MS`, `VITE_DF_QUERY_PAGE_LIMIT`                                       | Query cache tuning                                                         |
-| `VITE_USE_INDEXEDDB_CACHE`                                                           | Persist tree caches in IndexedDB                                           |
+| `VITE_USE_INDEXEDDB_CACHE`                                                           | Save the last complete tree in IndexedDB and show it first next time       |
 | `VITE_SHOW_DEBUG`                                                                    | Enable debug UI (tree debug panel, etc.)                                   |
 | `VITE_SHOW_TRUSTED_SOURCE_FILTER_TOGGLE`                                             | Show trusted-source filter toggle (on by default; `0` forces filtering on) |
 | `VITE_SHIELDED_POOL_FACTORY_ADDRESS`, `VITE_SHIELDED_POOL_FACTORY_ADDRESS_<chainId>` | Canonical multi-asset pool factory for `/inheritance`                      |

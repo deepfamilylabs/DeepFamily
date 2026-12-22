@@ -11,8 +11,8 @@ function tokenKey(nodes: NodeData[]) {
   return [...ids].sort().join(",");
 }
 
-/** The graph publishes a new reachable-node list only after a validated traversal.
- * Keep these page-only previews local to that result and the current Reader. */
+/** Every validated traversal publishes a new reachable-node list, and so does a tree saved on
+ * an earlier visit. Keep these page-only previews local to that tree and the current Reader. */
 export function useStoryPreviews(nodes: NodeData[], biographyNodes: NodeData[]) {
   const { rootExists, reachableNodeIds, graphAnchor } = useTreeGraphData();
   const { getStoryPreviews } = useTreeNodeAccess();
@@ -23,14 +23,25 @@ export function useStoryPreviews(nodes: NodeData[], biographyNodes: NodeData[]) 
   );
   // Start at the graph's block. Stories belong to tokens and only grow, so the reads may move
   // to the latest block after a mint, pin or story receipt, or when the RPC pruned this one.
+  // A saved tree has no block, so its stories come from the latest one.
   const scope = useMemo(
-    () => ({ getStoryPreviews, reachableNodeIds, cursor: { ...graphAnchor, fixed: false } }),
+    () => ({
+      getStoryPreviews,
+      reachableNodeIds,
+      saved: !graphAnchor,
+      cursor: { ...graphAnchor, fixed: false },
+    }),
     [getStoryPreviews, reachableNodeIds, graphAnchor],
   );
   const request = useMemo(() => ({ scope, ids, wanted }), [scope, ids, wanted]);
   type Rows = Awaited<ReturnType<NonNullable<typeof getStoryPreviews>>>;
   const [result, setResult] = useState<{ request: typeof request; rows: Rows; failed: boolean }>();
-  const rows = result?.request.scope === scope ? result.rows : undefined;
+  // The tree that replaces a saved one keeps its stories, because this visit just read them.
+  const last = result?.request.scope;
+  const rows =
+    last === scope || (last?.saved && last.getStoryPreviews === getStoryPreviews)
+      ? result?.rows
+      : undefined;
   const pending = Boolean(ids && getStoryPreviews && result?.request !== request);
 
   useEffect(() => {

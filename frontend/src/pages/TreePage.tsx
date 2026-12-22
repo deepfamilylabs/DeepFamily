@@ -37,8 +37,8 @@ import { isTreeDebugEnabled, shouldPreferFlatTree } from "../shared/config/env";
  *
  * Caching (L1/L2):
  * - L1 in-memory `QueryCache` (`frontend/src/shared/cache/QueryCache.ts`): TTL + inflight de-dupe.
- * - L2 optional IndexedDB (`frontend/src/shared/cache/persistence.ts`): persisted `nodesData` + edge stores,
- *   hydrated async and then revalidated.
+ * - L2 optional IndexedDB (`frontend/src/domains/tree/services/savedTree.ts`): the last complete tree,
+ *   shown at once on the next visit and then replaced by the one read from the chain.
  *
  * Projection (view-model) — `frontend/src/domains/tree/ui/useFamilyTreeViewModel.ts` + `frontend/src/domains/tree/selectors`:
  * - Builds a projected graph via the tree selector layer (`buildViewGraphData`, tree rows, totals).

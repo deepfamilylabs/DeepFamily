@@ -16,7 +16,6 @@ describe("buildViewGraphData visibleNodeIds", () => {
     rootId: root,
     childrenMode: "strict" as const,
     deduplicateChildren: false,
-    endorsementsReady: false,
     nodesData: {},
     edgesUnion: {},
     edgesStrict,

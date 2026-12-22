@@ -161,10 +161,8 @@ export function createSnapshotReader(
     cache.set("batch:epoch", epoch);
     const rpc = (method: string, params: unknown[]) =>
       schedule<any>(() => provider.send(method, params));
-    const chain = await rpc("eth_chainId", []);
-    const scope = [chain, source, from.toLowerCase()].join(":");
-    if (BigInt(chain) !== (await provider.getNetwork()).chainId)
-      throw new Error("RPC chain changed");
+    // Not the chain: the cache already belongs to one, and a block hash names one block.
+    const scope = source + ":" + from.toLowerCase();
     let calls = 0;
     let codeReads = 0;
     const degraded = new Set<string>();
@@ -185,7 +183,13 @@ export function createSnapshotReader(
         let prefix: string | undefined;
         if (cursor.fixed && !previous) throw new LostSnapshot("Snapshot expired");
         try {
-          const block = await blockAt(previous?.number ?? "latest");
+          // Neither answer depends on the other, so one round trip covers both checks.
+          const [chain, network, block] = await Promise.all([
+            rpc("eth_chainId", []),
+            provider.getNetwork(),
+            blockAt(previous?.number ?? "latest"),
+          ]);
+          if (BigInt(chain) !== network.chainId) throw new Error("RPC chain changed");
           if (previous && (block.number !== previous.number || block.hash !== previous.hash))
             throw new LostSnapshot("Reorganization");
           prefix = `batch:data:${scope}:${block.hash}:`;

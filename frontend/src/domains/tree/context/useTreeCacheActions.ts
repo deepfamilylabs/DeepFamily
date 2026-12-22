@@ -1,7 +1,7 @@
 import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
 import type { Interface } from "ethers";
 import type React from "react";
-import { deleteBlob, isIndexedDBSupported } from "../../../shared/cache/persistence";
+import { isIndexedDBSupported } from "../../../shared/cache/persistence";
 import type { QueryCache } from "../../../shared/cache/QueryCache";
 import {
   csKey,
@@ -34,10 +34,7 @@ import {
   buildTreeTxInvalidation,
   type TreeTxInvalidationInput,
 } from "../services/treeInvalidation";
-import {
-  deleteTreeNodesSnapshot,
-  invalidateAllTreeNodesWrites,
-} from "../services/treeNodesPersistence";
+import { deleteSavedTree } from "../services/savedTree";
 import type { TreeProgress } from "./types";
 
 interface UseTreeCacheActionsOptions {
@@ -53,14 +50,11 @@ interface UseTreeCacheActionsOptions {
   setProgress: React.Dispatch<React.SetStateAction<TreeProgress | undefined>>;
   refresh: () => void;
   storageNS: string;
-  edgesUnionKey: string;
-  edgesStrictKey: string;
   useIndexedDbCache: boolean;
 }
 
 export function useTreeCacheActions(options: UseTreeCacheActionsOptions) {
   const { setNodesData, setEdgesUnion, setEdgesStrict, setReachableNodeIds, setProgress, refresh } = options;
-  const nodesStorageKey = `${options.storageNS}::nodesData`;
   // Each visit gets a distinct identity, including a switch back to a previous network.
   const queryCache = options.queryCacheRef.current;
   const scope = useMemo(
@@ -130,46 +124,17 @@ export function useTreeCacheActions(options: UseTreeCacheActionsOptions) {
     // No rebuild is queued by clearing alone, so the tree stays settled: an empty
     // store is the honest result until the next refresh, not a load in progress.
     if (options.useIndexedDbCache && isIndexedDBSupported()) {
-      deleteTreeNodesSnapshot(nodesStorageKey).catch(() => {});
-      deleteBlob(options.edgesUnionKey).catch(() => {});
-      deleteBlob(options.edgesStrictKey).catch(() => {});
-    } else {
-      invalidateAllTreeNodesWrites(nodesStorageKey);
+      deleteSavedTree(options.storageNS).catch(() => {});
     }
   }, [
     clearTreeQueryCaches,
-    options.edgesStrictKey,
-    options.edgesUnionKey,
     setEdgesStrict,
     setEdgesUnion,
     setNodesData,
     options.nodesDataRef,
     setProgress,
     setReachableNodeIds,
-    nodesStorageKey,
-    options.useIndexedDbCache,
-  ]);
-
-  const invalidateTreeRootCache = useCallback(() => {
-    setReachableNodeIds([]);
-    setProgress(undefined);
-    setEdgesUnion({});
-    setEdgesStrict({});
-    clearTreeQueryCaches(false);
-    if (options.useIndexedDbCache && isIndexedDBSupported()) {
-      deleteBlob(options.edgesUnionKey).catch(() => {});
-      deleteBlob(options.edgesStrictKey).catch(() => {});
-    }
-    refresh();
-  }, [
-    clearTreeQueryCaches,
-    options.edgesStrictKey,
-    options.edgesUnionKey,
-    refresh,
-    setEdgesStrict,
-    setEdgesUnion,
-    setProgress,
-    setReachableNodeIds,
+    options.storageNS,
     options.useIndexedDbCache,
   ]);
 
@@ -323,7 +288,6 @@ export function useTreeCacheActions(options: UseTreeCacheActionsOptions) {
 
   return {
     clearAllCaches,
-    invalidateTreeRootCache,
     invalidateByTx,
     bumpEndorsementCount,
     refreshVersionTokens,

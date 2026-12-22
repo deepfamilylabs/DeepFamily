@@ -76,9 +76,6 @@ export function useTreeRuntime() {
     [contractAddress, readerAddress, rpcUrl, chainId, address],
   );
 
-  const edgesUnionKey = useMemo(() => `${storageNS}::edges.union.v1`, [storageNS]);
-  const edgesStrictKey = useMemo(() => `${storageNS}::edges.strict.v1`, [storageNS]);
-
   const rootId = useMemo<NodeId | null>(() => {
     const isValidHash = typeof rootHash === "string" && /^0x[0-9a-fA-F]{64}$/.test(rootHash);
     const version = Number(rootVersionIndex);
@@ -88,7 +85,6 @@ export function useTreeRuntime() {
   }, [rootHash, rootVersionIndex]);
 
   return {
-    viewer: address,
     readerUnavailable: Boolean(moduleResolutionError),
     rpcUrl,
     contractAddress,
@@ -103,8 +99,6 @@ export function useTreeRuntime() {
     eventInterfaceRef,
     api,
     storageNS,
-    edgesUnionKey,
-    edgesStrictKey,
     rootId,
   };
 }

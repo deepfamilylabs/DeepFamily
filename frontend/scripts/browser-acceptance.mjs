@@ -134,9 +134,12 @@ async function openPage(label, url, address, rpcUrl, reader, rootHash, language 
   await context.route("https://fonts.googleapis.com/**", (route) =>
     route.fulfill({ contentType: "text/css", body: "" }),
   );
-  const bridge = { account: address, chainId: "0x7a69", holdNext: false, pending: null };
+  const bridge = { account: address, chainId: "0x7a69", holdNext: false, pending: null, heldRead: null };
   await context.route(rpcUrl, async (route) => {
     const handle = async ({ id, method, params = [] }) => {
+      const { heldRead } = bridge;
+      if (heldRead && method === "eth_call" && params[0].data.startsWith(heldRead.selector))
+        await heldRead.released;
       try {
         return {
           jsonrpc: "2.0",
@@ -1251,7 +1254,7 @@ try {
     passphrase: "",
   };
   const addedHash = await seedHelpers.computePersonHash({ personData: created });
-  const { page: createPage } = await openPage(
+  const { page: createPage, bridge: createBridge } = await openPage(
     "create",
     `${baseUrl}/create?tab=add-version&open=1`,
     address,
@@ -1302,6 +1305,25 @@ try {
     status: "passed",
     personHash: addedHash,
   });
+
+  // Hold back the first read of the next tree. The page must show the one it saved before.
+  await createPage.waitForTimeout(1_000);
+  let releaseRead;
+  createBridge.heldRead = {
+    selector: deployed.deepFamilyReader.interface.getFunction("getVersionDetails").selector,
+    released: new Promise((resolve) => (releaseRead = resolve)),
+  };
+  await createPage.reload({ waitUntil: "domcontentloaded" });
+  const savedPerson = createPage.getByText(addedHash.slice(0, 6) + "…", { exact: true }).first();
+  await savedPerson.waitFor({ timeout: 30_000 });
+  const refreshTree = createPage.getByRole("button", { name: "Refresh", exact: true });
+  assert.equal(await refreshTree.isDisabled(), true, "the current tree is still being read");
+  await capture(createPage, "saved-tree-while-reading");
+  createBridge.heldRead = null;
+  releaseRead();
+  await until(() => refreshTree.isEnabled(), Boolean, "current tree read");
+  await savedPerson.waitFor();
+  report.checks.push({ label: "saved-tree-shown-until-the-current-one-is-read", status: "passed" });
 
   console.log("[browser-acceptance] Depositing, funding and claiming with real browser proofs");
   const parentPage = (

@@ -1,7 +1,8 @@
-import React, { createContext, useContext, useState, useCallback, useEffect } from "react";
+import React, { createContext, useContext, useMemo, useState, useCallback, useEffect } from "react";
 import NodeDetailModal from "./NodeDetailModal";
 import type { TrustedEndorserAccess } from "../model/trustedEndorserTypes";
 import {
+  keepReadDetail,
   resolveSelectedNodeData,
   type NodeData,
   type PinChange,
@@ -47,7 +48,14 @@ export function NodeDetailProvider({
     setSelected(null);
   }, []);
 
-  const selectedNodeData = resolveSelectedNodeData(nodesData, selected);
+  const treeNode = resolveSelectedNodeData(nodesData, selected);
+  // Only this read has the owner and the story records. A tree that is replaced while the
+  // window is open comes without them.
+  const [detail, setDetail] = useState<{ selected: NodeKeyMinimal; node: NodeData } | null>(null);
+  const selectedNodeData = useMemo(
+    () => (detail && detail.selected === selected ? keepReadDetail(treeNode, detail.node) : treeNode),
+    [detail, selected, treeNode],
+  );
 
   const gateway = usePersonGateway();
   const { t } = useTranslation();
@@ -82,6 +90,7 @@ export function NodeDetailProvider({
         if (cancelled) return;
         loaded.current = { selected, gateway, tokenId: node.tokenId };
         setLoading(false);
+        setDetail({ selected, node });
         mergeNodeDetail(node);
         if (warning) showError(warning);
       })

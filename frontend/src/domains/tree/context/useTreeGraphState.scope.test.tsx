@@ -7,6 +7,7 @@ import Reader from "../../../abi/DeepFamilyReader.json";
 import { createTreeSnapshotReader } from "../api/treeReadGateway";
 import { QueryCache } from "../../../shared/cache/QueryCache";
 import type { NodeData } from "../../../shared/model";
+import { buildTreeKey } from "../services/treeTraversalState";
 import { buildTreeStorageNamespace } from "./treeStorageScope";
 import { useTreeGraphState } from "./useTreeGraphState";
 
@@ -42,6 +43,21 @@ const snapshotNode: NodeData = {
   fullName: "Scope Alice",
   tokenId: "0",
 };
+const savedTree = {
+  key: buildTreeKey({
+    rootId: nodeId,
+    childrenMode: "strict",
+    strictIncludeUnversionedChildren: false,
+    trustedSourceFilterEnabled: false,
+    traversal: "dfs",
+  }),
+  nodesData: { [nodeId]: snapshotNode },
+  edgesStrict: {},
+  edgesUnion: {},
+  reachableNodeIds: [nodeId],
+  trustedFilterActive: false,
+  spouseVersions: new Map(),
+};
 
 describe("tree plaintext IndexedDB scope", () => {
   beforeEach(() => {
@@ -72,8 +88,6 @@ describe("tree plaintext IndexedDB scope", () => {
       api: { withTreeSnapshot: createTreeSnapshotReader(reader, cache) },
       queryCacheRef: { current: cache },
       storageNS: "refresh-test",
-      edgesUnionKey: "union",
-      edgesStrictKey: "strict",
       traversal: "dfs" as const,
       childrenMode: "strict" as const,
       strictIncludeUnversionedChildren: false,
@@ -93,7 +107,10 @@ describe("tree plaintext IndexedDB scope", () => {
     ["Block unavailable", "readFailed"],
   ])("reports a snapshot failure before root preflight: %s", async (message, status) => {
     const { result } = mountTree({
-      runner: { send: vi.fn().mockRejectedValue(new Error(message)) },
+      runner: {
+        getNetwork: async () => ({ chainId: 1n }),
+        send: vi.fn().mockRejectedValue(new Error(message)),
+      },
     });
     await waitFor(() => expect(result.current.settled).toBe(true));
     expect(result.current.loading).toBe(false);
@@ -197,8 +214,6 @@ describe("tree plaintext IndexedDB scope", () => {
           api: null,
           queryCacheRef,
           storageNS,
-          edgesUnionKey: `${storageNS}::edges.union.v1`,
-          edgesStrictKey: `${storageNS}::edges.strict.v1`,
           refreshTick,
           traversal: "dfs",
           childrenMode: "strict",
@@ -245,22 +260,20 @@ describe("tree plaintext IndexedDB scope", () => {
       }),
     ];
     expect(new Set([sourceScope, ...isolatedScopes])).toHaveProperty("size", 4);
-    persistenceMocks.blobs.set(`${sourceScope}::nodesData`, { [nodeId]: snapshotNode });
+    persistenceMocks.blobs.set(`${sourceScope}::tree`, savedTree);
 
     const queryCacheRef = { current: new QueryCache() };
     const { result, rerender } = renderHook(
       ({ storageNS }: { storageNS: string }) =>
         useTreeGraphState({
-          rootId: null,
-          rootHash: null,
-          rootVersionIndex: null,
+          rootId: nodeId,
+          rootHash: personHash,
+          rootVersionIndex: 1,
           provider: null,
           contract: null,
           api: null,
           queryCacheRef,
           storageNS,
-          edgesUnionKey: `${storageNS}::edges.union.v1`,
-          edgesStrictKey: `${storageNS}::edges.strict.v1`,
           refreshTick: 0,
           traversal: "dfs",
           childrenMode: "strict",
@@ -282,16 +295,16 @@ describe("tree plaintext IndexedDB scope", () => {
       persistenceMocks.readBlob.mockClear();
       rerender({ storageNS: isolatedScope });
       await waitFor(() =>
-        expect(persistenceMocks.readBlob).toHaveBeenCalledWith(`${isolatedScope}::nodesData`),
+        expect(persistenceMocks.readBlob).toHaveBeenCalledWith(`${isolatedScope}::tree`),
       );
       await waitFor(() => expect(result.current.nodesData[nodeId]).toBeUndefined());
-      expect(persistenceMocks.readBlob).not.toHaveBeenCalledWith(`${sourceScope}::nodesData`);
+      expect(persistenceMocks.readBlob).not.toHaveBeenCalledWith(`${sourceScope}::tree`);
     }
 
     persistenceMocks.readBlob.mockClear();
     rerender({ storageNS: sourceScope });
     await waitFor(() =>
-      expect(persistenceMocks.readBlob).toHaveBeenCalledWith(`${sourceScope}::nodesData`),
+      expect(persistenceMocks.readBlob).toHaveBeenCalledWith(`${sourceScope}::tree`),
     );
     await waitFor(() =>
       expect(result.current.nodesData[nodeId]?.fatherHash).toBe("scope-relationship-father"),
@@ -301,16 +314,10 @@ describe("tree plaintext IndexedDB scope", () => {
   it("drops a deferred public snapshot if the scope changes during hydration", async () => {
     const sourceScope = "deferred-snapshot-scope-a";
     const targetScope = "deferred-snapshot-scope-b";
-    const freshUnlockedNode: NodeData = {
-      ...snapshotNode,
-      endorsementCount: 1,
-      tokenId: "0",
-      versionDetailsFetchedAt: Date.now(),
-    };
     let deferSourceRead = true;
     let resolveSourceRead!: (value: unknown) => void;
     persistenceMocks.readBlob.mockImplementation((key: string) => {
-      if (deferSourceRead && key === `${sourceScope}::nodesData`) {
+      if (deferSourceRead && key === `${sourceScope}::tree`) {
         deferSourceRead = false;
         return new Promise((resolve) => {
           resolveSourceRead = resolve;
@@ -324,16 +331,14 @@ describe("tree plaintext IndexedDB scope", () => {
     const { result, rerender } = renderHook(
       ({ storageNS, enabled }: { storageNS: string; enabled: boolean }) =>
         useTreeGraphState({
-          rootId: null,
-          rootHash: null,
-          rootVersionIndex: null,
+          rootId: nodeId,
+          rootHash: personHash,
+          rootVersionIndex: 1,
           provider: null,
           contract: enabled ? contract : null,
           api: enabled ? api : null,
           queryCacheRef,
           storageNS,
-          edgesUnionKey: `${storageNS}::edges.union.v1`,
-          edgesStrictKey: `${storageNS}::edges.strict.v1`,
           refreshTick: 0,
           traversal: "dfs",
           childrenMode: "strict",
@@ -350,13 +355,12 @@ describe("tree plaintext IndexedDB scope", () => {
     rerender({ storageNS: targetScope, enabled: false });
     await waitFor(() => expect(result.current.nodesData[nodeId]).toBeUndefined());
     await act(async () => {
-      resolveSourceRead({ [nodeId]: freshUnlockedNode });
+      resolveSourceRead(savedTree);
       await Promise.resolve();
     });
 
-    expect(result.current.nodesData[nodeId]).toBeUndefined();
-    expect(JSON.stringify(result.current.nodesData)).not.toContain("scope-relationship-father");
-    expect(JSON.stringify(result.current.nodesData)).not.toContain("scope-public-biography");
+    expect(result.current.rootExists).toBe(false);
+    expect(result.current.nodesData).toEqual({});
   });
 
   it("drops deferred enrichment patches carrying old-scope details after a scope switch", async () => {
@@ -392,8 +396,6 @@ describe("tree plaintext IndexedDB scope", () => {
           api: enabled ? api : null,
           queryCacheRef,
           storageNS,
-          edgesUnionKey: `${storageNS}::edges.union.v1`,
-          edgesStrictKey: `${storageNS}::edges.strict.v1`,
           refreshTick: 1,
           traversal: "dfs",
           childrenMode: "strict",
@@ -409,7 +411,7 @@ describe("tree plaintext IndexedDB scope", () => {
 
     await waitFor(() => expect(snapshot.readNodes).toHaveBeenCalledOnce());
     expect(result.current.reachableNodeIds).toEqual([]);
-    expect(result.current.endorsementsReady).toBe(false);
+    expect(result.current.rootExists).toBe(false);
     rerender({ storageNS: targetScope, enabled: false });
     await waitFor(() => expect(result.current.nodesData[nodeId]).toBeUndefined());
     await act(async () => {

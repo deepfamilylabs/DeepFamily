@@ -45,13 +45,11 @@ export function TreeViewProvider({ children }: { children: React.ReactNode }) {
     progress,
     setProgress,
     contractMessage,
-    endorsementsReady,
     trustedFilterActive,
     spouseVersionResolution,
     getDebugStats,
   } = useTreeGraphState({
     rootId: runtime.rootId,
-    viewer: runtime.viewer,
     readerUnavailable: runtime.readerUnavailable,
     rootHash: runtime.rootHash,
     rootVersionIndex: runtime.rootVersionIndex,
@@ -60,8 +58,6 @@ export function TreeViewProvider({ children }: { children: React.ReactNode }) {
     api: runtime.api,
     queryCacheRef: runtime.queryCacheRef,
     storageNS: runtime.storageNS,
-    edgesUnionKey: runtime.edgesUnionKey,
-    edgesStrictKey: runtime.edgesStrictKey,
     refreshTick: runtime.refreshTick,
     traversal,
     childrenMode,
@@ -74,7 +70,6 @@ export function TreeViewProvider({ children }: { children: React.ReactNode }) {
 
   const {
     clearAllCaches,
-    invalidateTreeRootCache,
     invalidateByTx,
     bumpEndorsementCount,
     refreshVersionTokens,
@@ -92,8 +87,6 @@ export function TreeViewProvider({ children }: { children: React.ReactNode }) {
     setProgress,
     refresh: runtime.refresh,
     storageNS: runtime.storageNS,
-    edgesUnionKey: runtime.edgesUnionKey,
-    edgesStrictKey: runtime.edgesStrictKey,
     useIndexedDbCache: USE_INDEXEDDB_CACHE,
 
   });
@@ -103,7 +96,6 @@ export function TreeViewProvider({ children }: { children: React.ReactNode }) {
     rootExists,
     reachableNodeIds,
     graphAnchor,
-    endorsementsReady,
     trustedFilterActive,
     spouseVersionResolution,
     nodesData,
@@ -117,7 +109,6 @@ export function TreeViewProvider({ children }: { children: React.ReactNode }) {
     progress,
     contractMessage,
     refresh: runtime.refresh,
-    invalidateTreeRootCache,
     errors,
     clearAllCaches,
   };

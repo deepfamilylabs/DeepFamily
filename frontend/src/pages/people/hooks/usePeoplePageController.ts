@@ -33,7 +33,7 @@ import {
 } from "../model/peoplePageModel";
 
 export function usePeoplePageController() {
-  const { nodesData, reachableNodeIds, endorsementsReady } = useTreeGraphData();
+  const { rootExists, nodesData } = useTreeGraphData();
   const { loading: building, settled, contractMessage, refresh } = useTreeStatus();
   // Not done until the tree has a result. `building` is false before the first build
   // starts; reading that as final showed "no people" between the skeleton and the list.
@@ -109,12 +109,9 @@ export function usePeoplePageController() {
     [graph.nodes, nodesData],
   );
 
-  // The build lays the tree out before anyone is known to be minted: tokenIds come
-  // with the enrichment batches that follow it. Until the first minted person lands,
-  // an empty list means "still reading", not "no people". Once one has, the list
-  // shows and the remaining batches append to it.
-  const enriching = reachableNodeIds.length > 0 && !endorsementsReady;
-  const loading = treeLoading || (enriching && !contractMessage && people.length === 0);
+  // People already on the page stay there while a newer tree is read. Until that
+  // tree is ready, an empty list means "still reading", not "no people".
+  const loading = treeLoading && !(rootExists && people.length > 0);
 
   const projectedLookup = useMemo(() => createProjectedPeopleLookup(people), [people]);
 
@@ -174,9 +171,9 @@ export function usePeoplePageController() {
     }
 
     setSelectedPerson(null);
-    if (loading) return;
+    if (treeLoading) return;
     setPersonQueryError(personQuery.trim());
-  }, [loading, location.search, projectedLookup, projectionEnabled]);
+  }, [treeLoading, location.search, projectedLookup, projectionEnabled]);
 
   const openPerson = useCallback(
     (person: NodeData) => {

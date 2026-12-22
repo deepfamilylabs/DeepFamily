@@ -1,14 +1,14 @@
 import { parseNodeId, type NodeData, type NodeId } from "../../../shared/model";
 
-export function buildTreeFetchRunKey(options: {
+/** Names the root and the options that decide what one tree contains. */
+export function buildTreeKey(options: {
   rootId: string;
   childrenMode: string;
   strictIncludeUnversionedChildren: boolean;
   trustedSourceFilterEnabled: boolean;
   traversal: string;
-  refreshTick: number;
 }): string {
-  return `build-${options.rootId}-${options.childrenMode}-${options.strictIncludeUnversionedChildren ? "v0" : "no0"}-${options.trustedSourceFilterEnabled ? "trusted" : "all"}-${options.traversal}-${options.refreshTick}`;
+  return `${options.rootId}-${options.childrenMode}-${options.strictIncludeUnversionedChildren ? "v0" : "no0"}-${options.trustedSourceFilterEnabled ? "trusted" : "all"}-${options.traversal}`;
 }
 
 export function mergeChildNodeIds(baseChildIds: NodeId[], extraChildIds: NodeId[]): NodeId[] {

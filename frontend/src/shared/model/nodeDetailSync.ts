@@ -16,6 +16,14 @@ export function resolveSelectedNodeData(
   return nodesData[makeNodeId(selected.personHash, selected.versionIndex)] || null;
 }
 
+/** Adds what only a detail read returns to the tree's node, while both show the same NFT. */
+export function keepReadDetail(treeNode: NodeData | null, detail: NodeData): NodeData {
+  if (!treeNode) return detail;
+  if (treeNode.tokenId !== detail.tokenId) return treeNode;
+  const known = Object.entries(treeNode).filter(([, value]) => value !== undefined);
+  return { ...detail, ...Object.fromEntries(known) };
+}
+
 /** Commit the complete read atomically. A newer tree refresh wins even for the same NFT. */
 export function mergeReadNode(
   nodesData: Record<string, NodeData>,

@@ -38,7 +38,6 @@ describe("treeData getProjectedChildIds", () => {
       parentId,
       childrenMode: "union",
       deduplicateChildren: false,
-      endorsementsReady: true,
       nodesData,
       edgesUnion,
       edgesStrict,
@@ -58,7 +57,6 @@ describe("treeData getProjectedChildIds", () => {
       parentId,
       childrenMode: "strict",
       deduplicateChildren: false,
-      endorsementsReady: true,
       nodesData,
       edgesUnion,
       edgesStrict,
@@ -81,7 +79,6 @@ describe("treeData getProjectedChildIds", () => {
       parentId,
       childrenMode: "union",
       deduplicateChildren: false,
-      endorsementsReady: true,
       nodesData,
       edgesUnion,
       edgesStrict,
@@ -90,7 +87,6 @@ describe("treeData getProjectedChildIds", () => {
       parentId,
       childrenMode: "strict",
       deduplicateChildren: false,
-      endorsementsReady: true,
       nodesData,
       edgesUnion,
       edgesStrict,
@@ -117,7 +113,6 @@ describe("treeData getProjectedChildIds", () => {
       parentId,
       childrenMode: "union",
       deduplicateChildren: true,
-      endorsementsReady: true,
       nodesData,
       edgesUnion,
       edgesStrict,
@@ -125,7 +120,7 @@ describe("treeData getProjectedChildIds", () => {
     expect(out).toEqual([v2, v3]);
   });
 
-  it("deduplicates by smallest version when endorsements not ready", () => {
+  it("deduplicates by smallest version when no endorsement count is known", () => {
     const parentId = makeNodeId(parentHash, 1);
     const v1 = makeNodeId(childHash, 1);
     const v2 = makeNodeId(childHash, 3);
@@ -138,7 +133,6 @@ describe("treeData getProjectedChildIds", () => {
       parentId,
       childrenMode: "union",
       deduplicateChildren: true,
-      endorsementsReady: false,
       nodesData,
       edgesUnion,
       edgesStrict,
@@ -161,7 +155,6 @@ describe("treeData getProjectedChildIds", () => {
       childrenMode: "strict",
       strictIncludeUnversionedChildren: true,
       deduplicateChildren: false,
-      endorsementsReady: true,
       nodesData,
       edgesUnion,
       edgesStrict,
@@ -191,7 +184,6 @@ describe("treeData getProjectedChildIds", () => {
       parentId,
       childrenMode: "union",
       deduplicateChildren: false,
-      endorsementsReady: true,
       nodesData,
       edgesUnion,
       edgesStrict,
@@ -217,7 +209,6 @@ describe("treeData buildTreeRows", () => {
       expanded,
       childrenMode: "union",
       deduplicateChildren: false,
-      endorsementsReady: true,
       nodesData,
       edgesUnion,
       edgesStrict,

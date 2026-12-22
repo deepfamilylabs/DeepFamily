@@ -535,6 +535,28 @@ describe("snapshot-bound Reader RPC", () => {
     expect(peak).toBe(4);
   });
 
+  it("asks for the chain, the network and the block in one round trip before any data", async () => {
+    const { rpc, gateway } = fixture();
+    const send = rpc.send.getMockImplementation()!;
+    let answer!: () => void;
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    const getNetwork = vi.spyOn(rpc, "getNetwork");
+    rpc.send.mockImplementation(async (method, params) => {
+      await answered;
+      return send(method, params);
+    });
+    const page = gateway.listNftsByOwner(owner, 0, 1);
+    await vi.waitFor(() => expect(rpc.send).toHaveBeenCalledTimes(2));
+    expect(rpc.send.mock.calls.map(([method]) => method)).toEqual([
+      "eth_chainId",
+      "eth_getBlockByNumber",
+    ]);
+    expect(getNetwork).toHaveBeenCalledOnce();
+    expect(rpc.call).not.toHaveBeenCalled();
+    answer();
+    expect((await page).rows).toHaveLength(1);
+  });
+
   it("rejects a different configured network before requesting data", async () => {
     const { rpc, gateway } = fixture();
     rpc.chain = toQuantity(2);

@@ -20,6 +20,8 @@ vi.mock("./NodeDetailModal", () => ({
       <div data-testid="fallback-version">{String(props.fallback.versionIndex ?? "")}</div>
       <div data-testid="node-name">{props.nodeData?.fullName ?? ""}</div>
       <div data-testid="node-token">{props.nodeData?.tokenId ?? ""}</div>
+      <div data-testid="node-owner">{props.nodeData?.owner ?? ""}</div>
+      <div data-testid="node-endorsements">{props.nodeData?.endorsementCount ?? ""}</div>
       <div data-testid="loading">{props.loading ? "true" : "false"}</div>
       <div data-testid="error">{props.error ?? ""}</div>
       <button type="button" onClick={props.onClose}>
@@ -113,6 +115,34 @@ describe("NodeDetailProvider", () => {
     expect(screen.getByTestId("error").textContent).toBeTruthy();
     expect(mocks.gateway.getNodeDetail).toHaveBeenCalledTimes(1);
     expect(mocks.mergeNodeDetail).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps what it read when the tree is replaced, unless the person shows another NFT", async () => {
+    const [saved] = Object.values(mocks.nodesData);
+    const detail = { ...saved, owner: "0xowner", endorsementCount: 1 };
+    mocks.gateway.getNodeDetail.mockResolvedValue({ node: detail });
+    const renderProvider = (nodes: Record<string, NodeData>) => (
+      <NodeDetailProvider nodesData={nodes} mergeNodeDetail={mocks.mergeNodeDetail}>
+        <Harness />
+      </NodeDetailProvider>
+    );
+    const view = render(renderProvider(mocks.nodesData));
+    await act(async () => { screen.getByText("open").click(); });
+    view.rerender(renderProvider({ [saved.id]: detail }));
+    const text = (field: string) => screen.getByTestId("node-" + field).textContent;
+    expect(text("owner")).toBe("0xowner");
+
+    // A tree has no owner. Its own fields are newer than the detail.
+    view.rerender(renderProvider({ [saved.id]: { ...saved, owner: undefined, endorsementCount: 2 } }));
+    expect([text("owner"), text("endorsements")]).toEqual(["0xowner", "2"]);
+    view.rerender(renderProvider({}));
+    expect([text("owner"), text("name")]).toEqual(["0xowner", "Cached Ada"]);
+    expect(mocks.gateway.getNodeDetail).toHaveBeenCalledOnce();
+
+    mocks.gateway.getNodeDetail.mockReturnValue(new Promise(() => {}));
+    view.rerender(renderProvider({ [saved.id]: { ...saved, tokenId: "8", fullName: "New NFT" } }));
+    expect([text("owner"), text("name")]).toEqual(["", "New NFT"]);
+    expect(mocks.gateway.getNodeDetail).toHaveBeenCalledTimes(2);
   });
 
   it("discards a detail that finishes after closing", async () => {
