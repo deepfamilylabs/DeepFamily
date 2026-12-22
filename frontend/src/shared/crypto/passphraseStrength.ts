@@ -382,10 +382,3 @@ export function validatePassphraseStrength(
 
   return { isStrong, entropy: safeEntropy, rawEntropy: safeRawEntropy, level, recommendation };
 }
-
-/**
- * Get grapheme length (visible character count) using shared splitter.
- */
-export const getGraphemeLength = (value: string): number => splitGraphemes(value).length;
-
-export const splitIntoGraphemes = splitGraphemes;

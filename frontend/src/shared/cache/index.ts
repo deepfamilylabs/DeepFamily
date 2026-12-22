@@ -11,7 +11,5 @@ export {
   vdKey,
   nftKey,
   storyKey,
-  ownerKey,
-  endorseFeeKey,
   parseVdKey,
 } from "./queryKeys";

@@ -39,7 +39,3 @@ export const languages: Language[] = [...languageData].sort((a, b) => {
   // A is CJK, B is Latin-script: B comes first
   return 1;
 });
-
-export const getLanguageByCode = (code: string): Language => {
-  return languages.find((lang) => lang.code === code) || languages[0];
-};

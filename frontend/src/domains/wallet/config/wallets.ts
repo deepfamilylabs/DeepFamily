@@ -43,7 +43,3 @@ export const SUPPORTED_WALLETS: WalletConfig[] = [
     },
   },
 ];
-
-export function getWalletConfig(walletId: string): WalletConfig | undefined {
-  return SUPPORTED_WALLETS.find((w) => w.id === walletId);
-}

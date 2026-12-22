@@ -222,5 +222,3 @@ export function useRpcNetworkMenu() {
     },
   } as const;
 }
-
-export type RpcNetworkMenuController = ReturnType<typeof useRpcNetworkMenu>;

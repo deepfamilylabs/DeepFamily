@@ -37,16 +37,6 @@ export const GENDER_COLORS = {
 } as const;
 
 /**
- * Hex color values for D3 and other libraries that need hex colors
- */
-export const GENDER_HEX_COLORS = {
-  MALE: "#0ea5e9", // sky-500
-  FEMALE: "#f472b6", // pink-400
-  OTHER: "#8b5cf6", // violet-500
-  UNKNOWN: "#94a3b8", // slate-400
-} as const;
-
-/**
  * Get gender color class by gender value and color type
  */
 export function getGenderColor(
@@ -66,31 +56,3 @@ export function getGenderColor(
       return colors.UNKNOWN;
   }
 }
-
-/**
- * Get gender hex color by gender value
- */
-export function getGenderColorHex(gender: number | undefined): string {
-  switch (gender) {
-    case 1:
-      return GENDER_HEX_COLORS.MALE;
-    case 2:
-      return GENDER_HEX_COLORS.FEMALE;
-    case 3:
-      return GENDER_HEX_COLORS.OTHER;
-    default:
-      return GENDER_HEX_COLORS.UNKNOWN;
-  }
-}
-
-/**
- * Gender constants for reference
- */
-export const GENDER = {
-  UNKNOWN: 0,
-  MALE: 1,
-  FEMALE: 2,
-  OTHER: 3,
-} as const;
-
-export type GenderType = (typeof GENDER)[keyof typeof GENDER];

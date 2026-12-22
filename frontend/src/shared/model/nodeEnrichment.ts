@@ -6,11 +6,6 @@ export interface NodePair {
   v: number;
 }
 
-export interface NodeEnrichmentContext {
-  id: string;
-  current?: NodeData;
-}
-
 export interface NodeEnrichmentPatch {
   id: string;
   patch: Partial<NodeData>;

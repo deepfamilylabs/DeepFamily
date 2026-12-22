@@ -167,8 +167,6 @@ export function useAccountFacets() {
   return { versions, endorsements, nfts };
 }
 
-export type AccountFacets = ReturnType<typeof useAccountFacets>;
-
 export function usePersonNftFacet(): AccountFacet<PersonNftRow> {
   const { t } = useTranslation();
   const personGateway = usePersonGateway();

@@ -1,8 +1,6 @@
 import { hasToken } from "./versionView";
 import { getStoryPresentation } from "./storyPresentation";
 
-export type NodeLabelInput = { personHash: string; versionIndex: number };
-
 export interface StoryRecord {
   /** Actual Archive record index, including the initial biography when present. */
   recordIndex: number;
@@ -85,8 +83,6 @@ export interface NodeData {
   totalVersions?: number; // Total number of versions for this personHash (from contract)
 }
 
-export type NodeDataPatch = Partial<Omit<NodeData, "personHash" | "versionIndex" | "id">>;
-
 export type NodeId = string;
 
 export function makeNodeId(personHash: string, versionIndex: number): NodeId {
@@ -105,10 +101,6 @@ export function shortHash(hash: string, shown = 4): string {
   if (!hash) return "";
   const start = hash.startsWith("0x") ? 2 : 0;
   return `0x${hash.slice(start, start + shown)}…`;
-}
-
-export function nodeLabel(node: NodeLabelInput): string {
-  return `${node.personHash}  v${node.versionIndex}`;
 }
 
 // Derived helpers

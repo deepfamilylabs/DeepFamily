@@ -1,5 +1,3 @@
-export type FamilyTreeThemeMode = "svg" | "html";
-
 export type FamilyTreeThemeText = { svg: string; html: string };
 
 export type FamilyTreeNodeTheme = {

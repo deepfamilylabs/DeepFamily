@@ -51,11 +51,6 @@ export function storyKey(tokenId: string | number | bigint): string {
   return `story:${String(tokenId)}`;
 }
 
-/** NFT owner cache key (per tokenId). */
-export function ownerKey(tokenId: string | number | bigint): string {
-  return `owner:${String(tokenId)}`;
-}
-
 /** Trusted endorser list cache key (per person hash + version index). */
 export function trustedEndorsersKey(personHash: string, versionIndex: number): string {
   return `te:${normalizeHashKey(personHash)}:${Number(versionIndex)}`;
@@ -82,11 +77,6 @@ export function trustedEndorsementVisibilityPrefix(
   versionIndex: number,
 ): string {
   return `tev:${normalizeHashKey(personHash)}:${Number(versionIndex)}:`;
-}
-
-/** Endorsement fee cache key (singleton). */
-export function endorseFeeKey(): string {
-  return "endorseFee";
 }
 
 /**

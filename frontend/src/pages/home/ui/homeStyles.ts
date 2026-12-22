@@ -35,16 +35,6 @@ export const FLOATING_SHAPES = [
   },
 ] as const;
 
-// Tag strip styles - Clean & Minimal
-export const TAG_STRIP_STYLES = {
-  container: "animate-fade-in-up animation-delay-500 mt-16 mb-12",
-  wrapper: "flex flex-wrap items-center justify-center gap-3 max-w-4xl mx-auto px-4",
-  tagBase:
-    "flex items-center gap-2 px-4 py-2 rounded-full bg-surface border border-hairline shadow-xs transition-all hover:scale-105 hover:shadow-md cursor-default",
-  dotBase: "w-1.5 h-1.5 rounded-full animate-pulse",
-  text: "text-xs font-semibold text-ink-muted tracking-wide uppercase",
-} as const;
-
 // CTA button styles - Vibrant & High Contrast
 export const CTA_BUTTON_STYLES = {
   container:
@@ -82,40 +72,3 @@ export const SCROLL_INDICATOR_STYLES = {
     "absolute bottom-10 left-1/2 transform -translate-x-1/2 cursor-pointer z-20 opacity-40 hover:opacity-100 transition-opacity",
   icon: "w-8 h-8 text-ink-subtle animate-bounce-gentle",
 } as const;
-
-// Tag data - Updated colors to match light theme
-export const TAG_DATA = [
-  {
-    key: "protocol",
-    color: "blue",
-    borderClass: "border-blue-500/20",
-    dotClass: "bg-blue-500",
-  },
-  {
-    key: "incentive",
-    color: "orange",
-    borderClass: "border-orange-500/20",
-    dotClass: "bg-orange-500",
-  },
-  {
-    key: "nft",
-    color: "purple",
-    borderClass: "border-purple-500/20",
-    dotClass: "bg-purple-500",
-  },
-  {
-    key: "zk",
-    color: "emerald",
-    borderClass: "border-emerald-500/20",
-    dotClass: "bg-emerald-500",
-  },
-] as const;
-
-// Button configuration type
-export interface ButtonConfig {
-  to: string;
-  icon: "Users" | "Network" | "Search";
-  text: string;
-  className: string;
-  hasOverlay: boolean;
-}

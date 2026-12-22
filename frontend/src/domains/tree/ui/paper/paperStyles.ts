@@ -130,8 +130,6 @@ export const PAPER_LINE = {
   accent: "var(--df-paper-line-accent)",
 } as const;
 
-export type PaperLineWeight = keyof typeof PAPER_LINE;
-
 // Single source of truth for paper-genealogy text size/weight/color/font, keyed by semantic
 // role. Every paper style renderer and the shared spine consume these
 // so the look stays consistent and customizing a role's size or color is a one-line edit here.

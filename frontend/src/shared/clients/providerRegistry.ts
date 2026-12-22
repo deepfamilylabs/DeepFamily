@@ -22,7 +22,3 @@ export function getReadonlyProvider(
   readonlyProviderCache.set(key, provider);
   return provider;
 }
-
-export function clearReadonlyProviderCache() {
-  readonlyProviderCache.clear();
-}

@@ -19,8 +19,6 @@ type FormErrors = {
   version?: string;
 };
 
-export type FamilyTreeConfigFormController = ReturnType<typeof useFamilyTreeConfigForm>;
-
 export function useFamilyTreeConfigForm() {
   const { i18n } = useTranslation();
   const {

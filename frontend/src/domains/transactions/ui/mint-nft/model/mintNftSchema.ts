@@ -77,5 +77,3 @@ export const createMintNFTSchema = (t: MintNFTT) =>
       )
         issue("deathDay", t("mintNFT.validation.invalidDate", "Check the date."));
     });
-
-export type MintNFTSchema = ReturnType<typeof createMintNFTSchema>;

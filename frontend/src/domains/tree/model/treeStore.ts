@@ -1,7 +1,5 @@
 import type { NodeId } from "../../../shared/model";
 
-export type ChildrenMode = "union" | "strict";
-
 export type EdgeUnionEntry = {
   childIds: NodeId[];
   fetchedAt: number;

@@ -30,13 +30,7 @@ export const MODAL_TITLE = "modal-title text-lg text-ink truncate";
 export const MODAL_HEADER =
   "flex items-center gap-3 px-5 py-4 border-b border-hairline bg-surface";
 
-/** The scrolling region between header and footer sits one step below them. */
-export const MODAL_BODY = "bg-surface-body";
-
-export const MODAL_FOOTER =
-  "flex gap-2.5 px-5 py-3.5 border-t border-hairline bg-surface";
-
-/** Content block inside MODAL_BODY. One step of depth — never a nested shadow. */
+/** Content block inside a dialog body. One step of depth — never a nested shadow. */
 export const MODAL_CARD = "bg-surface border border-hairline rounded-xl";
 
 /**

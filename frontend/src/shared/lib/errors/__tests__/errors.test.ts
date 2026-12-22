@@ -14,7 +14,6 @@ import {
   normalizeErrorToError,
   normalizeFriendlyError,
   resolveErrorReason,
-  summarizeErrorForDev,
 } from "..";
 
 const passthroughT = (_key: string, fallback?: string) => fallback ?? _key;
@@ -175,34 +174,6 @@ describe("errors", () => {
     expect(getFriendlyError(error, passthroughT as any).message).toBe(
       "This relationship is already registered.",
     );
-  });
-
-  it("summarizes non-enumerable rpc error details for dev logging", () => {
-    const error = new Error("missing revert data");
-    (error as any).code = "CALL_EXCEPTION";
-    Object.defineProperty(error, "info", {
-      enumerable: false,
-      value: {
-        error: {
-          code: -32603,
-          message: "Internal error",
-          data: {
-            message:
-              "VM Exception while processing transaction: reverted with custom error 'DuplicateVersion()'",
-            data: "0x2872d6ce",
-          },
-        },
-      },
-    });
-
-    expect(summarizeErrorForDev(error)).toMatchObject({
-      code: "CALL_EXCEPTION",
-      "info.error.code": -32603,
-      "info.error.message": "Internal error",
-      "info.error.data.message":
-        "VM Exception while processing transaction: reverted with custom error 'DuplicateVersion()'",
-      "info.error.data.data": "0x2872d6ce",
-    });
   });
 
   it("uses contract.parseError when available", () => {

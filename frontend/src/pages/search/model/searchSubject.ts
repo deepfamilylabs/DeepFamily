@@ -14,8 +14,6 @@ export type SearchSubject =
   | { kind: "invalid"; reason: "hexLength"; hexLength: number }
   | { kind: "invalid"; reason: "unrecognized" };
 
-export type SearchSubjectKind = SearchSubject["kind"];
-
 /** A resolved subject is one the page can actually query against. */
 export type ResolvedSearchSubject =
   | { kind: "personHash"; personHash: string }
