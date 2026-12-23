@@ -452,18 +452,22 @@ locally. Before replacing a raw file it keeps the previous bytes by digest in
 `zk-artifacts/asset-cache/`. This lets a branch switch restore an unpublished
 key. The cache is ignored by Git. Back up any unpublished keys before clearing it.
 
-When a push changes the identity or shielded manifests, the pre-push hook runs
-the full Solidity scan, fetches the pinned files and runs
+When a push changes the identity or shielded manifests, the pre-push hook
+fetches the pinned files and runs
 `npm run zk:assets:publish -- --if-missing`. With a configured public host, the
 hook checks each object using an unsigned HEAD request. A complete public set
 needs no R2 credentials. A missing object triggers the usual authenticated R2
 publisher, which uploads only missing Brotli copies, then the hook checks the
 missing URLs again. If the host is unset, the hook uses the authenticated R2
 publisher directly. A failed check, download or publication stops the push.
-Uploaded objects remain available if the Git server later rejects the push.
+Uploaded objects remain available if the Git server later rejects the push. The
+server can also drop the idle connection during a long upload. In that case push
+again: files that are already public are not uploaded twice. The hook needs a
+checkout whose manifests and asset scripts match the outgoing commit. Push
+different manifest sets separately.
 
-With `DEEPFAMILY_CLOUD_DEV=1`, a manifest push still runs Slither and verifies
-the asset digests, but then uses `npm run zk:assets:publish -- --check-public`.
+With `DEEPFAMILY_CLOUD_DEV=1`, a manifest push still verifies the asset digests,
+but then uses `npm run zk:assets:publish -- --check-public`.
 This is a read-only check: a missing endpoint or object stops the push instead
 of using R2 credentials. The GitHub integration job runs the same public
 check and does not publish.

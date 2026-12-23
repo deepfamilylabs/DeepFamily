@@ -1,1 +1,40 @@
+#!/usr/bin/env sh
+set -eu
+
+# Everything that can change the Slither result.
+set -- ':(glob)contracts/**/*.sol' hardhat.config.mjs scripts/lib/hardhatConfig.mjs \
+  package.json package-lock.json 'security/slither-*' lib/contractSources.js \
+  circuits/zk-artifacts-manifest.json circuits/shielded-development-manifest.json \
+  circuits/shielded-production-manifest.json \
+  scripts/check.mjs scripts/check-solidity-security.mjs scripts/setup-slither.mjs \
+  scripts/lib/runSlither.py scripts/lib/slitherEnvironment.mjs \
+  scripts/lib/generatedVerifierDigests.mjs scripts/lib/shieldedArtifacts.mjs \
+  scripts/lib/shieldedProductionSetup.mjs scripts/lib/zkCircuitSelection.mjs
+
+if git diff --cached --quiet -- "$@"; then
+  exec npm run check:fast
+fi
+
+# Hardhat builds the files on disk. A fix that is not staged must not let the
+# version being committed pass.
+check_scan_inputs() {
+  unstaged=$(git ls-files --others --modified -- "$@")
+  if [ -n "$unstaged" ]; then
+    echo "Slither checks the files on disk, and these are not staged:" >&2
+    echo "$unstaged" >&2
+    echo "Stage them, or set them aside with: git stash --keep-index -u" >&2
+    exit 1
+  fi
+}
+
+staged=$(git ls-files --stage -- "$@")
+check_scan_inputs "$@"
 npm run check:fast
+echo "Running Slither for the staged contract changes"
+npm run contracts:security
+check_scan_inputs "$@"
+# Git commits whatever is staged when this hook ends.
+if [ "$(git ls-files --stage -- "$@")" != "$staged" ]; then
+  echo "Slither inputs were staged during the scan. Commit again to check them." >&2
+  exit 1
+fi

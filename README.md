@@ -244,7 +244,7 @@ in `frontend/.env.local`, in the GitHub repository variables for CI, and in Clou
 `npm run zk:assets:fetch` installs the decoded files, reusing verified local copies first.
 Local dependency installation fetches the files when the host is configured. Husky
 refreshes them on branch checkout, merge and rebase. When pushing updated manifests,
-Husky runs Slither, fetches the pinned files and checks their public URLs. Existing
+Husky fetches the pinned files and checks their public URLs. Existing
 objects need no write credentials. To upload missing objects, configure `R2_ACCOUNT_ID`,
 `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` and `R2_BUCKET` in `.env`. See
 [automatic asset sync](docs/zk-proofs.md#automatic-asset-sync) for recovery steps.
@@ -748,9 +748,9 @@ governance task rejects upgrade and ownership-transfer functions. See
 
 ### Standards
 
-- Husky runs `npm run check:fast` before commit and automatically runs
-  [the full Slither scan](docs/contract-security-checks.md#automatic-checks-before-push)
-  before pushing changes to Solidity, its build inputs or its security checks.
+- Husky runs `npm run check:fast` before every commit, followed by
+  [the full Slither scan](docs/contract-security-checks.md#automatic-check-on-commit)
+  when the commit changes Solidity, its build inputs or its security checks.
 - Formatting remains available through Prettier
 - Conventional Commits
 - Tests required for new features

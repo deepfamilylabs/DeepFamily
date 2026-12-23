@@ -92,24 +92,24 @@ records these settings and the check validates them.
 The full report is written to `test-results/security/slither.json`. It excludes dependencies
 and test contracts. Informational and Optimization entries remain visible and do not block tests.
 
-### Automatic checks before push
+### Automatic check on commit
 
-The [Husky pre-push hook](../.husky/pre-push) runs `npm run contracts:security`
-when a push changes Solidity sources, compiler settings, root dependencies,
-verifier manifests or Slither checks. A failed build, missing analyzer or
-unreviewed High, Medium or Low finding stops the push. The independent GitHub
-Actions scan still runs for pushes and pull requests targeting `main`, `master` or `dev`.
+The [Husky pre-commit hook](../.husky/pre-commit) runs `npm run check:fast` for every
+commit. When the commit changes Solidity sources, compiler settings, root dependencies,
+verifier manifests or Slither checks, it then runs `npm run contracts:security`. A failed
+build, missing analyzer or unreviewed High, Medium or Low finding stops the commit.
 
-The hook compares each outgoing tip with the remote tip supplied by Git. For a
-new ref it checks commits outside the remote's locally tracked history. If the
-old tip is unavailable locally, the hook runs the scan. Deleting a ref or
-pushing only frontend source changes skips the scan.
+Hardhat compiles the working tree. The hook checks that the relevant files match the staged
+versions before and after analysis, so an unstaged fix cannot mask a finding. Stage the files
+it lists, or set them aside with `git stash --keep-index -u`. A plain `git stash` would take
+the staged contracts too. Unrelated local edits can stay in place.
 
-Hardhat compiles the working tree. The hook checks that the relevant files match
-the outgoing commit before and after analysis, so an uncommitted fix cannot
-mask a finding. Unrelated local edits can stay in place. Refs with identical
-inputs share a scan. Push different contract revisions separately from their
-matching checkouts.
+Pushing does not run Slither. Git connects to the server before it starts the pre-push hook,
+and GitHub drops a connection that stays silent for about a minute.
+
+Git does not run the pre-commit hook for merges without conflicts, cherry-picks, reverts,
+rebases or `git commit --no-verify`. The independent GitHub Actions scan covers these. It runs
+for pushes and pull requests targeting `main`, `master` or `dev`.
 
 ### Reviewing findings
 
