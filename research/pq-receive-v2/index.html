@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en"><meta charset="utf-8">
+<title>DeepFamily ML-KEM-1024 research</title>
+<h1>ML-KEM-1024 compatibility research only</h1>
+<p>Public NIST samples and synthetic data. Do not enter any real key or identity.</p>
+<button id="run">Run checks (JS scan)</button><button id="runNative">Native scan only</button><pre id="result"></pre>
+<script type="importmap">{"imports":{"@noble/post-quantum/":"./node_modules/@noble/post-quantum/","@noble/hashes/":"./node_modules/@noble/hashes/","@noble/curves/":"./node_modules/@noble/curves/","@noble/ciphers/":"./node_modules/@noble/ciphers/"}}</script>
+<script type="module">
+import {vectors,interop,scan,nativeScan} from './checks.mjs';
+const button=document.querySelector('#run'), result=document.querySelector('#result');
+button.addEventListener('click',async()=>{
+  button.disabled=true;
+  result.textContent='Running...';
+  try {
+    const data=async(path,expected)=>{
+      const response=await fetch(path); if(!response.ok)throw new Error('missing sample file');
+      const bytes=await response.arrayBuffer();
+      const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),v=>v.toString(16).padStart(2,'0')).join('');
+      if(hash!==expected) throw new Error('sample hash mismatch');
+      return JSON.parse(new TextDecoder().decode(bytes));
+    };
+    const keygen=await data('keygen.json','1708c2d54d17a53577cd56694c002ef7a6687baaf05d567a077fee770a56d713');
+    const encdec=await data('encap.json','42d4cf0816c9998fd43259ffd28773944be096a94dff2140346fa3f6de75f055');
+    const r={runtime:navigator.userAgent,vectors:await vectors(keygen,encdec),interop:await interop(),scan:await scan()};
+    result.textContent=JSON.stringify(r,null,2);
+    document.body.dataset.status='pass';
+  }catch(e) {result.textContent=String(e);document.body.dataset.status='fail';}
+  finally {button.disabled=false;}
+});
+document.querySelector('#runNative').addEventListener('click',async()=>{
+  const buttons=document.querySelectorAll('button');
+  buttons.forEach(b=>b.disabled=true);
+  delete document.body.dataset.status;
+  result.textContent='Running native scan...';
+  try {result.textContent=JSON.stringify(await nativeScan(),null,2);document.body.dataset.status='pass';}
+  catch(e){result.textContent=String(e);document.body.dataset.status='fail';}
+  finally{buttons.forEach(b=>b.disabled=false);}
+});
+</script></html>

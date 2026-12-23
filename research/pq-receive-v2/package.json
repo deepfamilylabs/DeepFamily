@@ -1,0 +1,11 @@
+{
+  "name": "deepfamily-pq-receive-research",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node node-test.mjs",
+    "browser": "node serve.mjs"
+  },
+  "dependencies": {"@noble/post-quantum": "0.7.1"}
+}
