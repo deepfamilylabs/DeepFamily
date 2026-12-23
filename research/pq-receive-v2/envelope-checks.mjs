@@ -1,5 +1,6 @@
 import { ml_kem1024 } from '@noble/post-quantum/ml-kem.js';
 import { ml_kem1024_p384 } from '@noble/post-quantum/hybrid.js';
+import { draftKemSeed } from './draft-derive.mjs';
 import { publicFromRoot, deriveViewSeed, sealForResearch, openForResearch, suite } from './envelope.mjs';
 
 const h = (x) => Uint8Array.from(x.match(/../g), (n) => Number.parseInt(n, 16));
@@ -11,13 +12,15 @@ export async function hpkeVectors(all) {
   const v = vector(all,66), hybrid = vector(all,81);
   check(v && hybrid,'missing candidate vectors');
   const hpke = suite();
-  const fixtureSeed=h(v.skRm), keys=ml_kem1024.keygen(fixtureSeed);
+  const fixtureSeed=draftKemSeed(h(v.ikmR));
+  check(same(fixtureSeed,h(v.skRm)),'draft-derived pure seed mismatch');
+  const keys=ml_kem1024.keygen(fixtureSeed);
   check(same(keys.publicKey,h(v.pkRm)),'pure key from seed mismatch');
   keys.secretKey.fill(0);
   // Identify the upstream library's DeriveKeyPair behavior explicitly; use
   // the already serialized draft seed for the HPKE wire/schedule tests.
   const pair=await hpke.kem.deriveKeyPair(h(v.ikmR));
-  const draftDeriveKeyPairMatches=same(new Uint8Array(await hpke.kem.serializePublicKey(pair.publicKey)),h(v.pkRm))
+  const upstreamDeriveKeyPairMatches=same(new Uint8Array(await hpke.kem.serializePublicKey(pair.publicKey)),h(v.pkRm))
     && same(new Uint8Array(await hpke.kem.serializePrivateKey(pair.privateKey)),fixtureSeed);
   const pk=await hpke.kem.deserializePublicKey(h(v.pkRm)), sk=await hpke.kem.deserializePrivateKey(fixtureSeed);
   // Deterministic randomness is used ONLY for the published test vector.
@@ -35,14 +38,17 @@ export async function hpkeVectors(all) {
     exports++;
   }
   // Hybrid comparison at KEM layer only: do NOT build a custom HPKE hybrid combiner.
-  const hkp=ml_kem1024_p384.keygen(h(hybrid.skRm));
+  const hybridSeed=draftKemSeed(h(hybrid.ikmR),0x0051);
+  check(same(hybridSeed,h(hybrid.skRm)),'draft-derived hybrid seed mismatch');
+  const hkp=ml_kem1024_p384.keygen(hybridSeed);
+  hybridSeed.fill(0);
   check(same(hkp.publicKey,h(hybrid.pkRm)),'hybrid key from seed mismatch');
   const enc=ml_kem1024_p384.encapsulate(hkp.publicKey,h(hybrid.ikmE));
   check(same(enc.cipherText,h(hybrid.enc)) && same(enc.sharedSecret,h(hybrid.shared_secret)),'hybrid KEM encap mismatch');
   check(same(ml_kem1024_p384.decapsulate(enc.cipherText,hkp.secretKey),h(hybrid.shared_secret)),'hybrid KEM decap mismatch');
   hkp.secretKey.fill(0);enc.sharedSecret.fill(0);fixtureSeed.fill(0);
-  return {pure:{encryptions,decryptions,exportPairs:exports,draftDeriveKeyPairMatches,publicKeyBytes:1568,encBytes:1568},
-    hybrid:{publishedKEMVectorPassed:true,publicKeyBytes:hkp.publicKey.length,encBytes:enc.cipherText.length,fullHPKE:false}};
+  return {pure:{encryptions,decryptions,exportPairs:exports,adapterDraftDerivationMatches:true,upstreamDeriveKeyPairMatches,publicKeyBytes:1568,encBytes:1568},
+    hybrid:{adapterDraftDerivationMatches:true,publishedKEMVectorPassed:true,publicKeyBytes:hkp.publicKey.length,encBytes:enc.cipherText.length,fullHPKE:false}};
 }
 export async function envelopeChecks() {
   const root=rng(32), other=rng(32);
@@ -73,7 +79,9 @@ export async function envelopeChecks() {
     check(await openForResearch(restored,context,tampered)===null,'tamper accepted');rejected++;
   }
   check(await openForResearch(restored,context,env.slice(0,15))===null,'truncated frame');
-  rejected++;
+  const old=env.slice();old[4]=1;
+  check(await openForResearch(restored,context,old)===null,'superseded fixture accepted');
+  rejected+=2;
   // A valid replay remains decryptable. Replay prevention belongs to the
   // authenticated on-chain operation and unique record identity, not AEAD.
   check(same(await openForResearch(restored,context,env),copy),'historical replay readable');

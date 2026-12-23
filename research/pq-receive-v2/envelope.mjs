@@ -5,6 +5,7 @@
 import { CipherSuite, HkdfSha384, Aes256Gcm } from '@hpke/core';
 import { MlKem1024 } from '@hpke/ml-kem';
 import { ml_kem1024 } from '@noble/post-quantum/ml-kem.js';
+import { draftKemSeed } from './draft-derive.mjs';
 
 const s = crypto.subtle;
 const utf8 = (x) => new TextEncoder().encode(x);
@@ -15,10 +16,10 @@ const concat = (...parts) => {
   for (const p of parts) { out.set(p, i); i += p.length; }
   return out;
 };
-const magic = Uint8Array.of(0x44, 0x46, 0x58, 0x52, 1, 0, 0x42, 0, 2, 0, 2);
-const info = utf8('DeepFamily:research-only:Receive-HPKE:1');
-const seedDomain = utf8('DeepFamily:research-only:Receive-View-Seed:ML-KEM-1024:v1');
-const seedSalt = utf8('DeepFamily:research-only:Root-KDF:v1');
+const magic = Uint8Array.of(0x44, 0x46, 0x58, 0x52, 2, 0, 0x42, 0, 2, 0, 2);
+const info = utf8('DeepFamily:research-only:Receive-HPKE:2');
+const seedDomain = utf8('DeepFamily:research-only:Receive-View-IKM:ML-KEM-1024:v2');
+const seedSalt = utf8('DeepFamily:research-only:Root-KDF:v2');
 const identifier = (v, n, name) => {
   if (!(v instanceof Uint8Array) || v.length !== n) throw new TypeError(name);
   return v.slice();
@@ -43,12 +44,13 @@ function contextBytes(context) {
 }
 export function suite() { return new CipherSuite({ kem: new MlKem1024(), kdf: new HkdfSha384(), aead: new Aes256Gcm() }); }
 export async function deriveViewSeed(randomRoot) {
-  // Standalone application KDF with an explicit research-only domain. This is NOT
-  // the IETF HPKE DeriveKeyPair(IKM) algorithm. It yields a FIPS 203 d||z seed.
+  // Dedicated application IKM, then the draft-specific labeled SHAKE256 derivation.
+  // This supersedes the old research-only raw-seed fixture; no fallback to v1.
   const root = identifier(randomRoot, 32, 'synthetic random root');
   try {
     const ikm = await s.importKey('raw', root, 'HKDF', false, ['deriveBits']);
-    return bytes(await s.deriveBits({ name: 'HKDF', hash: 'SHA-512', salt: seedSalt, info: seedDomain }, ikm, 512));
+    const dedicated = bytes(await s.deriveBits({ name: 'HKDF', hash: 'SHA-512', salt: seedSalt, info: seedDomain }, ikm, 256));
+    try { return draftKemSeed(dedicated); } finally { dedicated.fill(0); }
   } finally { root.fill(0); }
 }
 export async function publicFromRoot(randomRoot) {
@@ -90,8 +92,8 @@ export async function openForResearch(randomRoot, context, envelope) {
     const k = ml_kem1024.keygen(seed);
     try {
       const hpke = suite();
-      // Import the FIPS 203 seed directly, not the library’s draft-incompatible
-      // deriveKeyPair method; this remains an experimental compatibility path.
+      // Import the exact draft-derived FIPS 203 seed directly, never the library's
+      // draft-incompatible deriveKeyPair method.
       const rawSeed = seed.slice();
       let opened;
       try {

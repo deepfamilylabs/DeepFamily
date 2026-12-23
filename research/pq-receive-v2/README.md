@@ -95,3 +95,24 @@ are pinned solely inside this research directory. Neither the earlier
 native-KEM speed result nor the current JS-based HPKE fixture is a mobile
 benchmark or proof of end-to-end privacy. No changes to the production
 protocol or production dependency tree.
+
+## Standard derivation adapter and no-legacy decision
+
+The project owner selected clean replacement before formal release. The prior
+raw-seed envelope fixture has been superseded, not kept as a decryption fallback.
+The new research header rejects the old fixture version. The exact standard-draft
+labeled SHAKE256 input is implemented by `draft-derive.mjs` using the pinned
+noble SHAKE primitive; this is a narrow draft adapter rather than a new KEM or
+HPKE implementation. Node checks all three available ML-KEM-1024/hybrid draft
+derivation vectors with independent OpenSSL SHAKE256 and the unchanged JSON
+expected seeds. A.3 pure and A.6 hybrid outputs are tested in both Node and
+Chromium; the package's direct `deriveKeyPair` mismatch remains visible while
+the adapter's exact draft derivation passes.
+
+The root-derived fixture now uses dedicated IKM then draft derivation. Old
+research fixture header version 1 is rejected. New scope plus framing rejection
+count is 14. No production proof, key, or cipher has changed; do not mistake the
+experimental header or root domain for a final wire spec.
+
+See [REPLACEMENT-PLAN.md](./REPLACEMENT-PLAN.md) for the plan to replace all
+affected dev components and avoid maintaining legacy write routes.

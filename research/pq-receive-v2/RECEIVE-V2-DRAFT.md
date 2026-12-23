@@ -90,16 +90,22 @@ expansion preserves root entropy; it does not create 512 bits of entropy.
 Key rotation or an epoch alternative must keep recovery semantics; never
 implicitly reuse one suite's derivation seed in another.
 
-The fixture uses a research-only HKDF-SHA512 domain to produce a 64-byte FIPS
-203 d||z seed from a synthetic 32-byte random root, and imports this seed
-directly. It does **not** implement IETF HPKE DeriveKeyPair(IKM). The existing
-package @hpke/ml-kem 0.3.1 uses raw seed semantics in its function named
-deriveKeyPair, whereas the draft specifies labeled SHAKE256 derivation.
-The mismatch with A.3 is measured, not hidden: direct import of the published
-serialized seed passes the KEM, seal/open and exporter vectors. Before production,
-select a conforming, audited implementation or an independently reviewed
-application derivation policy and test cross-runtime seed/backup vectors. Do
-not treat the current experimental domain, seed format, or dependency as frozen.
+The current fixture first derives a dedicated 32-byte viewing IKM with an
+explicit research-only HKDF-SHA512 domain, then applies the labeled SHAKE256
+derivation specified by draft-ietf-hpke-pq-05 §3 and draft-ietf-hpke-hpke-06 §4.4
+to obtain the FIPS 203 d||z seed. The prior experimental raw-seed fixture is
+superseded. No fallback to it is implemented. The pinned @hpke/ml-kem 0.3.1
+function named deriveKeyPair still has raw-seed semantics; the research adapter
+compares the actual derived seed and public key against the IETF test vectors
+and a second SHAKE implementation (Node/OpenSSL). Import the derived seed
+explicitly rather than relying on that incompatible library method. The result
+passes the selected A.3 derivation, seal/open and exporter vectors; A.6 hybrid
+derivation and KEM vectors match separately. This removes a measurable research
+compatibility mismatch but does not make the underlying third-party library
+audited or the evolving HPKE draft final. The application root domain remains
+a candidate, not a deployed contract.
+
+Reference: https://datatracker.ietf.org/doc/html/draft-ietf-hpke-hpke-06#section-4.4
 
 ## 5. Credential and envelope design (next protocol step, not yet implemented)
 
@@ -127,7 +133,7 @@ credential and action ciphertext; the receiver validates the decrypted metadata
 against the proof-bound output commitment and context. Never include stable
 public-key digest outside ciphertext; avoid cross-purpose linking by design.
 
-Benchmarked fixture only: experimental DFXR header (not DFLE, not deployed
+Benchmarked fixture only: experimental DFXR version-2 header (not DFLE, not deployed
 credential version), explicit suite, 1568-byte encapsulation, encrypted
 recipient key digest and payload, and GCM tag. AAD is canonical fixed-width
 research context (header, chain ID uint64, consumer address, kind, output slot,
@@ -146,11 +152,14 @@ anonymity. Never deploy DFXR or import test seed domains to the production path.
   routes; proof-bound statements fail closed if version/recipient/context
   is inconsistent. Allow historical decode/read where needed, never automatically
   perform V1 encryption because the PQ backend is missing or failed.
-- Existing immutable pool/verifier references and permanent routes are not
-  automatically retired by new client code; a new protocol generation or
-  explicit governance/asset migration must define how old write acceptance
-  stops before a relevant quantum threat. No forced move, wallet-signing,
-  deployment, contract upgrade, setup rotation or public asset upload now.
+- The project owner confirmed no formal release and selected an atomic replacement
+  instead of dual-write compatibility. New development deployments should use
+  one new verified suite and reject old encryption/proofs. No data deletion or
+  deployment is implied; check for any retained testnet funds or required test
+  history before resetting a development deployment. Existing immutable
+  pool/verifier references cannot be overwritten by the client. No forced move,
+  wallet-signing, deployment, contract upgrade, setup rotation or public asset
+  upload now. See [REPLACEMENT-PLAN.md](./REPLACEMENT-PLAN.md).
 - Before release: test real proof fixtures for ordinary transfer, letters,
   budgets, claims, exits, counter expiry/revocation, fresh restore, malformed
   keys, invalid proof and replay/reorg cases. Independently confirm archival
@@ -158,7 +167,7 @@ anonymity. Never deploy DFXR or import test seed domains to the production path.
 - Broader PQ roadmap includes independent ZK-proof replacement, wallet/governance
   transitions and base chain safety, which remain outside encryption-only V2.
 
-Open decisions: audited backend with IETF-compatible key derivation,
+Open decisions: audit/review the adapter and dependency, final standard revision,
 pure vs hybrid recipient-anonymity proof, final KDF domains and key rotation,
 credential packing/QR transport, bounded browser/mobile scanning costs,
 identity mode and migration strategy for each immutable pool/letter route.
