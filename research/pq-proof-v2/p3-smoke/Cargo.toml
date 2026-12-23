@@ -1,0 +1,23 @@
+[package]
+name = "deepfamily-pq-p3-smoke"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["rlib","cdylib"]
+
+[dependencies]
+rand = { version = "=0.10.5", default-features = false, features = ["std_rng"] }
+p3-air = { git = "https://github.com/Plonky3/Plonky3.git", rev = "a21e3ed42905040ad49c519e402f018381c12d0c" }
+p3-baby-bear = { git = "https://github.com/Plonky3/Plonky3.git", rev = "a21e3ed42905040ad49c519e402f018381c12d0c" }
+p3-challenger = { git = "https://github.com/Plonky3/Plonky3.git", rev = "a21e3ed42905040ad49c519e402f018381c12d0c" }
+p3-commit = { git = "https://github.com/Plonky3/Plonky3.git", rev = "a21e3ed42905040ad49c519e402f018381c12d0c" }
+p3-dft = { git = "https://github.com/Plonky3/Plonky3.git", rev = "a21e3ed42905040ad49c519e402f018381c12d0c" }
+p3-field = { git = "https://github.com/Plonky3/Plonky3.git", rev = "a21e3ed42905040ad49c519e402f018381c12d0c" }
+p3-fri = { git = "https://github.com/Plonky3/Plonky3.git", rev = "a21e3ed42905040ad49c519e402f018381c12d0c" }
+p3-keccak = { git = "https://github.com/Plonky3/Plonky3.git", rev = "a21e3ed42905040ad49c519e402f018381c12d0c" }
+p3-matrix = { git = "https://github.com/Plonky3/Plonky3.git", rev = "a21e3ed42905040ad49c519e402f018381c12d0c" }
+p3-merkle-tree = { git = "https://github.com/Plonky3/Plonky3.git", rev = "a21e3ed42905040ad49c519e402f018381c12d0c" }
+p3-symmetric = { git = "https://github.com/Plonky3/Plonky3.git", rev = "a21e3ed42905040ad49c519e402f018381c12d0c" }
+p3-uni-stark = { git = "https://github.com/Plonky3/Plonky3.git", rev = "a21e3ed42905040ad49c519e402f018381c12d0c" }

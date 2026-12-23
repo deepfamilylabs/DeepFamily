@@ -1,0 +1,125 @@
+# PQ Proof V2 feasibility (research only)
+
+Baseline `dev` 88b72b7eb7965f26da05152afcbe50307c7dcf7e. Independent
+research branch; the companion Receive V2 work remains on
+`research/pq-receive-v2` (59e8180). No production contracts, Circom,
+JavaScript dependencies, proving artifacts, or deployments changed.
+
+## Fixed architecture requirements
+
+All proving and key derivation run on the user's phone **or desktop browser**,
+using Rust compiled to WebAssembly. No central prover, private witness upload,
+proof-aggregation service requirement, or backend is allowed. Public blockchain
+RPC access is distinct from private witness processing. The EVM contract must
+verify the proof directly, or through a sound all-hash proof recursion path;
+no final Groth16, pairing, or other quantum-vulnerable wrapper.
+
+A generation is not accepted based on a library's name, successful build, or
+a small synthetic proof. Require security analysis in the quantum random oracle
+model or equivalently justified model, zero-knowledge of the exact statement and
+recursion protocol, soundness/extraction under relevant attacks, audited hash,
+field, transcript, challenge and parameter choices, and production evidence.
+ML-KEM-1024 is the selected NIST Category 5 KEM; do not assign this category
+to the STARK stack by association.
+
+## Candidate comparison
+
+| Candidate | Evidence | Remaining hard gate |
+| --- | --- | --- |
+| Plonky3 v0.8.0 (a21e3ed42905040ad49c519e402f018381c12d0c) | Rust FRI and hiding PCS path, documented tests and configurable field/hash | No reviewed high-security full SHA-512/SHA3-512 identity AIR or directly deployable, audited EVM verifier demonstrated here. Hiding PCS alone does not prove full zero knowledge. |
+| Stwo v2.3.0 (3e233e8fbb4cf2bedd33806960eb6980745f1b32) | Circle STARK Rust and WASM SIMD path, practical verification work; native upstream smoke | Cairo/Stwo is not zero-knowledge by default. Direct Solidity verifier experiment by UPP reports about 20M gas for a small withdrawal with three queries, not a high-assurance parameter set. Can't extrapolate to DeepFamily. |
+| Stone | Existing StarkWare CPU AIR and Solidity verification/fact machinery | C++ prover; actual local browser witness and ZK behavior, exact statement, proof parameters and EVM compatibility require verification. |
+| RISC Zero standard EVM path | STARK inner proofs, Groth16 final receipt verifier | Excluded whenever final proof depends on Groth16; standalone receipt is not enough to establish native EVM verification. |
+
+Sources:
+- https://github.com/Plonky3/Plonky3/tree/a21e3ed42905040ad49c519e402f018381c12d0c
+- https://github.com/Plonky3/Plonky3/blob/main/docs/architecture.md
+- https://github.com/starkware-libs/stwo/tree/3e233e8fbb4cf2bedd33806960eb6980745f1b32
+- https://github.com/starkware-libs/stwo-cairo (not ZK by default)
+- https://upd.io/docs/privacy/circle-stark-verifier/ (implementer's measurements, not independent audit)
+- https://github.com/starkware-libs/stone-prover
+- https://github.com/risc0/risc0-ethereum
+- https://github.com/anthropics/crypto-notes/blob/main/notes/000012-pq-zcash/goals.md
+- https://csrc.nist.gov/projects/post-quantum-cryptography/faqs
+
+## PersonRelation migration contract: preserve rules, not BN254 encoding
+
+Source: `circuits/identity/person_commitment.circom`,
+`circuits/lib/identity.circom`, `circuits/lib/partial_date.circom`,
+`contracts/family/DeepFamily.sol:addPersonVersion`.
+
+- Current self/father/mother inputs: prepared name field, derived secret,
+  era, year, month, day, gender, identity suite. Each has a commitment
+  with a common semantic meaning; role-specific presence flags on parents.
+- Self and present parents require nonzero derived secret and suite,
+  nonzero resulting commitment; absent parent means canonical all-zero
+  witness and public zero commitment. Retain these rules; do not silently
+  reinterpret an existing identity suite.
+- Preserve bit ranges and partial Gregorian date policy (unknown year/month/day,
+  leap years and astronomical year zero). Public caller bound to actual
+  transaction sender and self suite; add explicit chain and deployment context
+  to the statement if approved as a new generation. Parent versions and
+  unique tuple constraints also need contract checks.
+- Current proof emits 3 scalar commitments and packed caller+suite; contract
+  wraps them into 32-byte person hashes. A complete 512-bit binding changes
+  the ABI, identity identifier, lineage and read/cache/schema design.
+  Use full 64-byte digests (or an explicitly ordered four-limb representation)
+  end to end. If a compact key is used for lookup, it is an index rather than
+  a security-equivalent replacement; require full commitment comparison and
+  collision handling. Do not reduce back into one BN254 scalar.
+- The Rust reference uses full SHA-512, a research-only fixed-width transcript
+  and synthetic prepared name digest/derived secret; this is not a production
+  identity suite, proof of name ownership, or proof of historical kinship.
+  Identity KDF and low-entropy identity/passphrase policy must be separately
+  decided. The reference code intentionally sees all witness fields. A real
+  proof must enforce them privately and never expose the witness.
+- Plan a SHA-512 or SHA3-512 AIR/zkVM gadget and full constraints before
+  claiming a PersonRelation proof. The source tree of these versions does
+  not directly demonstrate a reviewed SHA-512 PersonRelation circuit.
+  Reuse tests and canonical semantics from existing dev, not Groth16 artifacts.
+
+## Experiments / reproduction
+
+Rust reference: `cd reference; cargo test --locked --release; cargo build --locked --target wasm32-unknown-unknown --release`.
+The independent fixed digest was computed with Python hashlib; only a synthetic
+self-test is exported to WASM, not a private-witness or verifier API.
+
+Plonky3 smoke: `cd p3-smoke; cargo test --locked --release; cargo build --locked --target wasm32-unknown-unknown --release`.
+The toy Fibonacci relation is not private user data; deterministic randomness
+and upstream testing FRI parameters are used only to test execution. Never use
+this proof or these parameters for actual assets, privacy or an EVM verifier.
+
+Both crates are standalone, not root npm workspaces. No mainnet work permitted.
+
+For the local browser page, run `rustup target add wasm32-unknown-unknown`,
+`./build-wasm.sh`, then `python3 -m http.server 8765 --bind 127.0.0.1` from
+this research directory and open http://127.0.0.1:8765. The local static
+server only serves the page and WASM assets; no witness or proof is sent for
+remote computation. The page has no wallet actions, credentials or secret input.
+
+## First measured results (2026-12-24 local / Dec 23 UTC)
+
+| Run | Result |
+| --- | --- |
+| Rust reference / stable rustc 1.100.1 | 3 tests passed, including an independent Python SHA-512 digest vector, canonical date/presence boundaries and exact 4-limb restoration. Native build and wasm32-unknown-unknown build passed. |
+| Plonky3 v0.8.0 upstream `cargo +stable test -p p3-uni-stark --release --test fib_air` | 15 passed, 2 ignored (fixture generation), zero failures; includes hiding PCS ZK-mode smoke and public-input handling. |
+| Stwo v2.3.0 upstream nightly-2026-01-15 `cargo test -p stwo-examples --release test_wide_fib_prove_with_blake` | 2 passed, 36 filtered. Synthetic transparent proof, not a zero-knowledge privacy verification. |
+| Research `p3-smoke` native + WASM | 1 native test passed, wasm32 build succeeded. Valid synthetic proof accepted and same proof with changed public value rejected. |
+| Full local static page in headless Chromium 158.0.8127.0 (Linux x86-64) | Reference 36,787-byte module passed (1.3 ms); P3 833,111-byte module generated and checked synthetic proof, with altered public value rejected (32.5 ms). Timing is one run of the exported function on hot browser WASM, not compile or load, mobile, full SHA-512 proof or contract gas. |
+
+Browser runner: Playwright Core 1.60.0, pinned Chromium test binary package
+158.0.1, local static requests fulfilled from the experiment directory.
+No external prover, wallet or personal data was used. Reference prototype and
+P3 proof are **two separate experiments**; no SHA-512 value from the reference
+was proven by the toy proof. Actual PersonRelation proving, EVM verification,
+soundness/ZK parameters, independent security audit, mobile device matrix,
+proof size and gas are still pending.
+
+Recommendation: Plonky3 is the initial candidate for the next **private** proof
+research because its hiding PCS path executed in local WASM. Stwo remains a
+candidate if an appropriate ZK construction and direct EVM path are confirmed.
+Next hard gate: select/build reviewed SHA-512 or SHA3-512 proof gadget and
+prove a synthetic private preimage against its complete digest, with all
+public binding and negative test cases. Compare audited direct native EVM
+verification and gas at the intended high-assurance parameters before
+selecting the production backend.
