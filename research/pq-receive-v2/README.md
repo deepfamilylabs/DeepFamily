@@ -62,3 +62,36 @@ package as a wallet or introduce its dependency to the production lockfile witho
 - The 0.413 s native and 16.543 s JS medians are KEM-only measurements. They
   are not comparable to end-to-end wallet recovery or prior AES-GCM fixture timing.
   No Android/iOS/Safari/Firefox device was tested.
+
+## Receive V2 envelope research
+
+See [RECEIVE-V2-DRAFT.md](./RECEIVE-V2-DRAFT.md) for the threat model, candidate
+suite, explicit non-goals, proof migration boundaries, and future acceptance
+requirements. Run `./fetch-vectors.sh`, then `npm run test:envelope`, or open
+`/envelope.html` at the loopback server. No real wallet root should be entered.
+
+2026-12-23 results, independently run under Node 24.24.0 and headless Chromium
+158.0.8127.0 (Playwright Core 1.60.0 with pinned Chromium 158.0.1 test binary):
+
+- Pure ML-KEM-1024/HKDF-SHA384/AES-256-GCM: from the published serialized
+  recipient seed, all 10 seal and 10 open vectors plus five sender/receiver
+  exporter pairs pass against IETF draft-ietf-hpke-pq-05 A.3's JSON vectors.
+  Library `deriveKeyPair(ikmR)` did **not** match the draft vector; the pinned
+  package uses raw seed rather than labeled derivation. This is a release
+  blocker for claiming complete draft compatibility, not an ignored test.
+- Hybrid MLKEM1024-P384: the A.6 public-key, deterministic encapsulation and
+  decapsulation values match at KEM level only. No hybrid HPKE envelope or
+  quantum receiver-anonymity claim.
+- Experimental pure HPKE envelope: regenerate from a synthetic backed-up
+  root, reject the wrong root, reject 13 context/frame modifications, scan
+  and authenticate 100 synthetic records (10 owned/90 unrelated), ensure
+  repeated encryption differs and payload snapshot survives caller mutation.
+  128-byte fixture payload produced a 1755-byte envelope. Read-only restoration
+  of a valid historical record works. This does not enforce on-chain replay,
+  owner commitment, proof acceptance or full recipient privacy.
+
+The `@hpke/core@1.9.0` and experimental `@hpke/ml-kem@0.3.1` packages
+are pinned solely inside this research directory. Neither the earlier
+native-KEM speed result nor the current JS-based HPKE fixture is a mobile
+benchmark or proof of end-to-end privacy. No changes to the production
+protocol or production dependency tree.

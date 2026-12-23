@@ -5,7 +5,12 @@
   "type": "module",
   "scripts": {
     "test": "node node-test.mjs",
-    "browser": "node serve.mjs"
+    "browser": "node serve.mjs",
+    "test:envelope": "node envelope-test.mjs"
   },
-  "dependencies": {"@noble/post-quantum": "0.7.1"}
+  "dependencies": {
+    "@hpke/core": "1.9.0",
+    "@hpke/ml-kem": "0.3.1",
+    "@noble/post-quantum": "0.7.1"
+  }
 }

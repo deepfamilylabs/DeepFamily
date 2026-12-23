@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en"><meta charset="utf-8">
+<title>Receive V2 HPKE research</title>
+<h1>Receive V2 HPKE research only</h1>
+<p>Uses public draft vectors and synthetic records. Do not enter real keys or identities.</p>
+<button id="run">Run HPKE checks</button><pre id="result"></pre>
+<script type="importmap">{"imports":{"@noble/post-quantum/":"./node_modules/@noble/post-quantum/","@noble/hashes/":"./node_modules/@noble/hashes/","@noble/curves/":"./node_modules/@noble/curves/","@noble/ciphers/":"./node_modules/@noble/ciphers/","@hpke/core":"./node_modules/@hpke/core/esm/mod.js","@hpke/common":"./node_modules/@hpke/common/esm/mod.js","@hpke/ml-kem":"./node_modules/@hpke/ml-kem/esm/mod.js","mlkem":"./node_modules/mlkem/esm/mod.js"}}</script>
+<script type="module">
+import { hpkeVectors, envelopeChecks } from './envelope-checks.mjs';
+const button=document.querySelector('#run'), result=document.querySelector('#result');
+button.addEventListener('click',async()=>{
+  button.disabled=true; delete document.body.dataset.status;
+  result.textContent='Running...';
+  try {
+    const response=await fetch('hpke-vectors.json'); if(!response.ok)throw new Error('missing sample file');
+    const data=await response.arrayBuffer();
+    const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),v=>v.toString(16).padStart(2,'0')).join('');
+    if(hash!=='35c59f4a0132e5631e50ac039d8ca3a72e99f5e92dfd94d45338d6ae243f613c')throw new Error('draft sample hash mismatch');
+    const vectors=await hpkeVectors(JSON.parse(new TextDecoder().decode(data)));
+    const envelope=await envelopeChecks();
+    result.textContent=JSON.stringify({runtime:navigator.userAgent,vectors,envelope},null,2);
+    document.body.dataset.status='pass';
+  } catch(e) {result.textContent=String(e);document.body.dataset.status='fail';}
+  finally {button.disabled=false;}
+});
+</script></html>
