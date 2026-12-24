@@ -123,3 +123,78 @@ prove a synthetic private preimage against its complete digest, with all
 public binding and negative test cases. Compare audited direct native EVM
 verification and gas at the intended high-assurance parameters before
 selecting the production backend.
+
+## Second gate: complete SHA3-512 preimage statement (2026-12-24)
+
+Use the existing pinned [Keccak AIR](https://github.com/Plonky3/Plonky3/tree/a21e3ed42905040ad49c519e402f018381c12d0c/keccak-air)
+instead of implementing the whole SHA-512 compression function from scratch.
+This is a candidate comparison, not a decision to change the production
+identity hash. SHA3-512 is the standardized [FIPS 202](https://csrc.nist.gov/pubs/fips/202/final)
+hash, distinct from Ethereum Keccak-256. Existing SHA-512 reference remains
+unchanged and is not connected to this proof.
+
+The research statement is exactly
+`SHA3-512(b"DF-PQ-SHA3-512!!" || secret[32]) == digest[64]`.
+The 48-byte message fits one 72-byte SHA3-512 rate block. The AIR enforces the
+16-byte domain, FIPS 202 suffix 0x06, final 0x80 byte, all unused rate bytes
+and the full 128-byte zero capacity; no unconstrained capacity or padding.
+The upstream AIR range-checks the message limbs and checks all 24 Keccak-f
+rounds. Public values are 32 **ordered little-endian u16 limbs** (all 64 bytes,
+not modulo BN254 or another field). The verifier enforces the exact proof
+degree, so a shortened round schedule cannot omit the digest check.
+
+At 16 FRI queries, a 32-row trace was correctly rejected by the hiding PCS
+as insufficient masking budget. We do **not** bypass that guard. The 64-row
+trace repeats the fixed synthetic statement twice; each completed permutation
+is constrained to the same public digest. The partial padding round
+sequence does not yield a completed permutation (16 trailing rows). The
+configured 64-row size is enforced outside the generic verifier; this
+application check is mandatory for any future verifier port.
+
+Independent vectors can be regenerated with:
+
+```sh
+python3 - <<'PY'
+import hashlib
+for secret in (bytes(range(32)), bytes([255])*32):
+    print(hashlib.sha3_512(b"DF-PQ-SHA3-512!!" + secret).hexdigest())
+PY
+```
+
+- Native tests: 5 passed, including the original Fibonacci smoke; second independent preimage/digest pair, accepted proof and
+  postcard round-trip, all 32 changed public limbs rejected individually,
+  wrong proof degree, undersized trace, modified secret, and six malformed
+  input states. Malformed domain/padding/capacity states are tested **against
+  their own correct permutation output**, isolating the message-format
+  constraints rather than just changing the public digest.
+- Browser page now also generates the SHA3-512 STARK locally in WASM and
+  verifies its serialized proof. No private witness is sent anywhere. This
+  fixture uses publicly known synthetic input and fixed deterministic RNG;
+  it is a proof of circuit feasibility, **not evidence that actual private
+  inputs can safely be used**.
+- Linux headless Chromium 158.0.8127.0: 3/3 page runs passed; the SHA3-512
+  module was 1,053,835 bytes, serialized proof 282,825 bytes, elapsed
+  371.3 / 306.8 / 292.0 ms (median 306.8 ms). Timing includes witness trace
+  generation, proving, serialization/deserialization and valid plus changed
+  digest verification, not loading/compiling WASM. This is not EVM calldata
+  encoding, gas measurement, mobile performance or a production benchmark.
+
+### Security and on-chain selection remain open
+
+The research configuration uses BabyBear with degree-4 extension, Keccak-256
+commitment/transcript hash, test-only 16 queries, log blowup 3, no grinding,
+fixed RNG and a hiding PCS. The full SHA3-512 **application commitment** does
+not increase the security of the proof transcript, Merkle commitments or the
+underlying chain. Neither the extension field, the FRI parameters, the
+complete zero-knowledge guarantees, nor quantum soundness have been selected
+for production. Do not infer a NIST security category from the digest length.
+
+Before implementing the full PersonRelation AIR, compare larger challenge
+fields, stronger sponge commitment/transcript choices, query counts and
+mask-budget costs with an independently justified quantum-security target.
+Require fresh browser CSPRNG randomness and an analysis of leakage in the
+exact composed proof. The approximately 283 KB proof is already substantial
+even at low test settings; evaluate proof encoding/compression (without a
+pairing wrapper), direct Solidity/EVM verification and gas on both supported
+networks. Postcard encoding is only a research serialization, not a contract
+wire format. Keep production dev unchanged until these gates are satisfied.

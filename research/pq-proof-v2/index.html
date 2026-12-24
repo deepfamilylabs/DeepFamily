@@ -17,7 +17,8 @@ button.addEventListener('click',async()=>{
     const results=[];
     for(const [name,entry] of [
       ['reference','research_self_test'],
-      ['p3-smoke','p3_synthetic_prove_and_verify']
+      ['p3-smoke','p3_synthetic_prove_and_verify'],
+      ['p3-smoke','p3_sha3_512_fixture']
     ]){
       const {bytes,instance}=await (async()=>{
         const response=await fetch('./wasm/'+name+'.wasm');
@@ -27,9 +28,11 @@ button.addEventListener('click',async()=>{
         return {bytes,instance};
       })();
       const t=performance.now();
-      const passed=instance.exports[entry]()===1;
+      const result=instance.exports[entry]();
+      const passed=entry==='p3_sha3_512_fixture'?result>0:result===1;
       if(!passed)throw Error(name+' failed');
-      results.push({name,passed,wasmBytes:bytes.byteLength,elapsedMs:performance.now()-t});
+      results.push({name,entry,passed,wasmBytes:bytes.byteLength,elapsedMs:performance.now()-t,
+        ...(entry==='p3_sha3_512_fixture'?{serializedProofBytes:result}:{})});
     }
     out.textContent=JSON.stringify(results,null,2);
     document.body.dataset.status='pass';
