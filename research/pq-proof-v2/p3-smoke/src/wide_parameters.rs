@@ -25,7 +25,7 @@ use tiny_keccak::{Hasher,Sha3};
 // fixed little endian; this is research-only protocol framing, not a reviewed
 // application transcript. A 512-bit output is never truncated.
 #[derive(Clone,Copy,Debug)]
-struct Hash512<const TAG:u8>;
+pub(crate) struct Hash512<const TAG:u8>;
 impl<const TAG:u8> CryptographicHasher<u8,[u8;64]> for Hash512<TAG> {
     fn hash_iter<I: IntoIterator<Item=u8>>(&self, input:I)->[u8;64] {
         let mut h=Sha3::v512();
@@ -102,7 +102,11 @@ fn report(profile:Profile, fri:&FriParameters<Ext>)->(usize,usize,usize,usize) {
 }
 fn public()->[V;32] {core::array::from_fn(|i| V::from_u16(u16::from_le_bytes([DIGEST[2*i],DIGEST[2*i+1]])))}
 fn run(profile:Profile,seed:[u8;32])->Result<(usize,usize),String> {
-    let (mmcs,fri,rng)=parameters(profile,seed);
+    run_with_arity(profile, seed, 1)
+}
+fn run_with_arity(profile:Profile,seed:[u8;32],arity:usize)->Result<(usize,usize),String> {
+    let (mmcs,mut fri,rng)=parameters(profile,seed);
+    fri.max_log_arity=arity;
     let pcs=Pcs::new(Radix2DitParallel::default(),mmcs,fri,RANDOM_COLUMNS,rng);
     let config=Config::new(pcs,Challenger::new(HashChallenger::new(vec![],Hash512::<2>)));
     let state=padded_state(core::array::from_fn(|i|i as u8));
@@ -124,7 +128,8 @@ fn run(profile:Profile,seed:[u8;32])->Result<(usize,usize),String> {
             postcard::to_allocvec(&proof.opened_values).unwrap().len(),
             postcard::to_allocvec(&proof.opening_proof).unwrap().len());
         if let Some(dir)=std::env::var_os("DF_PQ_EXPORT_FIXTURES_DIR"){
-            let path=std::path::PathBuf::from(dir).join(format!("wide-{}.postcard",profile.queries));
+            let name=if arity==1{format!("wide-{}.postcard",profile.queries)}else{format!("wide-{}-arity{}.postcard",profile.queries,arity)};
+            let path=std::path::PathBuf::from(dir).join(name);
             std::fs::write(path,&bytes).map_err(|e|format!("fixture write: {e:?}"))?;
         }
     }
@@ -154,6 +159,17 @@ pub extern "C" fn p3_wide_fixture(profile:u32,a:u32,b:u32,c:u32,d:u32,e:u32,f:u3
     for (i,w) in words.into_iter().enumerate(){seed[i*4..i*4+4].copy_from_slice(&w.to_le_bytes());}
     if let Ok((size,zeros))=run(p,seed) {((size as u64)<<32)|(zeros as u64)}else{0}
 }
+// Same wide synthetic statement, query count and LDE as profile 1, varying
+// the maximum FRI log-fold arity only. Research benchmark, not secure.
+#[unsafe(no_mangle)]
+pub extern "C" fn p3_fri_fold_fixture(arity:u32,a:u32,b:u32,c:u32,d:u32,e:u32,f:u32,g:u32,h:u32)->u64 {
+    if !(2..=4).contains(&arity){return 0;}
+    let words=[a,b,c,d,e,f,g,h];
+    let mut seed=[0u8;32];
+    for (i,w) in words.into_iter().enumerate(){seed[i*4..i*4+4].copy_from_slice(&w.to_le_bytes());}
+    if let Ok((size,zeros))=run_with_arity(Profile{queries:128,blowup:4},seed,arity as usize) {((size as u64)<<32)|(zeros as u64)}else{0}
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -176,6 +192,18 @@ mod tests {
             let now=std::time::Instant::now();
             let (bytes,zeros)=run(p,[i as u8+1;32]).expect("wide profile");
             println!("proof {} bytes={} zeros={} nonzeros={} ms={} rows={}",i,bytes,zeros,bytes-zeros,now.elapsed().as_millis(),p.trace_rows());
+        }
+    }
+    #[test]
+    fn compact_fri_same_statement() {
+        let p=Profile{queries:128,blowup:4};
+        for arity in [2,3,4] {
+            let (_,mut fri,_)=parameters(p,[1;32]);
+            fri.max_log_arity=arity;
+            let (udr,ldr,conj,_)=report(p,&fri);
+            let now=std::time::Instant::now();
+            let (bytes,zeros)=run_with_arity(p,[2;32],arity).expect("compact FRI");
+            println!("compact arity={} bytes={} zeros={} ms={} UDR={} LDR={} conjectured={}",arity,bytes,zeros,now.elapsed().as_millis(),udr,ldr,conj);
         }
     }
     #[test]

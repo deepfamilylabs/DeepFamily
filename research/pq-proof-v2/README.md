@@ -208,3 +208,14 @@ exceed the documented Ethereum and Conflux eSpace single-transaction limits.
 No configuration is accepted as production-quantum-secure. The next gate is
 a substantially more compact, independently analyzed transparent proof
 and a direct verifier that fits both target networks without lowering security.
+
+## Compact proof comparison (2026-12-24)
+
+See [COMPACT-PROOF-OPTIONS.md](COMPACT-PROOF-OPTIONS.md). Wider FRI folding
+on the identical SHA3-512 relation reduced raw proof size by only ~3%.
+Hiding WHIR polynomial-opening tests were smaller but still exceeded
+eSpace calldata limits, and some requested security levels were not met
+even by the ideal-IOP diagnostic. Stwo's narrower public Fibonacci example
+gave small proof sizes but does not satisfy the same statement, privacy,
+field or hash goals. The available recursion config is incompatible with
+our exact wide profile and unaudited. No production backend selected.

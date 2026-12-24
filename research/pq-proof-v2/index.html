@@ -9,6 +9,8 @@ do not establish quantum security, and must never be connected to wallets.</p>
 <pre id="out"></pre>
 <button id="wide">Run wider-field parameter tests (may take time)</button>
 <pre id="wide-out"></pre>
+<button id="compact">Run compactness experiments (synthetic, not production)</button>
+<pre id="compact-out"></pre>
 <script type="module">
 const button=document.querySelector('#run'), out=document.querySelector('#out');
 button.addEventListener('click',async()=>{
@@ -69,6 +71,39 @@ wide.addEventListener('click',async()=>{
     document.body.dataset.wideStatus='pass';
   }catch(e){wideOut.textContent=String(e);document.body.dataset.wideStatus='fail';}
   finally{wide.disabled=false;}
+});
+const compact=document.querySelector('#compact'), compactOut=document.querySelector('#compact-out');
+compact.addEventListener('click',async()=>{
+  compact.disabled=true;
+  delete document.body.dataset.compactStatus;
+  compactOut.textContent='Running proof comparison. These are not equivalent statements or production parameters.';
+  try{
+    const r=await fetch('./wasm/p3-smoke.wasm');
+    if(!r.ok)throw Error('Missing WASM');
+    const bytes=await r.arrayBuffer();
+    const results=[];
+    for(const [entry,profile,label] of [
+      ['p3_fri_fold_fixture',3,'FRI SHA3-512, max fold arity 8, 128 queries'],
+      ['p3_whir_opening_fixture',0,'WHIR opening only, target 128, rate 3/3'],
+      ['p3_whir_opening_fixture',2,'WHIR opening only, target 256, rate 3/3'],
+      ['p3_whir_opening_fixture',4,'WHIR opening only, target 256, rate 5/6']
+    ]){
+      const {instance}=await WebAssembly.instantiate(bytes);
+      const seed=crypto.getRandomValues(new Uint32Array(8));
+      const t=performance.now();
+      const packed=instance.exports[entry](profile,...seed);
+      if(packed===0n)throw Error(label+' rejected configuration or proof');
+      const proofBytes=Number(packed>>32n), zeros=Number(packed&0xffffffffn);
+      results.push({label,proofBytes,zeros,elapsedMs:performance.now()-t,
+        wasmBytes:bytes.byteLength,wasmMemoryBytes:instance.exports.memory.buffer.byteLength,
+        ethereumDataFloor:21000+10*(zeros+4*(proofBytes-zeros)),
+        confluxMinimumGasLimit:100*proofBytes});
+      compactOut.textContent=JSON.stringify(results,null,2);
+      await new Promise(resolve=>setTimeout(resolve,0));
+    }
+    document.body.dataset.compactStatus='pass';
+  }catch(e){compactOut.textContent+=String(e);document.body.dataset.compactStatus='fail';}
+  finally{compact.disabled=false;}
 });
 </script>
 </html>

@@ -1,0 +1,106 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index 7a898f3..1858ed1 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -321,6 +321,15 @@ version = "0.7.5"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "b94f61472cee1439c0b966b47e3aca9ae07e45d070759512cd390ea2bebc6675"
+ 
++[[package]]
++name = "cobs"
++version = "0.3.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "0fa961b519f0b462e3a3b4a34b64d119eeaca1d59af726fe450bbba07a9fc0a1"
++dependencies = [
++ "thiserror",
++]
++
+ [[package]]
+ name = "colorchoice"
+ version = "1.0.4"
+@@ -484,6 +493,18 @@ version = "1.15.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "48c757948c5ede0e46177b7add2e67155f70e33c07fea8284df6576da70b3719"
+ 
++[[package]]
++name = "embedded-io"
++version = "0.4.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "ef1a6892d9eef45c8fa6b9e0086428a2cca8491aca8f787c534a3d6d0bcb3ced"
++
++[[package]]
++name = "embedded-io"
++version = "0.6.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "edd0f118536f44f5ccd48bcb8b111bdc3de888b58c74639dfb034a357d0f206d"
++
+ [[package]]
+ name = "enum-ordinalize"
+ version = "4.3.0"
+@@ -902,6 +923,18 @@ dependencies = [
+  "portable-atomic",
+ ]
+ 
++[[package]]
++name = "postcard"
++version = "1.1.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "6764c3b5dd454e283a30e6dfe78e9b31096d9e32036b5d1eaac7a6119ccb9a24"
++dependencies = [
++ "cobs",
++ "embedded-io 0.4.0",
++ "embedded-io 0.6.1",
++ "serde",
++]
++
+ [[package]]
+ name = "ppv-lite86"
+ version = "0.2.21"
+@@ -1294,6 +1327,7 @@ dependencies = [
+  "itertools 0.12.1",
+  "ndarray",
+  "num-traits",
++ "postcard",
+  "rand",
+  "rayon",
+  "serde",
+diff --git a/crates/examples/Cargo.toml b/crates/examples/Cargo.toml
+index 5309752..a487dd0 100644
+--- a/crates/examples/Cargo.toml
++++ b/crates/examples/Cargo.toml
+@@ -37,6 +37,7 @@ stwo-constraint-framework = { path = "../constraint-framework", version = "2.3.0
+ ] }
+ 
+ [dev-dependencies]
++postcard = { version = "=1.1.3", default-features = false, features = ["alloc"] }
+ criterion = { default-features = false, features = [
+     "html_reports",
+ ], version = "0.5.1" }
+diff --git a/crates/examples/src/wide_fibonacci/mod.rs b/crates/examples/src/wide_fibonacci/mod.rs
+index b7344b8..23fc146 100644
+--- a/crates/examples/src/wide_fibonacci/mod.rs
++++ b/crates/examples/src/wide_fibonacci/mod.rs
+@@ -187,8 +187,10 @@ mod tests {
+ 
+     #[test_log::test]
+     fn test_wide_fib_prove_with_blake() {
+-        for log_n_instances in 4..=8 {
+-            let config = PcsConfig::default();
++        let log_n_instances = 8;
++        for (queries, blowup) in [(64,3), (128,4)] {
++            let started = std::time::Instant::now();
++            let config = PcsConfig { pow_bits: 0, fri_config: FriConfig::new(0, blowup, queries, 1), lifting_log_size: None };
+             // Precompute twiddles.
+             let twiddles = SimdBackend::precompute_twiddles(
+                 CanonicCoset::new(log_n_instances + 1 + config.fri_config.log_blowup_factor)
+@@ -240,7 +242,10 @@ mod tests {
+             let sizes = component.trace_log_degree_bounds();
+             commitment_scheme.commit(proof.commitments[0], &sizes[0], verifier_channel);
+             commitment_scheme.commit(proof.commitments[1], &sizes[1], verifier_channel);
++            let size_est = proof.size_estimate();
++            let bytes = postcard::to_allocvec(&proof).unwrap();
+             verify(&[&component], verifier_channel, commitment_scheme, proof).unwrap();
++            println!("STWO SYNTHETIC Fibonacci queries={queries} blowup={blowup} rows={} width={} postcard={} estimated={} elapsed_ms={}", 1 << log_n_instances, FIB_SEQUENCE_LENGTH, bytes.len(), size_est, started.elapsed().as_millis());
+         }
+     }
+ 

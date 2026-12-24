@@ -78,4 +78,7 @@ mod sha3_preimage;
 pub use sha3_preimage::p3_sha3_512_fixture;
 
 mod wide_parameters;
-pub use wide_parameters::p3_wide_fixture;
+pub use wide_parameters::{p3_wide_fixture,p3_fri_fold_fixture};
+
+mod compact_whir;
+pub use compact_whir::p3_whir_opening_fixture;

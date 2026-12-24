@@ -65,8 +65,10 @@ dependencies = [
  "p3-keccak-air",
  "p3-matrix",
  "p3-merkle-tree",
+ "p3-multilinear-util",
  "p3-symmetric",
  "p3-uni-stark",
+ "p3-whir",
  "postcard",
  "rand",
  "tiny-keccak",
@@ -172,6 +174,21 @@ dependencies = [
  "p3-poseidon2",
  "p3-symmetric",
  "rand",
+]
+
+[[package]]
+name = "p3-binary-field"
+version = "0.8.0"
+source = "git+https://github.com/Plonky3/Plonky3.git?rev=a21e3ed42905040ad49c519e402f018381c12d0c#a21e3ed42905040ad49c519e402f018381c12d0c"
+dependencies = [
+ "num-bigint",
+ "p3-challenger",
+ "p3-field",
+ "p3-maybe-rayon",
+ "p3-symmetric",
+ "rand",
+ "serde",
+ "tracing",
 ]
 
 [[package]]
@@ -367,6 +384,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "p3-multilinear-util"
+version = "0.8.0"
+source = "git+https://github.com/Plonky3/Plonky3.git?rev=a21e3ed42905040ad49c519e402f018381c12d0c#a21e3ed42905040ad49c519e402f018381c12d0c"
+dependencies = [
+ "itertools",
+ "p3-field",
+ "p3-matrix",
+ "p3-maybe-rayon",
+ "p3-util",
+ "rand",
+ "serde",
+]
+
+[[package]]
 name = "p3-poseidon1"
 version = "0.8.0"
 source = "git+https://github.com/Plonky3/Plonky3.git?rev=a21e3ed42905040ad49c519e402f018381c12d0c#a21e3ed42905040ad49c519e402f018381c12d0c"
@@ -401,6 +432,28 @@ dependencies = [
  "p3-field",
  "serde",
  "thiserror",
+]
+
+[[package]]
+name = "p3-sumcheck"
+version = "0.8.0"
+source = "git+https://github.com/Plonky3/Plonky3.git?rev=a21e3ed42905040ad49c519e402f018381c12d0c#a21e3ed42905040ad49c519e402f018381c12d0c"
+dependencies = [
+ "itertools",
+ "p3-binary-field",
+ "p3-challenger",
+ "p3-commit",
+ "p3-field",
+ "p3-matrix",
+ "p3-maybe-rayon",
+ "p3-multilinear-util",
+ "p3-security",
+ "p3-util",
+ "p3-zk-codes",
+ "rand",
+ "serde",
+ "thiserror",
+ "tracing",
 ]
 
 [[package]]
@@ -441,6 +494,45 @@ source = "git+https://github.com/Plonky3/Plonky3.git?rev=a21e3ed42905040ad49c519
 dependencies = [
  "p3-maybe-rayon",
  "serde",
+]
+
+[[package]]
+name = "p3-whir"
+version = "0.8.0"
+source = "git+https://github.com/Plonky3/Plonky3.git?rev=a21e3ed42905040ad49c519e402f018381c12d0c#a21e3ed42905040ad49c519e402f018381c12d0c"
+dependencies = [
+ "itertools",
+ "libm",
+ "p3-challenger",
+ "p3-commit",
+ "p3-dft",
+ "p3-field",
+ "p3-matrix",
+ "p3-maybe-rayon",
+ "p3-merkle-tree",
+ "p3-multilinear-util",
+ "p3-security",
+ "p3-sumcheck",
+ "p3-symmetric",
+ "p3-util",
+ "p3-zk-codes",
+ "rand",
+ "serde",
+ "spin",
+ "thiserror",
+ "tracing",
+]
+
+[[package]]
+name = "p3-zk-codes"
+version = "0.8.0"
+source = "git+https://github.com/Plonky3/Plonky3.git?rev=a21e3ed42905040ad49c519e402f018381c12d0c#a21e3ed42905040ad49c519e402f018381c12d0c"
+dependencies = [
+ "p3-dft",
+ "p3-field",
+ "p3-matrix",
+ "p3-util",
+ "rand",
 ]
 
 [[package]]

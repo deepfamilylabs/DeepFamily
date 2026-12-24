@@ -25,3 +25,5 @@ p3-symmetric = { git = "https://github.com/Plonky3/Plonky3.git", rev = "a21e3ed4
 p3-uni-stark = { git = "https://github.com/Plonky3/Plonky3.git", rev = "a21e3ed42905040ad49c519e402f018381c12d0c" }
 postcard = { version = "=1.1.3", default-features = false, features = ["alloc"] }
 tiny-keccak = { version = "=2.0.2", features = ["sha3"] }
+p3-whir = { git = "https://github.com/Plonky3/Plonky3.git", rev = "a21e3ed42905040ad49c519e402f018381c12d0c" }
+p3-multilinear-util = { git = "https://github.com/Plonky3/Plonky3.git", rev = "a21e3ed42905040ad49c519e402f018381c12d0c" }
