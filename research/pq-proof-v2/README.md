@@ -239,3 +239,13 @@ main columns, proof size increases to 1.06 MB and browser memory to
 2.40 GB. Retain the 190-column narrow AIR as the better measured
 configuration. The lookup security term, complete ZK/QROM analysis
 and viable direct EVM verification are still open. No dev changes.
+
+## Direct EVM full-width Merkle authentication gate (2026-12-24)
+
+See [EVM-MERKLE512.md](EVM-MERKLE512.md). The isolated local Solidity/EVM
+prototype checks complete 512-bit BLAKE2b Merkle multiproofs through EIP-152.
+Scratch memory reuse decreases measured digest-only authentication
+execution gas by ~72–74%; raw-row authentication passes on individual
+synthetic trees. This does not verify an actual P3 STARK or reduce
+raw proof calldata, and does not replace the application SHA3-512 hash.
+Production QROM security and complete EVM verification remain gated.
