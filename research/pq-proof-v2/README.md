@@ -198,3 +198,13 @@ even at low test settings; evaluate proof encoding/compression (without a
 pairing wrapper), direct Solidity/EVM verification and gas on both supported
 networks. Postcard encoding is only a research serialization, not a contract
 wire format. Keep production dev unchanged until these gates are satisfied.
+
+## Wider-field and chain budget gate (2026-12-24)
+
+See [WIDE-PARAMETERS.md](WIDE-PARAMETERS.md) for the SHA3-512 internal
+hash / degree-5 Goldilocks parameter screen, larger local native/WASM tests
+and raw-proof calldata feasibility calculations. Both tested wide raw proofs
+exceed the documented Ethereum and Conflux eSpace single-transaction limits.
+No configuration is accepted as production-quantum-secure. The next gate is
+a substantially more compact, independently analyzed transparent proof
+and a direct verifier that fits both target networks without lowering security.

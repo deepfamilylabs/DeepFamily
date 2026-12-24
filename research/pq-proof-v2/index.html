@@ -7,6 +7,8 @@
 do not establish quantum security, and must never be connected to wallets.</p>
 <button id="run">Run local checks</button>
 <pre id="out"></pre>
+<button id="wide">Run wider-field parameter tests (may take time)</button>
+<pre id="wide-out"></pre>
 <script type="module">
 const button=document.querySelector('#run'), out=document.querySelector('#out');
 button.addEventListener('click',async()=>{
@@ -31,13 +33,42 @@ button.addEventListener('click',async()=>{
       const result=instance.exports[entry]();
       const passed=entry==='p3_sha3_512_fixture'?result>0:result===1;
       if(!passed)throw Error(name+' failed');
-      results.push({name,entry,passed,wasmBytes:bytes.byteLength,elapsedMs:performance.now()-t,
+      results.push({name,entry,passed,wasmBytes:bytes.byteLength,elapsedMs:performance.now()-t,wasmMemoryBytes:instance.exports.memory.buffer.byteLength,
         ...(entry==='p3_sha3_512_fixture'?{serializedProofBytes:result}:{})});
     }
     out.textContent=JSON.stringify(results,null,2);
     document.body.dataset.status='pass';
   }catch(e){out.textContent=String(e);document.body.dataset.status='fail';}
   finally{button.disabled=false;}
+});
+const wide=document.querySelector('#wide'), wideOut=document.querySelector('#wide-out');
+wide.addEventListener('click',async()=>{
+  wide.disabled=true;
+  delete document.body.dataset.wideStatus;
+  wideOut.textContent='Running larger research profiles locally; synthetic input only.';
+  try{
+    const response=await fetch('./wasm/p3-smoke.wasm');
+    if(!response.ok)throw Error('Missing WASM');
+    const {instance}=await WebAssembly.instantiate(await response.arrayBuffer());
+    const results=[];
+    for(const [profile,queries,logBlowup] of [[0,64,3],[1,128,4]]){
+      // Browser CSPRNG for proof randomness, never derived from user data.
+      const seed=crypto.getRandomValues(new Uint32Array(8));
+      const t=performance.now();
+      const packed=instance.exports.p3_wide_fixture(profile,...seed);
+      if(packed===0n)throw Error('Wide profile '+profile+' failed');
+      const bytes=Number(packed>>32n), zeros=Number(packed&0xffffffffn);
+      results.push({profile,queries,logBlowup,bytes,zeros,nonzeros:bytes-zeros,
+        elapsedMs:performance.now()-t,wasmMemoryBytes:instance.exports.memory.buffer.byteLength,
+        ethereumDataFloor:21000+10*(zeros+4*(bytes-zeros)),
+        confluxMinimumGasLimit:100*bytes});
+      wideOut.textContent=JSON.stringify(results,null,2);
+      // Yield to allow rendering between profiles.
+      await new Promise(resolve=>setTimeout(resolve,0));
+    }
+    document.body.dataset.wideStatus='pass';
+  }catch(e){wideOut.textContent=String(e);document.body.dataset.wideStatus='fail';}
+  finally{wide.disabled=false;}
 });
 </script>
 </html>

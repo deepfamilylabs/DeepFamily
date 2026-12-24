@@ -11,7 +11,7 @@ use p3_uni_stark::Proof;
 // FIPS 202 rate = 72 bytes, capacity = 128 bytes;
 // the 48-byte message leaves one byte for 0x06 and byte 71 for 0x80.
 const DOMAIN: &[u8; 16] = b"DF-PQ-SHA3-512!!";
-const DIGEST: [u8; 64] = [
+pub(crate) const DIGEST: [u8; 64] = [
     0xc8,0x64,0xdb,0xad,0x5f,0x2d,0x7d,0x0c,0x93,0x77,0xba,0xb3,0xb1,0x91,0xc4,0xf4,
     0x4a,0x29,0xc3,0x50,0xbf,0xbe,0x08,0x38,0xc1,0xd0,0x29,0xbd,0x29,0x0a,0xb5,0xd7,
     0xf8,0x6c,0x8c,0x59,0x7e,0x6c,0x88,0xc6,0x5b,0x21,0x5a,0x36,0xe4,0x9d,0xf8,0xf3,
@@ -21,7 +21,7 @@ const TRACE_ROWS: usize = 64;
 // Hiding PCS extends the degree by one bit: 64 rows => degree_bits=7.
 // A shorter trace must not be accepted: it could omit the final Keccak round.
 const PROOF_DEGREE_BITS: usize = 7;
-struct Sha3PreimageAir;
+pub(crate) struct Sha3PreimageAir;
 impl<F> BaseAir<F> for Sha3PreimageAir {
     fn width(&self) -> usize { NUM_KECCAK_COLS }
     fn num_public_values(&self) -> usize { 32 }
@@ -59,7 +59,7 @@ impl<AB: AirBuilder> Air<AB> for Sha3PreimageAir {
         }
     }
 }
-fn padded_state(secret: [u8;32]) -> [u64;25] {
+pub(crate) fn padded_state(secret: [u8;32]) -> [u64;25] {
     let mut input=[0u8;200];
     input[..16].copy_from_slice(DOMAIN);
     input[16..48].copy_from_slice(&secret);

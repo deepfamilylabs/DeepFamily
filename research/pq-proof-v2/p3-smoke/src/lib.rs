@@ -76,3 +76,6 @@ mod tests { #[test] fn valid_and_changed_public_value() {assert!(super::smoke())
 
 mod sha3_preimage;
 pub use sha3_preimage::p3_sha3_512_fixture;
+
+mod wide_parameters;
+pub use wide_parameters::p3_wide_fixture;
