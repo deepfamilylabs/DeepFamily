@@ -82,3 +82,6 @@ pub use wide_parameters::{p3_wide_fixture,p3_fri_fold_fixture};
 
 mod compact_whir;
 pub use compact_whir::p3_whir_opening_fixture;
+
+mod narrow_keccak;
+pub use narrow_keccak::p3_narrow_fixture;

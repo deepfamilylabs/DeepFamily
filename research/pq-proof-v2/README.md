@@ -219,3 +219,12 @@ even by the ideal-IOP diagnostic. Stwo's narrower public Fibonacci example
 gave small proof sizes but does not satisfy the same statement, privacy,
 field or hash goals. The available recursion config is incompatible with
 our exact wide profile and unaudited. No production backend selected.
+
+## Sequential narrow SHA3-512 gate (2026-12-24)
+
+See [NARROW-KECCAK.md](NARROW-KECCAK.md). The new fixed-program
+190-column AIR proves the exact prior SHA3-512 fixture with all 24 rounds,
+preserving the tested wider field/hash/query configuration. Native proof
+873,265 bytes (74.25% smaller); local WASM proof 870,389 bytes. Both
+still exceed chain limits, and actual high-assurance QROM security and
+independent audit are not established. No production code changed.

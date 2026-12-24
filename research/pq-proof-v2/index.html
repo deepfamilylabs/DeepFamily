@@ -11,6 +11,8 @@ do not establish quantum security, and must never be connected to wallets.</p>
 <pre id="wide-out"></pre>
 <button id="compact">Run compactness experiments (synthetic, not production)</button>
 <pre id="compact-out"></pre>
+<button id="narrow">Run narrow SHA3-512 proof (memory intensive; synthetic only)</button>
+<pre id="narrow-out"></pre>
 <script type="module">
 const button=document.querySelector('#run'), out=document.querySelector('#out');
 button.addEventListener('click',async()=>{
@@ -104,6 +106,29 @@ compact.addEventListener('click',async()=>{
     document.body.dataset.compactStatus='pass';
   }catch(e){compactOut.textContent+=String(e);document.body.dataset.compactStatus='fail';}
   finally{compact.disabled=false;}
+});
+const narrow=document.querySelector('#narrow'), narrowOut=document.querySelector('#narrow-out');
+narrow.addEventListener('click',async()=>{
+  narrow.disabled=true;
+  delete document.body.dataset.narrowStatus;
+  narrowOut.textContent='Generating local sequential SHA3-512 proof (research only).';
+  try{
+    const r=await fetch('./wasm/p3-smoke.wasm');
+    if(!r.ok)throw Error('Missing WASM');
+    const bytes=await r.arrayBuffer();
+    const {instance}=await WebAssembly.instantiate(bytes);
+    const seed=crypto.getRandomValues(new Uint32Array(8));
+    const t=performance.now();
+    const packed=instance.exports.p3_narrow_fixture(3,...seed);
+    if(packed===0n)throw Error('Narrow proof rejected');
+    const proofBytes=Number(packed>>32n), zeros=Number(packed&0xffffffffn);
+    narrowOut.textContent=JSON.stringify({proofBytes,zeros,elapsedMs:performance.now()-t,
+      wasmBytes:bytes.byteLength,wasmMemoryBytes:instance.exports.memory.buffer.byteLength,
+      ethereumDataFloor:21000+10*(zeros+4*(proofBytes-zeros)),
+      confluxMinimumGasLimit:100*proofBytes},null,2);
+    document.body.dataset.narrowStatus='pass';
+  }catch(e){narrowOut.textContent=String(e);document.body.dataset.narrowStatus='fail';}
+  finally{narrow.disabled=false;}
 });
 </script>
 </html>
