@@ -13,6 +13,8 @@ do not establish quantum security, and must never be connected to wallets.</p>
 <pre id="compact-out"></pre>
 <button id="narrow">Run narrow SHA3-512 proof (memory intensive; synthetic only)</button>
 <pre id="narrow-out"></pre>
+<button id="ssa">Run byte-SSA and LogUp memory consistency proof (synthetic only, memory intensive)</button>
+<pre id="ssa-out"></pre>
 <script type="module">
 const button=document.querySelector('#run'), out=document.querySelector('#out');
 button.addEventListener('click',async()=>{
@@ -129,6 +131,29 @@ narrow.addEventListener('click',async()=>{
     document.body.dataset.narrowStatus='pass';
   }catch(e){narrowOut.textContent=String(e);document.body.dataset.narrowStatus='fail';}
   finally{narrow.disabled=false;}
+});
+const ssa=document.querySelector('#ssa'), ssaOut=document.querySelector('#ssa-out');
+ssa.addEventListener('click',async()=>{
+  ssa.disabled=true;
+  delete document.body.dataset.ssaStatus;
+  ssaOut.textContent='Generating research-only byte-SSA proof locally. This may use substantial memory.';
+  try{
+    const r=await fetch('./wasm/p3-smoke.wasm');
+    if(!r.ok)throw Error('Missing WASM');
+    const bytes=await r.arrayBuffer();
+    const {instance}=await WebAssembly.instantiate(bytes);
+    const seed=crypto.getRandomValues(new Uint32Array(8));
+    const t=performance.now();
+    const packed=instance.exports.p3_byte_ssa_fixture(...seed);
+    if(packed===0n)throw Error('Byte SSA proof rejected');
+    const proofBytes=Number(packed>>32n),zeros=Number(packed&0xffffffffn);
+    ssaOut.textContent=JSON.stringify({proofBytes,zeros,elapsedMs:performance.now()-t,
+      wasmBytes:bytes.byteLength,wasmMemoryBytes:instance.exports.memory.buffer.byteLength,
+      ethereumDataFloor:21000+10*(zeros+4*(proofBytes-zeros)),
+      confluxMinimumGasLimit:100*proofBytes},null,2);
+    document.body.dataset.ssaStatus='pass';
+  }catch(e){ssaOut.textContent=String(e);document.body.dataset.ssaStatus='fail';}
+  finally{ssa.disabled=false;}
 });
 </script>
 </html>

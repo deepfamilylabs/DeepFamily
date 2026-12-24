@@ -228,3 +228,14 @@ preserving the tested wider field/hash/query configuration. Native proof
 873,265 bytes (74.25% smaller); local WASM proof 870,389 bytes. Both
 still exceed chain limits, and actual high-assurance QROM security and
 independent audit are not established. No production code changed.
+
+## Static byte dataflow lookup gate (2026-12-24)
+
+See [BYTE-SSA-LOOKUP.md](BYTE-SSA-LOOKUP.md). A 25-column static SSA
+AIR proves the same complete SHA3-512 statement with verifier-fixed
+IDs/counts and actual LogUp read/write checks; a locally consistent
+forged trace is rejected by the cryptographic verifier. Despite narrower
+main columns, proof size increases to 1.06 MB and browser memory to
+2.40 GB. Retain the 190-column narrow AIR as the better measured
+configuration. The lookup security term, complete ZK/QROM analysis
+and viable direct EVM verification are still open. No dev changes.

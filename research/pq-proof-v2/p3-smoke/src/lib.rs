@@ -85,3 +85,6 @@ pub use compact_whir::p3_whir_opening_fixture;
 
 mod narrow_keccak;
 pub use narrow_keccak::p3_narrow_fixture;
+
+mod byte_ssa;
+pub use byte_ssa::p3_byte_ssa_fixture;
