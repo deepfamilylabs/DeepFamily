@@ -20,8 +20,8 @@ function balanceFlow(
   change: bigint | undefined,
   decimals: number,
   symbol: string,
-): string {
-  if (available === undefined) return "—";
+): string | undefined {
+  if (available === undefined) return undefined;
   const before = formatShieldedAmount(available, decimals);
   if (!change || available + change < 0n) return `${before} ${symbol}`;
   return `${before} → ${formatShieldedAmount(available + change, decimals)} ${symbol}`;
@@ -30,9 +30,12 @@ function balanceFlow(
 type WalletContext = {
   symbol: string;
   decimals: number;
-  walletName: string;
+  /** Named only when there is another usable wallet to confuse it with. */
+  walletName?: string;
   /** The current wallet's spendable balance, once recovered. */
   available?: bigint;
+  /** A failure or an unsettled transaction to keep in view before there is an amount. */
+  attention?: boolean;
   notices?: ReactNode;
   action?: ReactNode;
 };
@@ -43,6 +46,7 @@ export function ShieldedFundReceipt({
   decimals,
   walletName,
   available,
+  attention,
   notices,
   action,
   rate,
@@ -63,7 +67,7 @@ export function ShieldedFundReceipt({
   existingSchedule?: boolean;
   heirName?: string;
   versionLabel?: string;
-  entryLabel: string;
+  entryLabel?: string;
 }) {
   const { t } = useTranslation();
   const valid =
@@ -92,6 +96,7 @@ export function ShieldedFundReceipt({
   return (
     <ShieldedTaskReceipt
       compact
+      idle={total === undefined && !attention}
       label={t("shielded.spendReview.preview", { action: t("shielded.actions.fund", { symbol }) })}
       headline={
         <ReceiptHeadline
@@ -145,8 +150,8 @@ export function ShieldedFundReceipt({
           ) : null}
           <ReceiptRows
             rows={[
-              { label: t("shielded.fields.heirPersonHash", { symbol }), value: heirName ?? "—" },
-              { label: t("shielded.fields.fundingParent", { symbol }), value: versionLabel ?? "—" },
+              { label: t("shielded.fields.heirPersonHash", { symbol }), value: heirName },
+              { label: t("shielded.fields.fundingParent", { symbol }), value: versionLabel },
               { label: t("shielded.fundingModeLabel", { symbol }), value: entryLabel },
             ]}
           />
@@ -215,7 +220,7 @@ export function ShieldedClaimReceipt({
           {segments.length > 0 ? <ShieldedPeriodBar segments={segments} /> : null}
           <ReceiptRows
             rows={[
-              { label: t("shielded.fields.budgetNote", { symbol }), value: budgetName ?? "—" },
+              { label: t("shielded.fields.budgetNote", { symbol }), value: budgetName },
               {
                 label: t("shielded.claimPeriodsLabel", { symbol }),
                 value: periods.length ? (
@@ -229,9 +234,7 @@ export function ShieldedClaimReceipt({
                       </span>
                     ))}
                   </span>
-                ) : (
-                  "—"
-                ),
+                ) : undefined,
               },
             ]}
           />
@@ -258,6 +261,7 @@ export function ShieldedShieldReceipt({
   decimals,
   walletName,
   available,
+  attention,
   notices,
   action,
   amount,
@@ -266,6 +270,7 @@ export function ShieldedShieldReceipt({
   return (
     <ShieldedTaskReceipt
       compact
+      idle={!amount && !attention}
       label={t("shielded.spendReview.preview", {
         action: t("shielded.actions.shield", { symbol }),
       })}
@@ -305,6 +310,7 @@ export function ShieldedSpendReceipt({
   decimals,
   walletName,
   available,
+  attention,
   notices,
   action,
   amount,
@@ -327,6 +333,7 @@ export function ShieldedSpendReceipt({
   return (
     <ShieldedTaskReceipt
       compact
+      idle={!amount && !attention}
       wide
       label={label}
       headline={
@@ -342,7 +349,7 @@ export function ShieldedSpendReceipt({
       details={
         <>
           <ReceiptRows
-            rows={[{ label: t("shielded.spendReview.recipient"), value: recipient ?? "—" }]}
+            rows={[{ label: t("shielded.spendReview.recipient"), value: recipient }]}
           />
           <ReceiptRows
             rows={[

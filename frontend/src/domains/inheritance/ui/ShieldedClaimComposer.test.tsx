@@ -168,24 +168,61 @@ describe("ShieldedClaimComposer", () => {
     return onClaimPeriodsChange;
   }
 
-  it("offers due periods as choices and shows the periods ahead as a schedule", () => {
+  it("offers due periods as choices and folds the periods ahead beneath them", () => {
     const onChange = renderComposer(["3", "4", "5"]);
     const periods = screen.getByRole("group", { name: "领取期次" });
     expect(within(periods).getAllByRole("checkbox")).toHaveLength(3);
-    expect(within(periods).getByText("暂未到期")).toBeTruthy();
-    expect(within(periods).getByText("第 7 期 · 100 DEEP")).toBeTruthy();
-    expect(within(periods).getByText("第 12 期 · 100 DEEP")).toBeTruthy();
+    const later = within(periods).getByText("未到期的 6 期").closest("details")!;
+    expect(later.open).toBe(false);
+    expect(within(later).getByText("第 7 期 · 100 DEEP")).toBeTruthy();
+    expect(within(later).getByText("第 12 期 · 100 DEEP")).toBeTruthy();
+    // Every due period is already chosen.
+    expect(within(periods).queryByRole("button")).toBeNull();
     // Period 6 is index 5; unchecking it keeps the other two due periods.
     fireEvent.click(screen.getByRole("checkbox", { name: "第 6 期 · 100 DEEP" }));
     expect(onChange).toHaveBeenCalledWith(["3", "4"]);
   });
 
-  it("names the budget by its remaining amount and its interval", () => {
+  it("opens the schedule when no period is due yet", () => {
+    renderComposer([], vi.fn(), {
+      ...wallet,
+      claims: [claim({ periodIndices: [], status: "notDue" })],
+    });
+    const periods = screen.getByRole("group", { name: "领取期次" });
+    expect(within(periods).queryByRole("checkbox")).toBeNull();
+    expect(within(periods).getByText("未到期的 6 期").closest("details")!.open).toBe(true);
+  });
+
+  it("offers every due period at once only while some are left out", () => {
+    const onChange = renderComposer(["3"]);
+    fireEvent.click(screen.getByRole("button", { name: "全选" }));
+    expect(onChange).toHaveBeenCalledWith(["3", "4", "5"]);
+  });
+
+  it("asks for a budget only when there are several", () => {
     renderComposer([]);
+    expect(screen.queryByRole("group", { name: "选择预算" })).toBeNull();
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(screen.getByText("剩余 900 DEEP", { exact: false }).textContent).toBe("剩余 900 DEEP · 每 30 天");
+  });
+
+  it("names several budgets by their remaining amount and their interval", () => {
+    renderComposer([], vi.fn(), {
+      ...wallet,
+      notes: [budget, { ...budget, commitment: "12", amount: "50" }],
+      claims: [
+        claim(),
+        claim({ handle: "identity:second", budgets: ["12"], totalRemaining: undefined, periodDays: "7" }),
+      ],
+    });
     const budgets = screen.getByRole("group", { name: "选择预算" });
     expect(within(budgets).getByText("预算 1 · 剩余 900 DEEP")).toBeTruthy();
     expect(within(budgets).getByText("每 30 天")).toBeTruthy();
-    expect((within(budgets).getByRole("radio") as HTMLInputElement).checked).toBe(true);
+    expect(within(budgets).getByText("预算 2 · 剩余 50 DEEP")).toBeTruthy();
+    expect(within(budgets).getByText("每 7 天")).toBeTruthy();
+    expect(within(budgets).getAllByRole("radio").map((radio) => (radio as HTMLInputElement).checked)).toEqual([
+      true, false,
+    ]);
   });
 
   it("explains the overdue gap without making the later periods selectable", () => {

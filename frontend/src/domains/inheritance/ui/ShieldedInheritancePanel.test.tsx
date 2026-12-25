@@ -58,6 +58,7 @@ vi.mock("react-i18next", () => ({
     t: (key: string, options?: Record<string, unknown>) =>
       key === "shielded.claimPeriodOption" ? `${key}:${options?.period}` :
         key === "shielded.fundingVersionOption" ? `${key}:${options?.version}` :
+        key === "shielded.fundingParentVersion" ? `${key}:${options?.parent}` :
         key === "shielded.periodDaysSummary" ? `${key}:${options?.days}` :
         key === "shielded.policyOption" ? `${key}:${options?.index}` :
         key === "shielded.submit" || key === "shielded.spendReview.preview" ? `${key}:${options?.action}` :
@@ -241,6 +242,14 @@ const emptyWallet = {
   parentVersions: [0],
   children: [],
 };
+// Transfers and withdrawals only offer their form to a wallet that holds something.
+const fundedWallet = {
+  ...emptyWallet,
+  notes: [
+    { commitment: "100", ownerCommitment: "1", slot: "identity", kind: "value", amount: "10000000000000000000" },
+    { commitment: "101", ownerCommitment: "1", slot: "identity", kind: "value", amount: "5000000000000000000" },
+  ],
+};
 // The refresh control also discovers every factory pool.
 const emptyDiscovery = { complete: true, pools: [] };
 const receivedIndependentWallet = {
@@ -362,32 +371,64 @@ const renderPanel = async (signingWallet = signer, selectedModules = modules, na
 function taskNavigation() {
   return screen.getByRole("navigation", { name: "shielded.actionsTitle" });
 }
-function navButton(action: string) {
-  return within(taskNavigation()).getByRole("button", { name: `shielded.actions.${action}` });
+const TASK_GROUPS = {
+  "shielded.groups.wallet": ["shield", "privateTransfer", "unshield"],
+  "shielded.groups.inheritance": ["fund", "claim"],
+  "shielded.privateLetters.title": ["privateLetters.write", "privateLetters.inbox"],
+} as const;
+const navGroup = (name: keyof typeof TASK_GROUPS) =>
+  within(taskNavigation()).getByRole("button", { name }) as HTMLButtonElement;
+/** The task the navigation marks as current, without the count a claim may carry. */
+function currentTask() {
+  return within(taskNavigation()).getAllByRole("button")
+    .find((button) => button.getAttribute("aria-current") === "true")?.textContent
+    ?.replace(/^shielded\.(?:actions\.)?|\d+$/g, "");
 }
 function chooseAction(action: string) {
   if (action === "receiveCode") {
     openReceiveCode("identity");
     return;
   }
-  fireEvent.click(navButton(action));
+  const group = (Object.keys(TASK_GROUPS) as (keyof typeof TASK_GROUPS)[])
+    .find((name) => (TASK_GROUPS[name] as readonly string[]).includes(action))!;
+  if (navGroup(group).getAttribute("aria-expanded") !== "true") fireEvent.click(navGroup(group));
+  const name = action.startsWith("privateLetters.") ? `shielded.${action}` : `shielded.actions.${action}`;
+  fireEvent.click(within(taskNavigation()).getByRole("button", { name }));
 }
 /** The form of the current task; its heading names the task. */
 function taskPanel() {
   return screen.getByRole("region", { name: /^shielded\.(?:actionTitles|actions)\./ });
+}
+/** Recovers this wallet while every other Worker call keeps its answer. */
+function recoverAs(wallet: unknown) {
+  const answer = mocks.call.getMockImplementation();
+  mocks.call.mockImplementation((method, ...args) =>
+    method === "recover" ? Promise.resolve(wallet) : answer?.(method, ...args));
 }
 async function renderUnlockedPanel(signingWallet = signer, selectedModules = modules) {
   mocks.identity = identity;
   return await renderPanel(signingWallet, selectedModules);
 }
 function chooseIndependentBudget() {
-  fireEvent.click(navButton("claim"));
+  chooseAction("claim");
   chooseBudgetKey("independent");
 }
 function chooseBudgetKey(mode: "identity" | "independent") {
   chooseActiveWallet(mode);
 }
+/** The funding form shows one step at a time; opens the one that holds this control. */
+function openStepOf<T extends Element>(control: T): T {
+  const closed = control.closest("[id$='-content'][hidden]");
+  if (closed) fireEvent.click(document.getElementById(closed.id.replace(/-content$/, "-toggle"))!);
+  return control;
+}
+function openEntryStep() {
+  openStepOf(document.querySelector('input[type="radio"][name$="-entry"]')!);
+}
 function chooseFundingEntry(entry: "privateConvenient" | "privateIndependent" | "public") {
+  openEntryStep();
+  const others = screen.queryByRole("button", { name: "shielded.fundingOtherModes" });
+  if (others) fireEvent.click(others);
   fireEvent.click(screen.getByRole("radio", {
     name: label(entry === "public" ? "publicEntry" : entry === "privateConvenient" ? "convenientEntry" : "independentEntry"),
   }));
@@ -405,7 +446,7 @@ function heirChoice(personHash: string) {
   return input!;
 }
 function chooseHeir(personHash: string) {
-  fireEvent.click(heirChoice(personHash));
+  fireEvent.click(openStepOf(heirChoice(personHash)));
 }
 function heirOptions() {
   return Array.from(
@@ -417,7 +458,7 @@ function checkedHeir() {
   return document.querySelector<HTMLInputElement>('input[type="radio"][name$="-heir"]:checked');
 }
 function selectTrigger(label: string) {
-  return screen.getByLabelText(label, { selector: "button" }) as HTMLButtonElement;
+  return openStepOf(screen.getByLabelText(label, { selector: "button" }) as HTMLButtonElement);
 }
 function chooseOption(label: string, option: string) {
   fireEvent.click(selectTrigger(label));
@@ -441,7 +482,7 @@ function exportedMaterial() {
 }
 function selectValue(commitment: string) {
   const manual = screen.queryByRole("button", { name: label("manualValueSelection") });
-  if (manual?.getAttribute("aria-pressed") === "false") fireEvent.click(manual);
+  if (manual) fireEvent.click(manual);
   const input = document.querySelector<HTMLInputElement>(`input[value="${commitment}"]`);
   expect(input).toBeTruthy();
   if (!input!.checked) fireEvent.click(input!);
@@ -469,8 +510,9 @@ function openIndependentReceiving() {
 }
 /** The card keeps its setup entries until the independent key is verified. */
 function independentKeyButton(flow: "restore" | "create" = "restore") {
-  return (flow === "restore" && screen.queryByRole("button", { name: label("keySettings") })) ||
-    screen.getByRole("button", { name: label(flow === "create" ? "createTitle" : "restoreTitle") });
+  const card = within(walletCard("independent"));
+  return (flow === "restore" && card.queryByRole("button", { name: label("keySettings") })) ||
+    card.getByRole("button", { name: label(flow === "create" ? "createTitle" : "restoreTitle") });
 }
 function openIndependentKeyManagement(flow: "restore" | "create" = "restore") {
   const button = independentKeyButton(flow);
@@ -492,20 +534,25 @@ function walletCard(slot: "identity" | "independent") {
   return screen.getByRole("group", { name: label(slot === "independent" ? "independentKey" : "identityCredentials") });
 }
 function expectIndependentKeySetup() {
-  const card = within(walletCard("independent"));
-  expect(card.getByRole("button", { name: label("restoreTitle") })).toBeTruthy();
-  expect(card.getByRole("button", { name: label("createTitle") })).toBeTruthy();
-  expect(card.queryByRole("button", { name: label("backupTitle") })).toBeNull();
-  expect(card.queryByRole("button", { name: label("keySettings") })).toBeNull();
-  expect(card.queryByText(label("keyFingerprint"))).toBeNull();
-  expect(card.queryByRole("button", { name: label("independentKeyReceiveCode") })).toBeNull();
-  expect(card.getByRole("status", { name: label("independentKeyReceiveCode") }).textContent).toContain(label("receiveCodeUnavailable"));
+  const card = walletCard("independent");
+  expect(
+    within(card).getAllByRole("button").map((button) => button.getAttribute("aria-label") ?? button.textContent),
+  ).toEqual([label("restoreTitle"), label("createTitle")]);
+  expect(within(card).queryByText(label("keyFingerprint"))).toBeNull();
+  expect(card.querySelector("dl")).toBeNull();
 }
 /**
  * The current wallet carries the current-wallet badge. Its radio stays unchecked
  * while a loaded independent key differs from the pinned one, until the user accepts it.
+ * While the identity wallet is the only usable one there is nothing to choose or mark.
  */
 function expectCurrentWallet(slot: "identity" | "independent") {
+  if (!screen.queryByRole("radiogroup", { name: label("walletBalances") })) {
+    expect(slot).toBe("identity");
+    expect(cardBalance("identity", "balanceAmount")).toBeTruthy();
+    expectIndependentKeySetup();
+    return;
+  }
   expect(within(walletCard(slot)).getByText(label("currentWallet"))).toBeTruthy();
   expect(within(walletCard(slot === "independent" ? "identity" : "independent")).queryByText(label("currentWallet"))).toBeNull();
 }
@@ -566,7 +613,9 @@ describe("Worker-backed shielded wallet", () => {
     mocks.identity = identity;
     mocks.call.mockImplementation(async (method: string) => method === "recover" ? {
       ...emptyWallet,
-      notes: [{ commitment: "100", ownerCommitment: "1", slot: "identity", kind: "value", amount: "1000000000000000000" }],
+      notes: ["100", "101"].map((commitment) => (
+        { commitment, ownerCommitment: "1", slot: "identity", kind: "value", amount: "1000000000000000000" }
+      )),
     } : emptyDiscovery);
     await renderPanel();
     chooseAction("unshield");
@@ -582,7 +631,7 @@ describe("Worker-backed shielded wallet", () => {
     }));
     await waitFor(() => expect(finishRecovery).toBeTypeOf("function"));
     expect(document.querySelector('input[value="100"]')).toBeNull();
-    expect(within(screen.getByRole("group", { name: label("identityCredentials") })).queryByText("1", { exact: true })).toBeNull();
+    expect(within(screen.getByRole("group", { name: label("identityCredentials") })).queryByText("2", { exact: true })).toBeNull();
     await act(async () => finishRecovery(emptyWallet));
     await waitUntilIdle();
   });
@@ -669,7 +718,7 @@ describe("Worker-backed shielded wallet", () => {
     await renderUnlockedPanel();
     chooseAction("fund");
     chooseFundingEntry("privateConvenient");
-    fireEvent.click(screen.getByRole("radio", { name: "shielded.fundRecipientMethods.credentials" }));
+    fireEvent.click(screen.getByRole("button", { name: "shielded.fundRecipientMethods.credentials" }));
     fireEvent.change(screen.getByLabelText("identity passphrase"), { target: { value: "recipient-secret" } });
     fireEvent.click(screen.getByRole("button", { name: "shielded.generateFundReceiveCredential" }));
     await waitFor(() => expect(mocks.createRecipientCode).toHaveBeenCalledWith(expect.objectContaining({
@@ -680,7 +729,7 @@ describe("Worker-backed shielded wallet", () => {
     const registeredRecipient = { identitySuiteId: 1, personHash: identity.personHash, history: "registered" };
     const otherRecipient = { identitySuiteId: 2, personHash: "0x" + "34".repeat(32), history: "used" };
     const childFields = { fullName: "Child", gender: 1, birthYear: 2000, birthMonth: 1, birthDay: 1, isBirthBC: false };
-    function answerLookup(answer: () => Promise<unknown>, wallet = emptyWallet, purpose = "receive") {
+    function answerLookup(answer: () => Promise<unknown>, wallet: typeof emptyWallet = fundedWallet as never, purpose = "receive") {
       mocks.verify.mockResolvedValue({ purpose, personHash: identity.personHash, keyMode: 0, fingerprint: "recipient-fingerprint" });
       const defaultCall = mocks.call.getMockImplementation();
       mocks.call.mockImplementation(async (method: string, params: unknown) =>
@@ -688,7 +737,7 @@ describe("Worker-backed shielded wallet", () => {
           : method === "recover" ? wallet : defaultCall?.(method, params));
     }
     function enterRecipient(method: "recipientMethods" | "fundRecipientMethods", button: string) {
-      fireEvent.click(screen.getByRole("radio", { name: `shielded.${method}.credentials` }));
+      fireEvent.click(screen.getByRole("button", { name: `shielded.${method}.credentials` }));
       fireEvent.change(screen.getByLabelText("identity passphrase"), { target: { value: "recipient-secret" } });
       fireEvent.click(screen.getByRole("button", { name: button }));
     }
@@ -721,8 +770,8 @@ describe("Worker-backed shielded wallet", () => {
       await renderUnlockedPanel();
       chooseAction("fund");
       chooseFundingEntry("privateConvenient");
-      chooseOption("shielded.fields.familyVersion", "shielded.fundingVersionOption:0");
       chooseHeir(identity.personHash);
+      openEntryStep();
       enterRecipient("fundRecipientMethods", "shielded.generateFundReceiveCredential");
       await waitFor(() => expect(mocks.createRecipientCode).toHaveBeenCalledWith(expect.objectContaining({
         purpose: "fund", identitySuiteId: 1, expectedPersonHash: identity.personHash,
@@ -735,7 +784,7 @@ describe("Worker-backed shielded wallet", () => {
       answerLookup(async () => ({ matches: [registeredRecipient] }));
       await renderUnlockedPanel();
       chooseAction("privateTransfer");
-      fireEvent.click(screen.getByRole("radio", { name: "shielded.recipientMethods.credentials" }));
+      fireEvent.click(screen.getByRole("button", { name: "shielded.recipientMethods.credentials" }));
       fireEvent.click(screen.getByRole("button", { name: "shielded.generateReceiveCode" }));
       expect(await screen.findByText("search.hashCalculator.passphrase: search.validation.required")).toBeTruthy();
       expect(mocks.call.mock.calls.some(([method]) => method === "findWalletIdentities")).toBe(false);
@@ -803,7 +852,7 @@ describe("Worker-backed shielded wallet", () => {
     await waitFor(() => expect(mocks.call).toHaveBeenCalledWith("recover", {
       context: expect.objectContaining({ stateReadMode }),
     }));
-    const overview = walletSelection().closest("section")!;
+    const overview = walletCard("identity").closest("section")!;
     const initialCard = walletCard("identity");
     const task = taskPanel();
     expect(cardBalance("identity", "balanceAmount")).toBe("—");
@@ -858,8 +907,8 @@ describe("Worker-backed shielded wallet", () => {
       if (method === "prepareLetter") return preparedLetter;
       return originalCall(method);
     });
+    chooseAction("privateLetters.write");
     expect((screen.getByRole("button", { name: "shielded.privateLetters.inbox" }) as HTMLButtonElement).disabled).toBe(false);
-    fireEvent.click(screen.getByRole("button", { name: "shielded.privateLetters.write" }));
     fireEvent.change(screen.getByLabelText("shielded.privateLetters.recipientCode"), { target: { value: "valid-receive-code" } });
     fireEvent.change(screen.getByLabelText("shielded.privateLetters.body"), { target: { value: "Letter without a deposit" } });
     fireEvent.click(screen.getByRole("button", { name: "shielded.privateLetters.send" }));
@@ -875,38 +924,41 @@ describe("Worker-backed shielded wallet", () => {
     expect(mocks.identity).toEqual(identity);
     expect(screen.queryByRole("button", { name: "shielded.unlock" })).toBeNull();
   });
-  it("lists every task in its three groups and shows both wallets with the current one marked", async () => {
+  it("lists the tasks of one purpose at a time beside the only usable wallet", async () => {
     await renderUnlockedPanel();
-    expect(within(taskNavigation()).getAllByRole("group").map((group) =>
-      group.getAttribute("aria-labelledby") && document.getElementById(group.getAttribute("aria-labelledby")!)?.textContent,
-    )).toEqual(["shielded.groups.wallet", "shielded.groups.inheritance", "shielded.privateLetters.title"]);
-    expect(within(taskNavigation()).getAllByRole("button").map((button) => button.textContent)).toEqual([
+    const navigationEntries = () => within(taskNavigation()).getAllByRole("button").map((button) => button.textContent);
+    expect(navigationEntries()).toEqual([
+      "shielded.groups.wallet",
       "shielded.actions.shield",
       "shielded.actions.privateTransfer",
       "shielded.actions.unshield",
-      "shielded.actions.fund",
-      "shielded.actions.claim",
-      "shielded.privateLetters.write",
-      "shielded.privateLetters.inbox",
+      "shielded.groups.inheritance",
+      "shielded.privateLetters.title",
     ]);
     expect(screen.queryByLabelText("identity passphrase")).toBeNull();
-    expect(within(walletSelection()).getAllByRole("radio")).toHaveLength(2);
+    expect(screen.queryByRole("radiogroup", { name: label("walletBalances") })).toBeNull();
     expectCurrentWallet("identity");
-    expect(within(walletCard("independent")).queryByText(label("currentWallet"))).toBeNull();
     expect(screen.queryByRole("button", { name: label("changeWallet") })).toBeNull();
     expect(screen.queryByLabelText(label("action"))).toBeNull();
     expect(screen.queryByRole("button", { name: "shielded.actions.receiveCode" })).toBeNull();
-    expect(navButton("shield").getAttribute("aria-current")).toBe("true");
+    expect(currentTask()).toBe("shield");
     expect(screen.getByRole("button", { name: "shielded.submit:shielded.actions.shield" })).toBeTruthy();
     expect(screen.getByLabelText("shielded.fields.amount")).toBeTruthy();
-    chooseAction("fund");
-    expect(navButton("fund").getAttribute("aria-current")).toBe("true");
-    expect(navButton("shield").getAttribute("aria-current")).toBeNull();
+    fireEvent.click(navGroup("shielded.groups.inheritance"));
+    expect(currentTask()).toBe("fund");
+    expect(navigationEntries()).toEqual([
+      "shielded.groups.wallet",
+      "shielded.groups.inheritance",
+      "shielded.actions.fund",
+      "shielded.actions.claim",
+      "shielded.privateLetters.title",
+    ]);
     chooseAction("claim");
+    expect(currentTask()).toBe("claim");
     expect(screen.queryByLabelText(label("action"))).toBeNull();
     expectCurrentWallet("identity");
     chooseAction("shield");
-    expect(navButton("shield").getAttribute("aria-current")).toBe("true");
+    expect(currentTask()).toBe("shield");
     expect(mocks.lock).not.toHaveBeenCalled();
     expect(mocks.identity).toEqual(identity);
   });
@@ -925,8 +977,8 @@ describe("Worker-backed shielded wallet", () => {
       : originalCall(method, ...args));
     render(<StrictMode><ShieldedInheritancePanel modules={modules} signer={signer} account={address} /></StrictMode>);
     await waitUntilIdle();
-    fireEvent.click(within(taskNavigation()).getByRole("button", { name: "shielded.privateLetters.inbox" }));
-    expect((navButton("shield") as HTMLButtonElement).disabled).toBe(true);
+    chooseAction("privateLetters.inbox");
+    expect(navGroup("shielded.groups.wallet").disabled).toBe(true);
     expect(mocks.call.mock.calls.filter(([method]) => method === "recoverLetters")).toHaveLength(1);
     await act(async () => {
       if (outcome === "success") finish({ letters: [], unavailable: 0 });
@@ -935,9 +987,9 @@ describe("Worker-backed shielded wallet", () => {
     await waitUntilIdle();
     expect(screen.queryByText("shielded.privateLetters.working")).toBeNull();
     expect(screen.getByText(`shielded.privateLetters.${outcome === "success" ? "emptyInbox" : "recoverFailed"}`)).toBeTruthy();
-    expect((navButton("shield") as HTMLButtonElement).disabled).toBe(false);
+    expect(navGroup("shielded.groups.wallet").disabled).toBe(false);
     chooseAction("shield");
-    expect(navButton("shield").getAttribute("aria-current")).toBe("true");
+    expect(currentTask()).toBe("shield");
     expect(mocks.identity).toEqual(identity);
     expect(mocks.lock).not.toHaveBeenCalled();
   });
@@ -948,15 +1000,14 @@ describe("Worker-backed shielded wallet", () => {
     mocks.call.mockImplementation(async (method, ...args) => method === "recoverLetters"
       ? { letters: [{ messageId: "7", body: "A private family letter", registeredAt: "1000" }], unavailable: 0 }
       : originalCall(method, ...args));
-    const letters = within(taskNavigation()).getByRole("group", { name: "shielded.privateLetters.title" });
     expect(screen.queryByLabelText("shielded.privateLetters.body")).toBeNull();
-    fireEvent.click(within(letters).getByRole("button", { name: "shielded.privateLetters.write" }));
+    // Opening the letters starts with writing one, which reads nothing from the chain.
+    fireEvent.click(navGroup("shielded.privateLetters.title"));
     expect(screen.getByRole("region", { name: "shielded.privateLetters.write" }).contains(screen.getByLabelText("shielded.privateLetters.body"))).toBe(true);
-    expect(within(letters).getByRole("button", { name: "shielded.privateLetters.write" }).getAttribute("aria-current")).toBe("true");
-    expect(navButton("shield").getAttribute("aria-current")).toBeNull();
+    expect(currentTask()).toBe("privateLetters.write");
     expect(mocks.call.mock.calls.filter(([method]) => method === "recoverLetters")).toHaveLength(0);
 
-    fireEvent.click(within(letters).getByRole("button", { name: "shielded.privateLetters.inbox" }));
+    chooseAction("privateLetters.inbox");
     await screen.findByText("A private family letter");
     expect(screen.getByRole("region", { name: "shielded.privateLetters.inbox" })).toBeTruthy();
     expect(mocks.call.mock.calls.filter(([method]) => method === "recoverLetters")).toHaveLength(1);
@@ -965,7 +1016,7 @@ describe("Worker-backed shielded wallet", () => {
     expect(mocks.call.mock.calls.filter(([method]) => method === "recoverLetters")).toHaveLength(2);
     chooseAction("shield");
     expect(screen.queryByText("A private family letter")).toBeNull();
-    expect(navButton("shield").getAttribute("aria-current")).toBe("true");
+    expect(currentTask()).toBe("shield");
   });
   it("selects the wallet and its claim task with one phone tab tap while keeping repeated taps harmless", async () => {
     mocks.independentKey = { ...independentKey, recoveryVerified: true };
@@ -1007,6 +1058,7 @@ describe("Worker-backed shielded wallet", () => {
     }), expect.anything()));
   });
   it("keeps phone tabs on the current wallet while an asset scan is busy", async () => {
+    mocks.independentKey = { ...independentKey, recoveryVerified: true };
     await renderUnlockedPanel();
     const defaultCall = mocks.call.getMockImplementation();
     let finishScan: (wallet: typeof emptyWallet) => void = () => {};
@@ -1195,19 +1247,19 @@ describe("Worker-backed shielded wallet", () => {
     expect(mocks.rememberDraft).toHaveBeenLastCalledWith(null);
     expect(mocks.lock).toHaveBeenCalled();
   });
-  it("opens only the two wallet balances until a receive code or key is requested", async () => {
+  it("opens only the wallet balances until a receive code or key is requested", async () => {
     await renderUnlockedPanel();
     const amount = screen.getByLabelText("shielded.fields.amount") as HTMLInputElement;
     fireEvent.change(amount, { target: { value: "1.25" } });
     const mainSubmit = screen.getByRole("button", { name: submitLabel });
-    expect(walletSelection()).toBeTruthy();
+    expectCurrentWallet("identity");
     expect(screen.queryByLabelText(label("mnemonicInput"))).toBeNull();
     expect(screen.queryByRole("radio", { name: label("randomSource") })).toBeNull();
     expect(screen.queryByRole("button", { name: "shielded.generateReceiveCode" })).toBeNull();
     expect(screen.queryByRole("button", { name: label("returnToAction") })).toBeNull();
     expect(screen.getByLabelText("shielded.fields.amount")).toBe(amount);
     expect(screen.getByRole("button", { name: submitLabel })).toBe(mainSubmit);
-    // Without a independent key, its card offers unlocking or creating one instead of receiving.
+    // Without an independent key, its line offers unlocking or creating one instead of receiving.
     expect(screen.queryByRole("button", { name: label("independentKeyReceiveCode") })).toBeNull();
     expect(screen.queryByRole("button", { name: label("keySettings") })).toBeNull();
     for (const flow of ["restoreTitle", "createTitle"]) {
@@ -1294,10 +1346,10 @@ describe("Worker-backed shielded wallet", () => {
   it("keeps receive-code settings independent from the selected claim task", async () => {
     await renderUnlockedPanel();
     chooseAction("claim");
-    const mainSubmit = screen.getByRole("button", { name: submitLabel });
+    const task = taskPanel();
     openReceiveCode("identity");
-    expect(navButton("claim").getAttribute("aria-current")).toBe("true");
-    expect(screen.getByRole("button", { name: submitLabel })).toBe(mainSubmit);
+    expect(currentTask()).toBe("claim");
+    expect(taskPanel()).toBe(task);
     expect(screen.queryByRole("radio", { name: label("randomSource") })).toBeNull();
     expect(within(screen.getByRole("group", { name: label("receiveKeyLabel") })).queryByRole("radio")).toBeNull();
     expect(screen.queryByRole("button", { name: label("independentKeyReceiveCode") })).toBeNull();
@@ -1329,7 +1381,7 @@ describe("Worker-backed shielded wallet", () => {
     expect(within(walletSheet()).getAllByText("shielded.fundReceiveCredentialShareHint")).toHaveLength(1);
     expect(screen.getByRole("button", { name: "shielded.copyFundReceiveCredential" }).getAttribute("aria-label")).toBe("shielded.copyFundReceiveCredential");
     expect(mocks.call).toHaveBeenLastCalledWith("receiveCode", expect.objectContaining({ slot: receivingSlot, purpose: "fund" }), expect.anything());
-    expect(navButton("claim").getAttribute("aria-current")).toBe("true");
+    expect(currentTask()).toBe("claim");
     expect(mocks.lock).not.toHaveBeenCalled();
   });
   it.each([
@@ -1337,6 +1389,7 @@ describe("Worker-backed shielded wallet", () => {
     ["fund", "receive", "fundReceiveCredentialInputLabel", "fundReceiveCredentialRequired"],
   ] as const)("explains the required material when %s receives the wrong purpose", async (action, purpose, field, errorKey) => {
     mocks.verify.mockResolvedValue({ purpose, personHash: identity.personHash, keyMode: 1, fingerprint: "recipient-fingerprint" });
+    mocks.call.mockResolvedValue(fundedWallet);
     await renderUnlockedPanel();
     chooseAction(action);
     fireEvent.change(screen.getByLabelText(`shielded.${field}`), { target: { value: "wrong-purpose-material" } });
@@ -1361,7 +1414,7 @@ describe("Worker-backed shielded wallet", () => {
     closeWalletSheet();
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.queryByRole(role, { name: label(field) })).toBeNull();
-    expect((within(walletSelection()).getByRole("radio", { name: label("identityCredentials") }) as HTMLInputElement).checked).toBe(true);
+    expectCurrentWallet("identity");
   });
   it("opens standalone key backup without discarding either credential", async () => {
     mocks.independentKey = { ...independentKey, recoveryVerified: true };
@@ -1374,7 +1427,9 @@ describe("Worker-backed shielded wallet", () => {
     expect(mocks.lock).not.toHaveBeenCalled();
   });
   it("keeps each action's amount draft and starts withdrawals with an empty address", async () => {
+    mocks.call.mockResolvedValue(fundedWallet);
     await renderUnlockedPanel();
+    chooseAction("shield");
     fireEvent.change(screen.getByLabelText("shielded.fields.amount"), { target: { value: "100" } });
     chooseAction("privateTransfer");
     expect((screen.getByLabelText("shielded.fields.transferAmount") as HTMLInputElement).value).toBe("");
@@ -1474,10 +1529,8 @@ describe("Worker-backed shielded wallet", () => {
   it("generates and closes a receive code without losing a transfer draft or selected balance", async () => {
     mocks.verify.mockRejectedValue(new Error("unfinished recipient code"));
     const defaultCall = mocks.call.getMockImplementation();
-    mocks.call.mockImplementation(async (method, params) => method === "recover" ? {
-      ...emptyWallet,
-      notes: [{ commitment: "100", ownerCommitment: "1", slot: "identity", kind: "value", amount: "2500000000000000000" }],
-    } : method === "receiveCode" ? { code: "my-identity-receive-code" } : defaultCall?.(method, params));
+    mocks.call.mockImplementation(async (method, params) => method === "recover" ? fundedWallet
+      : method === "receiveCode" ? { code: "my-identity-receive-code" } : defaultCall?.(method, params));
     await renderUnlockedPanel();
     chooseAction("privateTransfer");
     const amount = screen.getByLabelText("shielded.fields.transferAmount") as HTMLInputElement;
@@ -1500,7 +1553,7 @@ describe("Worker-backed shielded wallet", () => {
     expect(amount.value).toBe("1.25");
     expect(recipient.value).toBe("unfinished-recipient-code");
     expect(selected.checked).toBe(true);
-    expect(navButton("privateTransfer").getAttribute("aria-current")).toBe("true");
+    expect(currentTask()).toBe("privateTransfer");
     expect(mocks.call.mock.calls.some(([method]) => method === "preview")).toBe(false);
   });
   it("shows a key recovery error once inside its own sheet", async () => {
@@ -1542,24 +1595,33 @@ describe("Worker-backed shielded wallet", () => {
     expect(screen.queryByRole("button", { name: "shielded.generateReceiveCode" })).toBeNull();
     expect(attempts).toBe(2);
   });
-  it("regenerates a receive code when switching back from a locked independent key", async () => {
-    mocks.independentKey = { ...independentKey, recoveryVerified: false };
+  it("regenerates an open receive code for each wallet switched to, but not for a locked key", async () => {
+    mocks.independentKey = { ...independentKey, recoveryVerified: true };
     const defaultCall = mocks.call.getMockImplementation();
     mocks.call.mockImplementation(async (method, params) =>
       method === "receiveCode" ? { code: `${params.slot}-receive-code` } : defaultCall?.(method, params));
-    const receiveCodeCalls = () => mocks.call.mock.calls.filter(([method]) => method === "receiveCode");
+    const receiveCodeSlots = () => mocks.call.mock.calls
+      .filter(([method]) => method === "receiveCode").map(([, params]) => params.slot);
     await renderUnlockedPanel();
     openReceiveCode("identity");
     await waitFor(() => expect((screen.getByLabelText("shielded.receiveCodeLabel") as HTMLTextAreaElement).value).toBe("identity-receive-code"));
     await waitForReceiveCode("identity");
-    const selection = walletSelection();
-    fireEvent.click(within(selection).getByRole("radio", { name: label("independentKey") }));
-    expect(within(screen.getByRole("group", { name: label("receiveKeyLabel") })).getByText(label("walletLocked"))).toBeTruthy();
-    expect(screen.queryByLabelText("shielded.receiveCodeLabel")).toBeNull();
-    fireEvent.click(within(selection).getByRole("radio", { name: label("identityCredentials") }));
+    chooseActiveWallet("independent");
+    await waitFor(() => expect((screen.getByLabelText("shielded.receiveCodeLabel") as HTMLTextAreaElement).value).toBe("independent-receive-code"));
+    await waitUntilIdle();
+    chooseActiveWallet("identity");
     await waitFor(() => expect((screen.getByLabelText("shielded.receiveCodeLabel") as HTMLTextAreaElement).value).toBe("identity-receive-code"));
-    expect(receiveCodeCalls()).toHaveLength(2);
-    expect(receiveCodeCalls().every(([, params]) => params.slot === "identity")).toBe(true);
+    await waitUntilIdle();
+    expect(receiveCodeSlots()).toEqual(["identity", "independent", "identity"]);
+
+    closeWalletSheet();
+    chooseActiveWallet("independent");
+    await act(async () => publishSession({ credentials, identity, independentKey: { ...independentKey, recoveryVerified: false } }));
+    await waitUntilIdle();
+    expect(within(walletCard("independent")).getByText(label("walletNeedsKey"))).toBeTruthy();
+    expect(screen.queryByRole("button", { name: label("independentKeyReceiveCode") })).toBeNull();
+    openReceiveCode("identity");
+    await waitFor(() => expect(receiveCodeSlots()).toEqual(["identity", "independent", "identity", "identity"]));
   });
   it("selects the matching claim and periods when changing budget key modes", async () => {
     mocks.independentKey = { ...independentKey, recoveryVerified: true };
@@ -1583,7 +1645,8 @@ describe("Worker-backed shielded wallet", () => {
     refreshAssets();
     await waitFor(() => expect((screen.getByRole("checkbox", { name: "shielded.claimPeriodOption:1" }) as HTMLInputElement).checked).toBe(true));
     expect((screen.getByRole("checkbox", { name: "shielded.claimPeriodOption:2" }) as HTMLInputElement).checked).toBe(true);
-    expect(within(screen.getByRole("group", { name: "shielded.fields.budgetNote" })).getAllByRole("radio")).toHaveLength(1);
+    // One budget leaves nothing to choose.
+    expect(screen.queryByRole("group", { name: "shielded.fields.budgetNote" })).toBeNull();
     chooseBudgetKey("independent");
     expect(screen.queryByRole("checkbox", { name: "shielded.claimPeriodOption:1" })).toBeNull();
     expect((screen.getByRole("checkbox", { name: "shielded.claimPeriodOption:3" }) as HTMLInputElement).checked).toBe(true);
@@ -1644,7 +1707,6 @@ describe("Worker-backed shielded wallet", () => {
         })).toBeTruthy());
       } else if (action === "fund") {
         chooseFundingEntry("privateIndependent");
-        chooseOption("shielded.fields.familyVersion", "shielded.fundingVersionOption:0");
         chooseHeir(identity.personHash);
         fireEvent.change(screen.getByLabelText("shielded.fields.rate"), { target: { value: "1" } });
         fireEvent.change(screen.getByLabelText("shielded.fundReceiveCredentialInputLabel"), { target: { value: "recipient-code" } });
@@ -1656,13 +1718,14 @@ describe("Worker-backed shielded wallet", () => {
         } else if (action === "unshield") {
           fireEvent.change(screen.getByLabelText("shielded.fields.exitRecipient"), { target: { value: withdrawalAddress } });
         }
-        if (action !== "shield") selectValue(selectedSlot === "independent" ? "102" : "101");
       }
       await waitFor(() => expect((screen.getByRole("button", { name: submitLabel }) as HTMLButtonElement).disabled).toBe(false));
       fireEvent.click(screen.getByRole("button", { name: submitLabel }));
       await waitFor(() => expect(mocks.call).toHaveBeenCalledWith("preview", expect.objectContaining({
         action, slot: selectedSlot,
         ...(action === "claim" ? { claimHandle: `claim:${selectedSlot}` } : {}),
+        ...(action === "privateTransfer" || action === "unshield"
+          ? { candidates: [selectedSlot === "independent" ? "102" : "101"] } : {}),
       }), expect.anything()));
       expect(mocks.call.mock.calls.filter(([method]) => method === "preview").every(([, request]) => request.slot === selectedSlot)).toBe(true);
     },
@@ -1686,7 +1749,7 @@ describe("Worker-backed shielded wallet", () => {
     expect(screen.queryByRole("checkbox", { name: "shielded.claimPeriodOption:1" })).toBeNull();
     expect(within(taskPanel()).queryByRole("radio", { name: label("independentKey") })).toBeNull();
   });
-  it("shows unavailable balances for the selected unopened wallet without falling back to identity funds", async () => {
+  it("asks for the selected wallet's key instead of falling back to identity funds", async () => {
     mocks.call.mockImplementation(async (method: string) => method === "discover" ? emptyDiscovery : {
       ...emptyWallet,
       notes: [
@@ -1694,25 +1757,28 @@ describe("Worker-backed shielded wallet", () => {
         { commitment: "11", ownerCommitment: "1", slot: "identity", kind: "budget", amount: "3000000000000000000" },
       ],
     });
-    const balance = (kind: "balanceAmount" | "budgetAmount", slot: "identity" | "independent" = "identity") =>
-      within(walletCard(slot)).getByText(`shielded.${kind}`).closest("div")?.querySelector("dd")?.textContent;
-    await renderUnlockedPanel();
+    mocks.identity = identity;
+    // The wallet used last time is opened again before its key is.
+    await renderPanel(signer, modules, {
+      slot: "independent", keyFingerprint: independentKey.keyFingerprint, action: "claim", taskChosen: true,
+    });
     refreshAssets();
-    await waitFor(() => expect(balance("balanceAmount")).toBe("1CFX"));
-    expect(balance("budgetAmount")).toBe("3CFX");
-    chooseIndependentBudget();
-    expect(balance("balanceAmount", "independent")).toBe("—");
-    expect(balance("budgetAmount", "independent")).toBe("—");
+    await waitUntilIdle();
     expectCurrentWallet("independent");
+    expectIndependentKeySetup();
+    expect(within(walletCard("independent")).getByText(label("walletNeedsKey"))).toBeTruthy();
+    expect(cardBalance("identity", "balanceAmount")).toBe("1CFX");
+    expect(cardBalance("identity", "budgetAmount")).toBe("3CFX");
     expect(screen.getByText(label("claimIndependentKeyRequired"))).toBeTruthy();
     expect(screen.queryByRole("button", { name: submitLabel })).toBeNull();
     expect(screen.queryByText(label("claimViewHint"))).toBeNull();
 
     chooseBudgetKey("identity");
     expect(screen.queryByText(label("claimIndependentKeyRequired"))).toBeNull();
-    expect((screen.getByRole("button", { name: submitLabel }) as HTMLButtonElement).disabled).toBe(true);
-    expect(balance("balanceAmount")).toBe("1CFX");
-    expect(balance("budgetAmount")).toBe("3CFX");
+    // Nothing is due in this wallet either, so there is still nothing to confirm.
+    expect(screen.queryByRole("button", { name: submitLabel })).toBeNull();
+    expect(cardBalance("identity", "balanceAmount")).toBe("1CFX");
+    expect(cardBalance("identity", "budgetAmount")).toBe("3CFX");
     expect(mocks.identity).toEqual(identity);
     expect(mocks.call.mock.calls.filter(([method]) => method === "recover")).toHaveLength(2);
     expect(mocks.lock).not.toHaveBeenCalled();
@@ -1733,7 +1799,7 @@ describe("Worker-backed shielded wallet", () => {
       amount: "1000000000000000000", steps: [], inputs: [], inputAmounts: [], outputAmounts: [],
     });
     await renderUnlockedPanel();
-    expect(navButton("claim").getAttribute("aria-current")).toBe("true");
+    expect(currentTask()).toBe("claim");
     expect(budgetChoice("claim:ready").checked).toBe(true);
     expect(budgetChoice("claim:later").checked).toBe(false);
     expect((screen.getByRole("checkbox", { name: "shielded.claimPeriodOption:1" }) as HTMLInputElement).checked).toBe(true);
@@ -1768,7 +1834,7 @@ describe("Worker-backed shielded wallet", () => {
     expect(screen.queryByRole("radio", { name: label("mnemonicRestore") })).toBeNull();
     fireEvent.change(screen.getByLabelText("identity passphrase"), { target: { value: "child-passphrase" } });
     fireEvent.click(screen.getByRole("button", { name: "shielded.unlock" }));
-    await waitFor(() => expect(navButton("claim").getAttribute("aria-current")).toBe("true"));
+    await waitFor(() => expect(currentTask()).toBe("claim"));
     expectCurrentWallet("independent");
     expect(screen.queryByRole("button", { name: submitLabel })).toBeNull();
     expect(screen.getByText(label("claimIndependentKeyRequired"))).toBeTruthy();
@@ -1781,7 +1847,7 @@ describe("Worker-backed shielded wallet", () => {
     expect(mocks.identity).toEqual(identity);
     expect(screen.queryByRole("radio", { name: label("mnemonicRestore") })).toBeNull();
     await waitFor(() => expect((screen.getByRole("button", { name: submitLabel }) as HTMLButtonElement).disabled).toBe(false));
-    expect(navButton("claim").getAttribute("aria-current")).toBe("true");
+    expect(currentTask()).toBe("claim");
     expectCurrentWallet("independent");
     expect(screen.queryByText(label("claimIndependentKeyRequired"))).toBeNull();
     expect(budgetChoice("claim:ready").checked).toBe(true);
@@ -1803,6 +1869,9 @@ describe("Worker-backed shielded wallet", () => {
   it("allows verified VALUE with unlocked credentials when identity proofs are unavailable", async () => {
     mocks.credentials = credentials;
     mocks.independentKey = { ...independentKey, recoveryVerified: true };
+    const defaultCall = mocks.call.getMockImplementation();
+    mocks.call.mockImplementation(async (method, params) =>
+      method === "recover" ? receivedIndependentWallet : defaultCall?.(method, params));
     await renderPanel();
     expect(screen.queryByLabelText("identity passphrase")).toBeNull();
     expect(screen.getByLabelText("shielded.fields.transferAmount")).toBeTruthy();
@@ -1848,7 +1917,7 @@ describe("Worker-backed shielded wallet", () => {
       closeWalletSheet();
       expect(screen.queryByRole("radio", { name: label("mnemonicRestore") })).toBeNull();
       expect(screen.queryByRole("radio", { name: label("randomSource") })).toBeNull();
-      expect(walletSelection()).toBeTruthy();
+      expectCurrentWallet("identity");
       expect(screen.getByLabelText("shielded.fields.amount")).toBe(amount);
       expect(amount.value).toBe("3.75");
       expect(mocks.call.mock.calls.filter(([method]) => method !== "recover")).toHaveLength(0);
@@ -1856,6 +1925,7 @@ describe("Worker-backed shielded wallet", () => {
     },
   );
   it("clears recovery secrets when the key sheet closes and reopens it empty", async () => {
+    recoverAs(fundedWallet);
     await renderUnlockedPanel();
     chooseAction("unshield");
     fireEvent.change(screen.getByLabelText("shielded.fields.amount"), { target: { value: "1.25" } });
@@ -1873,12 +1943,12 @@ describe("Worker-backed shielded wallet", () => {
     expect(screen.getByRole("region", { name: "shielded.balanceTitle" })).toBe(overview);
     expect(taskNavigation()).toBe(navigation);
     expect(taskPanel()).toBe(task);
-    fireEvent.click(navButton("privateTransfer"));
+    chooseAction("privateTransfer");
     expect(screen.getByLabelText("shielded.fields.transferAmount")).toBeTruthy();
     openIndependentWallet();
     expect((screen.getByLabelText(label("mnemonicInput")) as HTMLTextAreaElement).value).toBe("");
     closeWalletSheet();
-    fireEvent.click(navButton("fund"));
+    chooseAction("fund");
     expect(screen.queryByLabelText(label("mnemonicInput"))).toBeNull();
     expect(screen.getByLabelText("shielded.fields.rate")).toBeTruthy();
     chooseAction("unshield");
@@ -1887,6 +1957,7 @@ describe("Worker-backed shielded wallet", () => {
     expect(mocks.lock).not.toHaveBeenCalled();
   });
   it("returns from receive-code recovery while preserving an earlier withdrawal amount", async () => {
+    recoverAs(fundedWallet);
     await renderUnlockedPanel();
     chooseAction("unshield");
     fireEvent.change(screen.getByLabelText("shielded.fields.amount"), { target: { value: "1.25" } });
@@ -1898,13 +1969,14 @@ describe("Worker-backed shielded wallet", () => {
     await waitFor(() => expect(within(walletSelection()).getByRole("radio", { name: label("independentKey") })).toBeTruthy());
     chooseAction("unshield");
     expect(taskPanel()).toBe(task);
-    expect(navButton("unshield").getAttribute("aria-current")).toBe("true");
+    expect(currentTask()).toBe("unshield");
     expect((screen.getByLabelText("shielded.fields.amount") as HTMLInputElement).value).toBe("1.25");
     expect(screen.queryByText(label("independentKeyRecoveredTitle"))).toBeNull();
     expect(mocks.independentKey?.recoveryVerified).toBe(true);
     expect(mocks.identity).toEqual(identity);
   });
   it.each(["random", "signature"] as const)("opens recovery choices after an unfinished %s key without binding an older backup to its fingerprint", async (source) => {
+    recoverAs(fundedWallet);
     const defaultCall = mocks.call.getMockImplementation();
     const draftFingerprint = "0x" + "09".repeat(32);
     mocks.call.mockImplementation(async (method, params) => method === "createIndependentKey"
@@ -1969,6 +2041,7 @@ describe("Worker-backed shielded wallet", () => {
     expect(mocks.lock).not.toHaveBeenCalled();
   });
   it.each(["random", "signature"] as const)("starts again at source selection when creating after an unfinished %s key", async (source) => {
+    recoverAs(fundedWallet);
     const defaultCall = mocks.call.getMockImplementation();
     const replacementFingerprint = "0x" + "09".repeat(32);
     let creations = 0;
@@ -1991,8 +2064,6 @@ describe("Worker-backed shielded wallet", () => {
     await waitFor(() => expect(mocks.independentKey?.backupRequired).toBe(true));
     await waitUntilIdle();
     closeWalletSheet();
-    chooseActiveWallet("independent");
-    chooseActiveWallet("identity");
     const latestNavigation = () => mocks.navigation.mock.calls[mocks.navigation.mock.calls.length - 1]?.[0];
     const pinnedNavigation = latestNavigation();
     const signatureRequests = vi.mocked(signer.signMessage).mock.calls.length;
@@ -2287,7 +2358,10 @@ describe("Worker-backed shielded wallet", () => {
     mocks.identity = identity;
     await renderPanel();
     chooseAction("fund");
+    openEntryStep();
     expect((screen.getByRole("radio", { name: label("independentEntry") }) as HTMLInputElement).checked).toBe(true);
+    expect(screen.queryByRole("radio", { name: label("convenientEntry") })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "shielded.fundingOtherModes" }));
     expect(screen.getByRole("radio", { name: label("convenientEntry") })).toBeTruthy();
     expect(screen.getByRole("radio", { name: label("publicEntry") })).toBeTruthy();
     expect(screen.queryByRole("radio", { name: label("mnemonicRestore") })).toBeNull();
@@ -2328,6 +2402,8 @@ describe("Worker-backed shielded wallet", () => {
     expect(version.textContent).toBe("shielded.fundingVersionOption:2");
     expect(heirOptions()).toEqual([identity.personHash]);
     chooseHeir(identity.personHash);
+    // The page already shows this name for the open identity.
+    expect(screen.getByText(`shielded.fundingParentVersion:${identity.identity.fullName}`)).toBeTruthy();
     fireEvent.change(code, { target: { value: "version-two-receive-code" } });
     expect(heirChoice(identity.personHash).checked).toBe(true);
     expect(code.value).toBe("version-two-receive-code");
@@ -2364,8 +2440,8 @@ describe("Worker-backed shielded wallet", () => {
     });
     await renderUnlockedPanel();
     chooseAction("fund");
-    fireEvent.click(screen.getByRole("radio", { name: "shielded.fundingParentOther" }));
-    expect(screen.getByText("shielded.fundingParentLookupRequired")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "shielded.fundingParentOther" }));
+    expect(heirOptions()).toEqual([]);
     const parentHash = screen.getByLabelText("shielded.fundingParentPersonHash");
     fireEvent.change(parentHash, { target: { value: "0x12" } });
     fireEvent.click(screen.getByRole("button", { name: "shielded.fundingParentLookup" }));
@@ -2374,14 +2450,13 @@ describe("Worker-backed shielded wallet", () => {
 
     fireEvent.change(parentHash, { target: { value: otherParent } });
     fireEvent.click(screen.getByRole("button", { name: "shielded.fundingParentLookup" }));
-    await waitFor(() => expect(selectOptions("shielded.fields.familyVersion")).toEqual([
-      "shielded.fundingVersionOption:3",
-    ]));
+    // Their only version needs no choice, so their children are listed right away.
+    await waitFor(() => expect(heirOptions()).toEqual([grandchild]));
+    expect(screen.queryByLabelText("shielded.fields.familyVersion")).toBeNull();
     expect(mocks.call).toHaveBeenCalledWith("fundingFamily", expect.objectContaining({ parentPersonHash: otherParent }));
-    chooseFundingEntry("public");
-    chooseOption("shielded.fields.familyVersion", "shielded.fundingVersionOption:3");
-    expect(heirOptions()).toEqual([grandchild]);
     chooseHeir(grandchild);
+    expect(screen.getByText("shielded.fundingParentVersion:0x07070707…07070707")).toBeTruthy();
+    chooseFundingEntry("public");
     fireEvent.change(screen.getByLabelText("shielded.fields.rate"), { target: { value: "1" } });
     await waitFor(() => expect((screen.getByRole("button", { name: submitLabel }) as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByRole("button", { name: submitLabel }));
@@ -2389,8 +2464,9 @@ describe("Worker-backed shielded wallet", () => {
       action: "fund", rootIdentityCommitment: "77", rootVersionIndex: 3, publicRecipient: grandchild,
     }), expect.anything()));
 
-    // Returning to myself clears the other family's choices.
-    fireEvent.click(screen.getByRole("radio", { name: /^shielded\.fundingParentSelf/ }));
+    // Returning to my own children clears the other family's choices.
+    openStepOf(heirChoice(grandchild));
+    fireEvent.click(screen.getByRole("button", { name: "shielded.fundingParentSelf" }));
     expect(checkedHeir()).toBeNull();
     expect(screen.queryByLabelText("shielded.fundingParentPersonHash")).toBeNull();
   });
@@ -2415,13 +2491,12 @@ describe("Worker-backed shielded wallet", () => {
     });
     await renderUnlockedPanel();
     chooseAction("fund");
-    fireEvent.click(screen.getByRole("radio", { name: "shielded.fundingParentOther" }));
+    fireEvent.click(screen.getByRole("button", { name: "shielded.fundingParentOther" }));
     fireEvent.change(screen.getByLabelText("shielded.fundingParentPersonHash"), { target: { value: otherParent } });
     fireEvent.click(screen.getByRole("button", { name: "shielded.fundingParentLookup" }));
-    await waitFor(() => expect(selectOptions("shielded.fields.familyVersion")).toEqual(["shielded.fundingVersionOption:3"]));
-    chooseFundingEntry("privateConvenient");
-    chooseOption("shielded.fields.familyVersion", "shielded.fundingVersionOption:3");
+    await waitFor(() => expect(heirOptions()).toEqual([firstChild]));
     chooseHeir(firstChild);
+    chooseFundingEntry("privateConvenient");
     const code = screen.getByLabelText("shielded.fundReceiveCredentialInputLabel") as HTMLTextAreaElement;
     fireEvent.change(code, { target: { value: "first-child-code" } });
     expect(checkedHeir()?.value).toBe(firstChild);
@@ -2454,9 +2529,7 @@ describe("Worker-backed shielded wallet", () => {
     } : defaultCall?.(method, params));
     await renderUnlockedPanel();
     chooseAction("fund");
-    const version = selectTrigger("shielded.fields.familyVersion");
-    expect(version.disabled).toBe(true);
-    expect(version.textContent).toBe("shielded.fundingVersionPlaceholder");
+    expect(screen.queryByLabelText("shielded.fields.familyVersion")).toBeNull();
     expect(screen.getByText("shielded.familyRecordsUnavailable")).toBeTruthy();
     expect(screen.queryByText("search.storyRecordsQuery.noMatches")).toBeNull();
     expect(screen.queryByText("shielded.fundingVersionRequired")).toBeNull();
@@ -2465,7 +2538,7 @@ describe("Worker-backed shielded wallet", () => {
     familyRecordsAvailable = true;
     refreshAssets();
     await waitUntilIdle();
-    expect(selectTrigger("shielded.fields.familyVersion")).toBe(version);
+    const version = selectTrigger("shielded.fields.familyVersion");
     expect(version.disabled).toBe(false);
     expect(screen.queryByText("shielded.familyRecordsUnavailable")).toBeNull();
     expect(selectOptions("shielded.fields.familyVersion")).toEqual([
@@ -2477,7 +2550,7 @@ describe("Worker-backed shielded wallet", () => {
     chooseOption("shielded.fields.familyVersion", "shielded.fundingVersionOption:1");
     expect(version.textContent).toBe("shielded.fundingVersionOption:1");
   });
-  it("explains incompatible family services even when an existing budget supplies the parent version", async () => {
+  it("explains incompatible family services without offering arrangements that have no child to fund", async () => {
     const defaultCall = mocks.call.getMockImplementation();
     mocks.call.mockImplementation(async (method, params) => method === "recover" ? {
       ...emptyWallet,
@@ -2488,7 +2561,7 @@ describe("Worker-backed shielded wallet", () => {
     } : defaultCall?.(method, params));
     await renderUnlockedPanel();
     chooseAction("fund");
-    chooseOption("shielded.fields.fundingRule", "shielded.policyOption:1");
+    expect(screen.queryByLabelText("shielded.fields.fundingRule", { selector: "button" })).toBeNull();
     expect(screen.getByText("shielded.familyRecordsIncompatible")).toBeTruthy();
     expect(screen.queryByText("shielded.familyRecordsUnavailable")).toBeNull();
     expect(screen.queryByText("shielded.fundingVersionRequired")).toBeNull();
@@ -2511,10 +2584,8 @@ describe("Worker-backed shielded wallet", () => {
     } : defaultCall?.(method, params));
     await renderUnlockedPanel();
     chooseAction("fund");
-    chooseFundingEntry("public");
-    const version = selectTrigger("shielded.fields.familyVersion");
-    chooseOption("shielded.fields.familyVersion", "shielded.fundingVersionOption:1");
     chooseHeir(identity.personHash);
+    chooseFundingEntry("public");
     fireEvent.change(screen.getByLabelText("shielded.fields.rate"), { target: { value: "1" } });
     const submit = screen.getByRole("button", { name: submitLabel }) as HTMLButtonElement;
     expect(submit.disabled).toBe(false);
@@ -2522,9 +2593,9 @@ describe("Worker-backed shielded wallet", () => {
     familyRecordsAvailable = false;
     refreshAssets();
     await waitUntilIdle();
-    expect(version.textContent).toBe("shielded.fundingVersionOption:1");
-    expect(version.disabled).toBe(true);
-    expect(screen.getByText("shielded.familyRecordsIncompatible")).toBeTruthy();
+    // The form returns to the step that explains what is missing.
+    expect(screen.getByRole("alert").textContent).toBe("shielded.familyRecordsIncompatible");
+    expect(heirOptions()).toEqual([]);
     expect(screen.queryByText("shielded.recipientPicker.emptyChildren")).toBeNull();
     expect(submit.disabled).toBe(true);
   });
@@ -2537,9 +2608,7 @@ describe("Worker-backed shielded wallet", () => {
     } : defaultCall?.(method, params));
     await renderUnlockedPanel();
     chooseAction("fund");
-    const version = selectTrigger("shielded.fields.familyVersion");
-    expect(version.disabled).toBe(true);
-    expect(version.textContent).toBe("shielded.fundingVersionPlaceholder");
+    expect(screen.queryByLabelText("shielded.fields.familyVersion")).toBeNull();
     expect(screen.getByText("shielded.fundingParentMissing")).toBeTruthy();
     expect(screen.queryByText("shielded.fundingVersionRequired")).toBeNull();
     expect(screen.queryByText("shielded.recipientPicker.emptyChildren")).toBeNull();
@@ -2579,10 +2648,11 @@ describe("Worker-backed shielded wallet", () => {
     await renderPanel();
     chooseAction("fund");
     chooseFundingEntry("privateConvenient");
-    fireEvent.click(screen.getByRole("radio", { name: "shielded.fundRecipientMethods.credentials" }));
+    expect(screen.queryByText("shielded.generateFundReceiveCredential")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "shielded.fundRecipientMethods.credentials" }));
     expect(screen.getByText("shielded.generateFundReceiveCredential")).toBeTruthy();
   });
-  it("keeps the child, version and amount when switching funding entries", async () => {
+  it("keeps the child and amount when switching funding entries", async () => {
     mocks.verify.mockResolvedValue({ purpose: "fund", personHash: identity.personHash, keyMode: 1, fingerprint: "child-fingerprint" });
     mocks.call.mockResolvedValue({
       ...emptyWallet,
@@ -2590,7 +2660,6 @@ describe("Worker-backed shielded wallet", () => {
     });
     await renderUnlockedPanel();
     chooseAction("fund");
-    chooseOption("shielded.fields.familyVersion", "shielded.fundingVersionOption:0");
     chooseHeir(identity.personHash);
     fireEvent.change(screen.getByLabelText("shielded.fields.rate"), { target: { value: "2" } });
     fireEvent.change(screen.getByLabelText("shielded.fundReceiveCredentialInputLabel"), { target: { value: "independent-code" } });
@@ -2598,13 +2667,14 @@ describe("Worker-backed shielded wallet", () => {
     // Only the receiving material belongs to an entry.
     expect((screen.getByLabelText("shielded.fundReceiveCredentialInputLabel") as HTMLTextAreaElement).value).toBe("");
     chooseFundingEntry("public");
-    expect(selectTrigger("shielded.fields.familyVersion").textContent).toBe("shielded.fundingVersionOption:0");
     expect(heirChoice(identity.personHash).checked).toBe(true);
     expect((screen.getByLabelText("shielded.fields.rate") as HTMLInputElement).value).toBe("2");
   });
   it("offers new keys from the independent key card and keeps the active wallet choice", async () => {
-    await renderUnlockedPanel();
-    chooseIndependentBudget();
+    mocks.identity = identity;
+    await renderPanel(signer, modules, {
+      slot: "independent", keyFingerprint: independentKey.keyFingerprint, action: "claim", taskChosen: true,
+    });
     expect(screen.getByText(label("claimIndependentKeyRequired"))).toBeTruthy();
     openIndependentKeyManagement();
     expect(screen.getByLabelText(label("mnemonicInput"))).toBeTruthy();
@@ -2615,7 +2685,7 @@ describe("Worker-backed shielded wallet", () => {
     expect(screen.getByRole("radio", { name: label("randomSource") })).toBeTruthy();
     expect(within(walletSheet()).getByRole("heading", { name: label("createTitle") })).toBeTruthy();
     closeWalletSheet();
-    fireEvent.click(navButton("shield"));
+    chooseAction("shield");
     expectCurrentWallet("independent");
     chooseAction("receiveCode");
     expectCurrentWallet("independent");
@@ -2650,7 +2720,6 @@ describe("Worker-backed shielded wallet", () => {
     await renderUnlockedPanel(signer);
     chooseAction("fund");
     chooseFundingEntry(keyMode === 0 ? "privateConvenient" : "privateIndependent");
-    chooseOption("shielded.fields.familyVersion", "shielded.fundingVersionOption:0");
     chooseHeir(identity.personHash);
     fireEvent.change(screen.getByLabelText("shielded.fields.rate"), { target: { value: "1" } });
     fireEvent.change(screen.getByLabelText("shielded.fundReceiveCredentialInputLabel"), { target: { value: "child-receive-code" } });
@@ -2659,7 +2728,7 @@ describe("Worker-backed shielded wallet", () => {
     fireEvent.click(submit);
     await waitFor(() => expect(mocks.submit).toHaveBeenCalledTimes(1));
     await waitUntilIdle();
-    expect(navButton("fund").getAttribute("aria-current")).toBe("true");
+    expect(currentTask()).toBe("fund");
   });
   it("preserves the child and code across budget arrangements and restores custom amounts", async () => {
     mocks.verify.mockResolvedValue({ purpose: "fund", personHash: identity.personHash, keyMode: 1, fingerprint: "child-fingerprint" });
@@ -2724,7 +2793,6 @@ describe("Worker-backed shielded wallet", () => {
     chooseAction("fund");
     chooseFundingEntry(entry);
     chooseActiveWallet(source);
-    chooseOption("shielded.fields.familyVersion", "shielded.fundingVersionOption:0");
     chooseHeir(identity.personHash);
     fireEvent.change(screen.getByLabelText("shielded.fields.rate"), { target: { value: "1" } });
     fireEvent.change(screen.getByLabelText("shielded.fundReceiveCredentialInputLabel"), { target: { value: "child-receive-code" } });
@@ -2766,13 +2834,16 @@ describe("Worker-backed shielded wallet", () => {
     });
     await renderUnlockedPanel();
     chooseAction("fund");
-    chooseOption("shielded.fields.fundingRule", "shielded.policyOption:1");
     expect(heirOptions()).toEqual([identity.personHash]);
     chooseHeir(identity.personHash);
-    expect((screen.getByRole("radio", { name: label(entryLabel) }) as HTMLInputElement).checked).toBe(true);
-    for (const key of ["publicEntry", "convenientEntry", "independentEntry"]) {
-      expect(screen.getByRole("radio", { name: label(key) }).matches(":disabled")).toBe(true);
-    }
+    chooseOption("shielded.fields.fundingRule", "shielded.policyOption:1");
+    openEntryStep();
+    const fixedEntry = screen.getByRole("radio", { name: label(entryLabel) }) as HTMLInputElement;
+    expect(fixedEntry.checked).toBe(true);
+    expect(fixedEntry.matches(":disabled")).toBe(true);
+    // The other entries cannot be used, so they are not offered.
+    expect(document.querySelectorAll('input[type="radio"][name$="-entry"]')).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "shielded.fundingOtherModes" })).toBeNull();
     expect(screen.getByText(label("fundingEntryFixed"))).toBeTruthy();
     if (entry === "public") expect(screen.queryByLabelText("shielded.fundReceiveCredentialInputLabel")).toBeNull();
     else {
@@ -3002,6 +3073,7 @@ describe("Worker-backed shielded wallet", () => {
     openReceiveCode("independent");
     expect(screen.getByRole("button", { name: label("independentKeyReceiveCode") }).getAttribute("aria-expanded")).toBe("true");
     openReceiveCode("identity");
+    await waitUntilIdle();
     chooseAction("claim");
     expectCurrentWallet("independent");
     chooseAction("fund");
@@ -3015,30 +3087,19 @@ describe("Worker-backed shielded wallet", () => {
     ["not verified", { ...independentKey, recoveryVerified: false }],
     ["backup pending", { ...independentKey, recoveryVerified: true, backupRequired: true }],
   ])(
-    "allows the same key choices across tasks but blocks submission when the independent key is %s",
+    "keeps the wallet chosen before but blocks every task while its independent key is %s",
     async (_state, candidate) => {
+      mocks.identity = identity;
       mocks.independentKey = candidate;
-      await renderUnlockedPanel();
-      expectCurrentWallet("identity");
-      for (const action of ["shield", "privateTransfer", "unshield", "fund", "receiveCode", "claim"] as const) {
-        if (action !== "receiveCode") chooseAction(action);
-        if (action === "shield") {
-          const selection = walletSelection();
-          const independentKeyRow = walletCard("independent");
-          expect(within(independentKeyRow).getAllByText("—")).toHaveLength(2);
-          fireEvent.click(within(selection).getByRole("radio", { name: label("independentKey") }));
-          expectCurrentWallet("independent");
-          expect(screen.queryByText(label("depositWalletUnavailable"))).toBeNull();
-        } else if (action === "receiveCode") {
-          // Only a usable independent key offers a receive code; its card offers key setup instead.
-          expect(screen.queryByRole("button", { name: label("independentKeyReceiveCode") })).toBeNull();
-          expect(independentKeyButton()).toBeTruthy();
-          expect(screen.queryByRole("button", { name: "shielded.generateReceiveCode" })).toBeNull();
-        } else {
-          chooseActiveWallet("independent");
-          expectCurrentWallet("independent");
-          expect(within(taskPanel()).queryByRole("radio", { name: label("independentKey") })).toBeNull();
-        }
+      await renderPanel(signer, modules, {
+        slot: "independent", keyFingerprint: independentKey.keyFingerprint, action: "shield", taskChosen: true,
+      });
+      for (const action of ["shield", "privateTransfer", "unshield", "fund", "claim"] as const) {
+        chooseAction(action);
+        expectCurrentWallet("independent");
+        // Only a usable independent key offers a receive code; its card offers key setup instead.
+        expectIndependentKeySetup();
+        expect(within(taskPanel()).queryByRole("radio", { name: label("independentKey") })).toBeNull();
         if (action === "claim") {
           expect(screen.getByText(label("claimIndependentKeyRequired"))).toBeTruthy();
           expect(screen.queryByRole("button", { name: submitLabel })).toBeNull();
@@ -3149,7 +3210,6 @@ describe("Worker-backed shielded wallet", () => {
       else chooseActiveWallet("independent");
       fireEvent.change(screen.getByLabelText("shielded.fields.amount"), { target: { value: "1" } });
       if (action === "unshield") {
-        selectValue("100");
         fireEvent.change(screen.getByLabelText("shielded.fields.exitRecipient"), { target: { value: withdrawalAddress } });
       }
       expect(mocks.navigation).toHaveBeenLastCalledWith(
@@ -3169,8 +3229,6 @@ describe("Worker-backed shielded wallet", () => {
       expect(
         (screen.getByRole("button", { name: submitLabel }) as HTMLButtonElement).disabled,
       ).toBe(true);
-      expect(document.querySelector('input[value="100"]')).toBeNull();
-      expect(document.querySelector('input[value="200"]')).toBeNull();
       expect(mocks.call.mock.calls.some(([method]) => method === "preview")).toBe(false);
       const selection = walletSelection();
       const source = within(selection).getByRole("radio", { name: label("independentKey") }) as HTMLInputElement;
@@ -3185,11 +3243,6 @@ describe("Worker-backed shielded wallet", () => {
           keyFingerprint: replacementIndependentKey.keyFingerprint,
         }),
       );
-      if (action === "unshield") {
-        const replacementNote = document.querySelector('input[value="200"]') as HTMLInputElement;
-        expect(replacementNote.checked).toBe(false);
-        selectValue("200");
-      }
       fireEvent.click(screen.getByRole("button", { name: submitLabel }));
       await waitFor(() =>
         expect(mocks.call).toHaveBeenCalledWith(
@@ -3388,13 +3441,14 @@ describe("Worker-backed shielded wallet", () => {
         ...receivedIndependentWallet,
         notes: [
           ...receivedIndependentWallet.notes,
-          {
-            commitment: "101",
+          { ...receivedIndependentWallet.notes[0], commitment: "102" },
+          ...["101", "103"].map((commitment) => ({
+            commitment,
             ownerCommitment: identity.identityCommitment,
             slot: "identity",
             kind: "value",
             amount: "1000000000000000000",
-          },
+          })),
         ],
       });
       await renderUnlockedPanel();
@@ -3453,7 +3507,6 @@ describe("Worker-backed shielded wallet", () => {
       chooseAction(action);
       expectCurrentWallet("independent");
       fireEvent.change(screen.getByLabelText(action === "privateTransfer" ? "shielded.fields.transferAmount" : "shielded.fields.amount"), { target: { value: "1" } });
-      selectValue("100");
       if (action === "privateTransfer") {
         fireEvent.change(screen.getByLabelText("shielded.receiveCodeInputLabel"), { target: { value: "verified-recipient-code" } });
         const confirmation = await screen.findByRole("checkbox", { name: "shielded.recipientConfirm" });
@@ -3501,7 +3554,6 @@ describe("Worker-backed shielded wallet", () => {
     chooseActiveWallet("independent");
     chooseAction("privateTransfer");
     fireEvent.change(screen.getByLabelText("shielded.fields.transferAmount"), { target: { value: "1" } });
-    selectValue("100");
     fireEvent.change(screen.getByLabelText("shielded.receiveCodeInputLabel"), { target: { value: "independent-recipient-code" } });
     const submit = screen.getByRole("button", { name: submitLabel }) as HTMLButtonElement;
     expect(submit.disabled).toBe(true);
@@ -3636,6 +3688,7 @@ describe("Worker-backed shielded wallet", () => {
   it("keeps the credentials-only workspace mounted during a independent key backup drill", async () => {
     mocks.credentials = credentials;
     mocks.independentKey = { ...independentKey, recoveryVerified: true };
+    recoverAs(receivedIndependentWallet);
     const defaultCall = mocks.call.getMockImplementation();
     mocks.call.mockImplementation(async (method, params) => method === "exportRecoveryMaterial"
       ? {
@@ -3682,7 +3735,7 @@ describe("Worker-backed shielded wallet", () => {
     expect(screen.getByRole("region", { name: "shielded.balanceTitle" })).toBe(overview);
     expect(taskNavigation()).toBe(navigation);
     expect(taskPanel()).toBe(task);
-    expect(navButton("unshield").getAttribute("aria-current")).toBe("true");
+    expect(currentTask()).toBe("unshield");
     expect((screen.getByLabelText("shielded.fields.amount") as HTMLInputElement).value).toBe("1.25");
     expect(mocks.identity).toBeNull();
     expect(mocks.independentKey?.recoveryVerified).toBe(true);
@@ -4004,11 +4057,10 @@ describe("Worker-backed shielded wallet", () => {
     await renderPanel();
     refreshAssets();
     await waitFor(() => expect(cardBalance("identity", "balanceAmount")).toBe("1CFX"));
-    expect(navButton("privateTransfer").getAttribute("aria-current")).toBe("true");
+    expect(currentTask()).toBe("privateTransfer");
     chooseAction("unshield");
     fireEvent.change(screen.getByLabelText("shielded.fields.amount"), { target: { value: "0.5" } });
     fireEvent.change(screen.getByLabelText("shielded.fields.exitRecipient"), { target: { value: withdrawalAddress } });
-    selectValue("11");
     const scans = recoverCount();
     fireEvent.click(screen.getByText(submitLabel));
     await confirmSpendPreview();
@@ -4027,7 +4079,7 @@ describe("Worker-backed shielded wallet", () => {
     await waitUntilIdle();
     chooseAction("claim");
     chooseAction("privateTransfer");
-    expect(navButton("privateTransfer").getAttribute("aria-current")).toBe("true");
+    expect(currentTask()).toBe("privateTransfer");
   });
   it("uses automatic balances without requiring a manual checkbox", async () => {
     mocks.call.mockImplementation(async (method) => method === "recover" ? {
@@ -4367,7 +4419,6 @@ describe("Worker-backed shielded wallet", () => {
     await renderPanel();
     chooseAction("fund");
     chooseFundingEntry("public");
-    chooseOption("shielded.fields.familyVersion", "shielded.fundingVersionOption:0");
     chooseHeir(identity.personHash);
     fireEvent.change(screen.getByLabelText("shielded.fields.rate"), { target: { value: "1" } });
     const scans = recoverCount();
@@ -4413,7 +4464,6 @@ describe("Worker-backed shielded wallet", () => {
     await renderUnlockedPanel();
     chooseAction("fund");
     chooseFundingEntry("public");
-    chooseOption("shielded.fields.familyVersion", "shielded.fundingVersionOption:0");
     chooseHeir(identity.personHash);
     fireEvent.change(screen.getByLabelText("shielded.fields.rate"), { target: { value: "1" } });
     const task = taskPanel();
@@ -4440,7 +4490,6 @@ describe("Worker-backed shielded wallet", () => {
     expect(taskPanel()).toBe(task);
     expect(screen.getByLabelText("shielded.fields.rate")).toBe(rate);
     expect(rate.value).toBe("1");
-    expect(selectTrigger("shielded.fields.familyVersion").textContent).toBe("shielded.fundingVersionOption:0");
     expect(heirChoice(identity.personHash).checked).toBe(true);
 
     fireEvent.click(screen.getByRole("button", { name: submitLabel }));
@@ -4747,7 +4796,9 @@ describe("Worker-backed shielded wallet", () => {
     "starts a fresh draft through %s after success while preserving other task drafts",
     async (destination) => {
       mocks.independentKey = { ...independentKey, recoveryVerified: true };
-      mocks.call.mockImplementation(async (method) => method === "recover" ? emptyWallet
+      mocks.call.mockImplementation(async (method) => method === "recover" ? {
+        ...fundedWallet, notes: [...fundedWallet.notes, ...receivedIndependentWallet.notes],
+      }
         : method === "prove" ? {
             action: "shield", amount: "1000000000000000000",
             data: { outputCommitments: [100n, 101n] }, proof: {},
@@ -4879,13 +4930,12 @@ describe("Worker-backed shielded wallet", () => {
       await renderUnlockedPanel();
       chooseAction("fund");
       chooseFundingEntry("public");
+      chooseHeir(identity.personHash);
       if (rule === "fixed rule") {
         chooseOption("shielded.fields.fundingRule", "shielded.policyOption:1");
       } else {
-        chooseOption("shielded.fields.familyVersion", "shielded.fundingVersionOption:0");
         fireEvent.change(screen.getByLabelText("shielded.fields.rate"), { target: { value: "1" } });
       }
-      chooseHeir(identity.personHash);
       fireEvent.change(screen.getByLabelText("shielded.fields.periods"), { target: { value: "2" } });
       fireEvent.click(screen.getByRole("button", { name: submitLabel }));
       await waitFor(() => expect(mocks.submit).toHaveBeenCalledTimes(1));
@@ -5522,8 +5572,9 @@ describe("Worker-backed shielded wallet", () => {
     mocks.receipt.mockImplementation(() => new Promise((resolve) => { finishReceipts.push(resolve); }));
     mocks.call.mockImplementation(async (method: string) => method === "recover" ? {
       ...emptyWallet,
-      notes: [{ commitment: mocks.identity?.handle === "identity:2" ? "200" : "100",
-        ownerCommitment: "1", slot: "identity", kind: "value", amount: "1000000000000000000" }],
+      notes: (mocks.identity?.handle === "identity:2" ? ["200", "201"] : ["100"]).map((commitment) => (
+        { commitment, ownerCommitment: "1", slot: "identity", kind: "value", amount: "1000000000000000000" }
+      )),
     } : emptyDiscovery);
     const selectedModules = {
       ...modules, pool: { runner: { provider: signer.provider } },
@@ -5783,7 +5834,8 @@ describe("Worker-backed shielded wallet", () => {
     for (const other of ["unavailable", "exhausted", "ineligible"].filter((key) => key !== status)) {
       expect(screen.queryByText(`shielded.claimOverview.${other}`)).toBeNull();
     }
-    expect((screen.getByRole("button", { name: submitLabel }) as HTMLButtonElement).disabled).toBe(true);
+    // The form explains it in place of a receipt that could not be confirmed.
+    expect(screen.queryByRole("button", { name: submitLabel })).toBeNull();
     expect(mocks.submit).not.toHaveBeenCalled();
   });
 
@@ -5841,7 +5893,6 @@ describe("Worker-backed shielded wallet", () => {
     await renderUnlockedPanel();
     chooseAction("fund");
     chooseFundingEntry("public");
-    chooseOption("shielded.fields.familyVersion", "shielded.fundingVersionOption:0");
     chooseHeir(identity.personHash);
     fireEvent.change(screen.getByLabelText("shielded.fields.rate"), { target: { value: "1" } });
     const submit = screen.getByRole("button", { name: submitLabel }) as HTMLButtonElement;

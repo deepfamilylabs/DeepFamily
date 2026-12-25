@@ -21,13 +21,23 @@ const wallets: ShieldedOverviewWallet[] = [
   { slot: "identity", unlocked: true, available: "1", budget: "0", current: true, checked: true },
   {
     slot: "independent",
-    unlocked: false,
-    available: "—",
-    budget: "—",
+    unlocked: true,
+    available: "2",
+    budget: "0",
     current: false,
     checked: false,
   },
 ];
+/** Before setup the independent key has nothing to show; `unlocked` while its backup is pending. */
+const beforeSetup = (current: ShieldedOverviewWallet["slot"], unlocked = false) =>
+  wallets.map((wallet) => ({
+    ...wallet,
+    current: wallet.slot === current,
+    checked: wallet.slot === current,
+    ...(wallet.slot === "independent"
+      ? { unlocked, available: "—", budget: "—", fingerprint: unlocked ? "pending-key-fingerprint" : undefined }
+      : {}),
+  }));
 
 type OverviewOptions = Partial<
   Pick<
@@ -41,7 +51,7 @@ function renderOverview({
   selectionDisabled = false,
   busy = false,
   syncStatus,
-  independentKeyState = "setup",
+  independentKeyState = "ready",
   onReceiveCode = vi.fn(),
   onReceiveBudget = vi.fn(),
   onOpenIndependentKey = vi.fn(),
@@ -96,8 +106,9 @@ function renderOverview({
         <Overview status={status} />
       </I18nextProvider>,
     ),
-    identityTab: screen.getByRole("tab", { name: "身份凭据" }),
-    independentTab: screen.getByRole("tab", { name: "独立密钥" }),
+    // One usable wallet has no tabs.
+    identityTab: screen.queryByRole("tab", { name: "身份凭据" })!,
+    independentTab: screen.queryByRole("tab", { name: "独立密钥" })!,
   };
 }
 
@@ -114,17 +125,54 @@ function cardSelectionLabel(name: string) {
   return label!;
 }
 
-describe("ShieldedAssetOverview synchronization", () => {
-  it("provides a dedicated budget receiving entry without selecting another wallet", () => {
+describe("ShieldedAssetOverview with one usable wallet", () => {
+  it.each([false, true])(
+    "shows its balances and keeps the independent key to one line with setup pending=%s",
+    (unlocked) => {
+      const onOpenIndependentKey = vi.fn();
+      const { identityTab, independentTab } = renderOverview({
+        independentKeyState: "setup",
+        initialWallets: beforeSetup("identity", unlocked),
+        onOpenIndependentKey,
+      });
+      // There is nothing to choose between.
+      expect([identityTab, independentTab]).toEqual([null, null]);
+      expect(screen.queryByRole("radio")).toBeNull();
+      const identityCard = screen.getByRole("group", { name: "身份凭据" });
+      expect(within(identityCard).getByText("1").closest("dd")?.textContent).toBe("1DEEP");
+
+      const key = screen.getByRole("group", { name: "独立密钥" });
+      expect(key.textContent).toContain("仅凭身份资料和口令无法动用");
+      expect(key.querySelector("dl")).toBeNull();
+      expect(key.textContent).not.toContain("—");
+      // The line names the wallet once; each short label keeps its full name for screen readers.
+      expect(key.textContent).toContain("独立密钥钱包");
+      expect(within(key).getAllByRole("button").map((button) => [
+        button.textContent, button.getAttribute("aria-label"),
+      ])).toEqual([["解锁", "解锁独立密钥"], ["新建", "新建独立密钥"]]);
+      fireEvent.click(within(key).getByRole("button", { name: "解锁独立密钥" }));
+      fireEvent.click(within(key).getByRole("button", { name: "新建独立密钥" }));
+      expect(onOpenIndependentKey.mock.calls).toEqual([["restore"], ["create"]]);
+    },
+  );
+
+  it("offers its receive code and a dedicated budget receiving entry", () => {
     const onReceiveBudget = vi.fn();
     const onReceiveCode = vi.fn();
-    const { onSelectWallet } = renderOverview({ onReceiveBudget, onReceiveCode });
+    renderOverview({
+      independentKeyState: "setup", initialWallets: beforeSetup("identity"), onReceiveBudget, onReceiveCode,
+    });
     fireEvent.click(screen.getByRole("button", { name: "身份凭据预算接收凭证" }));
     expect(onReceiveBudget).toHaveBeenCalledExactlyOnceWith("identity");
     expect(onReceiveCode).not.toHaveBeenCalled();
-    expect(onSelectWallet).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "身份凭据收款码" }));
+    expect(onReceiveCode).toHaveBeenCalledExactlyOnceWith("identity");
     expect(screen.queryByRole("button", { name: "独立密钥预算接收凭证" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "独立密钥收款码" })).toBeNull();
   });
+});
+
+describe("ShieldedAssetOverview synchronization", () => {
   it("keeps synchronization feedback in the overview without replacing wallet cards", () => {
     const { rerenderSyncStatus } = renderOverview();
     const identityCard = screen.getByRole("group", { name: "身份凭据" });
@@ -311,21 +359,14 @@ describe("ShieldedAssetOverview desktop cards", () => {
   });
 
   it.each([
-    ["ready", "独立密钥收款码", "receiveCode", "independent"],
-    ["ready", "密钥", "key", "backup"],
-    ["setup", "解锁独立密钥", "key", "restore"],
-    ["setup", "新建独立密钥", "key", "create"],
+    ["独立密钥收款码", "receiveCode", "independent"],
+    ["密钥", "key", "backup"],
   ] as const)(
-    "keeps the %s card's %s action independent from wallet selection",
-    (keyState, buttonName, action, argument) => {
+    "keeps the independent card's %s action independent from wallet selection",
+    (buttonName, action, argument) => {
       const onReceiveCode = vi.fn();
       const onOpenIndependentKey = vi.fn();
       const { onSelectWallet } = renderOverview({
-        independentKeyState: keyState,
-        initialWallets: wallets.map((wallet) => ({
-          ...wallet,
-          unlocked: wallet.slot === "independent" ? keyState === "ready" : wallet.unlocked,
-        })),
         onReceiveCode,
         onOpenIndependentKey,
       });
@@ -345,72 +386,47 @@ describe("ShieldedAssetOverview desktop cards", () => {
 
 describe("ShieldedAssetOverview independent key availability", () => {
   it.each([false, true])(
-    "keeps setup actions before the balances when the independent key is unlocked=%s",
+    "keeps the locked current wallet's card to its unlock actions with setup pending=%s",
     (unlocked) => {
+      const onReceiveCode = vi.fn();
       renderOverview({
         independentKeyState: "setup",
-        initialWallets: wallets.map((wallet) => wallet.slot === "independent"
-          ? { ...wallet, unlocked, fingerprint: unlocked ? "pending-key-fingerprint" : undefined }
-          : wallet),
+        initialWallets: beforeSetup("independent", unlocked),
+        onReceiveCode,
       });
       const card = screen.getByRole("group", { name: "独立密钥" });
-      const balances = card.querySelector("dl");
-      const actionLabels = ["解锁独立密钥", "新建独立密钥"];
-      expect(balances).toBeTruthy();
-      expect(within(card).queryByText("未解锁或待验证")).toBeNull();
-      expect(within(card).queryByText("备份并验证独立密钥")).toBeNull();
-      expect(
-        within(card)
-          .getAllByRole("button")
-          .map((button) => button.textContent),
-      ).toEqual(actionLabels);
-      for (const actionLabel of actionLabels) {
-        const buttons = within(card).getAllByRole("button", { name: actionLabel });
-        expect(buttons).toHaveLength(1);
-        expect(
-          buttons[0].compareDocumentPosition(balances!) & Node.DOCUMENT_POSITION_FOLLOWING,
-        ).toBeTruthy();
-      }
+      expect((within(card).getByRole("radio") as HTMLInputElement).checked).toBe(true);
+      expect(card.querySelector("dl")).toBeNull();
+      expect(within(card).getByText("解锁或新建独立密钥并完成验证后，即可使用此钱包。")).toBeTruthy();
+      expect(within(card).getAllByRole("button").map((button) => button.textContent)).toEqual([
+        "解锁独立密钥", "新建独立密钥",
+      ]);
+      // The other wallet stays within reach.
+      expect((screen.getByRole("radio", { name: "身份凭据" }) as HTMLInputElement).disabled).toBe(false);
+      expect(screen.getByRole("button", { name: "身份凭据收款码" })).toBeTruthy();
     },
   );
 
-  it.each([false, true])(
-    "keeps receiving unavailable throughout setup when the independent key is unlocked=%s",
-    (unlocked) => {
-      const onReceiveCode = vi.fn();
-      const onOpenIndependentKey = vi.fn();
-      const { onSelectWallet } = renderOverview({
-        independentKeyState: "setup",
-        initialWallets: wallets.map((wallet) => wallet.slot === "independent"
-          ? { ...wallet, unlocked, fingerprint: unlocked ? "pending-key-fingerprint" : undefined }
-          : wallet),
-        onReceiveCode,
-        onOpenIndependentKey,
-      });
-      const card = screen.getByRole("group", { name: "独立密钥" });
-      const unavailable = within(card).getByText(/暂不可用/);
-      expect(within(card).queryByRole("button", { name: /收款码/ })).toBeNull();
-      expect(within(card).queryByRole("button", { name: "密钥" })).toBeNull();
-      expect(within(card).queryByRole("button", { name: "备份并验证独立密钥" })).toBeNull();
-      expect(unavailable.closest("button,a,[role='button']")).toBeNull();
-      expect(unavailable.closest("[title]")?.getAttribute("title")).toBeTruthy();
-      fireEvent.click(unavailable);
-      expect(onReceiveCode).not.toHaveBeenCalled();
-      expect(onOpenIndependentKey).not.toHaveBeenCalled();
-      expect(onSelectWallet).not.toHaveBeenCalled();
-    },
-  );
+  it("says what a locked identity wallet needs instead of showing empty balances", () => {
+    renderOverview({
+      initialWallets: wallets.map((wallet) => ({
+        ...wallet,
+        unlocked: wallet.slot === "independent",
+        current: wallet.slot === "independent",
+        checked: wallet.slot === "independent",
+        ...(wallet.slot === "identity" ? { available: "—", budget: "—" } : {}),
+      })),
+    });
+    const card = screen.getByRole("group", { name: "身份凭据" });
+    expect(within(card).getByText("解锁身份凭据后，即可使用此钱包。")).toBeTruthy();
+    expect(within(card).queryByRole("button")).toBeNull();
+    expect(card.querySelector("dl")).toBeNull();
+  });
 
   it("offers receiving and key settings after the independent key becomes ready", () => {
     const onReceiveCode = vi.fn();
-    const { onSelectWallet } = renderOverview({
-      independentKeyState: "ready",
-      initialWallets: wallets.map((wallet) => ({ ...wallet, unlocked: true })),
-      onReceiveCode,
-    });
+    const { onSelectWallet } = renderOverview({ onReceiveCode });
     const card = screen.getByRole("group", { name: "独立密钥" });
-    expect(within(card).queryByText(/暂不可用/)).toBeNull();
-    expect(within(card).queryByText("未解锁或待验证")).toBeNull();
     expect(
       within(card)
         .getAllByRole("button")

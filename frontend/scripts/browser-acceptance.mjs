@@ -102,10 +102,20 @@ async function click(button) {
   await until(() => button.isEnabled(), Boolean, "button enabled");
   await button.click();
 }
-const task = (page, name) =>
-  page
-    .getByRole("navigation", { name: "Assets and budgets" })
-    .getByRole("button", { name, exact: true });
+const TASKS = {
+  "Private assets": ["Deposit", "Transfer", "Withdraw"],
+  "Child budgets": ["Fund", "Claim"],
+};
+const taskList = (page) => page.getByRole("navigation", { name: "Assets and budgets" });
+/** Only the current purpose lists its tasks, so a task of another one needs that purpose opened first. */
+async function openTask(page, name) {
+  const entry = taskList(page).getByRole("button", { name, exact: true });
+  if (!(await entry.count())) {
+    const [purpose] = Object.entries(TASKS).find(([, tasks]) => tasks.includes(name));
+    await click(taskList(page).getByRole("button", { name: purpose, exact: true }));
+  }
+  await click(entry);
+}
 async function choose(page, button, name) {
   await click(button);
   await page.getByRole("option", { name, exact: true }).click();
@@ -307,7 +317,7 @@ async function unlockIdentity(page, identity) {
   await page.locator('input[name="fullName"]').waitFor();
   await fillIdentity(page, identity);
   await click(page.getByRole("button", { name: "Unlock identity", exact: true }));
-  await task(page, "Deposit").waitFor();
+  await taskList(page).waitFor();
   await idle(page);
 }
 async function unlock(page, identity) {
@@ -350,7 +360,7 @@ async function checkIdentitySuiteUpgrade({ env, baseline, address, reader, rootH
   assert.equal(await deployed.deepFamily.personVersionsCount(legacyHash), 0n);
   const { page: original } = await openPage("legacy-local", `${baseline.baseUrl}/inheritance`, address, baseline.rpcUrl, reader, rootHash);
   await unlock(original, legacy);
-  await task(original, "Deposit").click();
+  await openTask(original, "Deposit");
   await original.getByRole("textbox", { name: "Amount (ETH)", exact: true }).fill("0.02");
   const depositBefore = report.transactions.length;
   await click(original.getByRole("button", { name: "Confirm Deposit", exact: true }));
@@ -506,7 +516,7 @@ async function checkIdentitySuiteUpgrade({ env, baseline, address, reader, rootH
   // A user can have activity under both IDs. A registered identity must not mask an older funded wallet.
   const { page: secondDeposit } = await openPage("dual-suite-deposit", `${baseline.baseUrl}/inheritance`, address, baseline.rpcUrl, reader, rootHash);
   await unlock(secondDeposit, newUser);
-  await task(secondDeposit, "Deposit").click();
+  await openTask(secondDeposit, "Deposit");
   await secondDeposit.getByRole("textbox", { name: "Amount (ETH)", exact: true }).fill("0.001");
   const beforeSecondDeposit = report.transactions.length;
   await click(secondDeposit.getByRole("button", { name: "Confirm Deposit", exact: true }));
@@ -529,8 +539,8 @@ async function checkIdentitySuiteUpgrade({ env, baseline, address, reader, rootH
 
   // A payer who generates a code from someone's credentials is offered the wallets that person's unlock offers.
   const beforeRecipient = report.transactions.length;
-  await click(task(both, "Transfer"));
-  await click(both.getByRole("radio", { name: "Generate the recipient's code for them", exact: true }));
+  await openTask(both, "Transfer");
+  await click(both.getByRole("button", { name: "No receive code? Generate one for the recipient", exact: true }));
   await fillIdentity(both, newUser);
   await click(both.getByRole("button", { name: "Generate receive code", exact: true }));
   const recipientChooser = both.getByRole("dialog", { name: "Choose the recipient’s identity" });
@@ -1346,14 +1356,23 @@ try {
   );
   await unlock(parentPage, parent);
   await unlock(childTab.page, child);
-  await task(parentPage, "Deposit").click();
+  await openTask(parentPage, "Deposit");
   await parentPage.getByRole("textbox", { name: "Amount (ETH)", exact: true }).fill("0.02");
   before = report.transactions.length;
   await click(parentPage.getByRole("button", { name: "Confirm Deposit", exact: true }));
   await confirmed(parentPage, "deposit", before, poolAddress);
   await idle(parentPage);
   const budgetCode = await receiveCode(childTab.page);
-  await task(parentPage, "Fund").click();
+  await openTask(parentPage, "Fund");
+  // One step is open at a time: the child, the arrangement, then how the child receives it.
+  const next = parentPage.getByRole("button", { name: "Continue", exact: true });
+  const version = parentPage.getByRole("button", { name: /^Parent person version / });
+  const firstChild = parentPage.getByRole("radio", { name: /Child 1/ });
+  // Only a parent with several versions has one to choose.
+  await version.or(firstChild).first().waitFor();
+  if (await version.count()) await choose(parentPage, version, "Version 1");
+  await firstChild.check();
+  await click(next);
   await parentPage
     .getByRole("textbox", { name: "Period allowance (ETH)", exact: true })
     .fill("0.003");
@@ -1363,9 +1382,8 @@ try {
     parentPage.getByRole("button", { name: /^Claim interval / }),
     "Every 1 days",
   );
-  const version = parentPage.getByRole("button", { name: /^Parent person version / });
-  if (await version.count()) await choose(parentPage, version, "Version 1");
-  await parentPage.getByRole("radio", { name: /Child 1/ }).check();
+  await click(next);
+  await click(parentPage.getByRole("button", { name: "Other funding methods", exact: true }));
   await parentPage
     .getByRole("radio", { name: "Private (identity credentials)", exact: true })
     .check();
@@ -1382,7 +1400,7 @@ try {
   });
   await connection.provider.request({ method: "evm_mine" });
   await refresh(childTab.page);
-  await task(childTab.page, "Claim").click();
+  await openTask(childTab.page, "Claim");
   const nullifiersBefore = await pool.nullifierCount();
   before = report.transactions.length;
   await click(childTab.page.getByRole("button", { name: "Confirm Claim", exact: true }));
@@ -1424,7 +1442,7 @@ try {
 
   console.log("[browser-acceptance] Changing wallet context while a request is pending");
   for (const change of [{ account: await other.getAddress() }, { chainId: "0x1" }]) {
-    await task(childTab.page, "Deposit").click();
+    await openTask(childTab.page, "Deposit");
     await childTab.page.getByRole("textbox", { name: "Amount (ETH)", exact: true }).fill("0.001");
     childTab.bridge.holdNext = true;
     before = report.transactions.length;

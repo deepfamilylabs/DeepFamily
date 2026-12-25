@@ -515,38 +515,60 @@ current chain. Asset selection follows credentials unlock. Metadata failures
 preserve verified raw integer amounts with unknown precision.
 
 The workspace shows the asset overview, a task list and the selected task's form
-beside a live receipt. The overview keeps both private wallets in view, identity
-credentials and independent key, each with its spendable and budget balances. The
-current wallet carries the **Current private wallet** badge and is chosen on its
-card; it controls every deposit, spend, budget funding and claim. A loaded independent
-key that differs from the pinned one leaves the card's radio unchecked, showing
-the pinned fingerprint, until the user accepts the new key by choosing it again.
-This choice is separate from the receive-code type and the funding entry, which
-select the recipient's authorization mode.
+beside a live receipt. Each part shows what the current choice needs and folds the
+rest: something with a single answer is not asked for, and a less common option
+opens from a text button beside the usual one.
 
-The task list groups **Deposit**, **Transfer** and **Withdraw** under **Private
-assets**, and **Fund** and **Claim** under **Child budgets**. Claim counts the
-periods that can be claimed now; on a phone the task list becomes a row of chips.
-Each form sits beside a receipt that totals the
-result and holds its confirmation; on a phone the receipt is a bar pinned above
-the status bar. Funding is numbered as arrangement, child and entry, and its
-receipt previews estimated dates from the first period to the last for a new
-arrangement. A refill shows the number of added periods and keeps the original
-claim schedule without restarting period numbering. Claiming lists the due periods to choose and the funded
-periods ahead, from the Worker's next period index and count. A spend plan lists
-its confirmed steps, with their hashes, above the remaining ones and shows proving
-and sending progress inside the step being sent.
+Until an independent key is usable, the overview is one card with the identity wallet's
+spendable and budget balances, above a single line that offers to unlock or create the
+independent key. With a usable key both private wallets stand side by side, or as tabs on
+a phone, and the current one is chosen on its card; it controls every deposit, spend,
+budget funding and claim. A wallet that was current before its key became unavailable
+keeps its card, which asks for that key. A loaded independent key that differs from the
+pinned one leaves the card's radio unchecked, showing the pinned fingerprint, until the
+user accepts the new key by choosing it again. This choice is separate from the
+receive-code type and the funding entry, which select the recipient's authorization mode.
 
-A wallet card's **Receive code** opens a side sheet that generates the code at
-once; **Generate receive code** appears only to retry a failure. Only a usable
-independent key (verified, backup complete) offers **Receive code** and **Keys**
-(backup). A newly created key offers only its mandatory **Back up and verify independent
-key**; with no key, the card offers **Unlock independent key**
-and **Create independent key**. Creation lists its generation methods unselected, and
-choosing one creates the key at once. Receive codes do not manage keys. A claim
-with an unusable independent key only points to that card: an existing budget can be
-claimed only with its original key, since creating a replacement cannot change the
-budget's owner. Independent key management opens in the same side sheet while the overview,
+The task list has three purposes: **Private assets** (**Deposit**, **Transfer** and
+**Withdraw**), **Child budgets** (**Fund** and **Claim**) and **Private letters**. Only
+the current purpose lists its tasks. Opening another one starts with its likeliest task: a
+transfer if the wallet has a spendable balance and a deposit otherwise, a claim if it
+holds a budget and funding otherwise, and writing a letter. The number of periods that can
+be claimed now is shown on **Claim**, or on **Child budgets** while that is closed. On a
+phone the purposes are tabs above a row of tasks.
+
+Each form sits beside a receipt that lists only what is known so far, totals the result
+and holds its confirmation. On a phone the receipt follows the form until it has an amount
+or a problem to show, and is then a bar pinned above the status bar. A task that cannot
+start says why and offers the next step in place of its form: an empty wallet offers a
+deposit or its receive code, and a wallet without a budget offers its budget receiving
+credential. Funding that exceeds the balance offers a deposit with the missing amount
+filled in, and the completed deposit leads back to the funding draft.
+
+Funding takes three steps, child, arrangement and entry, with one open at a time. A
+finished step folds into a line that says what was chosen and can be reopened; its
+controls stay mounted, so closing a step keeps what was entered. The parent version is
+asked for only when the parent has several. Existing arrangements are listed only if they
+can fund the chosen child. The recommended entry is shown first and the others open under
+**Other funding methods**. The receipt previews estimated dates from the first period to
+the last for a new arrangement. A refill shows the number of added periods and keeps the
+original claim schedule without restarting period numbering. Claiming names a single
+budget instead of offering a choice, lists the due periods to choose, and folds the funded
+periods ahead, taken from the Worker's next period index and count. A spend plan lists its
+confirmed steps, with their hashes, above the remaining ones and shows proving and sending
+progress inside the step being sent.
+
+A wallet card's **Receive code** opens a side sheet that generates the code at once and
+shows it first, with the expiry and the revocation of old codes folded below; **Generate
+receive code** appears only to retry a failure. Only a usable independent key (verified,
+backup complete) offers **Receive code** and **Keys** (backup). A newly created key offers
+only its mandatory **Back up and verify independent key**; with no key, the overview
+offers **Unlock independent key** and **Create independent key**. Creation explains what
+the wallet is for and lists its generation methods unselected, and choosing one creates
+the key at once. Receive codes do not manage keys. A claim without a usable independent
+key offers to unlock the original one: an existing budget can be claimed only with its
+original key, since creating a replacement cannot change the budget's owner. Independent
+key management opens in the same side sheet while the overview,
 navigation and task drafts stay mounted underneath. Closing the sheet keeps drafts
 and selections, clears displayed secrets and pauses any backup drill. The backup
 lists its 24 words masked until shown; the Worker's material is written straight
@@ -597,7 +619,7 @@ rule, amounts and payment owner. Original funding templates fix their entry and
 receiving key. All entries follow `shield → donor VALUE → fund → child BUDGET →
 claim → child VALUE`; funding consumes donor VALUE.
 
-Any unlocked wallet may fund. The funder first chooses the qualifying parent: the unlocked identity by default, or another person looked up by person hash through the Worker's `fundingFamily` call, which reads that person's versions and children from public lineage records in the configured read mode. The funder then selects one of that parent's person versions and a direct child currently eligible under it. Eligibility is per parent version: the child's endorsed version must name the parent, and its endorser must be trusted by the selected parent version. The policy fixes that version for later refills. Funding proves nothing about the funder's relation to the parent. Existing arrangements are listed under their own parent, and changing the parent clears the arrangement, version, child and receiving code. For a refill, the recovered template supplies the original budget terms. An empty choice list reports no matching loaded records; it does not establish that no version exists outside the scan scope. A new policy uses a per-period amount, period duration and funded-period count. Before any consolidation, the Worker refuses a funded-period count whose last periods would fall due after the uint64 time limit; for a refill it also counts the template's remaining periods. An existing policy fixes its original terms. Private refills preserve the original owner, mode and viewing key; public refills preserve the original identity-bound schema. A policy draft's public handle survives preparatory consolidation, so a later funding step does not silently create a different policy. Changing the parent version, per-period amount or period length, or leaving the task, discards that draft.
+Any unlocked wallet may fund. The qualifying parent is the unlocked identity by default, or another person looked up by person hash through the Worker's `fundingFamily` call, which reads that person's versions and children from public lineage records in the configured read mode. The funder selects one of that parent's person versions, unless there is only one, and a direct child currently eligible under it. Eligibility is per parent version: the child's endorsed version must name the parent, and its endorser must be trusted by the selected parent version. The policy fixes that version for later refills. Funding proves nothing about the funder's relation to the parent. Existing arrangements are listed under their own parent once a child they can fund is chosen, and changing the parent clears the arrangement, version, child and receiving code. For a refill, the recovered template supplies the original budget terms. An empty choice list reports no matching loaded records; it does not establish that no version exists outside the scan scope. A new policy uses a per-period amount, period duration and funded-period count. Before any consolidation, the Worker refuses a funded-period count whose last periods would fall due after the uint64 time limit; for a refill it also counts the template's remaining periods. An existing policy fixes its original terms. Private refills preserve the original owner, mode and viewing key; public refills preserve the original identity-bound schema. A policy draft's public handle survives preparatory consolidation, so a later funding step does not silently create a different policy. Changing the parent version, per-period amount or period length, or leaving the task, discards that draft.
 
 #### Independent keys, backup and recovery
 
@@ -713,7 +735,7 @@ For ordinary-wallet deposits, **Deposit to** selects identity credentials or the
 
 An independent deposit or payment choice is bound to the selected key fingerprint and retained across pool navigation. Restoring the same key preserves that choice; opening a different verified key requires explicitly selecting it again before a deposit or payment can be prepared. Key sources and fingerprints are available in collapsed key details, including on the wallet card; expanding those details does not accept a replacement key.
 
-Budget funding, transfers and withdrawals default to automatic note selection from the selected owner's available positive VALUE notes. Transfers and withdrawals also offer manual selection to limit the permitted candidate range, including more than four candidates when consolidation is needed. The Worker does not require consuming every permitted candidate and never uses notes outside that range or from another owner. Transfers and withdrawals default to their single-input circuits (`shielded_private_transfer` and `shielded_unshield`, 10 public signals). If a permitted note covers the amount, selection uses the smallest adequate single note so the Worker downloads only that smaller circuit’s artifacts. Otherwise it selects up to four notes and uses the `_4` circuit and artifact filenames (`shielded_private_transfer_4` or `shielded_unshield_4`, 16 public signals), padding unused slots when two or three notes are spent. For example, paying 3 from permitted notes of 1, 2 and 10 consumes the single note of 10 and returns 7 as change; allowing only 1 and 2 uses the four-input variant in one transaction. When no single note suffices, selection first avoids extra consolidation transactions, then seeks an exact amount within four inputs; otherwise it prefers less change, breaking equal-change ties with fewer inputs. Single notes and pairs are checked across all permitted candidates; larger combinations use a deterministic 250,000-visit search budget with amount bounds and duplicate-value pruning. Exhausting that budget retains the best valid covering subset found, without claiming a globally optimal result or limiting which candidates may be permitted. Amount comparisons use bigint token units. Budget funding retains its single-input final operation and does not add a consolidation merely to avoid change when an adequate donor note exists. When a payment needs preparatory consolidation, the Worker plans the complete same-owner consolidation/payment sequence and validates integer conservation and output capacity before the first step. It does not automatically move funds between owners. Claim options group budgets by allowance for display, but each claim spends exactly one budget note and up to three due, unpaid period indices; the selected identity and original budget authorization still control claim eligibility.
+Budget funding, transfers and withdrawals default to automatic note selection from the selected owner's available positive VALUE notes. Transfers and withdrawals from a wallet with several balances also offer manual selection, under **Choose which balances to use**, to limit the permitted candidate range, including more than four candidates when consolidation is needed. The Worker does not require consuming every permitted candidate and never uses notes outside that range or from another owner. Transfers and withdrawals default to their single-input circuits (`shielded_private_transfer` and `shielded_unshield`, 10 public signals). If a permitted note covers the amount, selection uses the smallest adequate single note so the Worker downloads only that smaller circuit’s artifacts. Otherwise it selects up to four notes and uses the `_4` circuit and artifact filenames (`shielded_private_transfer_4` or `shielded_unshield_4`, 16 public signals), padding unused slots when two or three notes are spent. For example, paying 3 from permitted notes of 1, 2 and 10 consumes the single note of 10 and returns 7 as change; allowing only 1 and 2 uses the four-input variant in one transaction. When no single note suffices, selection first avoids extra consolidation transactions, then seeks an exact amount within four inputs; otherwise it prefers less change, breaking equal-change ties with fewer inputs. Single notes and pairs are checked across all permitted candidates; larger combinations use a deterministic 250,000-visit search budget with amount bounds and duplicate-value pruning. Exhausting that budget retains the best valid covering subset found, without claiming a globally optimal result or limiting which candidates may be permitted. Amount comparisons use bigint token units. Budget funding retains its single-input final operation and does not add a consolidation merely to avoid change when an adequate donor note exists. When a payment needs preparatory consolidation, the Worker plans the complete same-owner consolidation/payment sequence and validates integer conservation and output capacity before the first step. It does not automatically move funds between owners. Claim options group budgets by allowance for display, but each claim spends exactly one budget note and up to three due, unpaid period indices; the selected identity and original budget authorization still control claim eligibility.
 
 Transfers and withdrawals show the complete transaction plan for one review before proving. The review shows the balances the plan actually consumes, each transaction's inputs, payment or consolidation amount, change and destination. Manual selection also shows the permitted candidate range; automatic selection omits that extra summary. Single-step plans omit the repeated per-step input total. Confirming approves the displayed plan; each on-chain transaction still requires its own wallet confirmation. Each step is then proved and locally verified, its gas is estimated and checked, and the wallet signs it with the reviewed fee caps, nonce and expected chain ID. After a consolidation receipt the flow scans again, replacing spent inputs with the positive consolidated outputs. It continues under the existing review only if the rebuilt continuation matches the approved remainder; a changed plan requires a new review. Original balance numbers remain stable during the plan; new confirmed consolidation outputs are labelled as merged balances. The user can stop the remaining transactions while the plan is running, preserving completed transactions. Waiting for review preserves the normal idle lock; locking, navigation, changes to the request or a wallet change invalidate approval. The flow also stops when a step does not shorten the plan or a transaction fails or is rejected. There is no automatic retry or consumption outside the candidate range. Progress uses neutral stage labels; only wallet confirmation adds an instruction asking the user to act. Deposits, budget funding and claims keep their existing confirmation flows.
 

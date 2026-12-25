@@ -253,28 +253,34 @@ async function startNewPayment() {
   fireEvent.click(await screen.findByRole("button", { name: label("startNewPayment") }));
 }
 const taskNavigation = () => screen.getByRole("navigation", { name: "shielded.actionsTitle" });
-const navButton = (action: string) =>
-  within(taskNavigation()).getByRole("button", { name: `shielded.actions.${action}` });
 const GROUP_ACTIONS = {
   wallet: ["shield", "privateTransfer", "unshield"],
   inheritance: ["fund", "claim"],
 } as const;
-/** A group is current while one of its tasks is. */
-const groupCurrent = (group: keyof typeof GROUP_ACTIONS) =>
-  GROUP_ACTIONS[group].some((action) => navButton(action).getAttribute("aria-current") === "true");
-const chooseTask = (action: "fund" | "claim") =>
-  fireEvent.click(navButton(action));
+type TaskGroup = keyof typeof GROUP_ACTIONS;
+const navGroup = (group: TaskGroup) =>
+  within(taskNavigation()).getByRole("button", { name: `shielded.groups.${group}` }) as HTMLButtonElement;
+/** Only the current group is open and lists its tasks. */
+const groupCurrent = (group: TaskGroup) => navGroup(group).getAttribute("aria-expanded") === "true";
+const currentTask = () =>
+  within(taskNavigation()).getAllByRole("button")
+    .find((button) => button.getAttribute("aria-current") === "true")?.textContent
+    ?.replace(/^shielded\.actions\.|\d+$/g, "");
+function chooseTask(action: (typeof GROUP_ACTIONS)[TaskGroup][number]) {
+  const group = (Object.keys(GROUP_ACTIONS) as TaskGroup[])
+    .find((name) => (GROUP_ACTIONS[name] as readonly string[]).includes(action))!;
+  if (!groupCurrent(group)) fireEvent.click(navGroup(group));
+  fireEvent.click(within(taskNavigation()).getByRole("button", { name: `shielded.actions.${action}` }));
+}
 const walletCard = (slot: "identity" | "independent") =>
   screen.getByRole("group", { name: label(slot === "independent" ? "independentKey" : "identityCredentials") });
 function expectIndependentKeySetup() {
-  const card = within(walletCard("independent"));
-  expect(card.getByRole("button", { name: label("restoreTitle") })).toBeTruthy();
-  expect(card.getByRole("button", { name: label("createTitle") })).toBeTruthy();
-  expect(card.queryByRole("button", { name: label("backupTitle") })).toBeNull();
-  expect(card.queryByRole("button", { name: label("keySettings") })).toBeNull();
-  expect(card.queryByText(label("keyFingerprint"))).toBeNull();
-  expect(card.queryByRole("button", { name: label("independentKeyReceiveCode") })).toBeNull();
-  expect(card.getByRole("status", { name: label("independentKeyReceiveCode") }).textContent).toContain(label("receiveCodeUnavailable"));
+  const card = walletCard("independent");
+  expect(
+    within(card).getAllByRole("button").map((button) => button.getAttribute("aria-label") ?? button.textContent),
+  ).toEqual([label("restoreTitle"), label("createTitle")]);
+  expect(within(card).queryByText(label("keyFingerprint"))).toBeNull();
+  expect(card.querySelector("dl")).toBeNull();
 }
 const walletSheet = () => screen.getByRole("dialog");
 const closeWalletSheet = () =>
@@ -349,7 +355,7 @@ async function unlockIdentity() {
   });
   fireEvent.click(screen.getByRole("button", { name: "shielded.unlock" }));
   await waitFor(() => expect(sessionState().identity?.handle).toBe(identity.handle));
-  await waitFor(() => expect(navButton("claim")).toBeTruthy());
+  await waitFor(() => expect(taskNavigation()).toBeTruthy());
   await waitFor(() => expect((screen.getByRole("button", { name: "shielded.actions.recover" }) as HTMLButtonElement).disabled).toBe(false));
 }
 function chooseIndependentBudget() {
@@ -371,8 +377,9 @@ function openIndependentReceiving() {
 }
 /** The card keeps its setup entries until the independent key is verified. */
 function independentKeyButton(flow: "restore" | "create" = "restore") {
-  return (flow === "restore" && screen.queryByRole("button", { name: label("keySettings") })) ||
-    screen.getByRole("button", { name: label(flow === "create" ? "createTitle" : "restoreTitle") });
+  const card = within(walletCard("independent"));
+  return (flow === "restore" && card.queryByRole("button", { name: label("keySettings") })) ||
+    card.getByRole("button", { name: label(flow === "create" ? "createTitle" : "restoreTitle") });
 }
 function openIndependentKeyManagement(flow: "restore" | "create" = "restore") {
   const button = independentKeyButton(flow);
@@ -386,9 +393,16 @@ async function waitForReceiveCode(slot: "identity" | "independent") {
 }
 async function cancelSpendReview() {
   fireEvent.click(await screen.findByRole("button", { name: "shielded.spendReview.cancel" }));
-  await waitFor(() => expect((navButton("fund") as HTMLButtonElement).disabled).toBe(false));
+  await waitFor(() => expect(navGroup("inheritance").disabled).toBe(false));
 }
+/** While the identity wallet is the only usable one there is nothing to choose or mark. */
 function expectCurrentWallet(slot: "identity" | "independent") {
+  if (!screen.queryByRole("radiogroup", { name: label("walletBalances") })) {
+    expect(slot).toBe("identity");
+    expect(walletCard("identity").querySelector("dl")).toBeTruthy();
+    expectIndependentKeySetup();
+    return;
+  }
   expect(within(walletCard(slot)).getByText(label("currentWallet"))).toBeTruthy();
   expect(within(walletCard(slot === "independent" ? "identity" : "independent")).queryByText(label("currentWallet"))).toBeNull();
 }
@@ -416,7 +430,7 @@ function lockCurrentFlow() {
 async function chooseDeposit(amount: string) {
   await restoreIndependentKey();
   closeSheetIfOpen();
-  fireEvent.click(navButton("shield"));
+  chooseTask("shield");
   chooseActiveWallet("independent");
   fireEvent.change(screen.getByLabelText("shielded.fields.amount"), { target: { value: amount } });
 }
@@ -718,7 +732,7 @@ describe("Shielded budget flow with a real identity session", () => {
     });
     renderPanel({ selectedModules: fixture.modules });
     await restoreIndependentKey();
-    fireEvent.click(navButton("shield"));
+    chooseTask("shield");
     chooseActiveWallet("independent");
     fireEvent.change(screen.getByLabelText("shielded.fields.amount"), { target: { value: "1.25" } });
     const terminations = mocks.terminate.mock.calls.length;
@@ -751,7 +765,7 @@ describe("Shielded budget flow with a real identity session", () => {
     fireEvent.click(nextDeposit);
     expect(mocks.submitShield).toHaveBeenCalledOnce();
     expect(mocks.call).toHaveBeenCalledWith("preview", expect.objectContaining({ action: "shield", slot: "independent", amount: "1250000000000000000" }), expect.anything());
-    expect(navButton("shield").getAttribute("aria-current")).toBe("true");
+    expect(currentTask()).toBe("shield");
     expect(screen.queryByLabelText("identity passphrase")).toBeNull();
     expect(sessionState()).toEqual({ credentials, identity, independentKey: verifiedIndependentKey });
     expect(mocks.workerState).toEqual({ credentials, identity, independentKey: verifiedIndependentKey });
@@ -777,7 +791,7 @@ describe("Shielded budget flow with a real identity session", () => {
     fixture.token.approve.mockImplementationOnce(async () => ({ hash: "0xapproval", wait, replaceableTransaction() { return this; } }));
     renderPanel({ selectedModules: fixture.modules });
     await restoreIndependentKey();
-    fireEvent.click(navButton("shield"));
+    chooseTask("shield");
     chooseActiveWallet("independent");
     fireEvent.change(screen.getByLabelText("shielded.fields.amount"), { target: { value: "1.25" } });
     await waitFor(() => expect(screen.getByRole("button", { name: label("approveAndDeposit") })).toBeTruthy());
@@ -812,7 +826,7 @@ describe("Shielded budget flow with a real identity session", () => {
       }));
     renderPanel({ selectedModules: fixture.modules });
     await restoreIndependentKey();
-    fireEvent.click(navButton("shield"));
+    chooseTask("shield");
     chooseActiveWallet("independent");
     fireEvent.change(screen.getByLabelText("shielded.fields.amount"), { target: { value: "10000" } });
     await waitFor(() => expect(screen.getByRole("button", { name: label("approveAndDeposit") })).toBeTruthy());
@@ -843,7 +857,7 @@ describe("Shielded budget flow with a real identity session", () => {
       }));
     renderPanel({ selectedModules: fixture.modules });
     await restoreIndependentKey();
-    fireEvent.click(navButton("shield"));
+    chooseTask("shield");
     chooseActiveWallet("independent");
     fireEvent.change(screen.getByLabelText("shielded.fields.amount"), { target: { value: "10000" } });
     await waitFor(() => expect((screen.getByRole("button", { name: submitLabel }) as HTMLButtonElement).disabled).toBe(false));
@@ -869,7 +883,7 @@ describe("Shielded budget flow with a real identity session", () => {
       submitShieldThroughWalletRequest(input, () => request.promise));
     renderPanel();
     await restoreIndependentKey();
-    fireEvent.click(navButton("shield"));
+    chooseTask("shield");
     fireEvent.change(screen.getByLabelText("shielded.fields.amount"), { target: { value: "1.25" } });
     const terminations = mocks.terminate.mock.calls.length;
     fireEvent.click(screen.getByRole("button", { name: submitLabel }));
@@ -899,7 +913,7 @@ describe("Shielded budget flow with a real identity session", () => {
         submitShieldThroughWalletRequest(input, () => request.promise));
       renderPanel({ selectedModules: fixture.modules });
       await restoreIndependentKey();
-      fireEvent.click(navButton("shield"));
+      chooseTask("shield");
       fireEvent.change(screen.getByLabelText("shielded.fields.amount"), { target: { value: "1.25" } });
       const requestButton = () => screen.getByRole("button", { name: kind === "approval" ? label("approveAndDeposit") : submitLabel });
       await waitFor(() => expect((requestButton() as HTMLButtonElement).disabled).toBe(false));
@@ -952,7 +966,7 @@ describe("Shielded budget flow with a real identity session", () => {
       submitShieldThroughWalletRequest(input, () => request.promise, () => confirmation.promise));
     renderPanel();
     await restoreIndependentKey();
-    fireEvent.click(navButton("shield"));
+    chooseTask("shield");
     fireEvent.change(screen.getByLabelText("shielded.fields.amount"), { target: { value: "1.25" } });
     fireEvent.click(screen.getByRole("button", { name: submitLabel }));
     await waitFor(() => expect(mocks.submitShield).toHaveBeenCalledOnce());
@@ -990,7 +1004,7 @@ describe("Shielded budget flow with a real identity session", () => {
   it("keeps the independently selected deposit owner when changing pools", async () => {
     render(<PoolNavigationHarness />);
     await restoreIndependentKey();
-    fireEvent.click(navButton("shield"));
+    chooseTask("shield");
     chooseActiveWallet("independent");
     expectCurrentWallet("independent");
     fireEvent.click(screen.getByRole("button", { name: "switch-pool" }));
@@ -999,7 +1013,7 @@ describe("Shielded budget flow with a real identity session", () => {
     }));
     await waitFor(() => expect((screen.getByRole("button", { name: "shielded.actions.recover" }) as HTMLButtonElement).disabled).toBe(false));
     expect(sessionState().independentKey?.keyFingerprint).toBe(verifiedIndependentKey.keyFingerprint);
-    expect(navButton("shield").getAttribute("aria-current")).toBe("true");
+    expect(currentTask()).toBe("shield");
     expectCurrentWallet("independent");
   });
 
@@ -1024,15 +1038,15 @@ describe("Shielded budget flow with a real identity session", () => {
         expect(groupCurrent("inheritance")).toBe(true);
         closeSheetIfOpen();
       } else {
-        expect(navButton("privateTransfer").getAttribute("aria-current")).toBe("true");
+        expect(currentTask()).toBe("privateTransfer");
       }
-      fireEvent.click(navButton("shield"));
+      chooseTask("shield");
       fireEvent.click(screen.getByRole("button", { name: "switch-pool" }));
       await waitFor(() => expect(mocks.call).toHaveBeenCalledWith("recover", {
         context: expect.objectContaining({ poolAddress: "0x00000000000000000000000000000000000000bb" }),
       }));
       await waitFor(() => expect((screen.getByRole("button", { name: "shielded.actions.recover" }) as HTMLButtonElement).disabled).toBe(false));
-      expect(navButton("shield").getAttribute("aria-current")).toBe("true");
+      expect(currentTask()).toBe("shield");
     },
   );
 
@@ -1046,23 +1060,24 @@ describe("Shielded budget flow with a real identity session", () => {
     );
     render(<PoolNavigationHarness />);
     await unlockIdentity();
-    expect(navButton("shield").getAttribute("aria-current")).toBe("true");
+    expect(currentTask()).toBe("shield");
     fireEvent.click(screen.getByRole("button", { name: "switch-pool" }));
     await waitFor(() => expect(mocks.call).toHaveBeenCalledWith("recover", {
       context: expect.objectContaining({ poolAddress: "0x00000000000000000000000000000000000000bb" }),
     }));
     await waitFor(() => expect((screen.getByRole("button", { name: "shielded.actions.recover" }) as HTMLButtonElement).disabled).toBe(false));
-    expect(navButton("shield").getAttribute("aria-current")).toBe("true");
+    expect(currentTask()).toBe("shield");
   });
 
   it("keeps receiving setup separate from funding and claiming", async () => {
     renderPanel();
     await unlockIdentity();
     expect(groupCurrent("wallet")).toBe(true);
-    expect(screen.getByRole("radiogroup", { name: label("walletBalances") })).toBeTruthy();
     expectCurrentWallet("identity");
     chooseTask("fund");
+    fireEvent.click(screen.getByRole("button", { name: /^shielded\.fundingModeLabel/ }));
     expect((screen.getByRole("radio", { name: label("independentEntry") }) as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "shielded.fundingOtherModes" }));
     expect(screen.getByRole("radio", { name: label("publicEntry") })).toBeTruthy();
     expect(screen.getByRole("radio", { name: label("convenientEntry") })).toBeTruthy();
     chooseTask("claim");
@@ -1077,9 +1092,9 @@ describe("Shielded budget flow with a real identity session", () => {
     openIndependentKeyManagement();
     expect(screen.getByLabelText(label("mnemonicInput"))).toBeTruthy();
     expect(screen.queryByRole("radio", { name: label("randomSource") })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: label("createTitle") }));
+    openIndependentKeyManagement("create");
     expect(screen.getByRole("radio", { name: label("randomSource") })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: label("restoreTitle") }));
+    openIndependentKeyManagement("restore");
     expect(screen.getByRole("radio", { name: label("signatureRestore") })).toBeTruthy();
     expect(mocks.call.mock.calls.map(([method]) => method)).toEqual(["unlockIdentity", "recover", "receiveCode"]);
   });
@@ -1104,11 +1119,15 @@ describe("Shielded budget flow with a real identity session", () => {
     renderPanel();
     await unlockIdentity();
     chooseTask("fund");
-    fireEvent.click(screen.getByRole("button", { name: /^shielded.fields.fundingRule/ }));
-    fireEvent.click(screen.getByRole("option", { name: "shielded.policyOption" }));
     const heirs = screen.getAllByRole<HTMLInputElement>("radio", { name: /^shielded.recipientPicker.childFallback/ });
-    expect(heirs.map((heir) => heir.value)).toEqual([enrolled]);
+    expect(heirs.map((heir) => heir.value)).toEqual([enrolled, otherChild]);
+    const arrangements = () => screen.queryByLabelText("shielded.fields.fundingRule", { selector: "button" });
+    fireEvent.click(heirs[1]);
+    expect(arrangements()).toBeNull();
     fireEvent.click(heirs[0]);
+    fireEvent.click(screen.getByRole("button", { name: "shielded.steps.continue" }));
+    fireEvent.click(arrangements()!);
+    fireEvent.click(screen.getByRole("option", { name: "shielded.policyOption" }));
     expect(sessionState().independentKey).toBeNull();
     expect(screen.getByRole<HTMLButtonElement>("button", { name: submitLabel }).disabled).toBe(false);
   });
@@ -1161,19 +1180,17 @@ describe("Shielded budget flow with a real identity session", () => {
     await restoreIndependentKey();
     const terminations = mocks.terminate.mock.calls.length;
     closeSheetIfOpen();
-    fireEvent.click(navButton("shield"));
+    chooseTask("shield");
     expect(screen.getByRole("radiogroup", { name: label("walletBalances") })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "shielded.actions.recover" }));
     await waitFor(() => expect((screen.getByRole("button", { name: "shielded.actions.recover" }) as HTMLButtonElement).disabled).toBe(false));
     // Choosing the independent receive code does not change which funds pay.
     expectCurrentWallet("identity");
     chooseActiveWallet("independent");
-    fireEvent.click(navButton("unshield"));
+    chooseTask("unshield");
     expectCurrentWallet("independent");
     fireEvent.change(screen.getByLabelText("shielded.fields.amount"), { target: { value: "1" } });
     fireEvent.change(screen.getByLabelText("shielded.fields.exitRecipient"), { target: { value: "0x00000000000000000000000000000000000000cc" } });
-    fireEvent.click(screen.getByRole("button", { name: label("manualValueSelection") }));
-    fireEvent.click(screen.getByRole("checkbox", { name: "shielded.valueOption" }));
     fireEvent.click(screen.getByRole("button", { name: submitLabel }));
     await waitFor(() => expect(mocks.call).toHaveBeenCalledWith(
       "preview", expect.objectContaining({ action: "unshield", slot: "independent", amount: "1000000000000000000", candidates: ["100"] }), expect.anything(),
@@ -1204,11 +1221,9 @@ describe("Shielded budget flow with a real identity session", () => {
     await restoreIndependentKey();
     closeSheetIfOpen();
     chooseActiveWallet("independent");
-    fireEvent.click(navButton("unshield"));
+    chooseTask("unshield");
     fireEvent.change(screen.getByLabelText("shielded.fields.amount"), { target: { value: "1" } });
     fireEvent.change(screen.getByLabelText("shielded.fields.exitRecipient"), { target: { value: "0x00000000000000000000000000000000000000cc" } });
-    fireEvent.click(screen.getByRole("button", { name: label("manualValueSelection") }));
-    fireEvent.click(screen.getByRole("checkbox", { name: "shielded.valueOption" }));
     fireEvent.click(screen.getByRole("button", { name: submitLabel }));
     await waitFor(() => expect(screen.getByRole("button", { name: "shielded.spendReview.confirm" })).toBeTruthy());
     expect(mocks.call.mock.calls.some(([method]) => method === "prove")).toBe(false);
@@ -1914,12 +1929,10 @@ describe("Shielded budget flow with a real identity session", () => {
     await waitFor(() => expect((screen.getByRole("button", { name: "shielded.actions.recover" }) as HTMLButtonElement).disabled).toBe(false));
     expect(sessionState().identity).toBeNull();
     expect((screen.getByRole("button", { name: submitLabel }) as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(navButton("unshield"));
+    chooseTask("unshield");
     chooseActiveWallet("independent");
     fireEvent.change(screen.getByLabelText("shielded.fields.amount"), { target: { value: "1" } });
     fireEvent.change(screen.getByLabelText("shielded.fields.exitRecipient"), { target: { value: "0x00000000000000000000000000000000000000cc" } });
-    fireEvent.click(screen.getByRole("button", { name: label("manualValueSelection") }));
-    fireEvent.click(screen.getByRole("checkbox", { name: "shielded.valueOption" }));
     fireEvent.click(screen.getByRole("button", { name: submitLabel }));
     await waitFor(() => expect(mocks.call).toHaveBeenCalledWith("preview", expect.objectContaining({ action: "unshield", slot: "independent" }), expect.anything()));
     await cancelSpendReview();

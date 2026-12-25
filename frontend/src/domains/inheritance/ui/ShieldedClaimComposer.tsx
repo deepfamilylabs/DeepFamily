@@ -1,4 +1,4 @@
-import { Fragment } from "react";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type {
   ShieldedClaimSummary,
@@ -99,9 +99,11 @@ export interface ShieldedClaimComposerProps {
   onClaimChange: (value: string) => void;
   claimPeriods: string[];
   onClaimPeriodsChange: (value: string[]) => void;
+  /** Why nothing can be claimed, in place of a receipt. */
+  notice?: ReactNode;
 }
 
-/** Choose a budget, then the due periods to claim along its schedule. */
+/** The due periods to claim, after choosing a budget when there are several. */
 export function ShieldedClaimComposer(props: ShieldedClaimComposerProps) {
   const { t } = useTranslation();
   const tr = (key: string) => t(`shielded.walletKeys.${key}`);
@@ -119,6 +121,8 @@ export function ShieldedClaimComposer(props: ShieldedClaimComposerProps) {
   const schedule = selectedClaim
     ? buildShieldedClaimSchedule(selectedClaim, findShieldedClaimBudget(wallet, selectedClaim))
     : [];
+  const dueRows = schedule.filter((row) => row.kind === "claimable" || row.kind === "dueBacklog");
+  const laterRows = schedule.filter((row) => row.kind === "upcoming" || row.kind === "gap");
   const date = (seconds: bigint | undefined) =>
     seconds === undefined
       ? undefined
@@ -128,6 +132,19 @@ export function ShieldedClaimComposer(props: ShieldedClaimComposerProps) {
       symbol,
       period: String(period),
       amount: formatShieldedAmount(selectedClaim?.amountPerPeriod ?? "0", decimals),
+    });
+  const remainingAmount = (claim: ShieldedClaimSummary) => {
+    const notes = budgets.filter((note) => claim.budgets.includes(note.commitment));
+    return formatShieldedAmount(
+      claim.totalRemaining ??
+        (notes.length ? notes.reduce((sum, note) => sum + BigInt(note.amount), 0n) : claim.amount),
+      decimals,
+    );
+  };
+  const interval = (claim: ShieldedClaimSummary) =>
+    t("shielded.periodDaysSummary", {
+      symbol,
+      days: claim.periodDays ?? findShieldedClaimBudget(wallet, claim)?.periodDays ?? "—",
     });
   const toggle = (index: string, checked: boolean) =>
     props.onClaimPeriodsChange(
@@ -139,7 +156,7 @@ export function ShieldedClaimComposer(props: ShieldedClaimComposerProps) {
   const header = (
     <TaskHeader
       id={titleId}
-      title={t("shielded.actions.claim", { symbol })}
+      title={t("shielded.actionTitles.claim", { symbol })}
       description={t("shielded.descriptions.claim", { symbol })}
     >
       {!props.identityReady ? (
@@ -162,10 +179,35 @@ export function ShieldedClaimComposer(props: ShieldedClaimComposerProps) {
     );
   }
 
+  const selectionNotice =
+    claimUnavailable || claimSelectionUnavailable ? (
+      <WarningNotice>
+        {t("shielded.claimSelectionUnavailable", { symbol })}
+        <button
+          type="button"
+          disabled={busy}
+          className="ml-2 font-medium text-orange-700 hover:underline dark:text-orange-300"
+          onClick={() => {
+            props.onClaimChange(defaultClaim?.handle ?? "");
+            props.onClaimPeriodsChange(defaultClaim?.periodIndices ?? []);
+          }}
+        >
+          {t("shielded.reselectClaim", { symbol })}
+        </button>
+      </WarningNotice>
+    ) : null;
+  const timeline = (
+    <span
+      aria-hidden="true"
+      className="absolute bottom-6 left-[15px] top-6 w-0.5 rounded-full bg-hairline"
+    />
+  );
+
   return (
     <>
       {header}
-      {claims.length > 0 ? (
+      {props.notice}
+      {claims.length > 1 ? (
         <TaskSection
           id={`${titleId}-budget`}
           step={1}
@@ -176,8 +218,6 @@ export function ShieldedClaimComposer(props: ShieldedClaimComposerProps) {
             className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(13.75rem,100%),1fr))] gap-2"
           >
             {claims.map((claim, index) => {
-              const notes = budgets.filter((note) => claim.budgets.includes(note.commitment));
-              const remaining = notes.reduce((sum, note) => sum + BigInt(note.amount), 0n);
               const selected = claim.handle === selectedClaim?.handle;
               return (
                 <label
@@ -197,108 +237,77 @@ export function ShieldedClaimComposer(props: ShieldedClaimComposerProps) {
                       {t("shielded.budgetOption", {
                         symbol,
                         index: index + 1,
-                        amount: formatShieldedAmount(
-                          claim.totalRemaining !== undefined
-                            ? claim.totalRemaining
-                            : notes.length
-                              ? remaining
-                              : claim.amount,
-                          decimals,
-                        ),
+                        amount: remainingAmount(claim),
                       })}
                     </span>
-                    <span className="text-[13px] text-ink-muted">
-                      {t("shielded.periodDaysSummary", {
-                        symbol,
-                        days: claim.periodDays ?? notes[0]?.periodDays ?? "—",
-                      })}
-                    </span>
+                    <span className="text-[13px] text-ink-muted">{interval(claim)}</span>
                   </span>
                 </label>
               );
             })}
           </fieldset>
-        {claimUnavailable || claimSelectionUnavailable ? (
-          <WarningNotice>
-            {t("shielded.claimSelectionUnavailable", { symbol })}
-            <button
-              type="button"
-              disabled={busy}
-              className="ml-2 font-medium text-orange-700 hover:underline dark:text-orange-300"
-              onClick={() => {
-                props.onClaimChange(defaultClaim?.handle ?? "");
-                props.onClaimPeriodsChange(defaultClaim?.periodIndices ?? []);
-              }}
-            >
-              {t("shielded.reselectClaim", { symbol })}
-            </button>
-          </WarningNotice>
+          {selectionNotice}
+        </TaskSection>
+      ) : (
+        <div className="mt-4 space-y-4 empty:hidden">
+          {selectedClaim ? (
+            <p className="text-sm font-medium tabular-nums text-ink">
+              {t("shielded.budgetRemaining", { symbol, amount: remainingAmount(selectedClaim) })}
+              <span className="font-normal text-ink-muted"> · {interval(selectedClaim)}</span>
+            </p>
+          ) : null}
+          {selectionNotice}
+        </div>
+      )}
 
-      ) : null}
-      </TaskSection>
-      ) : null}
-
-      {/* With nothing to list, the receipt alone states why no period can be claimed. */}
       {selectedClaim && schedule.length > 0 ? (
         <TaskSection
           id={`${titleId}-periods`}
-          step={2}
+          step={claims.length > 1 ? 2 : undefined}
           title={t("shielded.claimPeriodsLabel", { symbol })}
           trailing={
-            selectedClaim.periodIndices.length > 0 ? (
+            selectedClaim.periodIndices.length > 1 ? (
               <div className="flex items-center gap-3">
                 <span className="text-xs text-ink-muted">
                   {t("shielded.claimPeriodsHint", { symbol })}
                 </span>
-                <button
-                  type="button"
-                  disabled={busy}
-                  className="h-8 shrink-0 rounded-lg border border-hairline-strong bg-surface px-2.5 text-[13px] font-semibold text-orange-800 transition-colors hover:bg-surface-alt disabled:opacity-50 dark:text-orange-300"
-                  onClick={() => props.onClaimPeriodsChange(selectedClaim.periodIndices)}
-                >
-                  {t("shielded.selectAllClaimPeriods", { symbol })}
-                </button>
+                {selectedClaim.periodIndices.every((index) => props.claimPeriods.includes(index)) ? null : (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    className="h-8 shrink-0 rounded-lg border border-hairline-strong bg-surface px-2.5 text-[13px] font-semibold text-orange-800 transition-colors hover:bg-surface-alt disabled:opacity-50 dark:text-orange-300"
+                    onClick={() => props.onClaimPeriodsChange(selectedClaim.periodIndices)}
+                  >
+                    {t("shielded.selectAllClaimPeriods", { symbol })}
+                  </button>
+                )}
               </div>
             ) : undefined
           }
         >
-          <fieldset disabled={busy} className="relative flex min-w-0 flex-col gap-1.5">
-            <span
-              aria-hidden="true"
-              className="absolute bottom-6 left-[15px] top-6 w-0.5 rounded-full bg-hairline"
-            />
-            {schedule.map((row, rowIndex) => {
-              const previous = schedule[rowIndex - 1];
-              const divider =
-                row.kind === "upcoming" &&
-                (!previous || previous.kind === "claimable" || previous.kind === "dueBacklog");
-              if (row.kind === "dueBacklog") {
-                return (
-                  <p
-                    key="due-backlog"
-                    className="relative ml-10 rounded-xl bg-surface-alt px-3.5 py-2 text-xs leading-relaxed text-ink-muted"
-                  >
-                    {t("shielded.claimDueBacklog", {
-                      symbol,
-                      periods: String(row.periods),
-                      batch: selectedClaim.periodIndices.length,
-                    })}
-                  </p>
-                );
-              }
-              if (row.kind === "gap") {
-                return (
-                  <div key="gap" aria-hidden="true" className="flex items-center gap-2.5 py-0.5">
-                    <span className="flex w-8 shrink-0 justify-center text-ink-subtle">⋯</span>
-                  </div>
-                );
-              }
-              if (row.kind === "claimable") {
+          {dueRows.length > 0 ? (
+            <fieldset disabled={busy} className="relative flex min-w-0 flex-col gap-1.5">
+              {timeline}
+              {dueRows.map((row) => {
+                if (row.kind === "dueBacklog") {
+                  return (
+                    <p
+                      key="due-backlog"
+                      className="relative ml-10 rounded-xl bg-surface-alt px-3.5 py-2 text-xs leading-relaxed text-ink-muted"
+                    >
+                      {t("shielded.claimDueBacklog", {
+                        symbol,
+                        periods: String(row.periods),
+                        batch: selectedClaim.periodIndices.length,
+                      })}
+                    </p>
+                  );
+                }
                 const checked = props.claimPeriods.includes(row.index);
                 const label = periodLabel(row.period);
                 return (
                   <label
-                    key={`claimable-${row.index}`}
+                    key={row.index}
                     className="relative flex cursor-pointer items-center gap-2.5"
                   >
                     <span className="flex h-8 w-8 shrink-0 items-center justify-center">
@@ -328,37 +337,47 @@ export function ShieldedClaimComposer(props: ShieldedClaimComposerProps) {
                     </span>
                   </label>
                 );
-              }
-              return (
-                <Fragment key={`upcoming-${row.period}`}>
-                  {divider ? (
-                    <div className="flex items-center gap-2.5 pb-0.5 pt-2">
-                      <span aria-hidden="true" className="w-8 shrink-0" />
-                      <span className="text-xs font-semibold text-ink-muted">
-                        {t("shielded.claimOverview.notDue", { symbol })}
+              })}
+            </fieldset>
+          ) : null}
+          {/* What comes later is worth reading first only when nothing can be claimed yet. */}
+          {laterRows.length > 0 ? (
+            <details key={selectedClaim.handle} open={dueRows.length === 0} className="min-w-0">
+              <summary className="w-fit cursor-pointer rounded-md py-1.5 text-[13px] font-medium text-ink-muted hover:text-ink focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary/40">
+                {t("shielded.upcomingPeriods", { symbol, periods: selectedClaim.futurePeriods })}
+              </summary>
+              <div className="relative mt-2 flex flex-col gap-1.5">
+                {timeline}
+                {laterRows.map((row) =>
+                  row.kind === "upcoming" ? (
+                    <div
+                      key={String(row.period)}
+                      className="relative flex items-center gap-2.5"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="flex h-8 w-8 shrink-0 items-center justify-center"
+                      >
+                        <span className="h-3 w-3 rounded-full border-2 border-hairline-strong bg-surface ring-4 ring-surface" />
+                      </span>
+                      <span className="flex min-h-11 min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-0.5 rounded-xl bg-surface-alt px-3.5 py-1.5">
+                        <span className="text-sm tabular-nums text-ink/80">
+                          {periodLabel(row.period)}
+                        </span>
+                        <span className="text-xs tabular-nums text-ink-muted">
+                          {t("shielded.claimPeriodDue", { symbol, date: date(row.dueAt) })}
+                        </span>
                       </span>
                     </div>
-                  ) : null}
-                  <div className="relative flex items-center gap-2.5">
-                    <span
-                      aria-hidden="true"
-                      className="flex h-8 w-8 shrink-0 items-center justify-center"
-                    >
-                      <span className="h-3 w-3 rounded-full border-2 border-hairline-strong bg-surface ring-4 ring-surface" />
-                    </span>
-                    <span className="flex min-h-11 min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-0.5 rounded-xl bg-surface-alt px-3.5 py-1.5">
-                      <span className="text-sm tabular-nums text-ink/80">
-                        {periodLabel(row.period)}
-                      </span>
-                      <span className="text-xs tabular-nums text-ink-muted">
-                        {t("shielded.claimPeriodDue", { symbol, date: date(row.dueAt) })}
-                      </span>
-                    </span>
-                  </div>
-                </Fragment>
-              );
-            })}
-          </fieldset>
+                  ) : (
+                    <div key="gap" aria-hidden="true" className="flex items-center gap-2.5 py-0.5">
+                      <span className="flex w-8 shrink-0 justify-center text-ink-subtle">⋯</span>
+                    </div>
+                  ),
+                )}
+              </div>
+            </details>
+          ) : null}
         </TaskSection>
       ) : null}
     </>

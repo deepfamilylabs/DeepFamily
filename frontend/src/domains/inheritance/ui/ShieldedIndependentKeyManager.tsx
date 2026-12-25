@@ -365,6 +365,7 @@ export function ShieldedIndependentKeyManager(props: ShieldedIndependentKeyManag
         </>
       ) : props.flow === "create" ? (
         <>
+          <p className="text-sm leading-relaxed text-ink-muted">{tr("independentKeyPurpose")}</p>
           <fieldset className="min-w-0 space-y-2" disabled={busy}>
             <legend className="mb-2 text-[13px] font-medium text-ink/80">{tr("newSource")}</legend>
             <div className="grid grid-cols-[repeat(auto-fit,minmax(min(11rem,100%),1fr))] gap-2">

@@ -33,10 +33,12 @@ const STICKY_TOP = "md:top-[calc(var(--app-header-h)+1.5rem)]";
 /**
  * The live result of the task beside its form. On a phone a compact receipt
  * becomes a bar pinned above the status bar, keeping its total and action in reach.
+ * An idle one has nothing to confirm yet, so there it follows the form instead of covering it.
  */
 export function ShieldedTaskReceipt({
   label,
   compact = false,
+  idle = false,
   wide = false,
   headline,
   details,
@@ -46,6 +48,8 @@ export function ShieldedTaskReceipt({
   label: string;
   /** Pin to the bottom of a phone screen and leave the details to wider screens. */
   compact?: boolean;
+  /** No amount to confirm yet. */
+  idle?: boolean;
   /** The wider column a transfer's step plan takes, beside a narrower form. */
   wide?: boolean;
   headline: ReactNode;
@@ -53,25 +57,30 @@ export function ShieldedTaskReceipt({
   notices?: ReactNode;
   action?: ReactNode;
 }) {
+  const waiting = compact && idle;
   return (
     <aside
       aria-label={label}
       className={`min-w-0 ${wide ? "flex-[1_1_23.75rem]" : "flex-[1_1_21rem]"} ${
-        compact
+        compact && !waiting
           ? `sticky bottom-[var(--app-statusbar-h)] z-20 -mx-4 sm:-mx-6 md:bottom-auto md:mx-0 ${STICKY_TOP}`
           : `md:sticky ${STICKY_TOP}`
       }`}
     >
       <div
-        className={`flex flex-col border-hairline bg-surface ${
-          compact
-            ? `gap-3 border-t px-4 pb-4 pt-3.5 shadow-[0_-12px_28px_-20px_rgba(15,23,42,0.3)] sm:px-6 ${WIDE_CARD}`
-            : `gap-5 rounded-[20px] border p-5 sm:p-6 ${CARD_SHADOW}`
+        className={`flex flex-col border-hairline ${
+          !compact
+            ? `gap-5 rounded-[20px] border bg-surface p-5 sm:p-6 ${CARD_SHADOW}`
+            : waiting
+              ? `gap-3 md:bg-surface ${WIDE_CARD}`
+              : `gap-3 border-t bg-surface px-4 pb-4 pt-3.5 shadow-[0_-12px_28px_-20px_rgba(15,23,42,0.3)] sm:px-6 ${WIDE_CARD}`
         }`}
       >
-        {headline}
+        {waiting ? <div className="hidden md:block">{headline}</div> : headline}
         {details ? (
-          <div className={`flex-col gap-5 ${compact ? "hidden md:flex" : "flex"}`}>{details}</div>
+          <div className={`flex-col gap-5 empty:hidden! ${compact ? "hidden md:flex" : "flex"}`}>
+            {details}
+          </div>
         ) : null}
         {notices}
         {action}
@@ -124,10 +133,13 @@ export function ReceiptHeadline({
   );
 }
 
+/** Only what is known so far; a row without a value waits for it. */
 export function ReceiptRows({ rows }: { rows: readonly { label: string; value: ReactNode }[] }) {
+  const known = rows.filter((row) => row.value !== undefined);
+  if (!known.length) return null;
   return (
     <dl className="flex flex-col gap-2.5 border-t border-hairline/70 pt-4 text-[13px]">
-      {rows.map((row) => (
+      {known.map((row) => (
         <div key={row.label} className="flex items-baseline justify-between gap-4">
           <dt className="shrink-0 text-ink-muted">{row.label}</dt>
           <dd className="min-w-0 break-words text-right font-medium tabular-nums text-ink">

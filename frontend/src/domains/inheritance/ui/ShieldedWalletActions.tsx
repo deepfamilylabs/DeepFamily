@@ -20,7 +20,7 @@ import {
   FieldBlock,
   PanelButton,
   TaskHeader,
-  choiceCardClass,
+  TextAction,
 } from "./inheritanceControls";
 
 export type ShieldedWalletAction = "shield" | "privateTransfer" | "unshield";
@@ -45,7 +45,7 @@ export interface ShieldedRecipientInputProps {
   verification?: ReactNode;
 }
 
-/** Recipient by receive code, or by complete identity credentials that generate one locally. */
+/** Recipient by receive code; without one, complete identity credentials generate it locally. */
 export function ShieldedRecipientInput({
   purpose = "receive",
   recipientSuiteId,
@@ -70,37 +70,9 @@ export function ShieldedRecipientInput({
     find: findRecipientIdentities,
     proceed: onGenerateCode,
   });
+  const otherMethod = method === "receiveCode" ? "credentials" : "receiveCode";
   return (
-    <div className="min-w-0 space-y-4">
-      <fieldset className="min-w-0 space-y-2" disabled={busy}>
-        <legend className="mb-2 text-[13px] font-medium text-ink/80">
-          {t("shielded.recipientMethodLabel")}
-        </legend>
-        <div className="flex flex-wrap gap-2">
-          {(["receiveCode", "credentials"] as const).map((option) => (
-            <label
-              key={option}
-              className={`flex min-h-10 items-center gap-2 px-3 text-[13px] text-ink ${choiceCardClass(method === option, busy)}`}
-            >
-              <input
-                type="radio"
-                name="shielded-recipient-method"
-                value={option}
-                className={CHOICE_INPUT}
-                checked={method === option}
-                onChange={() => onMethodChange(option)}
-              />
-              {purpose === "fund"
-                ? option === "receiveCode"
-                  ? t("shielded.fundRecipientMethods.receiveCode")
-                  : t("shielded.fundRecipientMethods.credentials")
-                : option === "receiveCode"
-                  ? t("shielded.recipientMethods.receiveCode")
-                  : t("shielded.recipientMethods.credentials")}
-            </label>
-          ))}
-        </div>
-      </fieldset>
+    <div className="min-w-0 space-y-2">
       <fieldset disabled={busy} className="min-w-0">
         {method === "receiveCode" ? (
           <ShieldedReceiveCodeInput
@@ -130,6 +102,12 @@ export function ShieldedRecipientInput({
           </div>
         )}
       </fieldset>
+      {/* An entered code needs no other way in. */}
+      {method === "receiveCode" && code.trim() ? null : (
+        <TextAction disabled={busy} onClick={() => onMethodChange(otherMethod)}>
+          {t(`shielded.${purpose === "fund" ? "fundRecipientMethods" : "recipientMethods"}.${otherMethod}`)}
+        </TextAction>
+      )}
       {method === "credentials" && resolution.choices && (
         <ShieldedIdentityChooser
           title={t("shielded.recipientIdentities")}
@@ -202,7 +180,10 @@ export function ShieldedRecipientChip({ children }: { children: ReactNode }) {
   );
 }
 
-/** Permitted balances for a spend; the Worker plan decides what is actually used. */
+/**
+ * Permitted balances for a spend; the Worker plan decides what is actually used. Every balance
+ * is permitted until someone with several of them asks to choose.
+ */
 export function ShieldedValueNotePicker({
   notes,
   selectedCommitments,
@@ -232,32 +213,22 @@ export function ShieldedValueNotePicker({
     else if (!selectedCommitments.includes(commitment))
       onChange([...selectedCommitments, commitment]);
   };
+  if (automatic) {
+    return values.length > 1 ? (
+      <TextAction disabled={busy} onClick={() => onAutomaticChange?.(false)}>
+        {t("shielded.walletKeys.manualValueSelection")}
+      </TextAction>
+    ) : null;
+  }
   return (
     <fieldset disabled={busy} className="min-w-0 space-y-2.5">
       <legend className="mb-1 text-[13px] font-medium text-ink/80">
         {t("shielded.fields.valueCandidates", { symbol })}
       </legend>
-      {!automatic ? (
-        <p className="text-xs leading-relaxed text-ink-muted">
-          {t("shielded.walletKeys.valueCandidatesHint", { symbol })}
-        </p>
-      ) : null}
-      {onAutomaticChange ? (
-        <div className="flex flex-wrap gap-2">
-          <PanelButton size="compact" variant={automatic ? "primary" : undefined} onClick={() => onAutomaticChange(true)} aria-pressed={!!automatic}>
-            {t("shielded.walletKeys.automaticValueSelection")}
-          </PanelButton>
-          <PanelButton size="compact" variant={!automatic ? "primary" : undefined} onClick={() => onAutomaticChange(false)} aria-pressed={!automatic}>
-            {t("shielded.walletKeys.manualValueSelection")}
-          </PanelButton>
-        </div>
-      ) : null}
-      {values.length === 0 && missing.length === 0 ? (
-        <p className="rounded-xl bg-surface-alt px-3.5 py-3 text-sm text-ink-muted">
-          {t("shielded.noRecoveredNote", { symbol })}
-        </p>
-      ) : null}
-      {!automatic && (values.length > 0 || missing.length > 0) ? (
+      <p className="text-xs leading-relaxed text-ink-muted">
+        {t("shielded.walletKeys.valueCandidatesHint", { symbol })}
+      </p>
+      {values.length > 0 || missing.length > 0 ? (
         <div className="grid grid-cols-[repeat(auto-fill,minmax(min(9.5rem,100%),1fr))] gap-1.5">
           {values.map((item, index) => {
             const checked = selectedCommitments.includes(item.commitment);
@@ -304,6 +275,15 @@ export function ShieldedValueNotePicker({
             </label>
           ))}
         </div>
+      ) : (
+        <p className="rounded-xl bg-surface-alt px-3.5 py-3 text-sm text-ink-muted">
+          {t("shielded.noRecoveredNote", { symbol })}
+        </p>
+      )}
+      {onAutomaticChange ? (
+        <TextAction onClick={() => onAutomaticChange(true)}>
+          {t("shielded.walletKeys.automaticValueSelection")}
+        </TextAction>
       ) : null}
     </fieldset>
   );

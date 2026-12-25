@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { ComponentProps } from "react";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { createInstance } from "i18next";
 import { I18nextProvider } from "react-i18next";
@@ -8,6 +9,7 @@ import { formatShieldedTimestamp } from "../model/shieldedBudgetPeriod";
 import {
   ShieldedClaimReceipt,
   ShieldedFundReceipt,
+  ShieldedShieldReceipt,
   ShieldedSpendReceipt,
 } from "./ShieldedTaskReceipts";
 
@@ -64,22 +66,22 @@ describe("ShieldedFundReceipt", () => {
     expect(within(receipt).getByRole("button", { name: "确认存入" })).toBeTruthy();
   });
 
-  it("leaves dates to an existing arrangement's own clock and dashes an incomplete budget", () => {
+  it("lists only what is known about an incomplete budget", () => {
     withI18n(
       <ShieldedFundReceipt
         symbol="DEEP"
         decimals={0}
-        walletName="身份凭据"
         rate={undefined}
         periods={3n}
         days={30n}
-        entryLabel="公开预算"
+        heirName="曹丕"
       />,
     );
     const receipt = screen.getByRole("complementary", { name: "预览存入" });
     expect(within(receipt).getByText("—", { selector: "span" })).toBeTruthy();
     expect(within(receipt).queryByText(/到期：/)).toBeNull();
-    expect(within(receipt).getAllByText("—", { selector: "dd" })).toHaveLength(3);
+    // Neither the wallet, its balance nor the entry has a value to show.
+    expect(within(receipt).getAllByRole("definition").map((row) => row.textContent)).toEqual(["曹丕"]);
   });
 
   it("describes extra funding without restarting the period numbers or dates", () => {
@@ -101,6 +103,33 @@ describe("ShieldedFundReceipt", () => {
     expect(within(receipt).queryByText("第 1 期 · 100 DEEP")).toBeNull();
     expect(within(receipt).queryByText(/预计到期：/)).toBeNull();
     expect(within(receipt).getByText("300")).toBeTruthy();
+  });
+});
+
+describe("compact receipts on a phone", () => {
+  /** Below md a pinned bar covers the form, so it waits for something to confirm. */
+  const pinned = () =>
+    screen.getByRole("complementary", { name: "预览存款" }).classList.contains("sticky");
+  const receipt = (props: Partial<ComponentProps<typeof ShieldedShieldReceipt>> = {}) => (
+    <I18nextProvider i18n={i18n}>
+      <ShieldedShieldReceipt
+        symbol="DEEP"
+        decimals={0}
+        available={5n}
+        action={<button type="button">确认存款</button>}
+        {...props}
+      />
+    </I18nextProvider>
+  );
+
+  it("pins the receipt once there is an amount to confirm or a problem to see", () => {
+    const { rerender } = render(receipt());
+    expect(pinned()).toBe(false);
+    expect(screen.getByRole("button", { name: "确认存款" })).toBeTruthy();
+    rerender(receipt({ amount: 3n }));
+    expect(pinned()).toBe(true);
+    rerender(receipt({ attention: true }));
+    expect(pinned()).toBe(true);
   });
 });
 

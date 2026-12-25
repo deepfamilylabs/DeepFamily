@@ -57,6 +57,7 @@ import type {
   ShieldedFundingEntry,
   ShieldedFundingFamily,
   ShieldedKeySlot,
+  ShieldedPolicySummary,
   ShieldedWalletSummary,
   ShieldedWorkerContext,
 } from "../../../shared/workers/shieldedAssetWorkerTypes";
@@ -101,6 +102,7 @@ import {
   FIELD_INPUT,
   FieldBlock,
   PanelButton,
+  TaskEmptyState,
   TaskHeader,
   WarningNotice,
   shortHex,
@@ -324,6 +326,8 @@ export function ShieldedInheritancePanel({
   const amount = amounts[action] ?? "";
   const setAmount = (value: string) => setAmounts((previous) => ({ ...previous, [action]: value }));
   const [taskChosen, setTaskChosen] = useState(navigation?.taskChosen ?? !!navigation);
+  // A task that is short of balance sends the user to deposit, and the deposit leads back to it.
+  const [depositFor, setDepositFor] = useState<Action | null>(null);
   const autoRecoveryScope = useRef("");
   const receiveCodeScope = useRef("");
   const autoRecoveryBlocked = useRef(false);
@@ -501,17 +505,44 @@ export function ShieldedInheritancePanel({
           }
         : null;
   const fundingParentHash = fundingFamily?.parentPersonHash ?? "";
+  const fundsChild = (version: string, child: string, policy?: ShieldedPolicySummary) =>
+    listShieldedFundingHeirs(fundingFamily, version, undefined, {
+      policy,
+      templates: wallet?.templates,
+    }).some((heir) => heir.personHash.toLowerCase() === child.toLowerCase());
+  // Only arrangements that can fund the chosen child are worth offering.
   const fundingPolicies =
     wallet?.policies.filter(
-      (policy) => !!fundingParentHash && policy.rootPersonHash.toLowerCase() === fundingParentHash,
+      (policy) =>
+        !!fundingParentHash &&
+        policy.rootPersonHash.toLowerCase() === fundingParentHash &&
+        fundsChild(policy.rootVersionIndex, personHash, policy),
     ) ?? [];
+  const selectedPolicy = fundingPolicies.find((policy) => policy.handle === policyHandle);
+  const parentVersions = fundingFamily?.parentVersions ?? [];
+  // An arrangement keeps its own version; a parent with one version leaves nothing to choose.
+  const fundingVersion =
+    selectedPolicy?.rootVersionIndex ??
+    (rootVersion || (parentVersions.length === 1 ? String(parentVersions[0]) : ""));
+  /** Further funding of the same child keeps how the arrangement first funded them. */
+  const findFundingTemplate = (policy: string | undefined) =>
+    wallet?.templates.find(
+      (item) =>
+        item.policyHandle === policy && item.personHash.toLowerCase() === personHash.toLowerCase(),
+    );
+  const fundingEntryFor = (policy: string | undefined): ShieldedFundingEntry => {
+    const original = findFundingTemplate(policy);
+    if (!original) return entry;
+    if (original.bindingKind === 1) return "public";
+    return original.keyMode === 1 ? "privateIndependent" : "privateConvenient";
+  };
   const draftKey = JSON.stringify([
     contextKey,
     session.identity?.handle,
     slot,
     selectedKeyFingerprint,
     fundingParentHash,
-    rootVersion,
+    fundingVersion,
     amount,
     periodDays,
   ]);
@@ -581,19 +612,8 @@ export function ShieldedInheritancePanel({
     ) ?? [];
   const claims = wallet?.claims.filter((claim) => claim.slot === slot) ?? [];
   const selectedClaim = claims.find((claim) => claim.handle === claimHandle);
-  const selectedPolicy = fundingPolicies.find((policy) => policy.handle === policyHandle);
-  const template = wallet?.templates.find(
-    (item) =>
-      item.policyHandle === policyHandle &&
-      item.personHash.toLowerCase() === personHash.toLowerCase(),
-  );
-  const effectiveEntry: ShieldedFundingEntry = template
-    ? template.bindingKind === 1
-      ? "public"
-      : template.keyMode === 1
-        ? "privateIndependent"
-        : "privateConvenient"
-    : entry;
+  const template = findFundingTemplate(selectedPolicy?.handle);
+  const effectiveEntry = fundingEntryFor(selectedPolicy?.handle);
   const needsCode =
     action === "privateTransfer" || (action === "fund" && effectiveEntry !== "public");
   const needsValues = ["fund", "privateTransfer", "unshield"].includes(action);
@@ -616,7 +636,8 @@ export function ShieldedInheritancePanel({
     recipientMatches &&
     recipientInputMethod === "receiveCode" &&
     (!recipientNeedsConfirmation || recipientConfirmed);
-  let fundingDeficit: string | undefined;
+  // Zero while the balance is empty and no budget has been entered.
+  let fundingDeficit: bigint | undefined;
   if (action === "fund") {
     const balance = values.reduce((sum, note) => sum + BigInt(note.amount), 0n);
     try {
@@ -624,10 +645,10 @@ export function ShieldedInheritancePanel({
         ? BigInt(selectedPolicy.amountPerPeriod)
         : parseUnits(amount, modules.tokenDecimals ?? 0);
       const required = rate * BigInt(periods);
-      if (balance < required) fundingDeficit = (required - balance).toString();
-      else if (balance === 0n) fundingDeficit = "0";
+      if (balance < required) fundingDeficit = required - balance;
+      else if (balance === 0n) fundingDeficit = 0n;
     } catch {
-      if (balance === 0n) fundingDeficit = "0";
+      if (balance === 0n) fundingDeficit = 0n;
     }
   }
   const selectedCandidates = manualValueSelection ? candidates : values.map((note) => note.commitment);
@@ -1357,6 +1378,7 @@ export function ShieldedInheritancePanel({
   }
   function chooseAction(next: Action) {
     setLetterView(null);
+    setDepositFor(null);
     clearSecretInputs();
     setTaskChosen(true);
     draftPolicy.current = null;
@@ -1385,8 +1407,21 @@ export function ShieldedInheritancePanel({
     }
     setAction(next);
     if (walletSection !== "keys") setWalletScreen(!session.credentials ? "identity" : "workspace");
+    // Choosing balances by hand belongs to the task it was asked for.
+    setManualValueSelection(false);
     setCandidates([]);
     setErrorState(null);
+  }
+  /** Drafts of the current task stay, so it can continue once the deposit is in. */
+  function depositFirst(missing?: bigint) {
+    const from = action;
+    chooseAction("shield");
+    setDepositFor(from);
+    if (missing)
+      setAmounts((previous) => ({
+        ...previous,
+        shield: formatUnits(missing, modules.tokenDecimals ?? 0).replace(/\.0$/, ""),
+      }));
   }
   /** Return with the operation's fresh public state, without resetting task drafts. */
   function returnToTask(state: ShieldedAssetSessionState = latestSession.current) {
@@ -2057,7 +2092,7 @@ export function ShieldedInheritancePanel({
             ? selectedCandidates
             : undefined;
       let stepPolicy =
-        policyHandle ||
+        selectedPolicy?.handle ??
         (draftPolicy.current?.key === draftKey ? draftPolicy.current.handle : undefined);
       let reviewNotes = values.map(({ commitment, amount }) => ({ commitment, amount }));
       let generatedCommitments: string[] = [];
@@ -2085,7 +2120,7 @@ export function ShieldedInheritancePanel({
               fundingEntry: effectiveEntry,
               rootIdentityCommitment:
                 action === "fund" ? fundingFamily?.parentIdentityCommitment : undefined,
-              rootVersionIndex: rootVersion ? Number(rootVersion) : undefined,
+              rootVersionIndex: fundingVersion ? Number(fundingVersion) : undefined,
               periodDays,
               periods,
               policyHandle: stepPolicy,
@@ -2101,7 +2136,7 @@ export function ShieldedInheritancePanel({
           if (remaining === Number.POSITIVE_INFINITY && planned.steps.length > 1)
             setPlanCount(planned.steps.length);
           remaining = planned.steps.length;
-          if (action === "fund" && !policyHandle && planned.policyHandle) {
+          if (action === "fund" && !selectedPolicy && planned.policyHandle) {
             stepPolicy = planned.policyHandle;
             draftPolicy.current = { handle: planned.policyHandle, key: draftKey };
           }
@@ -2260,7 +2295,11 @@ export function ShieldedInheritancePanel({
     }
   };
   const parsePositive = (value: string) => parseShieldedAmount(value.trim(), decimals);
-  const walletName = tr(slot === "identity" ? "identityCredentials" : "independentKey");
+  // With one usable wallet there is nothing to tell it apart from.
+  const walletName =
+    session.identity && independentKeyReady
+      ? tr(slot === "identity" ? "identityCredentials" : "independentKey")
+      : undefined;
   const slotAvailable = wallet && slotReady ? valueTotals[slot] : undefined;
   const walletSheetOpen = showWorkspace && walletSection !== "balances";
   const completedPaymentSummary = completedPayment ? (
@@ -2315,6 +2354,7 @@ export function ShieldedInheritancePanel({
         />
       </div>
     ) : null;
+  const receiptAttention = !!error || !!transactionStatus;
   const taskFeedback = walletSheetOpen ? null : (
     <>
       {spendPlanStopped && !busy && !transactionStatus ? <p role="status" className="text-sm text-ink-muted">{t("shielded.spendReview.stopped")}</p> : null}
@@ -2414,6 +2454,10 @@ export function ShieldedInheritancePanel({
       : walletSection === "keys"
         ? { kind: "keys", flow: accessFlow }
         : null;
+  const codeExpirySeconds = Math.floor(new Date(codeExpiry).getTime() / 1000);
+  const codeExpiryLabel = Number.isFinite(codeExpirySeconds)
+    ? formatShieldedTimestamp(BigInt(codeExpirySeconds), "date")
+    : undefined;
   const receiveCodeContent = (
     <div role="group" aria-label={tr(codePurpose === "fund" ? "fundReceiveCredentialLabel" : "receiveKeyLabel")} className="space-y-4">
       {!session.identity ? (
@@ -2421,12 +2465,6 @@ export function ShieldedInheritancePanel({
       ) : codeSlot === "independent" && !independentKeyReady ? (
         <p className="text-xs text-warning">{tr("walletLocked")}</p>
       ) : null}
-      {codePurpose === "receive" ? (
-        <p className="text-xs text-ink-muted">{t("shielded.privateLetters.receivePrivacy")}</p>
-      ) : null}
-      <FieldBlock label={t("shielded.privateLetters.expiresAt")}>
-        <input type="datetime-local" aria-label={t("shielded.privateLetters.expiresAt")} className={FIELD_INPUT} value={codeExpiry} disabled={busy || submissionPending} onChange={(event) => { setCodeExpiry(event.target.value); setOwnCode(""); receiveCodeScope.current = ""; }} />
-      </FieldBlock>
       {ownCode ? (
         <FieldBlock
           label={t(codePurpose === "fund" ? "shielded.fundReceiveCredentialLabel" : "shielded.receiveCodeLabel", { symbol })}
@@ -2456,15 +2494,27 @@ export function ShieldedInheritancePanel({
           </PanelButton>
         </>
       ) : null}
-      {session.identity ? <div className="space-y-2 border-t border-line pt-3">
-        <details className="text-xs text-ink-muted">
-          <summary className="cursor-pointer">{t("transaction.errorDetails")}</summary>
-          <div className="mt-2 space-y-2">
-            <p>{t("shielded.privateLetters.revokeHint")}</p>
-          </div>
+      {codePurpose === "receive" ? (
+        <p className="text-xs leading-relaxed text-ink-muted">{t("shielded.privateLetters.receivePrivacy")}</p>
+      ) : null}
+      <div className="divide-y divide-hairline/70 border-t border-hairline/70 text-[13px] text-ink-muted">
+        <details>
+          <summary className="cursor-pointer py-3 hover:text-ink">
+            {t("shielded.privateLetters.expiresAt")}
+            {codeExpiryLabel ? <span className="ml-1.5 tabular-nums text-ink">{codeExpiryLabel}</span> : null}
+          </summary>
+          <input type="datetime-local" aria-label={t("shielded.privateLetters.expiresAt")} className={`${FIELD_INPUT} mb-4`} value={codeExpiry} disabled={busy || submissionPending} onChange={(event) => { setCodeExpiry(event.target.value); setOwnCode(""); receiveCodeScope.current = ""; }} />
         </details>
-        <PanelButton size="compact" disabled={busy || submissionPending || !signer} onClick={() => void revokeReceiveCodes()}>{t("shielded.privateLetters.revokeAll")}</PanelButton>
-      </div> : null}
+        {session.identity ? (
+          <details>
+            <summary className="cursor-pointer py-3 hover:text-ink">{t("shielded.privateLetters.revokeTitle")}</summary>
+            <div className="space-y-3 pb-4">
+              <p className="text-xs leading-relaxed">{t("shielded.privateLetters.revokeHint")}</p>
+              <PanelButton size="compact" disabled={busy || submissionPending || !signer} onClick={() => void revokeReceiveCodes()}>{t("shielded.privateLetters.revokeAll")}</PanelButton>
+            </div>
+          </details>
+        ) : null}
+      </div>
     </div>
   );
   const overviewWallets: ShieldedOverviewWallet[] = (
@@ -2507,15 +2557,31 @@ export function ShieldedInheritancePanel({
         <TaskHeader id={taskTitleId} title={t(`shielded.actions.${completedPayment.action}`, { symbol: completedPayment.symbol })} />
         {completedPaymentSummary}
         {walletSheetOpen ? null : errorNotice}
-        <PanelButton
-          variant="primary"
-          size="large"
-          className="w-full sm:w-auto"
-          disabled={busy || submissionPending}
-          onClick={startNewPayment}
-        >
-          {tr("startNewPayment")}
-        </PanelButton>
+        <div className="flex flex-wrap gap-2">
+          {depositFor ? (
+            <PanelButton
+              variant="primary"
+              size="large"
+              className="w-full sm:w-auto"
+              disabled={busy || submissionPending}
+              onClick={() => {
+                focusDestination.current = "task";
+                chooseAction(depositFor);
+              }}
+            >
+              {t("shielded.continueTask", { action: t(`shielded.actions.${depositFor}`, { symbol }) })}
+            </PanelButton>
+          ) : null}
+          <PanelButton
+            variant={depositFor ? "secondary" : "primary"}
+            size="large"
+            className="w-full sm:w-auto"
+            disabled={busy || submissionPending}
+            onClick={startNewPayment}
+          >
+            {tr("startNewPayment")}
+          </PanelButton>
+        </div>
       </div>
     );
     receipt = null;
@@ -2546,11 +2612,7 @@ export function ShieldedInheritancePanel({
     );
     receipt = null;
   } else if (action === "fund") {
-    const fundingVersion = selectedPolicy?.rootVersionIndex ?? rootVersion;
-    const heirs = listShieldedFundingHeirs(fundingFamily, fundingVersion, localRecipientLabels, {
-      policy: selectedPolicy,
-      templates: wallet?.templates,
-    });
+    const heirs = listShieldedFundingHeirs(fundingFamily, fundingVersion, localRecipientLabels);
     const heirIndex = heirs.findIndex(
       (heir) => heir.personHash.toLowerCase() === personHash.toLowerCase(),
     );
@@ -2573,14 +2635,15 @@ export function ShieldedInheritancePanel({
       // As above.
     }
     const fundingPeriods = parseShieldedFundingPeriods(periods.trim());
-    const fundingBalance = values.reduce((sum, note) => sum + BigInt(note.amount), 0n);
     const parentLabel = fundingParentHash
-      ? (localRecipientLabels.get(fundingParentHash) ?? shortHex(fundingParentHash))
+      ? (localRecipientLabels.get(fundingParentHash) ??
+        (fundingParentChoice === "self" ? session.identity?.identity.fullName : undefined) ??
+        shortHex(fundingParentHash))
       : undefined;
-    const selfLabel = session.identity
-      ? (localRecipientLabels.get(session.identity.personHash.toLowerCase()) ??
-        shortHex(session.identity.personHash))
-      : undefined;
+    const clearFundingMaterial = () => {
+      changeCode("");
+      recipientForm.current?.clearSecretInputs();
+    };
     composer = (
       <ShieldedFundComposer
         titleId={taskTitleId}
@@ -2597,7 +2660,6 @@ export function ShieldedInheritancePanel({
           setOtherParentError("");
           resetFundingParentSelection();
         }}
-        selfLabel={selfLabel}
         otherParentInput={otherParentInput}
         onOtherParentInputChange={(value) => {
           setOtherParentInput(value);
@@ -2611,7 +2673,7 @@ export function ShieldedInheritancePanel({
         onOtherParentLookup={() => void lookupFundingParent()}
         otherParentLoaded={!!otherFamily}
         otherParentError={otherParentError || undefined}
-        parentVersions={fundingFamily?.parentVersions ?? []}
+        parentVersions={parentVersions}
         policies={fundingPolicies}
         entry={effectiveEntry}
         templateHandle={template?.handle}
@@ -2624,54 +2686,43 @@ export function ShieldedInheritancePanel({
           setRecipientInputMethod("receiveCode");
           recipientForm.current?.clearSecretInputs();
         }}
-        policyHandle={policyHandle}
+        policyHandle={selectedPolicy?.handle ?? ""}
         onPolicyChange={(handle) => {
-          if (handle === policyHandle) return;
-          const policy = fundingPolicies.find((item) => item.handle === handle);
-          const nextVersion = policy?.rootVersionIndex ?? rootVersion;
-          const sameChildAvailable = listShieldedFundingHeirs(fundingFamily, nextVersion, undefined, {
-            policy,
-            templates: wallet?.templates,
-          }).some((heir) => heir.personHash.toLowerCase() === personHash.toLowerCase());
+          if (handle === (selectedPolicy?.handle ?? "")) return;
           setPolicyHandle(handle);
-          if (!sameChildAvailable) {
-            setPersonHash("");
-            changeCode("");
-            recipientForm.current?.clearSecretInputs();
-          }
+          // A credential for another entry cannot fund this arrangement.
+          if (fundingEntryFor(handle) !== effectiveEntry) clearFundingMaterial();
           setErrorState(null);
         }}
-        rootVersion={rootVersion}
+        ruleSummary={
+          rate && rate > 0n && days && fundingPeriods
+            ? t("shielded.fundingPreview", {
+                symbol,
+                periods: String(fundingPeriods),
+                days: String(days),
+                rate: formatShieldedAmount(rate, decimals),
+              })
+            : undefined
+        }
+        rootVersion={fundingVersion}
         onRootVersionChange={(value) => {
-          if (value === rootVersion) return;
-          const sameChildAvailable = listShieldedFundingHeirs(fundingFamily, value)
-            .some(heir => heir.personHash.toLowerCase() === personHash.toLowerCase());
+          if (value === fundingVersion) return;
           setRootVersion(value);
-          if (!sameChildAvailable) {
+          // An arrangement belongs to a single version.
+          setPolicyHandle("");
+          if (!fundsChild(value, personHash)) {
             setPersonHash("");
-            changeCode("");
-            recipientForm.current?.clearSecretInputs();
+            clearFundingMaterial();
           }
         }}
         personHash={personHash}
         onPersonHashChange={(value) => {
           if (value.toLowerCase() === personHash.toLowerCase()) return;
           setPersonHash(value);
-          const original = wallet?.templates.find(
-            (item) =>
-              item.policyHandle === policyHandle &&
-              item.personHash.toLowerCase() === value.toLowerCase(),
-          );
-          if (original)
-            setEntry(
-              original.bindingKind === 1
-                ? "public"
-                : original.keyMode === 1
-                  ? "privateIndependent"
-                  : "privateConvenient",
-            );
-          changeCode("");
-          recipientForm.current?.clearSecretInputs();
+          // The child was listed under this version, which outlives the arrangement that set it.
+          setRootVersion(fundingVersion);
+          if (selectedPolicy && !fundsChild(fundingVersion, value, selectedPolicy)) setPolicyHandle("");
+          clearFundingMaterial();
           setErrorState(null);
         }}
         amount={amount}
@@ -2680,11 +2731,13 @@ export function ShieldedInheritancePanel({
         onPeriodDaysChange={setPeriodDays}
         periods={periods}
         onPeriodsChange={setPeriods}
+        entryReady={!needsCode || recipientReady}
         code={code}
         onCodeChange={changeCode}
         codeError={needsCode ? codeError || undefined : undefined}
         recipientMatches={needsCode && recipientMatches}
-        recipientMismatch={needsCode && !!verifiedRecipient && !recipientMatches}
+        // Without a child there is nothing for the credential to differ from.
+        recipientMismatch={needsCode && !!personHash && !!verifiedRecipient && !recipientMatches}
         recipientInputMethod={recipientInputMethod}
         onRecipientInputMethodChange={(method) => {
           changeCode("");
@@ -2703,6 +2756,7 @@ export function ShieldedInheritancePanel({
         decimals={decimals}
         walletName={walletName}
         available={slotAvailable}
+        attention={receiptAttention}
         rate={rate}
         periods={fundingPeriods}
         existingSchedule={!!selectedPolicy}
@@ -2714,22 +2768,34 @@ export function ShieldedInheritancePanel({
         }
         heirName={heirName}
         versionLabel={
-          fundingVersion
+          heirName && fundingVersion
             ? parentLabel
               ? t("shielded.fundingParentVersion", { symbol, parent: parentLabel, version: fundingVersion })
               : t("shielded.fundingVersionOption", { symbol, version: fundingVersion })
             : undefined
         }
-        entryLabel={t(shieldedFundingEntryLabelKey(effectiveEntry))}
+        entryLabel={heirName ? t(shieldedFundingEntryLabelKey(effectiveEntry)) : undefined}
         notices={
           <>
-            {!wallet ? error ? null : <p role="status" className="text-xs text-ink-muted">{t("shielded.publicStateSync.balanceLoading")}</p> : fundingBalance === 0n ? <WarningNotice>{t("shielded.automaticFundingUnavailable")}</WarningNotice> : null}
-            {fundingDeficit !== undefined && fundingBalance > 0n ? (
+            {!wallet && !error ? (
+              <p role="status" className="text-xs text-ink-muted">{t("shielded.publicStateSync.balanceLoading")}</p>
+            ) : null}
+            {wallet && fundingDeficit !== undefined ? (
               <WarningNotice>
-                {t("shielded.fundingBalanceInsufficient", {
-                  symbol,
-                  amount: formatShieldedAmount(fundingDeficit, decimals),
-                })}
+                {fundingDeficit > 0n
+                  ? t("shielded.fundingBalanceInsufficient", {
+                      symbol,
+                      amount: formatShieldedAmount(fundingDeficit, decimals),
+                    })
+                  : t("shielded.automaticFundingUnavailable")}
+                <button
+                  type="button"
+                  disabled={busy || submissionPending}
+                  className="ml-2 font-medium text-orange-700 hover:underline disabled:opacity-50 dark:text-orange-300"
+                  onClick={() => depositFirst(fundingDeficit)}
+                >
+                  {t("shielded.depositFirst")}
+                </button>
               </WarningNotice>
             ) : null}
             {signerNotice}
@@ -2757,7 +2823,7 @@ export function ShieldedInheritancePanel({
               (needsCode && !recipientReady) ||
               fundingDeficit !== undefined ||
               heirIndex < 0 ||
-              (!selectedPolicy && !rootVersion)
+              !fundingVersion
             }
             onClick={() => void prepare()}
           >
@@ -2808,8 +2874,46 @@ export function ShieldedInheritancePanel({
           ? ["upcoming"]
           : [],
     );
+    const nextDue =
+      displayClaim?.nextDueAt !== undefined
+        ? t("shielded.claimOverview.nextDue", {
+            symbol,
+            date:
+              formatShieldedTimestamp(BigInt(displayClaim.nextDueAt)) ??
+              t("shielded.dateOutOfRange", { symbol }),
+          })
+        : undefined;
+    // A locked independent key offers only its unlock action, on the wallet card above.
     const locked = slot === "independent" && !slotReady;
-    composer = (
+    // A receipt is for confirming: until a period is due, the form itself says why and when.
+    const claimable = !locked && claims.some((claim) => claim.status === "claimable");
+    const noBudgets = !!wallet && wallet.familyRecordsAvailable !== false && slotBudgets.length === 0;
+    const claimNotice = claimable ? undefined : (
+      <TaskEmptyState
+        hint={
+          noBudgets
+            ? t(independentKeyReady ? "shielded.claimNoFundsHint" : "shielded.claimNoFundsKeyHint")
+            : nextDue
+        }
+        actions={
+          noBudgets && session.identity ? (
+            <>
+              <PanelButton disabled={busy || submissionPending} onClick={() => openReceiveCode(slot, "fund")}>
+                {tr("receiveBudget")}
+              </PanelButton>
+              {independentKeyReady ? null : (
+                <PanelButton disabled={busy || submissionPending} onClick={() => openIndependentKeyManager("restore")}>
+                  {tr("restoreTitle")}
+                </PanelButton>
+              )}
+            </>
+          ) : undefined
+        }
+      >
+        {status}
+      </TaskEmptyState>
+    );
+    const claimComposer = (
       <ShieldedClaimComposer
         titleId={taskTitleId}
         symbol={symbol}
@@ -2830,9 +2934,18 @@ export function ShieldedInheritancePanel({
           paymentCompletion.current = null;
           setClaimPeriods(indices);
         }}
+        notice={claimNotice}
       />
     );
-    receipt = (
+    composer = claimable ? (
+      claimComposer
+    ) : (
+      <>
+        {claimComposer}
+        <div className="mt-5 space-y-3 empty:hidden">{taskFeedback}</div>
+      </>
+    );
+    receipt = claimable ? (
       <ShieldedClaimReceipt
         symbol={symbol}
         decimals={decimals}
@@ -2840,16 +2953,7 @@ export function ShieldedInheritancePanel({
         available={slotAvailable}
         total={total}
         status={status}
-        nextDue={
-          displayClaim?.nextDueAt !== undefined
-            ? t("shielded.claimOverview.nextDue", {
-                symbol,
-                date:
-                  formatShieldedTimestamp(BigInt(displayClaim.nextDueAt)) ??
-                  t("shielded.dateOutOfRange", { symbol }),
-              })
-            : undefined
-        }
+        nextDue={nextDue}
         segments={segments}
         budgetName={
           displayClaim
@@ -2866,37 +2970,65 @@ export function ShieldedInheritancePanel({
         periods={chosen.map((index) => String(BigInt(index) + 1n))}
         notices={
           <>
-            {locked ? null : signerNotice}
+            {signerNotice}
             {taskFeedback}
           </>
         }
         action={
-          // A locked independent key offers only its unlock action, on the wallet card above.
-          locked ? undefined : (
-            <PanelButton
-              variant="primary"
-              size="large"
-              className="w-full"
-              aria-busy={busy || undefined}
-              disabled={
-                busy ||
-                submissionPending ||
-                !slotReady ||
-                !session.identity ||
-                !signer ||
-                !selectedClaim ||
-                selectedClaim.status !== "claimable" ||
-                !claimPeriods.length ||
-                claimPeriods.some((index) => !selectedClaim.periodIndices.includes(index))
-              }
-              onClick={() => void prepare()}
-            >
-              {submitLabel("claim")}
-            </PanelButton>
-          )
+          <PanelButton
+            variant="primary"
+            size="large"
+            className="w-full"
+            aria-busy={busy || undefined}
+            disabled={
+              busy ||
+              submissionPending ||
+              !slotReady ||
+              !session.identity ||
+              !signer ||
+              !selectedClaim ||
+              selectedClaim.status !== "claimable" ||
+              !claimPeriods.length ||
+              claimPeriods.some((index) => !selectedClaim.periodIndices.includes(index))
+            }
+            onClick={() => void prepare()}
+          >
+            {submitLabel("claim")}
+          </PanelButton>
         }
       />
+    ) : null;
+  } else if (
+    action !== "shield" &&
+    wallet &&
+    slotReady &&
+    values.length === 0 &&
+    !spendReview &&
+    !executingReview
+  ) {
+    // Nothing to spend: say how to get a balance instead of offering a form that cannot be sent.
+    composer = (
+      <>
+        <TaskHeader id={taskTitleId} title={t(`shielded.actionTitles.${action}`, { symbol })} />
+        <TaskEmptyState
+          hint={t("shielded.noBalanceHint")}
+          actions={
+            <>
+              <PanelButton variant="primary" disabled={busy || submissionPending} onClick={() => depositFirst()}>
+                {t("shielded.depositFirst")}
+              </PanelButton>
+              <PanelButton disabled={busy || submissionPending} onClick={() => openReceiveCode(slot)}>
+                {t("shielded.actions.receiveCode", { symbol })}
+              </PanelButton>
+            </>
+          }
+        >
+          {t("shielded.noRecoveredNote", { symbol })}
+        </TaskEmptyState>
+        <div className="mt-5 space-y-3 empty:hidden">{taskFeedback}</div>
+      </>
     );
+    receipt = null;
   } else {
     const spendAmount = parsePositive(amount);
     composer = (
@@ -2960,6 +3092,7 @@ export function ShieldedInheritancePanel({
           decimals={decimals}
           walletName={walletName}
           available={slotAvailable}
+          attention={receiptAttention}
           amount={spendAmount}
           notices={notices}
           action={
@@ -3015,6 +3148,7 @@ export function ShieldedInheritancePanel({
           decimals={decimals}
           walletName={walletName}
           available={slotAvailable}
+          attention={receiptAttention}
           amount={spendAmount}
           recipient={
             action === "unshield" ? (
@@ -3229,6 +3363,8 @@ export function ShieldedInheritancePanel({
               busy={busy || readModeRefreshing}
               symbol={symbol}
               claimablePeriods={claimablePeriods}
+              walletStart={valueTotals[slot] > 0n ? "privateTransfer" : "shield"}
+              inheritanceStart={budgetTotals[slot] > 0n ? "claim" : "fund"}
               onActionChange={navigateToAction}
             />
             <div className="flex min-w-0 flex-[999_1_40rem] flex-wrap items-start gap-6">
